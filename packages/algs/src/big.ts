@@ -26,7 +26,7 @@ import type { BigSetId } from "./big-picture";
 const SIDES = ["F", "R", "B", "L"] as const;
 type Side = (typeof SIDES)[number];
 const AUF = ["", "U", "U2", "U'"] as const;
-const ROTATIONS = ["", "x", "x2", "x'", "z", "z'"].flatMap((a) =>
+export const ROTATIONS = ["", "x", "x2", "x'", "z", "z'"].flatMap((a) =>
   ["", "y", "y2", "y'"].map((b) => `${a} ${b}`.trim()),
 );
 
@@ -81,7 +81,10 @@ const centresHome = (s: CubeState, n: number) =>
  * The twelve edges, each as its inner stickers on its two faces, aligned piece by piece
  * (the stickers at one index belong to one piece).
  */
-function edges(s: CubeState, n: number): Record<string, [string[], string[]]> {
+export function edges(
+  s: CubeState,
+  n: number,
+): Record<string, [string[], string[]]> {
   const inner = (cells: string[]) => cells.slice(1, n - 1);
   const r = (f: readonly string[], i: number, back = false) => {
     const cells = inner(row(f, n, i) as string[]);

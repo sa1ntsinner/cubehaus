@@ -273,6 +273,36 @@ for (const [width, lang] of [
     }
   });
 
+for (const [width, height, state] of [
+  [320, 568, "db-busy"],
+  [360, 740, "db-failed"],
+  [390, 844, "db-failed"],
+] as const)
+  test(`at ${width}×${height}, with the largest text, the message of ${state} leaves the scramble's picture alone`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(at(state, "ru"));
+    const message = page.locator('[data-part="db-state"]');
+    await expect(message).toBeVisible();
+    await expect(
+      page.locator('[data-part="scramble-picture"] svg').first(),
+    ).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const gap = await message.evaluate((element) => {
+      const words = document.createRange();
+      words.selectNodeContents(element);
+      const picture = document.querySelector(
+        '[data-part="scramble-picture"] svg',
+      );
+      return (
+        words.getBoundingClientRect().top -
+        (picture?.getBoundingClientRect().bottom ?? Number.POSITIVE_INFINITY)
+      );
+    });
+    expect(gap).toBeGreaterThanOrEqual(0);
+  });
+
 test("at the default size nothing follows: no factor is written", async ({
   page,
 }) => {

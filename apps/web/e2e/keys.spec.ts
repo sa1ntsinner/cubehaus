@@ -553,3 +553,34 @@ for (const [system, platform, agent] of [
     );
   });
 }
+
+test("with the sets and exercises off, Keys and the commands offer no Practice; on, Q opens it", async ({
+  page,
+}) => {
+  await page.goto("/#/settings/look/shown");
+  const algorithms = page.locator("#setting-algorithms");
+  await expect(algorithms).toBeChecked();
+  const main = page.locator("main[data-timer-surface]");
+  const listed = page.locator(
+    '[data-part="keys-help"] [data-action-id^="practice"]',
+  );
+  const open = async (key: string) => {
+    await page.goto("/#/");
+    await expect(part(page, "scramble")).toHaveAttribute("data-ready", "true");
+    await main.focus();
+    await page.keyboard.press(key);
+  };
+  await open("Shift+Slash");
+  await expect(part(page, "keys-help")).toBeVisible();
+  await expect(listed).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await open("KeyQ");
+  await expect(page).toHaveURL(/#\/trainers$/);
+
+  await page.goto("/#/settings/look/shown");
+  await algorithms.click();
+  await expect(algorithms).not.toBeChecked();
+  await open("Shift+Slash");
+  await expect(part(page, "keys-help")).toBeVisible();
+  await expect(listed).toHaveCount(0);
+});

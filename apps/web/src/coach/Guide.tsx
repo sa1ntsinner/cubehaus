@@ -433,7 +433,6 @@ export function Guide({
       ...ways.flatMap((way) => wordsOf(way.moves)).map((move) => move.length),
     ),
     rows: ways.map((way) => wordsOf(way.moves).length).filter((n) => n > 0),
-    setups: [],
   });
   const more = () => {
     const element = list.current;

@@ -195,6 +195,12 @@ for (const viewport of [
         element.style.setProperty("--keyboard-inset", "300px"),
       );
       await field(page).fill("+2");
+      // The matches take the whole list's place: until then the first line is the old one's.
+      await expect(
+        sheet(page).locator(
+          '[data-part="history-lines"] > li[data-penalty="ok"]',
+        ),
+      ).toHaveCount(0);
       // The lines are built newest first.
       const newest = sheet(page)
         .locator('[data-part="history-lines"] > li')
@@ -313,4 +319,29 @@ test.describe("a desktop", () => {
     await page.keyboard.press("Escape");
     await expect(name).toBeFocused();
   });
+});
+
+test("with reduced motion the list opens over the times and on the newest, as without it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const place = async (reducedMotion: "reduce" | "no-preference") => {
+    await page.emulateMedia({ reducedMotion });
+    await page.goto("about:blank");
+    await ready(page);
+    await page.locator("main[data-timer-surface]").focus();
+    await page.keyboard.press("KeyH");
+    await opened(page);
+    // The newest solve stands on the list's foot.
+    await expect(
+      sheet(page).locator('li[data-index="0"] button'),
+    ).toBeInViewport({ ratio: 1 });
+    return sheet(page)
+      .locator('[data-part="history-panel"]')
+      .evaluate((panel) => {
+        const { top, bottom, left, right } = panel.getBoundingClientRect();
+        return [top, bottom, left, right].map(Math.round);
+      });
+  };
+  expect(await place("reduce")).toEqual(await place("no-preference"));
 });

@@ -225,7 +225,8 @@ main > [data-part="scramble"] > [data-action^="scramble-"]:focus-visible {
   }
 }
 /* Square-1: a turn pair and its slash break as one. */
-[data-part="move-unit"] {
+[data-part="move-unit"],
+[data-part="scramble-moves"][data-pair] [data-part="move-pair"] {
   white-space: nowrap;
 }
 
@@ -3105,24 +3106,6 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
       clamp(64px, 16dvh, 120px) *
       min(var(--size-picture, 1), 1.2)
     );
-  }
-  /* A wrapped Home Screen message gets its full row before the picture is sized. */
-  main[data-touch-phone][data-layout][data-arrangement]:has(
-    > footer > [data-part="db-state"][data-kind="home"]
-  ) {
-    grid-template-rows:
-      auto var(--phone-time-room, minmax(0, 1fr))
-      auto auto auto 0 minmax(0, 1fr) auto auto;
-  }
-  main[data-touch-phone]:has(
-      > footer > [data-part="db-state"][data-kind="home"]
-    )
-    > [data-part="scramble-picture"] {
-    height: min(
-      100%,
-      calc(clamp(64px, 16dvh, 120px) * min(var(--size-picture, 1), 1.2))
-    );
-    align-self: end;
   }
 }
 @media (orientation: landscape) {

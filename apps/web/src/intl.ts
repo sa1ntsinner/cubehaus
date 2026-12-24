@@ -25,9 +25,25 @@ export function dateFormat(
 export function plainYear(
   format: Intl.DateTimeFormat,
 ): Pick<Intl.DateTimeFormat, "format"> {
-  return {
-    format: (at) => format.format(at).replace(/(\d{4})\sг\.?/g, "$1"),
-  };
+  return { format: (at) => bareYear(format.format(at)) };
+}
+
+/** The text of a date without that "г.". */
+export const bareYear = (text: string) => text.replace(/(\d{4})\sг\.?/g, "$1");
+
+/** Day, short month and time, the year only when it is not this one: `3 нояб. 2025, 15:04`. */
+export function dayAndTime(at: number, locale: string): string {
+  const date = new Date(at);
+  return bareYear(
+    dateFormat(locale, {
+      day: "numeric",
+      month: "short",
+      year:
+        date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(date),
+  );
 }
 
 export function numberFormat(

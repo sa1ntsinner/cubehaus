@@ -18,7 +18,8 @@
     "./pll-tree": "./src/pll-tree.ts",
     "./cross": "./src/cross-answers.ts",
     "./steps": "./src/step-seconds.ts",
-    "./rows": "./src/alg-rows.ts"
+    "./rows": "./src/alg-rows.ts",
+    "./random-setup": "./src/random-setup.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
@@ -27,6 +28,7 @@
     "pairs": "node --import ./scripts/resolve.mjs scripts/pairs.ts",
     "base": "node --import ./scripts/resolve.mjs scripts/base.ts",
     "more": "node --import ./scripts/resolve.mjs scripts/more.ts",
+    "cores": "node --import ./scripts/resolve.mjs scripts/big-cores.ts",
     "score": "node --import ./scripts/resolve.mjs scripts/score.ts"
   },
   "dependencies": {

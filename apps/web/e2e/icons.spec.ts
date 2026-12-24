@@ -1,25 +1,34 @@
 import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
-// Pixels of the mark fitted to each size's grid (scripts/icons.mjs, small sizes): ink on a
-// sticker, the one-pixel gaps between stickers clear, and at 32 px the window and the door.
+// Pixels of the mark's two small cuts (scripts/icons.mjs, scripts/mark): ink on the single
+// sticker and on the long piece beside it, the one-pixel seams clear, the window and the
+// door open.
 const ink = 255;
 const clear = 0;
 const probes: Record<number, Record<string, [number, number, number]>> = {
   16: {
     corner: [0, 0, clear],
-    sticker: [4, 9, ink],
-    gapAcross: [6, 9, clear],
-    gapDown: [4, 11, clear],
-    rightSticker: [11, 9, ink],
+    wall: [9, 9, ink],
+    window: [5, 8, clear],
+    seamOverFoot: [4, 11, clear],
+    sticker: [4, 13, ink],
+    seamInFoot: [6, 13, clear],
+    jamb: [7, 14, ink],
+    door: [8, 14, clear],
+    longPiece: [11, 13, ink],
   },
   32: {
     corner: [0, 0, clear],
-    sticker: [15, 19, ink],
-    gap: [13, 19, clear],
-    window: [19, 19, clear],
-    jamb: [14, 25, ink],
-    door: [16, 25, clear],
+    wall: [8, 19, ink],
+    window: [12, 18, clear],
+    seamInWall: [19, 20, clear],
+    seamOverFoot: [10, 23, clear],
+    sticker: [9, 26, ink],
+    seamInFoot: [12, 26, clear],
+    jamb: [14, 27, ink],
+    door: [15, 28, clear],
+    longPiece: [21, 26, ink],
   },
 };
 const cases = [
@@ -29,7 +38,7 @@ const cases = [
 ];
 
 for (const { format, size } of cases) {
-  test(`the ${size} px ${format} favicon keeps its gaps open`, async ({
+  test(`the ${size} px ${format} favicon keeps its seams open`, async ({
     page,
     request,
   }) => {
@@ -67,9 +76,9 @@ for (const { format, size } of cases) {
       },
       { href, size, points },
     );
-    // A gap is clear within 16 levels. Ink may stand 48 under full: Chromium's headless
+    // A seam is clear within 16 levels. Ink may stand 48 under full: Chromium's headless
     // shell (the Linux CI's) draws every edge pixel of a sticker at about 234 whatever the
-    // drawing asks, where the full browser draws 255 (build 80); the gap it leaves clear.
+    // drawing asks, where the full browser draws 255 (build 80); the seam it leaves clear.
     const level = (value: number) =>
       value < 16 ? clear : value > 207 ? ink : value;
     expect(

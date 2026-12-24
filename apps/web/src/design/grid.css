@@ -472,6 +472,11 @@ path[data-glyph][data-pen="open"] {
   min-height: 44px;
   margin-top: var(--s5);
 }
+/* In the archive the way to the trash starts where the tiles and their heading do, as the
+   trash's own button does. */
+dialog[data-part="switch"][data-view] > [data-part="switch-places"] {
+  justify-content: flex-start;
+}
 [data-part="switch-places"][data-hidden] {
   visibility: hidden;
 }
@@ -1202,7 +1207,6 @@ dialog[data-cards] [data-part="switch-menu"] > button {
 }
 dialog[data-part="switch"][data-anchored][data-view]
   > [data-part="switch-places"] {
-  justify-content: flex-start;
   min-height: 0;
   margin-top: var(--s2);
 }

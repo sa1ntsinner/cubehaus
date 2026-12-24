@@ -282,7 +282,7 @@ export const ACTIONS: readonly ActionSpec[] = [
       ru: "Показать или скрыть картинку скрамбла",
     },
     keys: ["KeyP"],
-    when: ["idle"],
+    when: atRest,
   },
   {
     id: "picture.zoom",

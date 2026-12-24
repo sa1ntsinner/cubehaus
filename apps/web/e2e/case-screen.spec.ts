@@ -1,3 +1,4 @@
+import { cubeState } from "@cubehaus/cube";
 import type { Browser, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { action, tourSeen } from "./helpers";
@@ -132,15 +133,23 @@ test("an algorithm is chosen by a tap, the setup is the same position, and the s
     "F2L 6",
   );
   const first = (await algs(page).first().getAttribute("data-value")) ?? "";
-  const setsUpWith = async (value: string) => {
+  /**
+   * A try's scramble leaves the position the picture shows. This pair's stands a quarter
+   * turn of the top before the algorithms of its list, and does so whichever is chosen.
+   */
+  const setsUp = async (line: string) => {
     await action(page, "case-try").tap();
-    await expect(setup(page)).toHaveAttribute("data-value", value);
+    await expect(setup(page)).toHaveAttribute("data-value", /\S/);
+    const scramble = (await setup(page).getAttribute("data-value")) ?? "";
+    const cube = cubeState(3, `${scramble} U ${line}`);
+    for (const side of ["F", "R", "B", "L"] as const)
+      expect(cube[side].slice(3), scramble).toEqual(Array(6).fill(side));
+    return scramble;
   };
   const starred = page.locator('[data-part="train-star"] > svg');
   await expect(starred).toHaveCount(1);
   await expect(chosen(page)).toHaveAttribute("data-value", first);
-  await action(page, "case-try").tap();
-  const from = (await setup(page).getAttribute("data-value")) ?? "";
+  await setsUp(first);
   await action(page, "case-show").tap();
 
   const second = "U2 r U' R' U R U r'";
@@ -151,9 +160,8 @@ test("an algorithm is chosen by a tap, the setup is the same position, and the s
   await expect(chosen(page)).toHaveAttribute("data-value", second);
   // The star stays where the data puts it.
   await expect(algs(page).first().locator("svg")).toHaveCount(1);
-  // The picture of a pair stands still, whatever solves it, and so does its setup.
-  expect(from).toBe("F' U' F U2 F' U F U'");
-  await setsUpWith(from);
+  // The picture of a pair stands still, whatever solves it, and so does the position.
+  await setsUp(second);
   await setup(page).tap();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
     await setup(page).getAttribute("data-value"),
@@ -165,7 +173,7 @@ test("an algorithm is chosen by a tap, the setup is the same position, and the s
 
   await algs(page).first().tap();
   await expect(chosen(page)).toHaveAttribute("data-value", first);
-  await setsUpWith(from);
+  await setsUp(first);
   await context.close();
 });
 

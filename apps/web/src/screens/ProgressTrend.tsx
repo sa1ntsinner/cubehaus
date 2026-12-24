@@ -55,7 +55,7 @@ export function ProgressTrend({
   labels: Text["progress"];
   /** The target time, drawn as a level where it falls inside the plot. */
   goal?: number | null;
-  /** Whose best the line's is, where it is not the person's (`session best`). */
+  /** Whose best the line's is, where nothing else on the page says so (`folder best`). */
   bestName?: string | undefined;
   /** The picked point's solves: its readout is then a button that opens them. */
   onOpen?: ((point: ProgressPoint, from: HTMLElement) => void) | undefined;

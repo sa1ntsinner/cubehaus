@@ -208,6 +208,8 @@ test("a chooser that was closed or left open leads back to the start", async ({
   await fakeGan(page, { chooser: "dismiss" });
   await open(page);
   const panel = page.locator('[data-part="cube-panel"]');
+  // Nothing connects before there is a scramble (cube-room-edges.spec.ts).
+  await expect(button(page, "Connect GAN i4")).toBeEnabled();
   await page.keyboard.press("Enter");
   await expect(panel).toContainText("No cube chosen");
   await page.evaluate(() =>

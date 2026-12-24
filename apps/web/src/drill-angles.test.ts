@@ -1,21 +1,27 @@
 import { trainerSet } from "@cubehaus/algs";
 import { groupOf, PLL_GROUP_IDS } from "@cubehaus/algs/pll-tree";
+import { randomSetup } from "@cubehaus/algs/random-setup";
 import { viewOf } from "@cubehaus/algs/recognition";
 import {
   angleFromScramble,
   lookOf,
+  startOf,
   turnScramble,
   turnTop,
+  yFoldOf,
 } from "@cubehaus/algs/trainer";
 import { LL_SETUPS } from "@cubehaus/scramble/ll-setups";
 import type { TrainerAttempt } from "@cubehaus/storage";
 import { describe, expect, it } from "vitest";
+import { caseSetup } from "./alg-setup";
 import {
   aimAngle,
   attemptLook,
   drillMemory,
   nextDrillCase,
+  turnTo,
 } from "./drill-angles";
+import { thenTurn } from "./learn/case-moves";
 import { groupAngles } from "./trainers/look-memory";
 import { seeded } from "./trainers/plan-work";
 
@@ -97,6 +103,30 @@ describe("the drill on the real cube", () => {
       ).toBeLessThanOrEqual(4);
     }
   });
+
+  it("brings every PLL, OLL and COLL up at the angle chosen, whichever side is in front", async () => {
+    const rng = seeded(7);
+    const off: string[] = [];
+    for (const set of ["pll", "oll", "coll"] as const)
+      for (const [i, c] of trainerSet(set).entries()) {
+        const alg = c.algs[0];
+        if (!alg) continue;
+        const made = caseSetup(set, c, alg, () => false);
+        const { turns } = startOf(alg, yFoldOf(set));
+        for (const colour of [0, 1, 2, 3]) {
+          const at = (i + 2 * colour) % 4;
+          const moves = thenTurn(made, turnTo(at, turns, colour));
+          const scramble = turnScramble(
+            await randomSetup({ set, moves }, rng),
+            colour,
+          );
+          const met = angleFromScramble(c, scramble, set);
+          if (met !== lookOf(c, at, set))
+            off.push(`${c.label}, colour ${colour}: ${met} for ${at}`);
+        }
+      }
+    expect(off).toEqual([]);
+  }, 60_000);
 
   it("reads the angle of a row kept before angles were chosen from its scramble", () => {
     const t = pll.find((c) => c.label === "T");

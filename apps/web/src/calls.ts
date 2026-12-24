@@ -7,6 +7,7 @@
 // something (browsers require it), and a failure to play is ignored: a call is
 // never worth an error.
 
+import { heardAt } from "./audio-clock";
 import { cancelVibration, vibrate } from "./phone-app";
 import {
   browserVoiceClock,
@@ -150,15 +151,6 @@ export function browserCallOutputs(): CallOutputs & { unlock(): void } {
     return loading;
   };
 
-  /** The context's time at which a sample is heard at `at` on the performance clock. */
-  const contextTimeFor = (audio: AudioContext, at: number) => {
-    const stamp = audio.getOutputTimestamp?.();
-    if (stamp?.contextTime && stamp.performanceTime)
-      return stamp.contextTime + (at - stamp.performanceTime) / 1000;
-    const latency = audio.outputLatency || audio.baseLatency || 0;
-    return audio.currentTime + (at - performance.now()) / 1000 - latency;
-  };
-
   return {
     unlock() {
       unlocked = true;
@@ -217,7 +209,7 @@ export function browserCallOutputs(): CallOutputs & { unlock(): void } {
         source.connect(audio.destination);
         // A moment already past starts the clip at once, from its first word.
         source.start(
-          Math.max(audio.currentTime, contextTimeFor(audio, at)),
+          Math.max(audio.currentTime, heardAt(audio, at)),
           decoded.offset,
         );
         return () => {

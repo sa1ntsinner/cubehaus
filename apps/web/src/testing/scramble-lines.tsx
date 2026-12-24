@@ -1,7 +1,7 @@
 import type { EventId } from "@cubehaus/core";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { fitScramble } from "../scramble/fit-scramble";
+import { fitScramble, loneMove } from "../scramble/fit-scramble";
 import { Moves } from "../screens/Timer";
 import { longScramble, seededRandom } from "./seeded-scramble";
 
@@ -27,6 +27,8 @@ export interface DrawnLines {
   smallest: number;
   /** How many were drawn smaller than the puzzle's size. */
   smaller: number;
+  /** How many ended on a line of one move. */
+  lone: number;
   worst: string;
 }
 
@@ -64,6 +66,7 @@ export function drawScrambles(
     size: 0,
     smallest: Number.POSITIVE_INFINITY,
     smaller: 0,
+    lone: 0,
     worst: "",
   };
   try {
@@ -88,6 +91,7 @@ export function drawScrambles(
         result.reserved = Math.round(kept / row);
         result.drawn++;
         if (lines > result.reserved) result.over++;
+        if (loneMove(moves)) result.lone++;
         if (size < result.size - 0.01) result.smaller++;
         if (size < result.smallest || lines > result.most)
           result.worst = scramble;

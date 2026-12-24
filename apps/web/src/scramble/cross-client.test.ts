@@ -18,6 +18,7 @@ function localWorker() {
       set onmessage(handler: ((event: { data: unknown }) => void) | null) {
         listener = handler;
       },
+      onerror: null,
       terminate() {},
     };
   };

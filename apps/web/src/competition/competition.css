@@ -181,6 +181,8 @@ main[data-part="competition"] > * {
   display: block;
   font-size: clamp(11px, 100cqi / 23, 20px);
   line-height: round(1.5em, 1px);
+  /* The gap of these letters: the one it would inherit is a length, of the block's own. */
+  word-spacing: -0.4ch;
 }
 /* A small phone: a megaminx line is one row only with the full width, so `Aa` stands
    over the block's first line at its left edge instead of in a margin beside it. */

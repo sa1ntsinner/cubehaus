@@ -251,7 +251,10 @@ test("this build lets a newer build's tab have the files, its own writes finishe
   expect(await upgraded).toEqual([{ id: "waiting-solve" }]);
   expect(journal.all()).toHaveLength(0);
   expect(app.view.dbState).toMatchObject({ kind: "failed", newer: true });
-  expect(heard).toContainEqual(expect.objectContaining({ type: "bye" }));
+  // A channel hands its messages over in its own time.
+  await vi.waitFor(() =>
+    expect(heard).toContainEqual(expect.objectContaining({ type: "bye" })),
+  );
 
   // A solve timed here after that waits in the browser for the newer version.
   const asked = methods.length;

@@ -26,6 +26,7 @@ const PHONES = [
   [390, 844],
   [393, 852],
   [430, 932],
+  [480, 854],
 ] as const;
 const MANY = 2000;
 
@@ -84,16 +85,15 @@ for (const [width, height] of PHONES)
         for (const size of width === 390 ? [70, 100, 150] : [100]) {
           // WebKit draws them three times slower, and wraps them the same.
           const count = browserName === "webkit" || size !== 100 ? 400 : MANY;
-          const { drawn, reserved, most, off, smallest, worst } = await draw(
-            page,
-            event,
-            { size, count },
-          );
+          const { drawn, reserved, most, off, lone, smallest, worst } =
+            await draw(page, event, { size, count });
           const where = `${event} at ${size} %: ${worst}`;
           expect(drawn).toBe(count);
           expect(most, where).toBeLessThanOrEqual(reserved);
           expect(off, where).toBeLessThanOrEqual(1);
           expect(smallest, where).toBeGreaterThan(7);
+          // No move is left alone on the last line.
+          if (size === 100) expect(lone, event).toBe(0);
         }
       }
     });
@@ -118,6 +118,21 @@ test("on a computer the lines hold at every size of the letters", async ({
   }
 });
 
+// WebKit measured a line whose last two moves were kept together a quarter of a pixel too
+// short, and broke it in two: the time stood half a line lower for some scrambles.
+test("a scramble of one line on a computer stays on one", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const event of ["333", "333oh", "222"]) {
+    await open(page, event);
+    const { reserved, over, worst } = await draw(page, event, {
+      count: 400,
+      fitted: false,
+    });
+    expect(reserved, event).toBe(1);
+    expect(over, `${event}: ${worst}`).toBe(0);
+  }
+});
+
 test.describe("at 390 px", () => {
   test.use({
     viewport: { width: 390, height: 844 },
@@ -130,6 +145,19 @@ test.describe("at 390 px", () => {
   }) => {
     test.setTimeout(120_000);
     await page.route(/geistmono/, (route) => route.abort());
+    for (const event of EVENTS) {
+      await open(page, event);
+      const { reserved, most, off, worst } = await draw(page, event, {
+        count: 400,
+      });
+      expect(most, `${event}: ${worst}`).toBeLessThanOrEqual(reserved);
+      expect(off, `${event}: ${worst}`).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test("the lines hold with reduced motion", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.emulateMedia({ reducedMotion: "reduce" });
     for (const event of EVENTS) {
       await open(page, event);
       const { reserved, most, off, worst } = await draw(page, event, {

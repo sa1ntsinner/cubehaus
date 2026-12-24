@@ -1,3 +1,4 @@
+import type { SetupAsk } from "@cubehaus/algs/random-setup";
 import { formatTime } from "@cubehaus/core";
 import { type FaceLetter, holdingFaces } from "@cubehaus/cube/holding";
 import type { TrainerAttempt } from "@cubehaus/storage";
@@ -11,6 +12,7 @@ import {
 } from "react";
 import type { AppView } from "../app-state";
 import { goBack, nameHere, replaceRoute } from "../navigation";
+import { setups, setupUsed, useSetup } from "../scramble/setups";
 import { SetupLine } from "../screens/AlgChoice";
 import { Held } from "../screens/case-picture";
 import { isGrouped } from "../screens/grouped-sets";
@@ -22,19 +24,22 @@ import { trainerWords } from "../trainers/words";
 import {
   type CubeNow,
   cubeAfter,
+  cubeLost,
+  cubeMet,
   cubeNow,
+  cubeStill,
   cubeWas,
   holdWords,
   kindOfSet,
-  leaves,
   PlayPlate,
   seenAside,
   setUpWords,
   TryPane,
   toSolved,
+  useCubeAsked,
 } from "./Acts";
 import { AttemptFoot, useAttempt } from "./Attempt";
-import { caseNote, caseView } from "./algs";
+import { askFor, asScrambled, caseNote, caseView } from "./algs";
 import { StepTiles } from "./CrossPart";
 import { leftHere, markHere } from "./entry-keep";
 import { Glyph } from "./Glyph";
@@ -74,7 +79,7 @@ import {
 } from "./plan";
 import { type App, knowSet, readSets, type SetKnow } from "./read";
 import type { RunRoute } from "./routes";
-import { CaseStage, CrossStage, usePlay } from "./Stage";
+import { CaseStage, CrossStage, type Play, usePlay } from "./Stage";
 import { caseNameOf, firstCases, groupNameOf, titleOf } from "./sets";
 import { readStanding } from "./standing";
 import { type LearnWords, learnWords } from "./words";
@@ -157,7 +162,7 @@ export function Run({
   const [plan, setPlanned] = useState<Plan | null>(left?.plan ?? null);
   const [items, setItems] = useState<Item[]>(left?.items ?? []);
   const [done, setDone] = useState<readonly TrainerAttempt[]>(left?.done ?? []);
-  const [cube, setCube] = useState<CubeNow>(cubeNow);
+  const [cube, setCube] = useState<CubeNow>(cubeMet);
   const [before, setBefore] = useState<Before | null>(left?.before ?? null);
   const [skipped, setSkipped] = useState<readonly string[]>(
     left?.skipped ?? [],
@@ -288,7 +293,8 @@ export function Run({
     if (!before) return;
     setItems(before.items);
     setDone(before.done);
-    setCube(cubeWas(before.cube));
+    const [back] = before.items;
+    setCube(cubeWas(before.cube, back?.kind === "case" ? back.of.set : null));
     setRetold(before.attempt);
     // The place kept for the day goes back with it.
     answered.current = true;
@@ -315,6 +321,20 @@ export function Run({
     return () => window.removeEventListener("keydown", key);
   }, [takeBack]);
   const [now] = items;
+  // The scramble of the thing that comes next is made while this one is on the screen.
+  const next = items[1] ?? now;
+  useEffect(() => {
+    if (!plan || !next) return;
+    const ask =
+      next.kind === "cross"
+        ? crossAsk(next)
+        : askFor(
+            next.of.set,
+            next.c,
+            seenCase(next, knowNow(plan, next.of.set, done).fluent),
+          );
+    if (ask) setups().prepare(ask);
+  }, [plan, next, done]);
   const first = plan?.items[0];
   // F2L stands on the cross colour chosen on its page, in the set opened from it too.
   const drawn = now ?? first;
@@ -384,17 +404,24 @@ export function Run({
             done={done}
             cube={cube}
             retold={retold}
+            onAgain={() => setCube(cubeStill())}
             onTried={(attempt, left) => {
               answered.current = true;
               setBefore({ items, done, cube, attempt });
               setRetold(null);
               setDone([...done, attempt]);
-              setCube(attempt.missed ? cubeWas("mixed") : left);
+              setCube(
+                attempt.missed
+                  ? cubeLost(now.kind === "case" ? now.of.set : null)
+                  : left,
+              );
               setItems(after(items, !attempt.missed));
             }}
             onSkip={() => {
               // The miss before it can still be taken back, and the case comes with it.
               answered.current = true;
+              // Its scramble may be on the cube, unanswered.
+              setCube(cubeNow());
               setItems(items.slice(1));
               setSkipped([...skipped, now.key]);
             }}
@@ -489,6 +516,8 @@ type OneProps<I extends Item> = {
   paused: boolean;
   cube: CubeNow;
   retold: TrainerAttempt | null;
+  /** The case is asked for, perhaps not for the first time. */
+  onAgain(): void;
   /** `left` is how a right try leaves the cube. */
   onTried(attempt: TrainerAttempt, left: CubeNow): void;
   onSkip(): void;
@@ -542,6 +571,22 @@ function told(
 }
 
 const NO_CHOICES: AlgChoices = {};
+// An idea is taught the way its sentence tells it, whatever is chosen for the case.
+const choicesOf = (item: CaseItem) =>
+  item.idea ? NO_CHOICES : item.of.choices;
+const seenCase = (item: CaseItem, fluent: boolean) =>
+  caseView(
+    item.of.set,
+    item.c,
+    choicesOf(item),
+    (moves) => item.of.own.has(`${item.c.id}/${moves}`),
+    !fluent,
+  );
+const crossAsk = ({ task }: CrossItem): SetupAsk => ({
+  set: "cross",
+  moves: task.setup.join(" "),
+  algs: [task.solution.join(" ")],
+});
 function OneCase({
   app,
   view,
@@ -553,27 +598,24 @@ function OneCase({
   paused,
   cube,
   retold,
+  onAgain,
   onTried,
   onSkip,
 }: OneProps<CaseItem>) {
   const ru = words.language === "ru";
   const { of, c, lesson } = item;
   const { set } = of;
-  // An idea is taught the way its sentence tells it, whatever is chosen for the case.
-  const choices = item.idea ? NO_CHOICES : of.choices;
+  const choices = choicesOf(item);
   const now = knowNow(plan, set, done);
   const label = [caseNameOf(of.labels, c, words), caseNickname(set, c, ru)]
     .filter(Boolean)
     .join(" ");
-  const seen = caseView(
-    set,
-    c,
-    choices,
-    (moves) => of.own.has(`${c.id}/${moves}`),
-    !now.fluent,
-  );
-  const moves = toSolved(set, seen.setup, seen.moves);
-  const play = usePlay(item.key, moves.length, item.missed && !retold);
+  const seen = seenCase(item, now.fluent);
+  const ask = askFor(set, c, seen);
+  // An answer taken back was given over its own scramble.
+  const drawn = useSetup(retold ? null : ask, "");
+  const scramble = retold?.scramble ?? drawn.scramble;
+  const playing = useRef<Play | null>(null);
   const attempt = useAttempt({
     key: item.key,
     first: item.see ? "see" : "try",
@@ -583,12 +625,17 @@ function OneCase({
     missed: item.missed ?? false,
     answered: retold?.execMs,
     paused,
-    onPlay: play.play,
-    onStep: play.step,
-    onTry: play.stop,
-    onSee: play.play,
+    ready: scramble !== null || ask === null,
+    onPlay: () => playing.current?.play(),
+    onStep: (by) => playing.current?.step(by),
+    onTry: () => {
+      onAgain();
+      playing.current?.stop();
+    },
+    onSee: () => playing.current?.play(),
     onSkip: item.missed ? onSkip : undefined,
-    onSaid: (worked, ms) =>
+    onSaid: (worked, ms) => {
+      setupUsed();
       onTried(
         told(
           app,
@@ -597,29 +644,40 @@ function OneCase({
             caseId: c.id,
             ms,
             worked,
-            setup: seen.setup,
+            setup: scramble ?? "",
             before: now.tries,
           },
           retold,
           true,
           now.said.get(c.id)?.at,
         ),
-        cubeAfter(kind, leaves(set, seen.setup, moves)),
-      ),
+        cubeAfter(set, c.id, scramble ?? "", moves),
+      );
+    },
   });
+  // Shown, the case is as its list has it; tried, it is the scramble's.
+  useCubeAsked(set, attempt.act === "try" ? scramble : null);
+  const setup = (attempt.act === "try" && scramble) || seen.setup;
+  const moves = toSolved(set, setup, seen.moves);
+  const play = usePlay(item.key, moves.length, item.missed && !retold);
+  playing.current = play;
   const { colour } = trainerWords[ru ? "ru" : "en"];
   const holding = holdingFor(view.settings.holding, set, of.cross);
   const top = colour[holdingFaces(holding).U as FaceLetter];
   const note = caseNote(set, c, of.cases, choices, ru, top, !now.fluent);
-  const kind = kindOfSet(set);
+  const kind = kindOfSet(set, c.id);
   return (
     <>
       <div data-part="run-room" data-case-now={c.id}>
         <CaseStage
           set={set}
           c={c}
-          stickers={seen.stickers}
-          setup={seen.setup}
+          stickers={
+            setup === seen.setup
+              ? seen.stickers
+              : asScrambled(set, seen.stickers, setup)
+          }
+          setup={setup}
           moves={moves}
           play={play}
           asked={attempt.act === "try"}
@@ -632,7 +690,7 @@ function OneCase({
             right={item.need > 1 ? item.right : null}
             t={t}
             name={label}
-            say={setUpWords(t, kind, cube)}
+            say={setUpWords(t, set, c.id, cube)}
             hold={
               plan.hold || !now.fluent || seenAside(set)
                 ? holdWords(holding, t, set)
@@ -642,7 +700,8 @@ function OneCase({
             setup={
               <SetupLine
                 alone
-                setup={seen.setup}
+                setup={ask ? scramble : ""}
+                again={drawn.again}
                 words={words}
                 tabIndex={undefined}
               />
@@ -748,12 +807,14 @@ function OneCross({
   paused,
   cube,
   retold,
+  onAgain,
   onTried,
   onSkip,
 }: OneProps<CrossItem>) {
   const { step, task } = item;
   const play = usePlay(item.key, task.solution.length, item.missed && !retold);
-  const setup = task.setup.join(" ");
+  const drawn = useSetup(retold ? null : crossAsk(item), "");
+  const scramble = retold?.scramble ?? drawn.scramble;
   const now = knowNow(plan, CROSS_SET, done);
   const attempt = useAttempt({
     key: item.key,
@@ -764,12 +825,17 @@ function OneCross({
     missed: item.missed ?? false,
     answered: retold?.execMs,
     paused,
+    ready: scramble !== null,
     onPlay: play.play,
     onStep: play.step,
-    onTry: play.stop,
+    onTry: () => {
+      onAgain();
+      play.stop();
+    },
     onSee: play.play,
     onSkip: item.missed ? onSkip : undefined,
-    onSaid: (worked, ms) =>
+    onSaid: (worked, ms) => {
+      setupUsed();
       onTried(
         told(
           app,
@@ -778,25 +844,27 @@ function OneCross({
             caseId: step,
             ms,
             worked,
-            setup,
+            setup: scramble ?? "",
             before: now.tries,
           },
           retold,
           false,
         ),
-        // The cross is made again; over it the cube is as the set-up left it.
-        cubeAfter("cross", "made"),
-      ),
+        cubeAfter(null, step, scramble ?? "", task.solution),
+      );
+    },
   });
+  useCubeAsked(null, attempt.act === "try" ? scramble : null);
+  const setup = (attempt.act === "try" && scramble) || task.setup.join(" ");
   const moves = stepMoves(step);
   const bottom = holdingFaces(view.settings.holding).D as FaceLetter;
   const colour = trainerWords[words.language === "ru" ? "ru" : "en"].colour;
   const label = t.step(moves);
   return (
     <>
-      <div data-part="run-room" data-case-now={`${step}/${setup}`}>
+      <div data-part="run-room" data-case-now={item.key}>
         <CrossStage
-          setup={task.setup}
+          setup={setup}
           moves={task.solution}
           play={play}
           solved={attempt.stopped}
@@ -808,7 +876,7 @@ function OneCross({
             right={null}
             t={t}
             name={label}
-            say={setUpWords(t, "cross", cube)}
+            say={setUpWords(t, null, step, cube)}
             hold={
               plan.hold || !now.fluent
                 ? holdWords(view.settings.holding, t)
@@ -818,7 +886,8 @@ function OneCross({
             setup={
               <SetupLine
                 alone
-                setup={setup}
+                setup={scramble}
+                again={drawn.again}
                 words={words}
                 tabIndex={undefined}
               />

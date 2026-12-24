@@ -26,6 +26,13 @@ test("a result is said with its penalty in words a screen reader reads plainly",
   expect(spokenResult({ ...solve, event: "333fm", moves: 27 })).toBe("27");
 });
 
+test("a line's tip writes an older Russian day as the solve's window does", () => {
+  const at = new Date(2025, 10, 3, 8, 5).getTime();
+  expect(solveTip({ ...solve, startedAt: at }, textFor("ru"))).toBe(
+    "3 нояб. 2025, 08:05",
+  );
+});
+
 test("a line's tip says what its + or bracket stands for", () => {
   const words = textFor("en");
   const at = new Date(new Date().getFullYear(), 2, 3, 8, 5).getTime();

@@ -1035,3 +1035,87 @@ test.describe("small phone averages", () => {
       });
     });
 });
+
+for (const width of [320, 344, 360, 375, 390, 430])
+  for (const shares of [false, true])
+    test.describe(`the head at ${width} px${shares ? " with a share sheet" : ""}`, () => {
+      test.use({
+        viewport: { width, height: 640 },
+        hasTouch: true,
+        isMobile: true,
+      });
+      test("keeps its words clear of the icons at both ends", async ({
+        page,
+      }) => {
+        if (shares)
+          await page.addInitScript(() => {
+            Object.defineProperty(navigator, "share", {
+              configurable: true,
+              value: async () => {},
+            });
+          });
+        await page.goto("/?state=average-full&lang=ru");
+        await page.locator('[data-part="stats-now"] [data-slot="ao12"]').tap();
+        const win = averageWindow(page);
+        await expect(win.locator('[data-action="average-best"]')).toBeVisible();
+        await expect(win.locator('[data-action="share"]')).toHaveCount(
+          shares ? 1 : 0,
+        );
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        const words = await boxOf(part(page, "average-window-switch"));
+        const hands = await boxOf(part(page, "average-hands"));
+        const close = await boxOf(win.locator('[data-action="dialog-close"]'));
+        expect(words.x).toBeGreaterThanOrEqual(hands.x + hands.width);
+        expect(words.x + words.width).toBeLessThanOrEqual(close.x);
+      });
+
+      // From a solve the way back stands at the start, Copy and Share at the end.
+      test("keeps them clear of the way back to a solve too", async ({
+        page,
+      }) => {
+        if (shares)
+          await page.addInitScript(() => {
+            Object.defineProperty(navigator, "share", {
+              configurable: true,
+              value: async () => {},
+            });
+          });
+        await page.goto("/?state=average-full&lang=ru");
+        await tapNewestSolve(page);
+        await solveWindow(page)
+          .locator('[data-action="solve-average"][data-slot="ao12"]')
+          .tap();
+        const win = averageWindow(page);
+        await expect(win.locator('[data-action="average-best"]')).toBeVisible();
+        await expect(win.locator('[data-action="share"]')).toHaveCount(
+          shares ? 1 : 0,
+        );
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        const words = await boxOf(part(page, "average-window-switch"));
+        const hands = await boxOf(part(page, "average-hands"));
+        const back = win.locator('[data-look="back"]');
+        await expect(back).toHaveAccessibleName("Сборка");
+        // The chevron ends 11 px into its 16; a word, where there is one, ends the button.
+        const backEnd = await back.evaluate((element) => {
+          const word = element.querySelector('[data-part="back-word"]');
+          const box = element.getBoundingClientRect();
+          const seen = (word?.getBoundingClientRect().width ?? 0) > 1;
+          return seen ? box.right : box.left + 10 + 11;
+        });
+        expect(words.x).toBeGreaterThanOrEqual(backEnd);
+        expect(words.x + words.width).toBeLessThanOrEqual(hands.x);
+        // The first of them takes a press on its very edge.
+        expect(
+          await win
+            .locator('[data-action="average-current"]')
+            .evaluate((element) => {
+              const box = element.getBoundingClientRect();
+              const hit = document.elementFromPoint(
+                box.left + 3,
+                box.top + box.height / 2,
+              );
+              return hit?.closest("button") === element;
+            }),
+        ).toBe(true);
+      });
+    });

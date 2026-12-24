@@ -8,6 +8,7 @@ import { licensesPage } from "./scripts/licenses-page.mjs";
 import {
   headersFile,
   inlineScriptHashes,
+  plainPages,
   redirectsFile,
   siteHeaders,
 } from "./server/site";
@@ -25,23 +26,36 @@ function integrity(bytes: Buffer | string): string {
 // Safari keeps a site's icon under the icon's address for a long time and does not ask
 // for it again, so each address carries its file's hash: it changes only when the icon
 // does. The worker answers it from the same precached file (sw.ts ignores the query).
+// The public profile's page is written by the server and names its own (profile-page.ts).
+const withIconVersions = (html: string) =>
+  html.replace(
+    /(<link rel="(?:icon|apple-touch-icon)"[^>]* href="(?:\.?\/)?)([^"?/]+)"/g,
+    (_, before: string, file: string) => {
+      const bytes = readFileSync(new URL(`public/${file}`, import.meta.url));
+      const version = createHash("sha256")
+        .update(bytes)
+        .digest("hex")
+        .slice(0, 8);
+      return `${before}${file}?v=${version}"`;
+    },
+  );
+
 function iconVersions(): Plugin {
   return {
     name: "cubehaus-icon-versions",
-    transformIndexHtml: (html) =>
-      html.replace(
-        /(<link rel="(?:icon|apple-touch-icon)"[^>]* href="\.\/)([^"?]+)"/g,
-        (_, before: string, file: string) => {
-          const bytes = readFileSync(
-            new URL(`public/${file}`, import.meta.url),
-          );
-          const version = createHash("sha256")
-            .update(bytes)
-            .digest("hex")
-            .slice(0, 8);
-          return `${before}${file}?v=${version}"`;
-        },
-      ),
+    transformIndexHtml: withIconVersions,
+    // The plain pages are copied or emitted past Vite's HTML step: they get theirs in the
+    // written build, before offlinePrecache (order: "post") takes every file's hash.
+    writeBundle({ dir }) {
+      if (!dir) return;
+      for (const page of ["404", ...plainPages]) {
+        const path = join(dir, `${page}.html`);
+        const html = withIconVersions(readFileSync(path, "utf8"));
+        if (!/ href="\/?favicon\.svg\?v=/.test(html))
+          this.error(`${page}.html has no icon link to give a version to.`);
+        writeFileSync(path, html);
+      }
+    },
   };
 }
 

@@ -249,6 +249,8 @@ function HandLink({
       type="button"
       data-action="profile-copy"
       {...look}
+      // As wide saying it is done: it neither shrinks nor changes its line.
+      data-label={t.copyLink}
       onClick={() =>
         void copyText(linkOf(handle)).then((done) => {
           onCopied(done);
@@ -557,7 +559,12 @@ function ProfileEdit({ words, account, social, stats }: Props) {
         {me?.public && me.handle && !me.hidden && (
           <li data-part="profile-link">
             <a href={`/u/${me.handle}`} target="_blank" rel="noopener">
-              cubehaus.app/u/{me.handle}
+              {/* Too long for its row, it goes on after a slash, not inside a name. */}
+              cubehaus.app/
+              <wbr />
+              u/
+              <wbr />
+              {me.handle}
             </a>
             <HandLink
               handle={me.handle}

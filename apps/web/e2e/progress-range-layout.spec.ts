@@ -133,3 +133,33 @@ test("keyboard review skips missing singles at the edge and inside the range", a
   await step("ArrowRight", 357);
   await step("ArrowLeft", 355);
 });
+
+for (const width of [320, 360, 390])
+  test(`ru, ${width} px: the best hour and the best day stand clear of the choice beside them`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(
+      "/?state=progress-scopes&lang=ru&now=2026-11-22T12:00#/progress",
+    );
+    const when = page.locator('button[data-action="progress-when"]');
+    const fact = page.locator(
+      '[data-part="progress-panel"][data-chosen] [data-fact]',
+    );
+    for (const view of ["hours", "weekdays"]) {
+      await choose(when, view);
+      await expect(fact).toBeVisible();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const choice = await when.boundingBox();
+      const words = await fact.evaluate((element) =>
+        Math.min(
+          ...[...element.children].map(
+            (part) => part.getBoundingClientRect().left,
+          ),
+        ),
+      );
+      expect(words, view).toBeGreaterThanOrEqual(
+        (choice?.x ?? Number.POSITIVE_INFINITY) + (choice?.width ?? 0),
+      );
+    }
+  });

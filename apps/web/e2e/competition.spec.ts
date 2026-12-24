@@ -435,7 +435,8 @@ test.describe("a long round scramble", () => {
     await expect(page).toHaveURL(/#\/competition$/);
   });
 
-  for (const width of [320, 390])
+  // 480 and 520: the widths where the letters outgrow the block they stand in.
+  for (const width of [320, 390, 480, 520, 768])
     test(`at ${width} px in Russian a megaminx round keeps each of its seven lines on one row`, async ({
       page,
       browserName,
@@ -455,20 +456,22 @@ test.describe("a long round scramble", () => {
       await expect(
         scramble.locator('[data-action="scramble-read"]'),
       ).toBeVisible();
-      // Each move's row: seven lines are seven rows, none of them broken.
+      // Seven rows, and each is a whole line: ten turns and its U.
       await expect
         .poll(() =>
-          scramble.evaluate(
-            (block) =>
-              new Set(
-                [
-                  ...block.querySelectorAll(
-                    '[data-part="scramble-moves"] [data-n]',
-                  ),
-                ].map((move) => Math.round(move.getBoundingClientRect().top)),
-              ).size,
-          ),
+          scramble.evaluate((block) => {
+            const rows = new Map<number, string[]>();
+            for (const move of block.querySelectorAll(
+              '[data-part="scramble-moves"] [data-n]',
+            )) {
+              const top = Math.round(move.getBoundingClientRect().top);
+              rows.set(top, [...(rows.get(top) ?? []), move.textContent ?? ""]);
+            }
+            return [...rows.values()].map(
+              (row) => `${row.length} ${row.at(-1)?.trim().slice(0, 1)}`,
+            );
+          }),
         )
-        .toBe(7);
+        .toEqual(Array(7).fill("11 U"));
     });
 });

@@ -7,7 +7,7 @@ import {
   type Solve,
 } from "@cubehaus/core";
 import type { AppView } from "../app-state";
-import { dateFormat } from "../intl";
+import { dayAndTime } from "../intl";
 import type { Text } from "../text";
 
 export function formatFileResult(solve: Solve, precision: 2 | 3 = 2): string {
@@ -91,16 +91,7 @@ function writeTip(
   precision: 2 | 3,
 ): string {
   const lines = [
-    dateFormat(words.language === "en" ? "en-GB" : "ru", {
-      day: "numeric",
-      month: "short",
-      year:
-        new Date(solve.startedAt).getFullYear() === new Date().getFullYear()
-          ? undefined
-          : "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(new Date(solve.startedAt)),
+    dayAndTime(solve.startedAt, words.language === "en" ? "en-GB" : "ru"),
   ];
   if (solve.event === "333fm" || solve.event === "333mbf")
     return lines.join("\n");

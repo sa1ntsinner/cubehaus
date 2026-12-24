@@ -6,12 +6,14 @@ import type { Text } from "../text";
 import { inDesktopApp } from "./native";
 import {
   askPersistence,
-  type SafetyLine as Line,
+  type SafetyLine as Due,
   readPlatform,
-  safetyLine,
+  safetyLines,
   safetyMarks,
   wasWiped,
 } from "./safety";
+
+type Line = Due | "wiped";
 
 /**
  * The web's one quiet line about keeping the history (db/safety.ts): in the status line's
@@ -22,18 +24,27 @@ export function SafetyLine({
   view,
   words,
   idle,
+  standing,
   onLine,
 }: {
   app: AppState;
   view: AppView;
   words: Text;
   idle: boolean;
-  /** Whether this line has something to say this visit (the account's offer waits). */
+  /**
+   * On a phone, the kind of line that has its place on the screen, or null: every line due
+   * is there to be measured, and one out of sight does not count as said. Undefined
+   * elsewhere: the first one is shown.
+   */
+  standing: string | null | undefined;
+  /** Whether a line has been said this visit (the account's offer waits). */
   onLine?: (said: boolean) => void;
 }) {
   const web = !inPhoneApp() && !inDesktopApp();
   const open = web && view.dbState?.kind === "persistent";
-  const [line, setLine] = useState<Line | "wiped">(null);
+  const [lines, setLines] = useState<readonly Line[]>([]);
+  const [stood, setStood] = useState(false);
+  const none = lines.length === 0;
   const [total, setTotal] = useState<number | null>(null);
   const newest = view.rows[0]?.solve.id;
   const sessions = view.sessions.length;
@@ -69,7 +80,7 @@ export function SafetyLine({
         void app
           .trash()
           .then((entries) => {
-            if (wasWiped(1, 0, entries.length)) setLine("wiped");
+            if (wasWiped(1, 0, entries.length)) setLines(["wiped"]);
           })
           .catch(() => {});
         return;
@@ -80,11 +91,11 @@ export function SafetyLine({
 
   // Persistence is asked for once there is something to keep; then at most one line.
   useEffect(() => {
-    if (total === null || total === 0 || line !== null) return;
+    if (total === null || total === 0 || !none) return;
     let live = true;
     void askPersistence().then((persisted) => {
       if (!live) return;
-      const next = safetyLine({
+      const next = safetyLines({
         persisted,
         ...readPlatform(),
         solves: total,
@@ -93,35 +104,54 @@ export function SafetyLine({
         offeredAt: safetyMarks.offeredAt(),
         homeSaid: safetyMarks.homeSaid(),
       });
-      if (next === "home") safetyMarks.noteHome();
-      if (next === "copy") safetyMarks.noteOffered();
-      if (next) setLine(next);
+      if (next.length > 0) setLines(next);
     });
     return () => {
       live = false;
     };
-  }, [total, line]);
+  }, [total, none]);
 
   // A wipe is said until the first new solve; the others for this visit.
   useEffect(() => {
-    if (line === "wiped" && total !== null && total > 0) setLine(null);
-  }, [line, total]);
+    if (lines[0] === "wiped" && total !== null && total > 0) setLines([]);
+  }, [lines, total]);
 
-  const said = open && line !== null;
+  const inRow = standing === undefined;
+  const shown =
+    open && idle
+      ? (lines.find((line) => inRow || line === standing) ?? null)
+      : null;
+  useEffect(() => {
+    if (!shown) return;
+    // One line a visit: what waited behind it waits for another.
+    setLines((now) => (now.length > 1 ? [shown] : now));
+    setStood(true);
+    if (shown === "home") safetyMarks.noteHome();
+    if (shown === "copy") safetyMarks.noteOffered();
+  }, [shown]);
+
+  const said = open && !none && (inRow || stood);
   useEffect(() => onLine?.(said), [onLine, said]);
 
-  if (!open || !idle || line === null) return null;
+  // The account's offer, once it stands, keeps the place.
+  if (!open || !idle || standing === "account") return null;
   const t = words.safety;
-  return (
-    <p data-part="db-state" data-kind={line}>
+  const drawn = (line: Line, plate = line !== "wiped") => (
+    <p key={`${line}${plate}`} data-part="db-state" data-kind={line}>
       {line === "wiped" ? t.wiped : line === "home" ? t.home : t.copy}
-      {line !== "wiped" && (
+      {plate && (
         <>
           {" "}
-          <SaveCopy app={app} words={words} onSaved={() => setLine(null)} />
+          <SaveCopy app={app} words={words} onSaved={() => setLines([])} />
         </>
       )}
     </p>
+  );
+  if (inRow) return lines[0] ? drawn(lines[0]) : null;
+  // What the Home Screen hint asks for is in its words: on short ground they stand without
+  // the plate (a small iPhone inside Safari's bars, 2026-12-24).
+  return lines.map((line) =>
+    line === "home" ? [drawn(line), drawn(line, false)] : drawn(line),
   );
 }
 

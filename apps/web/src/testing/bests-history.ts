@@ -3,7 +3,8 @@ import type { Store } from "@cubehaus/storage";
 /**
  * One puzzle in three sessions, for the person's bests: the long session on the timer; a
  * short one of four quick solves taken in turns with five of its fastest; and an older one,
- * archived, that holds the best average of twelve. Counted as one row of solves the four
+ * archived, that holds the best average of twelve; and one of seven slower solves, each
+ * faster than the last, so its newest is its best. Counted as one row of solves the four
  * and the five would make averages nobody ever did.
  */
 export const bestsHistory: readonly {
@@ -45,15 +46,30 @@ export const bestsHistory: readonly {
         dnf: i >= 12,
       })),
     },
+    {
+      name: "Falling",
+      solves: Array.from({ length: 7 }, (_, i) => ({
+        at: start - 20 * 86_400_000 + i * minute,
+        timeMs: 20_000 - i * 1_000,
+      })),
+    },
   ];
 })();
 
-/** The bests of `bestsHistory`: 6.16 of Short, 8.45 and 10.86 of the timer's, 9.00 of Older. */
+/** The person's bests of `bestsHistory`, over its sessions: 6.16 of Short, 8.45 and 10.86 of the timer's, 9.00 of Older. */
 export const bestsOfHistory = {
   single: 6_160,
   ao5: 8_450,
   ao12: 9_000,
   ao100: 10_860,
+};
+
+/** The bests of each session of `bestsHistory` alone; the open one by its given name. */
+export const bestsOfSessions = {
+  open: { single: 6_310, ao5: 8_450, ao12: 10_475, ao100: 10_860 },
+  Short: { single: 6_160 },
+  Older: { single: 8_900, ao5: 8_967, ao12: 9_000 },
+  Falling: { single: 14_000, ao5: 16_000 },
 };
 
 /** Writes the history: its first session is `open`, the others are made. */

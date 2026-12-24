@@ -77,6 +77,12 @@ for (const size of [2, 6, 20]) {
       expect(started.host).toBe(1);
       expect(started.players[1]?.profile).toBe(true);
 
+      // The time stays where it was watched: waiting, running and stopped.
+      const clockTop = () =>
+        attempt
+          .locator("[data-clock]")
+          .evaluate((el) => el.getBoundingClientRect().top + scrollY);
+      const waiting = await clockTop();
       await attempt.locator("button[data-clock]").focus();
       await page.keyboard.down("Space");
       await expect(attempt).toHaveAttribute("data-phase", "ready");
@@ -84,7 +90,10 @@ for (const size of [2, 6, 20]) {
       await expect(attempt).toHaveAttribute("data-phase", "running");
       // The timer rejects stops less than 60 ms from release.
       await page.waitForTimeout(160);
+      expect(Math.abs((await clockTop()) - waiting)).toBeLessThanOrEqual(1);
       await page.keyboard.press("Space");
+      await expect(attempt.getByText("Screen or Space")).toBeVisible();
+      expect(Math.abs((await clockTop()) - waiting)).toBeLessThanOrEqual(1);
       let sent = 0;
       let disconnected = false;
       await page.route("**/api/rooms", async (route) => {

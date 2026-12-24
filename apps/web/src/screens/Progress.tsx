@@ -859,15 +859,20 @@ export function Progress({
   // What is asked for seldom waits behind the page's last line: the days, and the splits
   // and the cross colours of those who have them. Back from a drill it is open again.
   const [more, setMore] = useState(!!back);
-  // The line's best against the person's: a session's own is not the PB beside it.
-  const personal = details?.records.find(({ name }) => name === current?.name);
+  // The line's best against the person's: a session outside the folder or the selection
+  // may beat it, and the figure of how far the average is from it says so, once for the
+  // whole trend. An average that is that best has no such figure: the best on the line
+  // says it then. With one session on show there is nothing to say.
   const scopeBest =
     scope &&
-    personal &&
+    scope.kind !== "session" &&
     current?.record &&
-    personal.value < current.record.value
+    details?.beaten.some((name) => name === current.name)
       ? scope.kind
       : null;
+  const namedOver = current?.comparisons.some(
+    ({ key, delta }) => key === "best" && signed(delta).sign !== "same",
+  );
   const patterns = details?.coach && views && (
     <ProgressCoach
       coach={details.coach}
@@ -1249,7 +1254,9 @@ export function Progress({
                     labels={labels}
                     goal={aims ? target : null}
                     bestName={
-                      scopeBest ? labels.scopeBest[scopeBest] : undefined
+                      scopeBest && !namedOver
+                        ? labels.scopeBest[scopeBest]
+                        : undefined
                     }
                     onOpen={
                       app

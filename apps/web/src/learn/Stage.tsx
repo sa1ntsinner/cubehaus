@@ -193,6 +193,7 @@ export function CaseStage({
       data-part="case-stage"
       data-flat={flat && !moving ? "" : undefined}
       data-made={play.made || undefined}
+      data-big={bigSize(set)}
     >
       {flat && !moving ? (
         <KnowPicture
@@ -235,7 +236,7 @@ export function CrossStage({
   solved = false,
   label,
 }: {
-  setup: readonly string[];
+  setup: string;
   moves: readonly string[];
   play: Play;
   solved?: boolean;
@@ -245,7 +246,7 @@ export function CrossStage({
   return (
     <div data-part="case-stage" data-made={play.made || undefined}>
       <Moving
-        setup={setup.join(" ")}
+        setup={setup}
         moves={moves}
         made={made}
         playing={play.playing}

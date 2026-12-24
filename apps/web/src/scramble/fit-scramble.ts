@@ -18,6 +18,24 @@ export function fitScramble(line: HTMLElement): void {
   );
   line.style.removeProperty("--fit");
   if (!moves) return;
+  moves.removeAttribute("data-pair");
+  fitLines(line, moves);
+  // The last two then go down together (`move-pair`, design/timer.css), which takes no line
+  // more. Only there: in WebKit a pair that cannot part measures a quarter of a pixel short,
+  // and a scramble of one line broke into two for it.
+  if (loneMove(moves)) moves.setAttribute("data-pair", "");
+}
+
+/** Whether the last line of several holds one move alone (a pair of Square-1 with its slash). */
+export function loneMove(moves: HTMLElement): boolean {
+  const all = [...moves.querySelectorAll<HTMLElement>("[data-move]")].filter(
+    (move) => move.textContent !== "/",
+  );
+  const [before, last] = all.slice(-2).map((move) => move.offsetTop);
+  return before !== undefined && last !== undefined && last > before + 1;
+}
+
+function fitLines(line: HTMLElement, moves: HTMLElement): void {
   // Multi-Blind reserves nothing (`min-content`): every cube has its own line.
   const kept = Number.parseFloat(getComputedStyle(line).minHeight);
   if (!(kept > 0)) return;

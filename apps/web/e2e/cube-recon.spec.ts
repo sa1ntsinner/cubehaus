@@ -288,12 +288,24 @@ test("the picture follows the theme, the window's size and a closed window", asy
   });
   expect(await white()).not.toBe(dark);
   expect(await coloursDrawn(page)).toBeGreaterThan(3);
-  // Closed: the canvas is gone, and its hooks with it.
+  // Closed: the canvas is gone, and its hooks with it, in the same step.
+  await page.evaluate(() => {
+    const seen = window as unknown as { hooksAtTheEnd?: boolean };
+    new MutationObserver((_, watch) => {
+      if (document.querySelector('[data-part="cube-3d"]')) return;
+      watch.disconnect();
+      seen.hooksAtTheEnd = "__cube3d" in window;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
   await action(page, "dialog-close").click();
   await expect(cube(page)).toHaveCount(0);
-  expect(await page.evaluate(() => "__cube3d" in (window as object))).toBe(
-    false,
-  );
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as unknown as { hooksAtTheEnd?: boolean }).hooksAtTheEnd,
+      ),
+    )
+    .toBe(false);
 });
 
 test.describe("on a phone", () => {

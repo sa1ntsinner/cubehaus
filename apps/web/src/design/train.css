@@ -386,6 +386,26 @@ main[data-part="train"] [data-action="train-alg"] {
 main[data-part="train"] [data-part="train-setup"] {
   margin-block-start: var(--s3);
 }
+/* On its way: the lines it will take, so that nothing under it moves. */
+main[data-part="train"]
+  [data-part="train-table"]
+  [data-part="train-setup"][data-waiting] {
+  display: block;
+  min-height: calc(3 * 1.5 * var(--face) + 2 * var(--s2));
+  margin-block-end: 0;
+}
+/* None could be made: its words may take two lines on a small phone. */
+[data-part="no-scramble"] {
+  max-width: 100%;
+  min-height: 44px;
+  white-space: normal;
+  text-wrap: balance;
+}
+/* Forty turns and more (a big cube's) run on as text, smaller than the rows. */
+[data-part="train-setup"][data-long] [data-part="train-moves"] {
+  font-size: 0.87em;
+  text-wrap: pretty;
+}
 /* Over the star's column and the turn's: the setup has neither. */
 [data-part="train-setup-name"] {
   width: 0;
@@ -784,6 +804,13 @@ main[data-part="train"] [data-part="train-picture"] [data-part="case-diagram"] {
   font-size: clamp(20px, 5.6vw, 28px);
   line-height: 1.4;
 }
+/* Under a picture: nothing but the failure. Empty, it is heard and takes no gap. */
+[data-part="train-failed"] {
+  margin: 0;
+}
+[data-part="train-failed"]:empty {
+  position: absolute;
+}
 [data-part="train-scramble"][data-ready="false"] {
   font: 400 calc(15px * var(--ts, 1)) / 1.4 var(--font-ui);
   color: var(--dim);
@@ -836,6 +863,7 @@ main[data-part="train"] [data-part="train-picture"] [data-part="case-diagram"] {
     [data-part="train-show"],
     [data-part="train-picture"],
     [data-part="train-scramble"],
+    [data-part="train-failed"],
     [data-part="train-hint"]
   ),
 /* Split, waiting for the press that says the case is recognised: a picture stays in view

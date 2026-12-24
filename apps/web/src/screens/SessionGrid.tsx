@@ -625,7 +625,7 @@ export function SessionGrid({
       if (hasKeys()) focusTile.current = true;
       else sheet.focus({ preventScroll: true });
     };
-    const wanted = startIn === "list" && popoverScreen();
+    const wanted = popoverScreen();
     const plate = wanted ? sessionPlate() : null;
     if (plate || !wanted) {
       open(plate);

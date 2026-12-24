@@ -28,7 +28,10 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-part="notice"] {
+  [data-part="notice"],
+  main[data-touch-phone]
+    > [data-part="message-place"]
+    > [data-part="db-state"] {
     animation: none;
   }
 }
@@ -41,7 +44,8 @@
     [data-kind="memory"],
     [data-kind="copy"],
     [data-kind="home"],
-    [data-kind="account"]
+    [data-kind="account"],
+    [data-kind="invite"]
   )
 ) {
   display: flex;
@@ -289,6 +293,54 @@ main[data-touch-phone] > [data-part="message-place"] {
 main[data-touch-phone] > [data-part="message-place"] > [data-part="notice"] {
   max-width: 100%;
 }
+/* A line that stays (where the solves are kept) has the same place, its words over its
+   plates; without room it waits out of sight (StandingPlace). All that are due lie on one
+   another, so none changes another's size. */
+main[data-touch-phone] > [data-part="message-place"][data-standing] {
+  align-items: start;
+}
+main[data-touch-phone]
+  > [data-part="message-place"][data-standing]
+  > [data-part="db-state"] {
+  grid-area: 1 / 1;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 100%;
+}
+/* Never as wide as the words and a plate together: the plates always take their own row,
+   and the line reaches no further towards the pictures than its words do. */
+main[data-touch-phone]
+  > [data-part="message-place"][data-standing]
+  > [data-part="db-state"]:is(
+    [data-kind="copy"],
+    [data-kind="account"],
+    [data-kind="invite"]
+  ) {
+  max-width: min(100%, 23em);
+}
+main[data-touch-phone]
+  > [data-part="message-place"][data-standing]
+  > [data-stands] {
+  animation: notice-in 140ms ease;
+}
+main[data-touch-phone]
+  > [data-part="message-place"][data-standing]
+  > :not([data-stands]) {
+  visibility: hidden;
+}
+main[data-touch-phone]
+  > [data-part="message-place"][data-standing]
+  > [data-part="db-state"][data-kind="account"]
+  > span {
+  flex: 0 1 auto;
+}
+/* The narrowest phones: Russian words and the plate fit over the time. */
+@media (max-width: 359px) {
+  main[data-touch-phone] > [data-part="message-place"][data-standing] {
+    font-size: calc(14px * var(--ts, 1));
+    line-height: 18px;
+  }
+}
 /* While Undo is offered no other line stands with it (DESIGN.md section 18b). */
 main[data-touch-phone]:has(> footer [data-action="undo-delete"])
   > [data-part="message-place"] {
@@ -309,15 +361,38 @@ main[data-touch-phone][data-message-over-file]:has(
 @media (orientation: landscape) {
   main[data-touch-phone] > [data-part="message-place"] {
     grid-area: status;
-    inset: 0 var(--phone-message-side, 180px);
+    inset: 0 var(--phone-message-end, 180px) 0 var(--phone-message-start, 180px);
     align-content: center;
     font-size: calc(14px * var(--ts, 1));
     line-height: 18px;
+    /* Over the row it stands in: the session's cell reaches as far as the pictures, and
+       its empty end took every touch meant for a line's plate or cross. */
+    z-index: 1;
+  }
+  /* A line with its plate under it stands on the row's foot and grows up from there. */
+  main[data-touch-phone] > [data-part="message-place"][data-standing] {
+    /* As wide as the place whatever a line holds: one too wide for it is seen to be so,
+       and is not shown (StandingPlace). */
+    grid-template-columns: minmax(0, 1fr);
+    align-content: end;
+    align-items: end;
+  }
+  /* What just happened is always said, in the middle of the row: for those seconds a long
+     session's name ends 8 px before that place, so neither takes the other's touch. */
+  main[data-touch-phone]:has(> [data-part="message-place"]:not([data-standing]))
+    > footer
+    [data-action="session-switch"] {
+    max-width: 172px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   main[data-touch-phone] > [data-part="message-place"] {
     transition: none;
+  }
+  main[data-touch-phone]
+    > [data-part="message-place"][data-standing]
+    > [data-stands] {
+    animation: none;
   }
 }
 main[data-touch-phone] > footer > nav[data-phone-nav] {

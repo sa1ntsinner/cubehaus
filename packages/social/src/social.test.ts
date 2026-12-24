@@ -15,6 +15,7 @@ import {
 } from "./handle";
 import { liveStreak } from "./streak";
 import { checkedSummary, formatResult, withoutTimes } from "./summary";
+import { profileModel } from "./view";
 
 const day = 86_400_000;
 /** Noon on a local civil day, `back` days before 2026-06-15. */
@@ -369,4 +370,27 @@ test("the server keeps a summary only as it must be, and can strip its times", (
   // From ten minutes whole seconds, as the timer has it.
   expect(formatResult("555bf", 638_000)).toBe("10:38");
   expect(formatResult("555bf", 3_723_000, true)).toBe("1:02:03");
+});
+
+test("an achievement's Russian day is written as every other date is", () => {
+  const summary = checkedSummary({
+    ...socialStats({
+      series: [series("333", [[noon(0), 9_000]])],
+      trainer: { pll: 0, oll: 0 },
+      now,
+    }).summary,
+    ach: [["pll", Date.UTC(2026, 10, 3)]],
+  });
+  const profile = {
+    handle: "anna_cubes",
+    name: "Anna",
+    photo: null,
+    wcaId: null,
+    times: true,
+    summary,
+  };
+  const day = (language: "en" | "ru") =>
+    profileModel(profile, language, now).earned[0]?.date;
+  expect(day("ru")).toBe("3 нояб. 2026");
+  expect(day("en")).toBe("3 Nov 2026");
 });

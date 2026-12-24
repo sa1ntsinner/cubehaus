@@ -660,7 +660,6 @@ export function Rows({ rows, words }: { rows: Row[]; words: Text }) {
   const cells = useAlgCells(list, {
     signs: Math.max(2, ...all.flatMap(wordsOf).map((move) => move.length)),
     rows: rows.map((row) => wordsOf(row.moves).length).filter((n) => n > 0),
-    setups: [],
   });
   return (
     <ul ref={list} data-part="advice-lines" style={cells}>

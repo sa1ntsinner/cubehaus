@@ -13,8 +13,7 @@ test("a turn of the cube before the moves stands apart from them", () => {
 });
 
 test("a case's rows take as few lines as they can, in even halves", () => {
-  const at = (room: number, ...rows: number[]) =>
-    cellsIn(room, { rows, setups: [] });
+  const at = (room: number, ...rows: number[]) => cellsIn(room, { rows });
   expect(at(14, 7, 9, 13)).toBe(13);
   expect(at(12, 13, 13, 13)).toBe(7);
   // Never one or two moves alone under a full line.
@@ -36,10 +35,6 @@ test("the setup leaves no move alone under the cells of the rows", () => {
       expect(to).toBeLessThanOrEqual(cells);
       expect(n <= to || (n % to || to) >= 2, `${n} in ${cells}`).toBe(true);
     }
-});
-
-test("the setup in sight counts too", () => {
-  expect(cellsIn(12, { rows: [8, 8], setups: [9, 9] })).toBe(9);
 });
 
 test("the table reads the listed rows: a column for a held cube, the longest name", () => {

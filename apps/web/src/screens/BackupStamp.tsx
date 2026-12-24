@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { safetyMarks } from "../db/safety";
-import { dateFormat } from "../intl";
+import { dayAndTime } from "../intl";
 import { inPhoneApp, phoneCopyStatus, recoveryFile } from "../phone-app";
 import type { Text } from "../text";
 
@@ -69,10 +69,7 @@ export function BackupStamp({
           <>
             ·{" "}
             <time dateTime={new Date(valid).toISOString()}>
-              {dateFormat(words.locale, {
-                dateStyle: "medium",
-                timeStyle: "short",
-              }).format(valid)}
+              {dayAndTime(new Date(valid).getTime(), words.locale)}
             </time>
           </>
         )}

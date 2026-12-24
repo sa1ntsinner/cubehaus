@@ -193,3 +193,13 @@ describe("key engine", () => {
     }
   });
 });
+
+test("a key of the timer at rest works after a solve as it does before one", () => {
+  const before = ACTIONS.filter((action) => action.when.includes("idle"));
+  expect(before.length).toBeGreaterThan(0);
+  expect(
+    before
+      .filter((action) => !action.when.includes("stopped"))
+      .map((action) => action.id),
+  ).toEqual([]);
+});

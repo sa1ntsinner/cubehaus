@@ -1,3 +1,4 @@
+import { randomSetup } from "@cubehaus/algs/random-setup";
 import { loadTrainerSet } from "@cubehaus/algs/trainer";
 import { cubeState, isSolved } from "@cubehaus/cube";
 import { SOLVED_CROSS } from "@cubehaus/cube/cross";
@@ -15,15 +16,18 @@ import {
 import { trainerWords } from "../trainers/words";
 import {
   cubeAfter,
+  cubeAsked,
+  cubeLost,
+  cubeMet,
   cubeNow,
+  cubeStill,
   cubeWas,
   kindOfSet,
-  leaves,
   newLetters,
   setUpWords,
   toSolved,
 } from "./Acts";
-import { caseNote, caseView, lettersAfter } from "./algs";
+import { askFor, asScrambled, caseNote, caseView, lettersAfter } from "./algs";
 import { atLeast, crossAfter, drawStep } from "./cross-steps";
 import { everythingIn, findIn, withAlso } from "./exercise-list";
 import { casesNamed, loadNamed, lookOf } from "./find-cases";
@@ -174,6 +178,22 @@ test("a step of the cross is that many moves away, and its moves make the cross"
       expect(atLeast(crossAfter(setup), moves)).toBe(true);
       if (moves <= 4) expect(solution.join(" ")).not.toMatch(/B/);
     }
+  // Every cross that far is as likely as any other, not every run of turns: one with two
+  // ways back does not come twice as often. Three moves away without the back there are
+  // few enough to meet each of them.
+  const met = new Map<number, number>();
+  for (let i = 0; i < 6000; i++) {
+    const at = crossAfter(drawStep(3, rng).setup);
+    met.set(at, (met.get(at) ?? 0) + 1);
+  }
+  const mean = 6000 / met.size;
+  const spread = [...met.values()].reduce(
+    (sum, n) => sum + (n - mean) ** 2 / mean,
+    0,
+  );
+  // Chi-square on `met.size - 1` degrees: about the degrees themselves, six deviations up.
+  expect(met.size).toBeGreaterThan(600);
+  expect(spread).toBeLessThan(met.size + 6 * Math.sqrt(2 * met.size));
 });
 
 test("three tries in a row make a step understood, a word stands until a miss", () => {
@@ -797,23 +817,187 @@ test("a big cube's case is drawn as its set-up makes it, and after a try as it i
   }
 });
 
-test("a mixed top stays mixed under F2L, so a solved cube is not asked for again", () => {
-  cubeWas("solved");
-  // F2L 1 by itself leaves the cube as it was; F2L 2 mixes the top.
-  expect(cubeAfter("f2l", "solved")).toBe("solved");
-  expect(cubeAfter("f2l", "made")).toBe("made");
-  expect(cubeAfter("f2l", "solved")).toBe("made");
-  // A cross made is not two layers: F2L after it does not ask for them as if it were.
-  expect(cubeAfter("cross", "made")).toBe("cross");
-  expect(setUpWords(learnWords.en, "cross", "cross")).toMatch(/^Cross made/);
-  expect(setUpWords(learnWords.en, "f2l", "cross")).toMatch(/^Solve the first/);
-  // The last layer is set up on a cube solved for it.
-  expect(cubeAfter("pll", "solved")).toBe("solved");
-  expect(cubeNow()).toBe("solved");
-  cubeWas("mixed");
-  expect(cubeAfter("f2l", "solved")).toBe("made");
-  cubeWas("solved");
-  expect(leaves("pll", "", [])).toBe("solved");
+test("what a cube is after a try says whether the next case needs it whole", () => {
+  const says = (set: Parameters<typeof setUpWords>[1], id = "") =>
+    setUpWords(learnWords.en, set, id, cubeNow());
+  const after = (set: Parameters<typeof cubeAfter>[0], id = "") =>
+    cubeAfter(set, id, "R U", ["U'", "R"]);
+  const words = learnWords.en.setUp;
+  cubeWas({ size: 3, stands: "solved" });
+  for (const set of [null, "f2l", "oll", "pll", "cmll"] as const)
+    expect(says(set)).toBe(words.solved);
+
+  // A pair over two layers leaves the top as it was scrambled.
+  after("f2l-back");
+  expect(says("f2l")).toBe(words.f2l.made);
+  expect(says(null)).toBe(words.cross.made);
+  expect(says("oll")).toBe(words.whole);
+  // A cross made is not two layers.
+  after(null);
+  expect(says(null)).toBe(words.cross.made);
+  expect(says("f2l")).toBe(words.f2l.mixed);
+  // After an OLL another one can be set up as the cube is, a COLL or a PLL cannot.
+  after("oll");
+  for (const set of ["oll", "oh-oll", "vls", "ls-right"] as const)
+    expect(says(set)).toBe(words.asItIs);
+  expect(says("f2l")).toBe(words.f2l.made);
+  for (const set of ["coll", "cmll", "pll", "zbll"] as const)
+    expect(says(set)).toBe(words.whole);
+  after("coll");
+  for (const set of ["coll", "ollcp", "oll", "cmll", "sb"] as const)
+    expect(says(set)).toBe(words.asItIs);
+  after("cmll");
+  for (const set of ["coll", "oll", "pll"] as const)
+    expect(says(set)).toBe(words.whole);
+  expect(says("cmll")).toBe(words.asItIs);
+  // A PLL solves it, and a miss loses it.
+  after("pll");
+  expect(says("oll")).toBe(words.solved);
+  cubeLost("oll");
+  expect(says("oll")).toBe(words.whole);
+  expect(says("f2l")).toBe(words.f2l.mixed);
+  // Another puzzle is another cube.
+  expect(says("two-oll")).toBe(words.solved);
+  after("four-l2e");
+  expect(says("four-l2c")).toBe(words.asItIs);
+  expect(says("four-parity", "four-parity-flip")).toBe(words.whole);
+  after("four-parity", "four-parity-flip");
+  expect(says("four-parity", "four-parity-flip")).toBe(words.asItIs);
+  expect(says("four-parity", "four-parity-opp")).toBe(words.whole);
+  cubeWas({ size: 3, stands: "solved" });
+});
+
+test("a try left without an answer may have left its scramble on the cube", () => {
+  const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+  const says = () => setUpWords(learnWords.en, "oll", "", cubeNow());
+  const words = learnWords.en.setUp;
+  cubeWas({ size: 3, stands: "solved" });
+  cubeAsked("oll");
+  // Too soon for anybody to have made it.
+  now.mockReturnValue(3000);
+  expect(says()).toBe(words.solved);
+  cubeAsked("oll");
+  now.mockReturnValue(9000);
+  expect(says()).toBe(words.whole);
+  // Answered, the answer says how the cube stands.
+  cubeAsked("oll");
+  now.mockReturnValue(20_000);
+  cubeAfter("oll", "", "R U", ["U'", "R"]);
+  expect(says()).toBe(words.asItIs);
+  now.mockRestore();
+  cubeWas({ size: 3, stands: "solved" });
+});
+
+test("the cube is taken as it was left only where nothing else can have been made on it", () => {
+  const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+  const words = learnWords.en.setUp;
+  const says = (cube = cubeNow()) => setUpWords(learnWords.en, "oll", "", cube);
+  const right = () => cubeAfter("oll", "", "R U", ["U'", "R"]);
+  cubeWas({ size: 3, stands: "solved" });
+  // Another page came between, with scrambles of its own.
+  right();
+  expect(says()).toBe(words.asItIs);
+  expect(says(cubeMet())).toBe(words.whole);
+  // Shown and tried again, the scramble counts from the first time it was in sight.
+  right();
+  cubeAsked("oll");
+  now.mockReturnValue(3000);
+  expect(says(cubeStill())).toBe(words.asItIs);
+  cubeAsked("oll");
+  now.mockReturnValue(5500);
+  expect(says()).toBe(words.whole);
+  // The same case again, when its scramble may be on the cube already.
+  right();
+  cubeAsked("oll");
+  now.mockReturnValue(30_000);
+  expect(says(cubeStill())).toBe(words.whole);
+  // An answer taken back and then left: its scramble was made.
+  const was = right();
+  right();
+  cubeWas(was, "oll");
+  cubeAsked("oll");
+  expect(says()).toBe(words.whole);
+  now.mockRestore();
+  cubeWas({ size: 3, stands: "solved" });
+});
+
+test("a set-up asks for the case as the page shows it", async () => {
+  for (const set of ["pll", "oll", "f2l", "coll", "two-pbl"] as const)
+    for (const c of await loadPlainSet(set)) {
+      const seen = caseView(set, c, {}, undefined, true);
+      const ask = askFor(set, c, seen);
+      expect(ask?.moves, c.id).toBe(seen.setup);
+      expect(ask?.algs, c.id).toContain(seen.moves.join(" "));
+    }
+});
+
+test("an algorithm that ends with the cube held another way has set-ups to its case too", async () => {
+  const HOLDS = ["", "x", "x2", "x'", "z", "z'"].flatMap((a) =>
+    ["", "y", "y2", "y'"].map((b) => `${a} ${b}`.trim()),
+  );
+  const holdAfter = (moves: string) =>
+    HOLDS.find((hold) => {
+      const { U, F } = cubeState(3, `${moves} ${hold}`);
+      return U[4] === "U" && F[4] === "F";
+    });
+  const whole = (cells: readonly string[]) =>
+    cells.every((cell) => cell === cells[0]);
+  let seed = 5;
+  const rng = () => {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  };
+  let met = 0;
+  for (const set of [
+    "oll",
+    "pll",
+    "oh-oll",
+    "oh-oll-right",
+    "oh-pll",
+    "two-anti",
+  ] as const) {
+    const n = set === "two-anti" ? 2 : 3;
+    for (const c of await loadTrainerSet(set))
+      for (const alg of c.algs)
+        for (const learns of [false, true]) {
+          const seen = caseView(
+            set as "oll",
+            c,
+            { [`${set}/${c.id}`]: alg.moves },
+            undefined,
+            learns,
+          );
+          const ask = askFor(set as "oll", c, seen);
+          if (!ask || holdAfter(ask.moves) === "") continue;
+          met++;
+          const moves = seen.moves.join(" ");
+          for (let i = 0; i < 3; i++) {
+            const scramble = await randomSetup(ask, rng);
+            const end = cubeState(
+              n,
+              `${scramble} ${moves} ${holdAfter(moves)}`,
+            );
+            const said = `${set} ${c.label}: ${scramble}, then ${moves}`;
+            for (const side of ["F", "R", "B", "L"] as const)
+              if (n === 3) expect(whole(end[side].slice(3)), said).toBe(true);
+            expect(whole(end.D) && whole(end.U), said).toBe(true);
+          }
+        }
+  }
+  expect(met).toBeGreaterThan(8);
+}, 60_000);
+
+test("a case's picture takes the colours its scramble leaves", async () => {
+  // The same T, a quarter of the top further from solved.
+  const t = (await loadPlainSet("pll")).find((c) => c.label === "T");
+  if (!t) throw new Error("No T");
+  const { setup, stickers } = caseView("pll", t, {});
+  expect(asScrambled("pll", stickers, setup)).toBe(stickers);
+  const turned = asScrambled("pll", stickers, `U ${setup}`);
+  expect(turned).not.toBe(stickers);
+  expect([...turned].sort()).toEqual([...stickers].sort());
+  // An OLL says one colour of the top, whatever turn it ends with.
+  expect(asScrambled("oll", "UxU", "U")).toBe("UxU");
 });
 
 test("every line of the key list says on which screens it is true", () => {

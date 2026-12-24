@@ -234,8 +234,24 @@ main[data-part="progress"] > [role="alert"] {
   font-size: 15px;
   color: var(--dim);
 }
+/* A WCA row's name is longer than a home best's, so the time cannot start at a fixed
+   column: it ends on the home bests' decimal line (72 + 104 px) while there is room, and
+   keeps a gap from its name always. */
 [data-part="progress-official"] > div {
-  grid-template-columns: minmax(72px, max-content) minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--s3);
+}
+[data-part="progress-official"] dt {
+  flex: none;
+}
+[data-part="progress-official"] > div > dd {
+  flex: none;
+  margin-inline-start: auto;
+}
+[data-part="progress-official"] > div::after {
+  content: "";
+  flex: 0 1 calc(100% - 176px - var(--s3));
 }
 :is([data-part="progress-pbs"], [data-part="progress-official"]) dd {
   margin: 0;
@@ -591,6 +607,16 @@ main[data-part="progress"] h2 {
   position: absolute;
   inset: 0 0 auto auto;
   min-height: 40px;
+  /* What the choice leaves: a fact too long for it breaks before its word. */
+  max-width: calc(100% - 144px);
+}
+[data-part="progress-panel"][data-chosen] [data-fact] {
+  text-align: end;
+  text-wrap: wrap;
+  line-height: 20px;
+  & > * {
+    white-space: nowrap;
+  }
 }
 
 /* The header's line of facts: the chart's own numbers. */
@@ -1100,6 +1126,8 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
   margin: var(--s3) 0 0;
   font-size: 15px;
   line-height: 1.5;
+  /* A figure ends the sentence: it is not left alone on a line of its own. */
+  text-wrap: pretty;
   color: var(--dim);
 }
 
@@ -1126,6 +1154,7 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
   max-width: 44ch;
 }
 [data-part="progress-blank"] [data-part="progress-empty"] {
+  text-wrap: balance;
   font-size: 20px;
   line-height: 1.4;
   color: var(--ink);

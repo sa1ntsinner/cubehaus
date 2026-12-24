@@ -75,6 +75,7 @@ export const CAL_TOP = 14;
 export type ProfileModel = {
   title: string;
   monogram: string;
+  /** The line under the name; none where the handle is the title already. */
   handle: string | null;
   wcaId: string | null;
   streak: Streak;
@@ -182,14 +183,8 @@ export function profileModel(
       earned.push({
         id,
         name,
-        // 10 авг 2026, not «10 авг. 2026 г.».
-        date:
-          at > 0
-            ? date
-                .format(at)
-                .replace(/\s*г\.$/, "")
-                .replace(".", "")
-            : null,
+        // 10 авг. 2026, without the «г.» of the platform.
+        date: at > 0 ? date.format(at).replace(/\s*г\.$/, "") : null,
       });
   }
   const barrierColumns = statColumns
@@ -245,7 +240,7 @@ export function profileModel(
   return {
     title: profile.name || (profile.handle ? `@${profile.handle}` : ""),
     monogram: monogram(profile.name, profile.handle),
-    handle: profile.handle,
+    handle: profile.name ? profile.handle : null,
     wcaId: profile.wcaId,
     streak,
     slots,

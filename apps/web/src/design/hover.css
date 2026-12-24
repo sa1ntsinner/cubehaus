@@ -42,7 +42,6 @@
   [data-part="tr-links"] a,
   [data-part="keys-help-tour"] > button,
   [data-part="account-row"] > a,
-  [data-part="tour-foot"] button,
   [data-part="account-form"]
     > [data-part="account-links"]
     > button:not([data-look]),
@@ -89,7 +88,6 @@
   [data-part="tr-links"] a,
   [data-part="keys-help-tour"] > button,
   [data-part="account-row"] > a,
-  [data-part="tour-foot"] button,
   [data-part="account-form"]
     > [data-part="account-links"]
     > button:not([data-look]),
@@ -147,7 +145,6 @@
     [data-part="tr-links"] a,
     [data-part="keys-help-tour"] > button,
     [data-part="account-row"] > a,
-    [data-part="tour-foot"] button,
     [data-part="account-form"]
       > [data-part="account-links"]
       > button:not([data-look]),
@@ -196,7 +193,6 @@
     [data-part="tr-links"] a,
     [data-part="keys-help-tour"] > button,
     [data-part="account-row"] > a,
-    [data-part="tour-foot"] button,
     [data-part="account-form"]
       > [data-part="account-links"]
       > button:not([data-look]),
@@ -245,7 +241,7 @@ dialog[data-layout="grid"]
 /* A word that already has its own padding (the tour's foot, the sign-in form's links)
    is its plate's width. */
 :is(
-  [data-part="tour-foot"] button,
+  [data-part="tour-foot"] [data-action="tour-skip"],
   [data-part="account-form"] > [data-part="account-links"] > button
 ) {
   --plate-out: 0px;

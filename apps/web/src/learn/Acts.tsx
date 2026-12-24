@@ -4,6 +4,7 @@ import { type FaceLetter, holdingFaces } from "@cubehaus/cube/holding";
 import {
   Fragment,
   type ReactNode,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -150,46 +151,141 @@ export const newLetters = (
   ),
 ];
 
-/** How the last try left the cube: whole, its two layers made, only its cross, or lost. */
-export type CubeNow = "solved" | "made" | "cross" | "mixed";
+type Size = 2 | 3 | 4 | 5;
+const sizeOf = (set: TrainSet | null): Size =>
+  set === null ? 3 : isTwo(set) ? 2 : (bigSize(set) ?? 3);
+/** One pair of the top turned over, OLL parity: the one parity case that leaves a PLL. */
+export const isFlip = (id: string) => id === "four-parity-flip";
+
+/**
+ * How much of a cube stands. A scramble leaves its case on a cube of which no more is
+ * made than the case leaves open: an OLL's is as good after the last OLL as on a solved
+ * cube, since it says nothing of where the top's pieces are.
+ */
+type Stands =
+  | "solved"
+  | "cross"
+  | "two"
+  | "top"
+  | "corners"
+  | "blocks"
+  | "blockCorners"
+  | "faces"
+  | "centres"
+  | "edges"
+  | "flip"
+  | "mixed";
+const HOLDS: Partial<Record<Stands, readonly Stands[]>> = {
+  two: ["cross", "blocks"],
+  top: ["cross", "two", "blocks"],
+  corners: ["cross", "two", "top", "blocks", "blockCorners"],
+  blockCorners: ["blocks"],
+  edges: ["centres"],
+  flip: ["centres", "edges"],
+};
+/** What a set's case is made from, and what a right try comes back to. */
+const standsFor = (set: TrainSet | null, id = ""): Stands => {
+  if (set === null) return "cross";
+  if (keepsTurn(set)) return "two";
+  if (/^((oh-)?oll|ls-|vls)/.test(set))
+    return set === "ollcp" ? "corners" : "top";
+  if (set === "coll") return "corners";
+  if (set === "cmll") return "blockCorners";
+  if (set === "sb") return "blocks";
+  if (set === "two-oll") return "faces";
+  if (/-l2c$/.test(set)) return "centres";
+  if (/-l2e$/.test(set)) return "edges";
+  return isFlip(id) ? "flip" : "solved";
+};
+
+/** The cube in the hands: which one, and how much of it stands. */
+export type CubeNow = { size: Size; stands: Stands };
 /** The set-up and then the moves, on a solved cube: is it solved again, the top turned? */
-export function leaves(
+function solvedBy(
   set: TrainSet | null,
   setup: string,
   moves: readonly string[],
-): CubeNow {
-  const size = set === null ? 3 : isTwo(set) ? 2 : (bigSize(set) ?? 3);
+): boolean {
+  const size = sizeOf(set);
   try {
     const end = cubeState(size, [setup, ...moves].filter(Boolean).join(" "));
     return ["", "U", "U2", "U'"].some((turn) =>
       isSolved(turn ? cubeState(size, turn, end) : end),
-    )
-      ? "solved"
-      : "made";
+    );
   } catch {
-    return "made";
+    return false;
   }
 }
 
 /**
- * How the person's cube stands now, as long as the app is open: over a set's end, into
- * the next one and onto a case's own page. An F2L case or a cross made on a cube whose
- * top was mixed already leaves it mixed, however its own moves end; for the last layer
- * the cube was solved first, so what the moves leave is all there is.
+ * How the person's cube stands now, while one page of cases is open. Anywhere else other
+ * scrambles are shown, so a page that opens knows nothing of it (`cubeMet`).
  */
-let held: CubeNow = "solved";
-export const cubeNow = (): CubeNow => held;
-export function cubeAfter(kind: Kind, left: CubeNow): CubeNow {
-  const lower = kind === "cross" || kind === "f2l";
-  const now = lower && left === "solved" && held !== "solved" ? "made" : left;
-  held = kind === "cross" && now === "made" ? "cross" : now;
+let held: CubeNow = { size: 3, stands: "solved" };
+/** The set of a scramble shown in a try that nobody has answered yet. */
+let asked: { set: TrainSet | null; at: number } | null = null;
+/** Nobody makes a scramble in less. */
+const MADE_MS = 4000;
+/**
+ * From here on the scramble may be on the cube, whether or not the try is answered: shown
+ * and tried again, it counts from the first time.
+ */
+export const cubeAsked = (set: TrainSet | null) => {
+  asked ??= { set, at: performance.now() };
+};
+/** `trying` is the scramble on the screen, where the person may make it. */
+export function useCubeAsked(set: TrainSet | null, trying: string | null) {
+  useEffect(() => {
+    if (trying) cubeAsked(set);
+  }, [set, trying]);
+}
+/** The same case tried again: its scramble may be on the cube by now. */
+export function cubeStill(): CubeNow {
+  if (asked && performance.now() - asked.at >= MADE_MS) cubeLost(asked.set);
   return held;
 }
-/** The answer was taken back, and the cube with it. */
-export function cubeWas(was: CubeNow): CubeNow {
+/** After a try left without an answer there is no saying either. */
+export function cubeNow(): CubeNow {
+  cubeStill();
+  asked = null;
+  return held;
+}
+/** A page of cases opens: whatever came before it may have left another scramble. */
+export function cubeMet(): CubeNow {
+  if (cubeNow().stands !== "solved") held = { ...held, stands: "mixed" };
+  return held;
+}
+/** After a right try. */
+export function cubeAfter(
+  set: TrainSet | null,
+  id: string,
+  setup: string,
+  moves: readonly string[],
+): CubeNow {
+  const size = sizeOf(set);
+  // On a cube that was not solved before, moves that would solve one leave it as it was.
+  const whole = held.size !== size || held.stands === "solved";
+  const made = standsFor(set, id);
+  held = {
+    size,
+    stands:
+      made !== "solved" && whole && solvedBy(set, setup, moves)
+        ? "solved"
+        : made,
+  };
+  asked = null;
+  return held;
+}
+/** The answer was taken back, and the cube with it: the set `tried` was made on it since. */
+export function cubeWas(was: CubeNow, tried?: TrainSet | null): CubeNow {
+  asked =
+    tried === undefined ? null : { set: tried, at: Number.NEGATIVE_INFINITY };
   held = was;
   return held;
 }
+/** After a miss there is no saying. */
+export const cubeLost = (set: TrainSet | null): CubeNow =>
+  cubeWas({ size: sizeOf(set), stands: "mixed" });
 
 /** The corners of the last layer are home when each side shows one colour at its four. */
 const cornersHome = (cube: CubeState): boolean =>
@@ -250,9 +346,10 @@ const COMES_TO: Partial<Record<TrainSet, Kind>> = {
   sb: "block",
   "four-parity": "pll",
 };
-export const kindOfSet = (set: TrainSet): Kind =>
-  COMES_TO[set] ??
-  (keepsTurn(set)
+export const kindOfSet = (set: TrainSet, id = ""): Kind =>
+  isFlip(id) ? "oll" : (COMES_TO[set] ?? kindByName(set));
+const kindByName = (set: TrainSet): Kind =>
+  keepsTurn(set)
     ? "f2l"
     : /^(coll|cmll|ollcp)$/.test(set)
       ? "corners"
@@ -264,15 +361,23 @@ export const kindOfSet = (set: TrainSet): Kind =>
             ? "centres"
             : /l2e$/.test(set)
               ? "edges"
-              : "rest");
+              : "rest";
 /** What to do before the case can be tried, true for the cube as it is now. */
-export const setUpWords = (t: LearnWords, kind: Kind, cube: CubeNow): string =>
-  cube === "solved"
-    ? t.setUp.solved
-    : t.setUp[kind === "cross" || kind === "f2l" ? kind : "rest"][
-        // Two layers are not asked for of somebody who has just made a cross.
-        cube === "cross" ? (kind === "cross" ? "made" : "mixed") : cube
-      ];
+export function setUpWords(
+  t: LearnWords,
+  set: TrainSet | null,
+  id: string,
+  cube: CubeNow,
+): string {
+  // Another cube was in the hands last: of this one nothing is known, so it starts whole.
+  const stands = cube.size === sizeOf(set) ? cube.stands : "solved";
+  if (stands === "solved") return t.setUp.solved;
+  const from = standsFor(set, id);
+  const ready = stands === from || (HOLDS[stands]?.includes(from) ?? false);
+  if (from === "cross" || from === "two")
+    return t.setUp[from === "two" ? "f2l" : "cross"][ready ? "made" : "mixed"];
+  return ready ? t.setUp.asItIs : t.setUp.whole;
+}
 
 /** The two sides a slot's picture shows, left and right: another corner than the front right. */
 const SEEN = { fl: ["L", "F"], bl: ["B", "L"], br: ["R", "B"] } as const;

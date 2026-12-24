@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<title>cubehaus</title>
+<!-- Cut for 16 px (use below 20 px). One pixel is 64 units: the seams are 1 pixel, the single sticker 3, window, roof sticker and door 2 pixels wide.
+     The wall over the bottom row is one piece. -->
+<path d="M140.8 428.2L755.3 120.9M755.3 364.2L883.2 428.2" fill="none" stroke="currentColor" stroke-width="128" stroke-linecap="round"/>
+<g fill="currentColor">
+  <path fill-rule="evenodd" d="M192 560A25.6 25.6 0 0 1 206.2 537.1L574.5 353A32 32 0 0 1 620.8 381.6V438.6L817.8 537.1A25.6 25.6 0 0 1 832 560V681.6A22.4 22.4 0 0 1 809.6 704H214.4A22.4 22.4 0 0 1 192 681.6ZM320 512V640H448V512Z"/>
+  <rect x="192" y="768" width="192" height="192" rx="22.4"/>
+  <path d="M448 790.4A22.4 22.4 0 0 1 470.4 768H809.6A22.4 22.4 0 0 1 832 790.4V937.6A22.4 22.4 0 0 1 809.6 960H640V832H512V960H470.4A22.4 22.4 0 0 1 448 937.6Z"/>
+  <rect x="192" y="64" width="128" height="128" rx="16"/>
+</g>
+</svg>

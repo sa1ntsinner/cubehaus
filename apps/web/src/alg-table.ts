@@ -1,6 +1,5 @@
 import { startOf, type TrainerCaseData, yFoldOf } from "@cubehaus/algs/trainer";
 import { algRows } from "./alg-list";
-import { caseSetup } from "./alg-setup";
 
 export { cellsIn } from "./alg-cells";
 
@@ -16,8 +15,6 @@ export type AlgTable = {
   signs: number;
   /** How many cells the rows take. */
   rows: readonly number[];
-  /** And the setups over them, one of which is in sight. */
-  setups: readonly number[];
 };
 
 const isTurn = (move: string | undefined) => /^[xyz]/.test(move ?? "");
@@ -46,20 +43,14 @@ export function algTable(
     : [];
   const parts = listed.map((alg) => algParts(startOf(alg, yFoldOf(set)).moves));
   const held = parts.some((row) => row.held !== "");
-  const setups = listed.map((alg) =>
-    caseSetup(set, c, alg, (one) => own(one.moves)),
-  );
   return {
     held,
     signs: Math.max(
       2,
-      ...[...c.algs.map((alg) => alg.moves), ...setups]
-        .flatMap((moves) => moves.split(" "))
+      ...c.algs
+        .flatMap((alg) => alg.moves.split(" "))
         .map((move) => move.length),
     ),
     rows: parts.map((row) => row.body.length),
-    setups: setups
-      .map((moves) => moves.split(" ").filter(Boolean).length)
-      .filter((n) => n > 0),
   };
 }

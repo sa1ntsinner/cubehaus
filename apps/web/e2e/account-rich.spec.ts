@@ -309,3 +309,101 @@ test("a picture that cannot be had shows its service's mark or the first letter,
     );
   expect(empty).toBe(0);
 });
+
+test("the profile's own link goes on after a slash, never inside the name", async ({
+  page,
+}) => {
+  for (const { width, height } of sizes)
+    for (const lang of ["en", "ru"]) {
+      await page.setViewportSize({ width, height });
+      await page.goto(`/?account-fixture=rich&lang=${lang}#/profile/edit`);
+      const link = page.locator('[data-part="profile-link"] a');
+      await expect(link).toHaveText(/^cubehaus\.app\/u\/\w+$/);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      // The fixture's name, and one as long as a name may be.
+      for (const handle of ["anna_cubes", "speedcuber_moscow_26"]) {
+        const { lines, past, under } = await link.evaluate(
+          (element, handle) => {
+            const text = element.lastChild as Text;
+            text.data = handle;
+            const name = document.createRange();
+            name.selectNodeContents(text);
+            const row = element.parentElement as HTMLElement;
+            const words = name.getBoundingClientRect();
+            const button = (
+              element.nextElementSibling as HTMLElement
+            ).getBoundingClientRect();
+            return {
+              lines: new Set(
+                [...name.getClientRects()].map(({ top }) => Math.round(top)),
+              ).size,
+              past: row.scrollWidth - row.clientWidth,
+              under:
+                words.right > button.left &&
+                words.bottom > button.top &&
+                words.top < button.bottom,
+            };
+          },
+          handle,
+        );
+        expect(lines, `${handle} ${width} ${lang}`).toBe(1);
+        expect(past, `${handle} ${width} ${lang}`).toBeLessThanOrEqual(0);
+        expect(under, `${handle} ${width} ${lang}`).toBe(false);
+      }
+    }
+});
+
+test("Copy link keeps its width and its line while it says it is done", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async () => {} },
+    }),
+  );
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/?account-fixture=rich&lang=ru#/profile/edit");
+  const copy = page.locator('[data-action="profile-copy"]');
+  await expect(copy).toHaveText("Копировать ссылку");
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const before = await copy.boundingBox();
+  await copy.click();
+  await expect(copy).toHaveText("Скопировано");
+  const after = await copy.boundingBox();
+  expect(Math.abs((after?.width ?? 0) - (before?.width ?? 0))).toBeLessThan(1);
+  expect(Math.abs((after?.y ?? 0) - (before?.y ?? 0))).toBeLessThan(1);
+});
+
+test("a long name in People takes a second line before it is cut", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/?account-fixture=rich&lang=en#/people");
+  const names = page.locator('[data-part="people-name"]');
+  await expect(names.nth(1)).toHaveText("Lena Schwarzenberger-Hoffmann");
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const cut = await names.evaluateAll((all) =>
+    all
+      .filter(
+        (name) =>
+          name.scrollWidth > name.clientWidth + 1 ||
+          name.scrollHeight > name.clientHeight + 1,
+      )
+      .map((name) => name.textContent),
+  );
+  expect(cut).toEqual([]);
+  // The name keeps clear of the best under it and the streak beside it.
+  const [name, best, streak] = await Promise.all(
+    ["people-name", "people-pb", "people-streak"].map((part) =>
+      page
+        .locator('[data-part="people"] li')
+        .nth(1)
+        .locator(`[data-part="${part}"]`)
+        .boundingBox(),
+    ),
+  );
+  if (!name || !best || !streak) throw new Error("A part of the row is gone");
+  expect(name.y + name.height).toBeLessThanOrEqual(best.y + 0.5);
+  expect(name.x + name.width).toBeLessThanOrEqual(streak.x);
+});

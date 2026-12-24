@@ -21,6 +21,7 @@ import { evenCells, useAlgCells } from "../alg-cells";
 import { lineOf, oneOfEachLine, startIn } from "../alg-line";
 import { algRows } from "../alg-list";
 import type { AlgTable } from "../alg-table";
+import { NoScramble } from "../scramble/NoScramble";
 import type { Text } from "../text";
 import { type AlgChoices, myAlg, type TrainSet } from "../train-state";
 import "../design/safe-area.css";
@@ -236,8 +237,12 @@ export function SetupLine({
   words,
   tabIndex,
   alone = false,
+  again = null,
 }: {
-  setup: string;
+  /** Null while it is on its way: its place is kept. */
+  setup: string | null;
+  /** None could be made: what asks for it anew. */
+  again?: (() => void) | null;
   words: Text;
   tabIndex: number | undefined;
   /** On its own under what it is for, not a row of the table: words in the middle. */
@@ -249,8 +254,24 @@ export function SetupLine({
     const gone = setTimeout(() => setCopied(null), COPIED_MS);
     return () => clearTimeout(gone);
   }, [copied]);
-  if (!setup) return null;
+  if (setup === null)
+    return (
+      <p
+        data-part="train-setup"
+        data-waiting=""
+        data-alone={alone ? "" : undefined}
+        role="status"
+      >
+        {again ? (
+          <NoScramble words={words} again={again} />
+        ) : (
+          <span>{words.train.preparing}</span>
+        )}
+      </p>
+    );
   const done = copied === setup;
+  // A big cube's: in the cells of the rows it would take the whole screen.
+  const long = setup.split(" ").length > 30;
   return (
     <button
       type="button"
@@ -258,6 +279,7 @@ export function SetupLine({
       data-action="train-setup"
       data-value={setup}
       data-alone={alone ? "" : undefined}
+      data-long={long ? "" : undefined}
       tabIndex={tabIndex}
       onClick={() =>
         void navigator.clipboard.writeText(setup).then(
@@ -272,7 +294,7 @@ export function SetupLine({
         <span data-part="train-setup-name">{words.train.setup}</span>
       )}
       <span data-part="train-alg">
-        {alone ? (
+        {alone || long ? (
           <span data-part="train-moves">{setup}</span>
         ) : (
           <>

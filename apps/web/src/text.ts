@@ -511,6 +511,7 @@ const en = {
     setup: "Setup",
     defaultAlg: "Default",
     preparing: "// preparing a scramble",
+    noScramble: "Could not make a scramble. Try again",
     recognition: "recognition",
     median: "median",
     // A case's own figures in Learn, one line once it has an attempt.
@@ -589,14 +590,13 @@ const en = {
     },
     /** The best average and the target, named on the trend where they stand. */
     bestMark: (value: string) => `best ${value}`,
-    /** The same where the PB lies outside what the line shows: whose best it is. */
+    /** The same where it is not the PB and no figure over the line says whose it is. */
     scopeBest: {
-      session: "session best",
       folder: "folder best",
       selection: "best of these",
     },
+    /** How far off the line's best is, where the PB lies outside what the line shows. */
     fromScopeBest: {
-      session: "from session best",
       folder: "from folder best",
       selection: "from the best of these",
     },
@@ -1928,6 +1928,7 @@ const ru: Text = {
     setup: "Сетап",
     defaultAlg: "Основной",
     preparing: "// готовлю скрамбл",
+    noScramble: "Не удалось сделать скрамбл. Ещё раз",
     recognition: "узнавание",
     median: "медиана",
     usual: "медиана",
@@ -1997,12 +1998,10 @@ const ru: Text = {
     },
     bestMark: (value: string) => `лучшее ${value}`,
     scopeBest: {
-      session: "лучшее в сессии",
       folder: "лучшее в папке",
       selection: "лучшее из этих",
     },
     fromScopeBest: {
-      session: "от лучшего в сессии",
       folder: "от лучшего в папке",
       selection: "от лучшего из этих",
     },

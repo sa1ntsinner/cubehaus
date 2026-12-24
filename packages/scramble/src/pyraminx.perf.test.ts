@@ -1,11 +1,6 @@
 import { puzzles } from "cubing/puzzles";
-import { randomScrambleForEvent } from "cubing/scramble";
 import { expect, test } from "vitest";
-import {
-  createPyraminxSolver,
-  type PyraminxMoves,
-  splitPyraminx,
-} from "./pyraminx";
+import { createPyraminxSolver, type PyraminxMoves } from "./pyraminx";
 
 /** The least CPU time, in ms, one run of `work` took over `runs` runs. */
 function cpuBestOf(runs: number, work: () => unknown) {
@@ -34,12 +29,10 @@ test("the slowest of 200 eleven-move searches takes under 50 ms of CPU", async (
   const solver = createPyraminxSolver(moves);
   let slowest = 0;
   for (let i = 0; i < 200; i++) {
-    const { main } = splitPyraminx(
-      (await randomScrambleForEvent("pyram")).toString(),
-    );
+    const { state } = solver.randomState();
     slowest = Math.max(
       slowest,
-      cpuBestOf(3, () => solver.elevenMoves(solver.stateOf(main))),
+      cpuBestOf(3, () => solver.elevenMoves(state)),
     );
   }
   console.info(`slowest 11-move search: ${slowest.toFixed(1)} ms of CPU`);

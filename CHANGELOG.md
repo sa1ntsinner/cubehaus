@@ -2,10 +2,17 @@
 
 ## Unreleased
 
+- cubehaus has a new icon: a house built of cube stickers, and the one missing from the window sits on the roof as the chimney. It is the same on the phone, on the computer and in the browser's tab.
+- The invitation to sign in no longer lies on the scramble: it stands on free ground by the time, or waits when there is none. The timer asks you to sign in once a visit, never twice at the same time.
+- On a phone on its side, the buttons of a line at the foot of the timer, such as Sign in and its cross, answer a tap.
+- The PBs on Progress are those of what is on show: one session shows its own bests, a folder or several sessions theirs. Your bests over all sessions are on your profile.
+- On Progress a WCA time stands clear of its name and in one column with your own bests.
 - Algorithms and Practice are one place, Practice. It opens on the solve itself: cross, F2L, OLL and PLL, each coloured in as far as you know it, with one button for the next step. The button stays in the part you are in until you know it: open F2L first and it leads you to F2L, not back to the cross. On a computer the part you choose stands open beside the cube.
 - F2L starts with three ideas: put a pair in, join it, take a stuck piece out. Each is a cube that moves, one sentence and a try on your own cube. The cross starts three moves away and grows to six, then with your eyes closed. OLL and PLL say what they are and begin with ten and six short cases.
 - Every case is New, Learning or Known, the same on every screen. Trying it moves it along, a miss brings it back to Learning, and you can tap the word yourself. The words over a set show only those cases, and the button then goes over just them. A whole set, or only the first ten of OLL and six of PLL, can be marked at once from its foot, and undone until you mark something else.
 - A case plays its moves on its own picture, with the letter being turned lit; press a letter to stop there. Try it gives you the set-up for the cube as you left it and asks whether it worked. The clock waits until you have done the case once.
+- The set-up for a case is always a real random scramble, a new one every time, that leaves exactly that case: in lessons, on a case's page, in the cross and in every exercise, 2x2, 4x4 and 5x5 included. It used to be, in places, an algorithm backwards, so you could read the answer off it.
+- When a scramble cannot be made in Practice, every exercise says so and has a button to try again. On a phone the drill's Start becomes that button, and F2L no longer waits for ever when its cases did not load.
 - When a try does not work, the same case is shown again and you try it again. A wrong answer can be taken back.
 - The button runs a short set that ends by itself: what you are learning, then at most two new cases. It tells you what became of each and what comes next. Leave a lesson half done and it goes on where you were.
 - If you are already fast, Practice opens on your three worst cases, the set you are learning and the exercises you use most, each in its own place. Hold the Practice picture under the timer, or press Shift Q, and the three worst start at once. While you are still learning, Practice has a Weak cases button as soon as some of your cases are slow or go wrong.
@@ -62,7 +69,7 @@
 - 4×4 and 5×5 cases are drawn as their set-up makes them, and after a try the picture shows the finished centres, edges or top.
 - One-handed PLLs that end with the cube held on its side are written to their last turn.
 - A ZBLL opened from its list has the colours of the cube its set-up makes.
-- Each algorithm of 4×4's OLL parity has the set-up it takes back.
+- The set-up of 4×4's OLL parity leaves what the algorithm you chose solves.
 - On the smallest phone the clock and the time stand whole over the buttons on a case's own page, a try opens at its top, and after it the moves stand under the name of the case.
 - After marking many cases at once the answer and its Undo are in sight.
 - On a wide window the pages of ZBLL, OLLCP and VLS keep one left edge, down to the ways to get faster.
@@ -145,11 +152,11 @@
 - 2×2: the sets for a swapped bottom layer are called EG-1 and EG-2, and their cases and CLL's have the names cubers use: Sune, Anti-Sune, Pi, U, L, T, H. What you learnt and chose there stays.
 - 2×2 Anti-CLL is a set of its own: every EG-2 case solved with the CLL algorithm you know and R2 F2 R2 after it. Change your CLL algorithm and the Anti-CLL one changes with it. Each case says how much longer it is than EG-2.
 - Blindfolded scrambles no longer end on a turn that the wide turns after it undo, such as L Rw' on a 3x3x3 or Lw 3Rw' on a 5x5x5. A 4x4x4 scramble no longer turns the same layers twice in a row, which happened now and then. Every state and orientation stays as likely as before.
-- Your bests for an event are now counted the same way everywhere: an average is solves in a row inside one session, and solves made in a drill (an easy cross, a set case, a cube left one step from solved) do not count. A best, a badge or a barrier that rested on an average across two sessions or on drill solves may get worse or go. The profile others see and Progress now show the same numbers.
+- Your bests for an event are now counted the same way everywhere: an average is solves in a row inside one session, and solves made in a drill (an easy cross, a set case, a cube left one step from solved) do not count. A best, a badge or a barrier that rested on an average across two sessions or on drill solves may get worse or go. The profile others see and Progress now count by the same rule.
 - The parts of a solve add up to its time to the last digit, in the solve, the reconstruction and Progress.
 - A case has one usual time: the median Results shows is what its own page shows too.
 - Days in a row are counted in one place, beside the flame. The plan's own run is called the plan streak.
-- When a session's best average is not your PB, the trend says "session best".
+- When the best average of a folder is not your PB, the trend says "folder best".
 - The profile has sub-11 and the other whole seconds from 18 to 10 as barriers on 3x3x3 and one-handed, writes a ten-minute result in whole seconds as the timer does, and its tables share their columns.
 - When the history cannot be opened, the ways out are buttons and the scramble picture no longer covers the message on a small phone.
 - What's shown in Settings has its three groups named, and backups keep each on one line.
@@ -176,6 +183,30 @@
 - Multi-Blind is entered on one plate: attempted, solved, time.
 - The list of F2L cases no longer closes by itself while the trainer is still loading, and Predict no longer swaps its first case after a reload.
 - On a tablet, Save backup is in reach again when the app asks for it.
+- The Support page says where things are now: Find in Practice, Share under a case, the timer and the smart cube in Settings, the trash among the sessions.
+- A Pyraminx scramble is there at once. Now and then one took several seconds.
+- P shows or hides the scramble picture after a solve too, not only before the first one.
+- A Megaminx scramble in a competition keeps each of its seven lines on one row on windows between a phone's and a tablet's width too.
+- In GNOME Web and other WebKit browsers on Linux, the spoken 8 and 12 seconds of inspection are said on time, and the metronome knows which click you hear.
+- With a folder or several sessions on show, Progress says whose best it is once: beside the gap to it, or on the line when the newest average is that best.
+- With the sets and exercises off, Q and Shift Q are no longer listed under Keyboard shortcuts and among the commands, where they did nothing.
+- Appearance no longer puts Timer layout, What's shown and Sizes under the heading Buttons under the timer.
+- With Reduce motion on, the solve list opens at its full height and on the newest solve. It could open low, on the oldest ones.
+- In the Archive, Trash starts where the sessions do. On the narrowest phones the question of where to move solves is read whole.
+- What's shown offers the switch for the Practice button only while the sets and exercises are on: with them off it did nothing.
+- A profile's address breaks after a slash on a narrow phone, never inside the name.
+- The tour's buttons stay on its card in Russian on a small phone and on a phone on its side; Next ran off the screen. On a computer the word on Next can be read under the pointer.
+- On a computer the picture of the scramble no longer runs under the time or the averages: a Megaminx time past a minute covered it, and in a small window other wide pictures reached ao5.
+- On a phone, the two words at the top of the average window no longer run under Copy, Share and the way back.
+- On a phone, a profile's bests keep Megaminx, Pyraminx and Square-1 clear of their times, and a person without a name is called by the handle once.
+- In a room the time stays in its place when you stop. The line under the scramble that said how it was timed pushed it down; it now stands under the time.
+- A long profile name in Russian no longer runs under Copy link; the button takes the next line.
+- In Russian on the smallest phones, the fastest hour on Progress no longer lies over the choice beside it.
+- On a phone, a message under the scramble's picture no longer reaches into it: the time moves up to give it room.
+- In Russian every date is written the same way: 3 нояб. 2026, with the point and without г., on the timer, in averages, on Progress, in backups and under achievements.
+- A long scramble on the timer no longer ends on a line of one move.
+- A long name in People goes on to a second line before it is cut.
+- On a phone the line that says your solves are kept only in this browser no longer pushes the picture and the averages up. It stands over the time, and waits when there is no room.
 
 ## 1.0.5
 

@@ -1,7 +1,12 @@
 import { cubeState } from "@cubehaus/cube";
 import type { Locator } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { inspectionOff, sessionButton, spaceStarts } from "./helpers";
+import {
+  inspectionOff,
+  keyboardSolve,
+  sessionButton,
+  spaceStarts,
+} from "./helpers";
 
 const part = (name: string) => `[data-part="${name}"]`;
 const picture = part("scramble-picture");
@@ -36,6 +41,20 @@ test("P hides and restores the picture across reloads", async ({ page }) => {
   await page.reload();
   await expect(sessionButton(page)).toBeEnabled();
   await expect(page.locator(scramble)).toHaveAttribute("data-ready", "true");
+  await expect(figure).toHaveCount(0);
+  await page.keyboard.press("KeyP");
+  await expect(figure.locator("svg")).toBeVisible();
+});
+
+test("P works after a solve as before one", async ({ page }) => {
+  await page.goto("/");
+  await expect(sessionButton(page)).toBeEnabled();
+  const figure = page.locator(picture);
+  await expect(figure.locator("svg")).toBeVisible();
+  await keyboardSolve(page);
+  // Keys are ignored for 200 ms after a stop, so a bounce cannot act.
+  await page.waitForTimeout(250);
+  await page.keyboard.press("KeyP");
   await expect(figure).toHaveCount(0);
   await page.keyboard.press("KeyP");
   await expect(figure.locator("svg")).toBeVisible();
@@ -347,3 +366,70 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     }
   });
 }
+
+test("on a computer the picture of a wide puzzle stands clear of a time past a minute and its averages", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const near: string[] = [];
+  for (const [width, height] of [
+    [1440, 900],
+    [1280, 720],
+    [1512, 860],
+    [1024, 768],
+    [1920, 1080],
+    [700, 900],
+    [760, 700],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const event of ["minx", "fto", "clock", "sq1", "777"]) {
+      await page.goto("about:blank");
+      await page.goto(`/?state=event-${event}&rows=30&final=72340&lang=en`);
+      const drawing = page.locator(picture).locator("svg").first();
+      await expect(drawing).toBeVisible();
+      const time = page.locator('main > output[data-part="time"]');
+      await page.keyboard.press("Digit2");
+      await expect(time).toHaveText("1:14.34+");
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      // The figures themselves: the line's box is taller than they are.
+      const ink = await time.evaluate((output) => {
+        const style = getComputedStyle(output);
+        const canvas = document.createElement("canvas").getContext("2d");
+        if (!canvas) throw new Error("no canvas");
+        canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        const figures = canvas.measureText("0123456789");
+        const line = document.createRange();
+        line.selectNodeContents(output);
+        const mark = document.createElement("span");
+        mark.style.cssText = "display: inline-block; width: 0; height: 0";
+        const left =
+          line.getBoundingClientRect().left -
+          canvas.measureText("1").actualBoundingBoxLeft;
+        output.append(mark);
+        const baseline = mark.getBoundingClientRect().bottom;
+        mark.remove();
+        return { left, bottom: baseline + figures.actualBoundingBoxDescent };
+      });
+      const averages = await page.locator(part("stats-now")).evaluate((row) => {
+        const words = document.createRange();
+        words.selectNodeContents(row);
+        const { left, bottom } = words.getBoundingClientRect();
+        return { left, bottom };
+      });
+      const drawn = await drawing.boundingBox();
+      if (!drawn) throw new Error("no picture");
+      for (const [name, text] of [
+        ["time", ink],
+        ["averages", averages],
+      ] as const) {
+        const across = Math.round(drawn.x + drawn.width - text.left);
+        const down = Math.round(text.bottom - drawn.y);
+        if (across > 0 && down > 0)
+          near.push(
+            `${event} ${width}×${height}, ${name}: ${across} by ${down}`,
+          );
+      }
+    }
+  }
+  expect(near).toEqual([]);
+});

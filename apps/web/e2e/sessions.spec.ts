@@ -612,6 +612,87 @@ test("a sheet opened in the archive before the sessions load stays there", async
   await expect.poll(() => layoutRows(page)).toEqual(["Clock", "Pyraminx 2025"]);
 });
 
+for (const width of [390, 1440])
+  test(`at ${width} px the archive's way to the trash starts where its sessions do`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/?state=switch-archive&lang=en");
+    const trash = page.locator('[data-action="switch-view"][data-id="trash"]');
+    await expect(trash).toBeVisible();
+    const left = async (locator: Locator) => (await locator.boundingBox())?.x;
+    expect(await left(trash)).toBeCloseTo(
+      (await left(part(page, "switch-grid"))) as number,
+      0,
+    );
+  });
+
+for (const width of [390, 1440])
+  test(`at ${width} px an archived session says its count of solves`, async ({
+    browser,
+  }) => {
+    const phone = width === 390;
+    const context = await browser.newContext({
+      viewport: { width, height: 844 },
+      ...(phone && { hasTouch: true, isMobile: true }),
+    });
+    const page = await context.newPage();
+    await page.goto("/?state=switch-archive&lang=en");
+    const figures = part(page, "switch-grid").locator(
+      'li[data-tile="session"] [data-part="switch-figures"]',
+    );
+    await expect(figures).toHaveCount(2);
+    for (const index of [0, 1]) {
+      await expect(figures.nth(index)).toBeVisible();
+      await expect(figures.nth(index)).toHaveText(/^\d+ solves?$/);
+    }
+    await context.close();
+  });
+
+test.describe("on the narrowest phone", () => {
+  test.use({
+    viewport: { width: 320, height: 568 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test("the question of where to move solves is read whole", async ({
+    page,
+  }) => {
+    for (const lang of ["en", "ru"]) {
+      await page.goto(`/?state=move&lang=${lang}`);
+      const query = part(page, "switch-query");
+      await expect(query).toBeVisible();
+      const room = await query.evaluate(async (input: HTMLInputElement) => {
+        // Three are chosen here; a dozen takes a figure more.
+        const line = document.createElement("span");
+        line.textContent = input.placeholder
+          .replace("3 сборки", "12 сборок")
+          .replace("3 ", "12 ");
+        line.style.cssText = "position: absolute; white-space: nowrap";
+        input.after(line);
+        const { fontFamily, fontSize, fontWeight, letterSpacing } =
+          getComputedStyle(input);
+        Object.assign(line.style, {
+          fontFamily,
+          fontSize,
+          fontWeight,
+          letterSpacing,
+          width: "max-content",
+        });
+        await document.fonts.load(
+          `${fontWeight} ${fontSize} ${fontFamily}`,
+          line.textContent,
+        );
+        const { width } = line.getBoundingClientRect();
+        line.remove();
+        return input.clientWidth - width;
+      });
+      expect(room, lang).toBeGreaterThanOrEqual(0);
+    }
+  });
+});
+
 test("the archive opens on its sessions after a reload, and leaves only once emptied there", async ({
   page,
 }) => {

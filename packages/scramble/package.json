@@ -8,6 +8,8 @@
     ".": "./src/index.ts",
     "./cubing": "./src/cubing.ts",
     "./training": "./src/training.ts",
+    "./setup": "./src/setup.ts",
+    "./state": "./src/training-state.ts",
     "./last-layer": "./src/last-layer-cases.ts",
     "./last-layer-state": "./src/last-layer.ts",
     "./f2l": "./src/f2l.ts",

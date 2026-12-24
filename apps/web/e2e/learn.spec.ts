@@ -1,3 +1,4 @@
+import { cubeState } from "@cubehaus/cube";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
@@ -6,6 +7,14 @@ import { expect, test } from "./fixtures";
  * to do, from the first day to a fast solver's, by touch on a phone and from the keys on a
  * desktop.
  */
+/** Seventeen to twenty-two turns of the six sides, as a scramble of the timer is. */
+const ORDINARY = /^([UDLRFB][2']? ){16,21}[UDLRFB][2']?$/;
+const twoLayers = (moves: string) => {
+  const cube = cubeState(3, moves);
+  return (["F", "R", "B", "L"] as const).every((side) =>
+    cube[side].slice(3).every((cell) => cell === side),
+  );
+};
 const at = (state: string, hash = "", language = "en") =>
   `/?state=${state}&algorithms=1&lang=${language}&theme=dark${hash}`;
 const part = (page: Page, name: string) =>
@@ -146,10 +155,12 @@ test.describe("on a phone", () => {
     );
     // Her cube: how to set the case up, with the picture still there.
     await action(page, "case-try").click();
-    await expect(action(page, "train-setup")).toHaveAttribute(
-      "data-value",
-      "F R' F' R",
-    );
+    // An ordinary scramble, and the moves she was shown solve the pair after it.
+    const setup = action(page, "train-setup");
+    await expect(setup).toHaveAttribute("data-value", ORDINARY);
+    expect(
+      twoLayers(`${await setup.getAttribute("data-value")} U R U' R'`),
+    ).toBe(true);
     await expect(part(page, "case-stage")).toBeVisible();
     await action(page, "case-done").click();
     await expect(part(page, "try-moves")).toHaveText("U R U' R'");
@@ -279,9 +290,21 @@ test.describe("on a phone", () => {
         await drawn('[data-part="train-case"] [data-part="case-stage"]'),
       ).toEqual(listed);
       await action(page, "case-try").click();
-      expect(
-        await drawn('[data-part="train-case"] [data-part="case-stage"]'),
-      ).toEqual(listed);
+      await expect(
+        page.locator('[data-action="train-setup"][data-value]'),
+      ).toBeVisible();
+      // On the cube the scramble left, the same case: at most the top stands turned, which
+      // passes every side's colour on to the next one.
+      const tried = await drawn(
+        '[data-part="train-case"] [data-part="case-stage"]',
+      );
+      const turned = [0, 1, 2, 3].map((by) =>
+        listed.map((fill) => {
+          const side = "FRBL".indexOf(fill?.at(-2) ?? "");
+          return side < 0 ? fill : `var(--pz-${"FRBL"[(side + by) % 4]})`;
+        }),
+      );
+      expect(turned).toContainEqual(tried);
       // Back from the try is the case, and from the case its list.
       await action(page, "train-case-close").click();
       await expect(action(page, "case-try")).toBeVisible();
@@ -421,7 +444,8 @@ test.describe("from the keys", () => {
     await page.goto(at("learn-fast", "#/trainers"));
     await expect(go(page)).toHaveText("Practise Y, Aa, Jb");
     await page.keyboard.press("Enter");
-    await expect(action(page, "case-start")).toBeVisible();
+    // Nothing to start before the scramble is there.
+    await expect(action(page, "case-start")).toBeEnabled();
     // Held and let go, as on the timer; then pressed to stop, and once more: it worked.
     await page.keyboard.down("Space");
     await page.waitForTimeout(700);
@@ -433,7 +457,7 @@ test.describe("from the keys", () => {
     const first = await part(page, "try-moves").textContent();
     await page.waitForTimeout(400);
     await page.keyboard.press("Space");
-    await expect(action(page, "case-start")).toBeVisible();
+    await expect(action(page, "case-start")).toBeEnabled();
     await page.keyboard.press("Enter");
     await page.waitForTimeout(150);
     await page.keyboard.press("Space");

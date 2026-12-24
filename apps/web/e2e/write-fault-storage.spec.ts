@@ -75,8 +75,10 @@ test("a page closed inside the write's window keeps the solve", async ({
   await page.goto("/?dbWrite=unanswered");
   await expectPersistent(page);
   const id = await solveShown(page);
-  await page.close();
+  // A blank page stays open: WebKit on Linux quits with the last page of a profile kept on
+  // disk (e2e/fixtures.ts), and there would be no browser left to look in.
   const next = await context.newPage();
+  await page.close();
   await next.goto("/");
   await expectPersistent(next);
   await expect(solves(next)).toHaveCount(1);

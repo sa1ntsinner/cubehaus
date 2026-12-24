@@ -4,11 +4,11 @@ import {
   type TrainerCaseData,
   trainerSet,
 } from "@cubehaus/algs";
-import { slotAlg, turnScramble } from "@cubehaus/algs/trainer";
+import { randomSetup } from "@cubehaus/algs/random-setup";
+import { turnScramble } from "@cubehaus/algs/trainer";
 import { type CubeState, cubeState } from "@cubehaus/cube";
-import { generateTraining } from "@cubehaus/scramble/training";
 import { describe, expect, it } from "vitest";
-import { plainCaseId, plainSet } from "./train-state";
+import { caseSetup } from "./alg-setup";
 
 // A drill's scramble as the trainer shows it (Train.tsx: the set's scramble turned for a
 // colour), played on a solved cube with our own sticker model. The scramble is written for
@@ -153,15 +153,18 @@ function finishes(
   return false;
 }
 
-const slotOf = (set: SetId) =>
-  set === "f2l-left"
-    ? "fl"
-    : set === "f2l-back"
-      ? "br"
-      : set === "f2l-back-left"
-        ? "bl"
-        : null;
-
+const drawn = (set: SetId | "ollcp", c: TrainerCaseData) => {
+  const [alg] = c.algs;
+  if (!alg) throw new Error(`${c.id} has no algorithm`);
+  return randomSetup(
+    {
+      set,
+      moves: caseSetup(set, c, alg, () => false),
+      algs: c.algs.map((one) => one.moves),
+    },
+    Math.random,
+  );
+};
 /** Each case's main algorithm and a drill scramble, as the trainer makes them. */
 async function casesOf(
   set: SetId,
@@ -171,33 +174,12 @@ async function casesOf(
       ? lastSlotSet(set)
       : trainerSet(set);
   const out: { id: string; scramble: string; alg: string }[] = [];
-  for (const c of data) {
-    const alg = c.algs[0]?.moves ?? "";
-    // The 2×2's, CMLL's and the big cubes' scrambles ship with the data: every one.
-    if (set.startsWith("two-") || set === "cmll") {
-      out.push({ id: c.id, scramble: c.scrambles?.[0] ?? "", alg });
-      continue;
-    }
-    if (big(set)) {
-      for (const scramble of c.scrambles ?? [])
-        out.push({ id: c.id, scramble, alg });
-      continue;
-    }
-    const slot = slotOf(set);
-    // A one-handed set drills PLL's or OLL's own cases, as the trainer asks for them.
-    const made = await generateTraining(
-      {
-        kind: (slot ? "f2l" : plainSet(set)) as "pll",
-        caseIds: [slot ? `f2l-${c.id.slice(-4)}` : plainCaseId(set, c.id)],
-      },
-      Math.random,
-    );
+  for (const c of data)
     out.push({
       id: c.id,
-      scramble: slot ? slotAlg(made.scramble, slot) : made.scramble,
-      alg,
+      scramble: await drawn(set, c),
+      alg: c.algs[0]?.moves ?? "",
     });
-  }
   return out;
 }
 
@@ -222,7 +204,7 @@ it("ollcp: every case", async () => {
   const { loadOllcp } = await import("@cubehaus/algs/ollcp");
   const failed: string[] = [];
   for (const [index, c] of (await loadOllcp()).entries()) {
-    const shown = turnScramble(c.scrambles[0] ?? "", index % 4);
+    const shown = turnScramble(await drawn("ollcp", c), index % 4);
     if (!finishes(shown, c.algs[0]?.moves ?? "", 3, corners)) failed.push(c.id);
   }
   expect(failed.slice(0, 5)).toEqual([]);

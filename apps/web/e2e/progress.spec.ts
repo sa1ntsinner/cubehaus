@@ -568,6 +568,32 @@ test("Patterns gives a figure and a clause a line, opens its chart, and says whe
   ).toContainText("Для закономерностей нужно 100 сборок без DNF.");
 });
 
+test("the line about too few solves never ends in a figure alone on its line", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const lang of ["en", "ru"]) {
+    await page.goto("about:blank");
+    await page.goto(
+      `/?state=progress-bests&now=2026-11-22T12:00&lang=${lang}#/progress`,
+    );
+    const line = page.locator('[data-part="progress-coach-none"]');
+    await expect(line).toBeVisible();
+    // The last two words, whatever the width: on one line.
+    const tops = await line.evaluate((element) => {
+      const node = element.firstChild as Text;
+      const words = [...node.data.matchAll(/\S+/g)].slice(-2);
+      return words.map((word) => {
+        const range = document.createRange();
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        return Math.round(range.getBoundingClientRect().top);
+      });
+    });
+    expect(new Set(tops).size, `${lang}: ${tops}`).toBe(1);
+  }
+});
+
 test("on a phone nothing on Progress is wider than the screen", async ({
   page,
 }) => {
@@ -667,4 +693,25 @@ test("Progress answers four questions, and the days wait behind its last line", 
   ).toHaveText(/^\d+ days( · .+)*$/);
   await more.click();
   await expect(page.locator('[data-part="progress-practice"]')).toHaveCount(0);
+});
+
+test("the line of an empty Progress leaves no word alone", async ({ page }) => {
+  for (const width of [320, 390, 820])
+    for (const lang of ["en", "ru"]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`/?state=empty&lang=${lang}#/progress`);
+      const line = page.locator('[data-part="progress-empty"]');
+      await expect(line).toBeVisible();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const widths = await line.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return [...range.getClientRects()].map((rect) => rect.width);
+      });
+      // Balanced: the last line is at least half as long as the longest.
+      expect(
+        (widths.at(-1) as number) / Math.max(...widths),
+        `${width} ${lang}`,
+      ).toBeGreaterThan(0.5);
+    }
 });

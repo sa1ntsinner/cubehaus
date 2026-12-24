@@ -363,3 +363,139 @@ for (const [locale, skip, lang] of [
     });
   });
 }
+
+test.describe("the tour's card", () => {
+  for (const { width, height } of [
+    { width: 320, height: 568 },
+    { width: 844, height: 390 },
+  ])
+    test.describe(`on a ${width}×${height} phone`, () => {
+      test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
+      for (const lang of ["en", "ru"])
+        test(`holds its buttons on every step in ${lang}`, async ({ page }) => {
+          await page.goto(`/?state=session&lang=${lang}#/tour`);
+          const card = page.locator('[data-part="tour-card"]');
+          const steps = page.locator('[data-part="tour-dots"] i');
+          await expect(card).toBeVisible();
+          await page.evaluate(() => document.fonts.ready.then(() => undefined));
+          const count = await steps.count();
+          for (let at = 0; at < count; at++) {
+            await expect(steps.nth(at)).toHaveAttribute("data-on", "true");
+            // Within the card, and the card within the screen.
+            const past = () =>
+              card.evaluate((element) => {
+                const box = element.getBoundingClientRect();
+                const out = [...element.querySelectorAll("button")]
+                  .map((button) => button.getBoundingClientRect())
+                  .filter(
+                    (button) =>
+                      button.left < box.left ||
+                      button.right > box.right ||
+                      button.bottom > box.bottom,
+                  );
+                return (
+                  out.length +
+                  Number(
+                    box.left < 0 ||
+                      box.top < 0 ||
+                      box.right > innerWidth ||
+                      box.bottom > innerHeight,
+                  )
+                );
+              });
+            await expect.poll(past, { message: `step ${at + 1}` }).toBe(0);
+            if (at < count - 1) await action(page, "tour-next").tap();
+          }
+        });
+    });
+
+  for (const [width, height, touch] of [
+    [320, 844, true],
+    [360, 844, true],
+    [375, 844, true],
+    [390, 844, true],
+    [430, 932, true],
+    [844, 390, true],
+    [1440, 900, false],
+  ] as const)
+    test.describe(`in Russian at ${width}×${height}`, () => {
+      test.use({
+        viewport: { width, height },
+        hasTouch: touch,
+        isMobile: touch,
+      });
+      test("keeps the dots in place from step to step", async ({ page }) => {
+        await page.goto("/?state=session&lang=ru#/tour");
+        const steps = page.locator('[data-part="tour-dots"] i');
+        await expect(steps.first()).toHaveAttribute("data-on", "true");
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        const count = await steps.count();
+        const seen: { dots: number; height: number }[] = [];
+        for (let at = 0; at < count; at++) {
+          await expect(steps.nth(at)).toHaveAttribute("data-on", "true");
+          seen.push(
+            await page.locator('[data-part="tour-foot"]').evaluate((foot) => {
+              const dots = foot.querySelector('[data-part="tour-dots"] > i');
+              if (!dots) throw new Error("no dots");
+              return {
+                dots:
+                  dots.getBoundingClientRect().left -
+                  foot.getBoundingClientRect().left,
+                height: Math.round(foot.getBoundingClientRect().height),
+              };
+            }),
+          );
+          if (at < count - 1) await action(page, "tour-next").click();
+        }
+        // The first step has no Back and the last no Skip, so they may lean a little.
+        const lefts = seen.map(({ dots }) => dots);
+        expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThan(40);
+        expect(new Set(seen.map(({ height }) => height)).size).toBe(1);
+      });
+    });
+
+  test.describe("on a large phone on its side", () => {
+    test.use({
+      viewport: { width: 932, height: 430 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    for (const lang of ["en", "ru"])
+      test(`stands beside the time it speaks of in ${lang}`, async ({
+        page,
+      }) => {
+        await page.goto(`/?state=session&lang=${lang}#/tour`);
+        const card = page.locator('[data-part="tour-card"]');
+        await expect(card).toBeVisible();
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        const over = () =>
+          card.evaluate((element) => {
+            const words = document.createRange();
+            const time = document.querySelector(
+              'main > output[data-part="time"]',
+            );
+            if (!time) throw new Error("no time");
+            words.selectNodeContents(time);
+            const at = words.getBoundingClientRect();
+            const box = element.getBoundingClientRect();
+            return (
+              Math.min(box.right, at.right) - Math.max(box.left, at.left) > 0
+            );
+          });
+        await expect.poll(over).toBe(false);
+      });
+  });
+
+  test("keeps the word on Next under the pointer", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/?state=session&lang=en#/tour");
+    const next = action(page, "tour-next");
+    await next.hover();
+    // Nothing of its own is laid between the plate and its word.
+    await expect
+      .poll(() =>
+        next.evaluate((button) => getComputedStyle(button, "::after").content),
+      )
+      .toBe("none");
+  });
+});

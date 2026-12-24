@@ -1,24 +1,9 @@
 /**
- * The parts of an algorithm drill that outlive one attempt: the scramble not shown twice
- * running, the walk back through what was shown, and a sitting's summary. A day's count
- * of drills is the goals' `drillsOn` (goals/count.ts). One drill serves Algorithms ›
- * Drill and Trainers › On the cube, so both read and write the same attempts (DESIGN.md
- * section 14a).
+ * The parts of an algorithm drill that outlive one attempt: the walk back through what
+ * was shown, and a sitting's summary. A day's count of drills is the goals' `drillsOn`
+ * (goals/count.ts). One drill serves Algorithms › Drill and Trainers › On the cube, so
+ * both read and write the same attempts (DESIGN.md section 14a).
  */
-
-/** One of a case's scrambles, never the one shown last for it while it has another. */
-export function pickOther<T>(
-  list: readonly T[],
-  last: T | null | undefined,
-  random: () => number,
-): T | undefined {
-  const others =
-    list.length > 1 && last != null
-      ? list.filter((each) => each !== last)
-      : list;
-  const from = others.length > 0 ? others : list;
-  return from[Math.min(from.length - 1, Math.floor(random() * from.length))];
-}
 
 export type SessionEntry = { caseId: string; execMs: number; missed: boolean };
 

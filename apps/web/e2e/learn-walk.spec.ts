@@ -526,7 +526,7 @@ test.describe("the beginner, on a phone", () => {
     const page_ = part(page, "train-case");
     const setup = page_.locator('[data-action="train-setup"]');
     await page.goto(at("learn-fast", "#/train/pll/learn/c/pll-03210132"));
-    await expect(setup).toHaveAttribute("data-value", /R/);
+    await expect(setup).toHaveAttribute("data-value", /\S/);
     // Who learns is told it by the try, where it is said what the moves are for.
     await page.goto(at("learn-pairs", "#/train/pll/learn/c/pll-03210132"));
     await expect(
@@ -785,6 +785,8 @@ test.describe("on a desktop", () => {
     expect(cube?.height).toBeGreaterThan(420);
     expect(words?.x).toBeGreaterThan((cube?.x ?? 0) + (cube?.width ?? 0) - 1);
     await page.keyboard.press("t");
+    // Nothing to be done with before the scramble is there.
+    await expect(action(page, "case-done")).toBeEnabled();
     await page.keyboard.press("Space");
     await page.waitForTimeout(400);
     await page.keyboard.press("m");
@@ -812,7 +814,7 @@ test.describe("on a desktop", () => {
     await page.goto(at("learn-pairs", "#/train/f2l/learn/i/put"));
     await expect(action(page, "case-try")).toBeVisible();
     await page.keyboard.press("Space");
-    await expect(action(page, "case-done")).toBeVisible();
+    await expect(action(page, "case-done")).toBeEnabled();
     await page.keyboard.press("Space");
     await page.waitForTimeout(400);
     await page.keyboard.press("m");

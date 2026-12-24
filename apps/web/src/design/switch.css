@@ -502,6 +502,10 @@ li[data-depth="1"] > [data-part="switch-rename"] {
   [data-part="switch-find"] {
     height: 52px;
   }
+  /* The question is read whole on the narrowest phone ("Move 12 solves to…"). */
+  dialog[data-purpose="move"] > [data-part="switch-find"] {
+    font-size: min(22px, 6vw);
+  }
   :is([data-part="switch-undo"], [data-part="switch-picked"]) {
     padding-inline: calc(var(--s4) + var(--s3) + 24px + var(--s2))
       calc(var(--s4) + 48px + var(--s3));

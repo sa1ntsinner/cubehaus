@@ -203,11 +203,14 @@
     color: var(--ink);
   }
 }
-/* biome-ignore lint/style/noDescendingSpecificity: the two rules never meet on one element. */
-[data-part="profile-link"] a {
-  min-width: 0;
-  color: var(--dim);
-  overflow-wrap: anywhere;
+[data-part="profile-link"] {
+  flex-wrap: wrap;
+}
+[data-part="settings"] [data-look="group"] > li[data-part="profile-link"] > a {
+  /* As narrow as its name, never narrower: beside a long one Copy link has no room and
+     takes the next line. */
+  flex: 1 1 min-content;
+  min-width: min-content;
 }
 @media (hover: hover) {
   [data-part="profile-link"] a:hover {
@@ -477,14 +480,18 @@ dialog[data-part="photo-crop"]::backdrop {
 [data-part="people"] [data-part="profile-photo"][data-empty] {
   font-size: 18px;
 }
+/* A long name takes a second line before it is cut. */
 [data-part="people-name"] {
   grid-area: name;
   align-self: center;
+  display: -webkit-box;
   overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
   font-size: 17px;
   font-weight: 500;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  line-height: 1.2;
 }
 [data-part="people"]
   a:not(:has([data-part="people-pb"]))

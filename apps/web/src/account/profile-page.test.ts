@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { profilePage } from "../../server/profile-page";
 
@@ -74,4 +76,25 @@ it("shows the streak as it stands on the owner's clock, bests, achievements and 
     'property="og:image" content="https://cubehaus.app/api/social/photo/0123456789abcdef0123456789abcdef"',
   );
   expect(html).toContain("Ann on cubehaus: 12 days in a row.");
+});
+
+it("asks for the icon by its file's hash, as the built pages do", () => {
+  const icon = readFileSync(
+    new URL("../../public/favicon.svg", import.meta.url),
+  );
+  const version = createHash("sha256").update(icon).digest("hex").slice(0, 8);
+  const html = profilePage(
+    {
+      handle: "max",
+      name: "Max",
+      photo: null,
+      wcaId: null,
+      times: true,
+      summary: null,
+    },
+    "en",
+    "https://cubehaus.app",
+    Date.UTC(2026, 5, 15),
+  );
+  expect(html).toContain(`href="/favicon.svg?v=${version}"`);
 });

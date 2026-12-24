@@ -13,7 +13,6 @@ import {
   createPyraminxSolver,
   type PyraminxMoves,
   type PyraminxSolver,
-  splitPyraminx,
 } from "./pyraminx";
 import { createShortSolver, SHORT_EVENTS, type ShortSolver } from "./short";
 
@@ -63,7 +62,8 @@ async function fewestMoves(): Promise<string> {
   }
 }
 
-// Pyraminx with exactly 11 main moves. The table is built from the
+// Pyraminx with exactly 11 main moves, a state of our own drawing (pyraminx.ts says why
+// not the library's), at least 6 moves from solved. The table is built from the
 // library's own puzzle model on the first Pyraminx scramble (tens of ms).
 let pyraminx: Promise<PyraminxSolver> | undefined;
 function pyraminxSolver(): Promise<PyraminxSolver> {
@@ -80,20 +80,6 @@ function pyraminxSolver(): Promise<PyraminxSolver> {
     return createPyraminxSolver(moves);
   })();
   return pyraminx;
-}
-
-// Regulation 4b3f: the state must need at least 6 moves, a twisted tip
-// being one move. The library's states sometimes need only 5 main moves, so
-// those with too few twisted tips are drawn again.
-async function elevenMovePyraminx(): Promise<string> {
-  const solver = await pyraminxSolver();
-  for (;;) {
-    const { main, tips } = splitPyraminx(await raw("pyram"));
-    const state = solver.stateOf(main);
-    const tipMoves = tips.split(" ").filter(Boolean).length;
-    if (solver.distance(state) + tipMoves < 6) continue;
-    return [solver.elevenMoves(state), tips].filter(Boolean).join(" ");
-  }
 }
 
 // Regulations 4b3b and 4b3c: a 2x2x2 state must need at least 4 moves and
@@ -140,7 +126,7 @@ export async function cubingGenerate(
   if (event === "333bf") return toOfficial(event, await blind3());
   if (event === "555bf")
     return toOfficial(event, await withoutJoin5(() => raw(event)));
-  if (event === "pyram") return elevenMovePyraminx();
+  if (event === "pyram") return (await pyraminxSolver()).randomScramble();
   if (event === "222" || event === "skewb")
     return toOfficial(event, await longEnough(event));
   return toOfficial(event, await raw(event));

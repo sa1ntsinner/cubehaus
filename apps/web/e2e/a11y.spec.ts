@@ -407,7 +407,7 @@ test("A4: the first solve of an empty session is heard", async ({ page }) => {
   await expect(said).toHaveText(/^\d+\.\d\d/);
 });
 
-test("with reduced motion nothing animates longer than a frame", async ({
+test("with reduced motion nothing moves, and only a short fade outlasts a frame", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -418,6 +418,21 @@ test("with reduced motion nothing animates longer than a frame", async ({
         const duration = Number(timing?.duration ?? 0);
         // A wait, not a motion: the words of a slow scramble are held back, then shown.
         if ((a as CSSAnimation).animationName === "scramble-wait") return [];
+        // The app's own fade in a move's place (a window, the sessions, the large picture;
+        // DESIGN.md section 15): opacity alone, and short.
+        const css = a instanceof CSSAnimation || a instanceof CSSTransition;
+        const own = ["offset", "computedOffset", "easing", "composite"];
+        const fades =
+          !css &&
+          a.effect instanceof KeyframeEffect &&
+          a.effect
+            .getKeyframes()
+            .every((frame) =>
+              Object.keys(frame).every((key) =>
+                [...own, "opacity", "pointerEvents"].includes(key),
+              ),
+            );
+        if (fades && duration <= 180) return [];
         return duration > 1
           ? [
               `${(a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty ?? "script"} ${duration}`,
@@ -436,13 +451,22 @@ test("with reduced motion nothing animates longer than a frame", async ({
   await page.waitForTimeout(300);
   await page.keyboard.press("Space");
   found.push(...(await long()));
+  // Keys rest for 200 ms after a stop: pressed sooner, the next ones opened nothing, and
+  // nothing was looked at.
+  await page.waitForTimeout(250);
   await page.keyboard.press("ArrowRight");
   found.push(...(await long()));
   await page.keyboard.press("s");
   found.push(...(await long()));
+  const sessions = page.locator('dialog[data-part="switch"]');
+  await expect(sessions).toBeVisible();
   await page.keyboard.press("Escape");
+  // The sessions on their way out.
+  found.push(...(await long()));
+  await expect(sessions).toHaveCount(0);
   await page.keyboard.press("f");
   found.push(...(await long()));
+  await expect(page.locator('[data-part="picture-zoom"]')).toBeVisible();
   await page.keyboard.press("Escape");
   await page.goto(
     "/?state=progress&lang=en&theme=dark&now=2026-11-22T12:00#/progress",

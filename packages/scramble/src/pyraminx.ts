@@ -1,8 +1,11 @@
 // Pyraminx scrambles of exactly 11 main moves, as the official program
-// writes them. The library gives a random state solved in as few moves as
-// possible (7 to 11); this finds a sequence of exactly 11 moves of U L R B,
-// no two in a row on one vertex, that reaches the same state, and keeps the
-// library's tip moves.
+// writes them: a random state, a sequence of exactly 11 moves of U L R B, no
+// two in a row on one vertex, that reaches it, and the tips' own turns.
+//
+// The state is drawn here, not by the library. The library draws one and then
+// searches for its solution with the tips among the moves; a state far from
+// solved with all four tips turned kept that search busy for seconds (one
+// scramble in some thousands), and the timer waited on it.
 //
 // The state without tips is the six edges (where each is and how it is
 // flipped) and the four centres under the tips (how each is turned):
@@ -27,6 +30,22 @@ const FLIPS = 64; // 2^6, half of them reachable
 const TWISTS = 81; // 3^4
 const SIZE = PERMS * FLIPS * TWISTS;
 const UNSEEN = 255;
+const tipNames = ["b", "r", "l", "u"] as const;
+/** Regulation 4b3f: at least 6 moves from solved, a turned tip being one move. */
+const LEAST = 6;
+/**
+ * How often a state may be drawn again for being too near to solved. About one draw in two
+ * thousand is, so a source of random numbers that needs this many is broken.
+ */
+export const MOST_DRAWS = 20;
+
+/** The system's own random numbers, 0 up to 1, with 53 random bits each. */
+function secureRandom(): number {
+  const [high, low] = crypto.getRandomValues(new Uint32Array(2));
+  return (
+    (((high as number) >>> 5) * 2 ** 26 + ((low as number) >>> 6)) / 2 ** 53
+  );
+}
 
 function permIndex(pieces: readonly number[]): number {
   let index = 0;
@@ -69,10 +88,16 @@ export interface PyraminxSolver {
   // Main moves only (U L R B, with '), as written by the library.
   stateOf(moves: string): number;
   // Exactly 11 moves reaching that state, written as a scramble.
-  elevenMoves(state: number): string;
+  elevenMoves(state: number, random?: () => number): string;
   distance(state: number): number;
-  // How many states the table reached, and the farthest one's distance.
-  census(): { states: number; deepest: number };
+  // A state every one of which is as likely, tips apart, with each tip's turn
+  // (0 to 2, in the order they are written), at least 6 moves from solved.
+  randomState(random?: () => number): { state: number; tips: number[] };
+  // Such a state written as a scramble: 11 moves and the tips turned.
+  randomScramble(random?: () => number): string;
+  // How many states the table reached, the farthest one's distance, and how many
+  // there are at each distance.
+  census(): { states: number; deepest: number; byDistance: number[] };
 }
 
 export function createPyraminxSolver(moves: PyraminxMoves): PyraminxSolver {
@@ -131,6 +156,8 @@ export function createPyraminxSolver(moves: PyraminxMoves): PyraminxSolver {
   const solved = 0; // identity permutation, nothing flipped or turned
   const distance = new Uint8Array(SIZE).fill(UNSEEN);
   distance[solved] = 0;
+  // Every state there is, in the order found: one drawn from here is any of them alike.
+  const states: number[] = [solved];
   let frontier = [solved];
   for (let depth = 0; frontier.length > 0; depth++) {
     const next: number[] = [];
@@ -140,24 +167,49 @@ export function createPyraminxSolver(moves: PyraminxMoves): PyraminxSolver {
         if (distance[to] === UNSEEN) {
           distance[to] = depth + 1;
           next.push(to);
+          states.push(to);
         }
       }
     frontier = next;
   }
+  const reachable = Uint32Array.from(states);
 
   const name = (m: number) => faces[m >> 1] + (m & 1 ? "'" : "");
 
-  return {
+  const solver: PyraminxSolver = {
+    randomState(random = secureRandom) {
+      for (let draw = 0; draw < MOST_DRAWS; draw++) {
+        const state = reachable[
+          Math.floor(random() * reachable.length)
+        ] as number;
+        const tips = tipNames.map(() => Math.floor(random() * 3));
+        const turned = tips.filter((turn) => turn > 0).length;
+        if ((distance[state] as number) + turned >= LEAST)
+          return { state, tips };
+      }
+      throw new Error("The random numbers give no Pyraminx state");
+    },
+    randomScramble(random) {
+      const { state, tips } = solver.randomState(random);
+      return [
+        solver.elevenMoves(state, random),
+        ...tips.flatMap((turn, i) =>
+          turn === 0 ? [] : [`${tipNames[i]}${turn === 2 ? "'" : ""}`],
+        ),
+      ].join(" ");
+    },
     distance: (state) => distance[state] as number,
     census() {
-      let states = 0;
-      let deepest = 0;
-      for (const d of distance)
-        if (d !== UNSEEN) {
-          states++;
-          deepest = Math.max(deepest, d);
-        }
-      return { states, deepest };
+      const byDistance: number[] = [];
+      for (const state of reachable) {
+        const d = distance[state] as number;
+        byDistance[d] = (byDistance[d] ?? 0) + 1;
+      }
+      return {
+        states: reachable.length,
+        deepest: byDistance.length - 1,
+        byDistance,
+      };
     },
     stateOf(text) {
       let state = solved;
@@ -206,6 +258,7 @@ export function createPyraminxSolver(moves: PyraminxMoves): PyraminxSolver {
         .join(" ");
     },
   };
+  return solver;
 }
 
 // Split a library Pyraminx scramble into its main moves and its tip moves.

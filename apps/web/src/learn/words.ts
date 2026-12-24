@@ -80,10 +80,9 @@ const en = {
       made: "Cross made? Make these moves",
       mixed: "Make the cross your own way, then make these moves",
     },
-    rest: {
-      made: "Solve the cube, then make these moves",
-      mixed: "Solve the cube, then make these moves",
-    },
+    /** The last case was made, and this one needs no more of the cube than it left. */
+    asItIs: "Now make these moves",
+    whole: "Solve the cube, then make these moves",
   },
   hold: (top: string, front: string) => `${top} on top, ${front} in front`,
   /** The picture of another slot is drawn from that slot's corner. */
@@ -281,10 +280,8 @@ const ru: LearnWords = {
       made: "Крест собран? Сделайте эти ходы",
       mixed: "Соберите крест, как умеете, и сделайте эти ходы",
     },
-    rest: {
-      made: "Соберите куб и сделайте эти ходы",
-      mixed: "Соберите куб и сделайте эти ходы",
-    },
+    asItIs: "Теперь сделайте эти ходы",
+    whole: "Соберите куб и сделайте эти ходы",
   },
   hold: (top, front) => `${top} сверху, ${front} спереди`,
   seen: (left, right) => `На картинке ${left} слева, ${right} справа`,

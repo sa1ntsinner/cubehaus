@@ -1,4 +1,4 @@
-import { dateFormat } from "./intl";
+import { bareYear, dateFormat } from "./intl";
 import type { ProgressPoint } from "./progress-worker";
 
 // The plot starts on the page's own left edge, under the headings; the axis's figures
@@ -462,6 +462,19 @@ export function monthAbbreviation(locale: string, month: number): string {
     .format(new Date(2000, month, 1))
     .replace(/\./g, "")
     .slice(0, 3);
+}
+
+/** The months from one day to another, the year once where both share it: `Jul – Nov 2026`. */
+export function monthSpan(from: string, to: string, locale: string): string {
+  const month = (day: string, year: boolean) =>
+    bareYear(
+      dateFormat(locale, {
+        month: "short",
+        year: year ? "numeric" : undefined,
+        timeZone: "UTC",
+      }).format(Date.parse(day)),
+    );
+  return `${month(from, from.slice(0, 4) !== to.slice(0, 4))} – ${month(to, true)}`;
 }
 
 function monday(at: number) {

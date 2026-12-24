@@ -1,6 +1,6 @@
 /**
- * When the app invites a person to an account as it opens (AccountInvite.tsx): a small
- * plate at the top, seldom and easy to lose.
+ * When the app invites a person to an account as it opens (AccountInvite.tsx): a quiet
+ * line by the time, seldom and easy to lose.
  *
  * - Only to someone signed out, where accounts can work.
  * - At most once a day, five visits in all; closing it ends it for good. The timer's own

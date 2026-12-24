@@ -45,15 +45,54 @@ dialog[data-part="average-window"][data-under] {
   > [data-part="average-hands"] {
   inset-inline: auto calc(-1 * var(--s3));
 }
-/* A small phone: the head's words centre in the room the two icons leave. */
+/* A phone with a share sheet: the head's words centre in the room Copy, Share and the ×
+   leave ("лучшее ao12 сессии" beside ao12 ran under Share); wider ones have it to spare. */
+@media (max-width: 479px) {
+  [data-part="solve-window-head"]:has(
+    > [data-part="average-hands"] > [data-action="share"]
+  ) {
+    padding-inline: 76px 32px;
+  }
+}
+/* A small phone: the same between Copy and the ×. */
 @media (max-width: 374px) {
-  [data-part="solve-window-head"]:has(> [data-part="average-hands"]) {
-    padding-inline-start: 44px;
+  [data-part="solve-window-head"]:has(> [data-part="average-hands"]):not(
+    :has(> [data-part="average-hands"] > [data-action="share"])
+  ) {
+    padding-inline: 32px;
+  }
+  [data-part="average-window-switch"] {
+    --opt-pad: var(--s2);
+  }
+}
+/* Opened from a solve, on a phone: beside the two words the way back is its chevron alone,
+   and they centre in the room it leaves before Copy and Share. */
+@media (max-width: 479px) {
+  [data-part="solve-window-head"]:has(> [data-part="average-window-switch"])
+    > [data-look="back"]
+    > [data-part="back-word"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
   }
   [data-part="solve-window-head"]:has(> [data-look="back"]):has(
-    > [data-part="average-hands"]
+    > [data-part="average-hands"] > [data-action="share"]
   ) {
-    padding-inline: 44px;
+    padding-inline: var(--s3) 60px;
+  }
+}
+/* The narrowest: the two plates draw in as well, and stand over the way back's target. */
+@media (max-width: 359px) {
+  [data-part="solve-window-head"]:has(> [data-look="back"]):has(
+    > [data-part="average-hands"] > [data-action="share"]
+  ) {
+    padding-inline: var(--s2) 76px;
+    & > [data-part="average-window-switch"] {
+      --opt-pad: var(--s1);
+      position: relative;
+      z-index: 1;
+    }
   }
 }
 [data-hand][data-done] {

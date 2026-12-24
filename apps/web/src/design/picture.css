@@ -11,8 +11,40 @@ main > [data-part="scramble-picture"] {
   grid-row: 4 / 7;
   align-self: end;
   justify-self: start;
-  height: calc(min(216px, 24vh) * var(--size-picture, 1));
+  /* In a small window it gives way to the averages under the time: narrow enough to stand
+     beside them (--across: the drawing's width over its height), or low enough to stand
+     under them (--under: how far this puzzle's scramble pushes them down). */
+  height: calc(
+    min(
+      216px,
+      24vh,
+      var(--clear, 100vh),
+      max(
+        (50vw - 205px) /
+        var(--across, 1.34),
+        53vh -
+        20.1vw -
+        var(--under, 86px)
+      )
+    ) *
+    var(--size-picture, 1)
+  );
   margin: 0;
+}
+main
+  > [data-part="scramble-picture"]:is(
+    [data-event="clock"],
+    [data-event="fto"],
+    [data-event="sq1"],
+    [data-event="minx"]
+  ) {
+  --across: 2.06;
+}
+/* The Megaminx's seven lines push the time itself down onto its picture. A time past a
+   minute ("1:14.34+") clears it in the same two ways. */
+main > [data-part="scramble-picture"][data-event="minx"] {
+  --under: 160px;
+  --clear: max(9.3vw, 33.3vh - 130px);
 }
 [data-part="scramble-picture"] > [data-action="picture-enlarge"] {
   display: block;

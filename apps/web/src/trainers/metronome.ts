@@ -8,6 +8,8 @@
  * (section 16).
  */
 
+import { heardAt } from "../audio-clock";
+
 /** Turns per second: the slowest and the fastest that can be chosen. */
 export const MIN_RATE = 0.5;
 export const MAX_RATE = 10;
@@ -230,17 +232,10 @@ export function createMetronome({
   const now = () =>
     mode === "audio" && context ? context.currentTime : silentNow();
 
-  const heard = () => {
-    if (mode !== "audio" || !context) return silentNow();
-    const stamp = context.getOutputTimestamp?.();
-    if (stamp?.contextTime && stamp.performanceTime)
-      return (
-        stamp.contextTime + (performance.now() - stamp.performanceTime) / 1000
-      );
-    return (
-      context.currentTime - (context.outputLatency || context.baseLatency || 0)
-    );
-  };
+  const heard = () =>
+    mode === "audio" && context
+      ? heardAt(context, performance.now())
+      : silentNow();
 
   const play = (time: number) => {
     if (mode !== "audio" || !context || !click || !output) return;

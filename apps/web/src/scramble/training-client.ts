@@ -25,6 +25,7 @@ export type TrainingProfile =
 export type WorkerLike = {
   postMessage(message: unknown): void;
   onmessage: ((event: { data: unknown }) => void) | null;
+  onerror: ((event: unknown) => void) | null;
   terminate(): void;
 };
 
@@ -135,6 +136,14 @@ export function trainingReady(profile: TrainingProfile): boolean {
   return !(request && "caseIds" in request && request.caseIds.length === 0);
 }
 
+/** A drill of one set's cases: its scramble is a set-up like the lessons'. */
+export type CaseRequest = {
+  kind: Exclude<TrainingLL["kind"], "ll"> | TrainingLastSlot["kind"];
+  caseIds?: readonly string[];
+};
+const pickCase = async (request: CaseRequest) =>
+  (await import("./case-drill")).drillCase(request);
+
 export type TrainingClient = {
   requestTraining(
     profile: TrainingProfile,
@@ -153,14 +162,42 @@ export type TrainingClient = {
   close(): void;
 };
 
-/** One worker and the requests waiting on it. */
-function channel(spawn: () => WorkerLike) {
+/** The scramble worker, started on its own thread. */
+export const startWorker = () =>
+  new Worker(new URL("./training-worker.ts", import.meta.url), {
+    type: "module",
+  }) as unknown as WorkerLike;
+
+/**
+ * One worker and the requests waiting on it. One that breaks, answers that it failed (its
+ * code may not have loaded, and stays so for its whole life) or says nothing for
+ * `limitMs` is ended, and the next request starts another. Each one that fails in a row
+ * gives the next more time, up to three times as much: a slow phone may need it.
+ */
+export function channel(spawn: () => WorkerLike, limitMs?: number) {
   let worker: WorkerLike | null = null;
   let next = 0;
+  let failures = 0;
   const waiting = new Map<
     number,
-    { resolve(value: unknown): void; reject(error: Error): void }
+    {
+      resolve(value: unknown): void;
+      reject(error: Error): void;
+      timer: ReturnType<typeof setTimeout> | undefined;
+    }
   >();
+  const end = (ended: WorkerLike) => {
+    if (worker !== ended) return;
+    ended.terminate();
+    worker = null;
+    failures++;
+    const lost = [...waiting.values()];
+    waiting.clear();
+    for (const entry of lost) {
+      clearTimeout(entry.timer);
+      entry.reject(new Error("Drill worker failed"));
+    }
+  };
   const start = () => {
     const created = spawn();
     created.onmessage = ({ data }) => {
@@ -168,9 +205,18 @@ function channel(spawn: () => WorkerLike) {
       const entry = waiting.get(reply.id);
       if (!entry) return;
       waiting.delete(reply.id);
-      if (reply.ok) entry.resolve(reply.value);
-      else entry.reject(new Error(reply.error ?? "Drill worker failed"));
+      clearTimeout(entry.timer);
+      if (reply.ok) {
+        failures = 0;
+        entry.resolve(reply.value);
+        return;
+      }
+      entry.reject(new Error(reply.error ?? "Drill worker failed"));
+      end(created);
     };
+    // It could not load, or it broke: it answers nobody any more, and the next request
+    // starts another.
+    created.onerror = () => end(created);
     return created;
   };
   return {
@@ -179,7 +225,11 @@ function channel(spawn: () => WorkerLike) {
       const id = ++next;
       const sent = worker;
       return new Promise((resolve, reject) => {
-        waiting.set(id, { resolve, reject });
+        const timer =
+          limitMs === undefined
+            ? undefined
+            : setTimeout(() => end(sent), limitMs * Math.min(failures + 1, 3));
+        waiting.set(id, { resolve, reject, timer });
         sent.postMessage({ ...message, id });
       });
     },
@@ -190,14 +240,23 @@ function channel(spawn: () => WorkerLike) {
     stop() {
       worker?.terminate();
       worker = null;
-      for (const entry of waiting.values()) entry.resolve(null);
+      for (const entry of waiting.values()) {
+        clearTimeout(entry.timer);
+        entry.resolve(null);
+      }
       waiting.clear();
     },
   };
 }
 
-export function createTrainingClient(spawn: () => WorkerLike): TrainingClient {
-  const scrambles = channel(spawn);
+/** A drill's first scramble may build tables on a slow phone; past this nothing comes. */
+const TRAINING_LIMIT_MS = 60_000;
+
+export function createTrainingClient(
+  spawn: () => WorkerLike,
+  pick: typeof pickCase = pickCase,
+): TrainingClient {
+  const scrambles = channel(spawn, TRAINING_LIMIT_MS);
   const solutions = channel(spawn);
   let latestTraining = Number.NEGATIVE_INFINITY;
   let latestSolution = Number.NEGATIVE_INFINITY;
@@ -205,7 +264,15 @@ export function createTrainingClient(spawn: () => WorkerLike): TrainingClient {
   return {
     async requestTraining(profile, sequence) {
       latestTraining = Math.max(latestTraining, sequence);
-      if (!profile.request || !trainingReady(profile)) return null;
+      const { request } = profile;
+      if (!request || !trainingReady(profile)) return null;
+      if ("caseIds" in request && request.kind !== "ll") {
+        const { ask, caseId } = await pick({ ...request, kind: request.kind });
+        if (sequence !== latestTraining) return null;
+        const scramble = await scrambles.send({ type: "setup", ask });
+        if (!scramble || sequence !== latestTraining) return null;
+        return { sequence, scramble: scramble as string, caseId };
+      }
       const value = (await scrambles.send({ type: "training", profile })) as {
         scramble: string;
         caseId: string;

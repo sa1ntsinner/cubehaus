@@ -5,7 +5,11 @@ import { expect, test } from "vitest";
 import { readEvent, resultSizes, solvesOfKind } from "./event-solves";
 import { createProgressReader } from "./progress-worker";
 import { createSocialReader } from "./social/reader";
-import { bestsOfHistory, seedBests } from "./testing/bests-history";
+import {
+  bestsOfHistory,
+  bestsOfSessions,
+  seedBests,
+} from "./testing/bests-history";
 
 const now = Date.UTC(2026, 10, 4, 12);
 const options = {
@@ -38,7 +42,7 @@ async function profileBests(store: Store) {
   return { single: row?.s, ao5: row?.a5, ao12: row?.a12, ao100: row?.a100 };
 }
 
-test("the profile and Progress state the same bests, whichever session is on show", async () => {
+test("Progress states the bests of the session on show, the profile the person's", async () => {
   await withHistory(async (store, open) => {
     // Every solve of the puzzle as one row, the rule the profile had: a better ao5 and
     // ao12 than any session holds, and the same ao100.
@@ -68,22 +72,21 @@ test("the profile and Progress state the same bests, whichever session is on sho
       (await store.sessions.list()).map(({ id, name }) => [id, name]),
     );
     for (const id of names.keys()) {
-      const { records, trend } = await reader.readProgress(
+      const { records, beaten, trend } = await reader.readProgress(
         { kind: "session", id, event: "333" },
         options,
       );
+      const name = id === open.id ? "open" : names.get(id);
       expect(
-        records.map(({ name, value, sessionId }) => [
-          name,
-          Math.round(value),
-          names.get(sessionId),
-        ]),
-      ).toEqual([
-        ["single", 6_160, "Short"],
-        ["ao5", 8_450, "3×3"],
-        ["ao12", 9_000, "Older"],
-        ["ao100", 10_860, "3×3"],
-      ]);
+        Object.fromEntries(
+          records.map(({ name, value }) => [name, Math.round(value)]),
+        ),
+      ).toEqual(bestsOfSessions[name as keyof typeof bestsOfSessions]);
+      expect(new Set(records.map(({ sessionId }) => sessionId))).toEqual(
+        new Set([id]),
+      );
+      // One session has no best to tell from another's.
+      expect(beaten).toEqual([]);
       // The chart keeps the lowest point of its own line.
       if (id === open.id) expect(trend?.record?.value).toBeCloseTo(10_860);
       // Each opens over its own solves.
@@ -183,9 +186,10 @@ test("drill solves are in no best and no barrier; the full solves around them fo
     // Mostly cases: their own line, with nothing on it called a best.
     const drilled = await read({ kind: "session", id: cases.id, event: "333" });
     expect(drilled).toMatchObject({ count: 12, drills: true });
-    expect(drilled.records.map(({ name, value }) => [name, value])).toEqual(
-      bests,
-    );
+    // Its bests are of its one full solve.
+    expect(drilled.records.map(({ name, value }) => [name, value])).toEqual([
+      ["single", 12_000],
+    ]);
     expect(drilled.trend?.best).toBe(false);
     expect(drilled.trend?.comparisons.map(({ key }) => key)).not.toContain(
       "best",
@@ -210,5 +214,38 @@ test("the line of several sessions never goes under the bests beside it", async 
         bestsOfHistory[stat],
       );
     }
+  });
+});
+
+test("a folder and a selection state their own sessions' bests, and which of them others beat", async () => {
+  await withHistory(async (store, open) => {
+    const reader = createProgressReader(store);
+    const falling = (await store.sessions.list()).find(
+      ({ name }) => name === "Falling",
+    )?.id as string;
+    const folder = await store.folders.create("F", [open.id, falling]);
+    const figures = ({ records }: { records: { value: number }[] }) =>
+      records.map(({ value }) => Math.round(value));
+    const { single, ao5, ao12, ao100 } = bestsOfSessions.open;
+    for (const scope of [
+      { kind: "folder", id: folder.id, event: "333" },
+      { kind: "selection", ids: [open.id, falling], event: "333" },
+    ] as const) {
+      const model = await reader.readProgress(scope, options);
+      expect(figures(model)).toEqual([single, ao5, ao12, ao100]);
+      // Short has a faster single and Older a better ao12.
+      expect(model.beaten).toEqual(["single", "ao12"]);
+    }
+    // Another scope of the same history is another answer, and so is the next revision.
+    const one = { kind: "session", id: falling, event: "333" } as const;
+    expect(figures(await reader.readProgress(one, options))).toEqual([
+      14_000, 16_000,
+    ]);
+    await store.solves.setPenalty("bests-Falling-006", {
+      plus2: 0,
+      dnf: true,
+    });
+    const next = await reader.readProgress(one, { ...options, revision: 2 });
+    expect(figures(next)[0]).toBe(15_000);
   });
 });

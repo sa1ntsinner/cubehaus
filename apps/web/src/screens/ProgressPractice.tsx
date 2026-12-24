@@ -5,12 +5,13 @@ import {
   useState,
 } from "react";
 import { type DailyTotal, totalOn } from "../day";
-import { dateFormat, plainYear } from "../intl";
+import { dateFormat } from "../intl";
 import {
   CALENDAR_GUTTER,
   CALENDAR_HEADER,
   calendarPage,
   monthAbbreviation,
+  monthSpan,
   yearLayout,
 } from "../progress-chart";
 import type { Text } from "../text";
@@ -61,32 +62,16 @@ export function ProgressPractice({
     () => yearLayout(days, today, width, last ?? today),
     [days, today, width, last],
   );
-  const { weekdays, range } = useMemo(() => {
+  const weekdays = useMemo(() => {
     // 1 January 2024 was a Monday.
     const weekday = dateFormat(locale, {
       weekday: "short",
       timeZone: "UTC",
     });
-    const month = plainYear(
-      dateFormat(locale, {
-        month: "short",
-        year: "numeric",
-        timeZone: "UTC",
-      }),
-    );
-    const bare = dateFormat(locale, { month: "short", timeZone: "UTC" });
-    return {
-      weekdays: [0, 2, 4].map((day) => ({
-        day,
-        name: weekday.format(new Date(Date.UTC(2024, 0, 1 + day))),
-      })),
-      // The year once where both ends share it: `Jul – Nov 2026`.
-      range: (from: string, to: string) =>
-        `${(from.slice(0, 4) === to.slice(0, 4) ? bare : month).format(Date.parse(from))} – ${month.format(Date.parse(to))}`.replace(
-          /\./g,
-          "",
-        ),
-    };
+    return [0, 2, 4].map((day) => ({
+      day,
+      name: weekday.format(new Date(Date.UTC(2024, 0, 1 + day))),
+    }));
   }, [locale]);
 
   // The calendar is as wide as its weeks, so the figures can stand beside a short one.
@@ -189,7 +174,7 @@ export function ProgressPractice({
             >
               <span data-part="progress-chevron" data-way="back" />
             </button>
-            <span>{range(grid.first, grid.last)}</span>
+            <span>{monthSpan(grid.first, grid.last, locale)}</span>
             <button
               type="button"
               data-action="progress-later"

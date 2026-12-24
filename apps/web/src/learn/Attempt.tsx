@@ -30,6 +30,8 @@ export type Attempt = {
   timed: boolean;
   /** Just missed: the case is shown again and then asked for again. */
   missed: boolean;
+  /** The set-up is on the screen, so the try can start. */
+  ready: boolean;
   see(): void;
   try(): void;
   /** The try was left by Back: the case is on the screen again, and nothing plays. */
@@ -65,6 +67,7 @@ export function useAttempt({
   missed = false,
   answered,
   paused = false,
+  ready = true,
   onSaid,
   onPlay,
   onStep,
@@ -81,6 +84,8 @@ export function useAttempt({
   /** The answer was taken back: the try stands made, with its time, to be told again. */
   answered?: number | undefined;
   paused?: boolean;
+  /** The set-up is there: without one there is nothing to start. */
+  ready?: boolean;
   onSaid(worked: boolean, ms: number): void;
   onPlay?: (() => void) | undefined;
   /** One move back or on, on the cube over the moves. */
@@ -149,13 +154,14 @@ export function useAttempt({
   }, [put]);
   const start = useCallback(
     (at: number, down: number) => {
+      if (!ready) return;
       if (timed) step({ type: "start", down, at });
       else {
         stoppedAt.current = performance.now();
         put({ drill: made() });
       }
     },
-    [step, put, timed],
+    [step, put, timed, ready],
   );
   const say = useCallback(
     (worked: boolean) => {
@@ -279,7 +285,7 @@ export function useAttempt({
       }
       if (event.code === "Space" && timed) {
         done();
-        step({ type: "down", at: event.timeStamp });
+        if (ready) step({ type: "down", at: event.timeStamp });
       } else if (go) {
         done();
         start(event.timeStamp, event.timeStamp);
@@ -306,7 +312,7 @@ export function useAttempt({
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", away);
     };
-  }, [paused, step, begin, see, say, start, timed]);
+  }, [paused, ready, step, begin, see, say, start, timed]);
 
   return {
     act,
@@ -315,6 +321,7 @@ export function useAttempt({
     stopped,
     timed,
     missed: now.missed,
+    ready,
     see,
     try: begin,
     leave,
@@ -453,6 +460,7 @@ export function AttemptFoot({
                 : "case-done"
         }
         aria-keyshortcuts="Space"
+        disabled={!attempt.ready && !stopped}
         onPointerDown={pressed}
         onClick={once((press) => {
           if (stopped) {

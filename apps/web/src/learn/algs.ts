@@ -1,3 +1,4 @@
+import type { SetupAsk } from "@cubehaus/algs/random-setup";
 import {
   bigSize,
   pairFrame,
@@ -192,4 +193,37 @@ export function caseNote(
     /фары|headlights/i,
     (word) => `${word} (${ru ? "два угла" : "two corners"}${colour})`,
   );
+}
+
+/** What the scrambles of a case are asked for with; null while it has no algorithm. */
+export function askFor(
+  set: TrainSet,
+  c: TrainerCaseData,
+  seen: CaseView,
+): SetupAsk | null {
+  if (!seen.alg || !seen.setup) return null;
+  return {
+    set,
+    moves: seen.setup,
+    algs: [seen.moves.join(" "), ...c.algs.map((alg) => alg.moves)],
+  };
+}
+
+/** Sets whose pictures tell the sides' colours, which a scramble turns with the top. */
+const COLOURED = /^((oh-)?pll|zbll|coll|ollcp|cmll|two-|four-parity|.*-l2e$)/;
+/** The case's picture in the colours the scramble leaves on the cube. */
+export function asScrambled(
+  set: TrainSet,
+  stickers: string,
+  scramble: string,
+): string {
+  if (!COLOURED.test(set)) return stickers;
+  if (!isTwo(set)) return lettersAfter(set, scramble, stickers);
+  const cube = cubeState(2, scramble);
+  const all = [
+    ...cube.U,
+    ...SIDES.flatMap((side) => cube[side].slice(0, 2)),
+    ...SIDES.flatMap((side) => cube[side].slice(2)),
+  ];
+  return [...stickers].map((as, i) => (as === "x" ? as : all[i])).join("");
 }

@@ -9,7 +9,8 @@
     "./cross": "./src/cross.ts",
     "./holding": "./src/holding.ts",
     "./pieces": "./src/pieces.ts",
-    "./plan": "./src/plan.ts"
+    "./plan": "./src/plan.ts",
+    "./turns": "./src/turns.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

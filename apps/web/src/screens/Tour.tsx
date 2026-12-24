@@ -425,16 +425,18 @@ export function Tour({
           )}
         </div>
         <div data-part="tour-foot">
-          {!last && (
-            <button
-              type="button"
-              data-action="tour-skip"
-              data-look="word"
-              onClick={() => onClose(false)}
-            >
-              {words.skip}
-            </button>
-          )}
+          <span>
+            {!last && (
+              <button
+                type="button"
+                data-action="tour-skip"
+                data-look="word"
+                onClick={() => onClose(false)}
+              >
+                {words.skip}
+              </button>
+            )}
+          </span>
           <span data-part="tour-dots" aria-hidden="true">
             {steps.map((id, at) => (
               <i key={id} data-on={at === index || undefined} />

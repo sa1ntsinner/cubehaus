@@ -112,8 +112,29 @@ output,
   *,
   *::before,
   *::after {
+    /* Only what names a transition has one. Left at its first value, `all`, the 1 ms below
+       would hold every property of every element back by a frame, and code that sets a
+       style and measures at once (the scramble fitted to its lines, the list of solves laid
+       over the times) would read the old one. */
+    transition-property: none;
     /* biome-ignore lint/complexity/noImportantStyles: reduced motion has to beat every animation rule */
     transition-duration: 1ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion has to beat every animation rule */
+    animation-duration: 1ms !important;
+  }
+  /* What `*` does not reach, each in a rule of its own: a browser that does not know the
+     name drops that rule alone. The veil behind a window; then the pictures the browser
+     takes of a page that changes, whose own 250 ms outlast the fade the sessions leave on. */
+  ::backdrop {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion has to beat every animation rule */
+    transition-duration: 1ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion has to beat every animation rule */
+    animation-duration: 1ms !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-image-pair(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
     /* biome-ignore lint/complexity/noImportantStyles: reduced motion has to beat every animation rule */
     animation-duration: 1ms !important;
   }

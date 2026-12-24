@@ -12,6 +12,13 @@ import {
 } from "../../../packages/social/src/index";
 import type { PublicProfile } from "./social";
 
+/**
+ * The icon's address with the start of its file's SHA-256, as the build writes it on the
+ * other pages (vite.config.ts): a browser keeps an icon by its address. The Worker has no
+ * files to read, so it stands here; profile-page.test.ts holds it to the file.
+ */
+const ICON = "/favicon.svg?v=1779ab3e";
+
 const entities: Record<string, string> = {
   "&": "&amp;",
   "<": "&lt;",
@@ -54,7 +61,7 @@ export function profilePage(
     `<meta property="og:url" content="${safe(address)}" />`,
     `<meta property="og:image" content="${safe(photo ?? `${origin}/icon-512.png`)}" />`,
     `<meta name="twitter:card" content="summary" />`,
-    `<link rel="icon" type="image/svg+xml" href="/favicon.svg" />`,
+    `<link rel="icon" type="image/svg+xml" href="${ICON}" />`,
     `<link rel="stylesheet" href="/u.css" />`,
     `<link rel="stylesheet" href="/profile-view.css" />`,
   ].join("\n    ");

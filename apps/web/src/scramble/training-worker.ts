@@ -7,6 +7,12 @@ import type { Message } from "./training-work";
  * load (and run) this handler. Messages that come while the code loads wait for it.
  */
 const work = import("./training-work");
+// Told to the page as an error of this worker, which then starts another.
+work.catch((error) =>
+  setTimeout(() => {
+    throw error;
+  }),
+);
 
 self.onmessage = async ({ data }: MessageEvent<Message>) => {
   const { handle } = await work;

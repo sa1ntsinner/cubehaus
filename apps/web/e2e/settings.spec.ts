@@ -71,7 +71,13 @@ test("the old addresses open, and a page behind a row goes back to its list", as
   await page.locator("#setting-inspection").click();
   await expect(page.locator("#setting-calls")).toHaveCount(0);
   await tab(page, "look").click();
+  // The layout, what is shown and the sizes say themselves what they are; the heading over
+  // the timer's buttons is inside What's shown.
+  await expect(page.locator('[data-group="view"] h2')).toHaveCount(0);
   await page.locator('[data-setting="shown"] a').click();
+  await expect(page.locator('[data-group="view"] h2')).toHaveText(
+    "Buttons under the timer",
+  );
   await expect(page).toHaveURL(/#\/settings\/look\/shown$/);
   await expect(page.locator("h1")).toHaveText("What’s shown");
   await page.locator("body").press("Escape");
@@ -336,6 +342,19 @@ test.describe("small touch toolbar", () => {
     await page.locator('[data-entry="today"]').tap();
     await expect(page).toHaveURL(/#\/today$/);
   });
+});
+
+test("the switch for Practice's button stands only while there is a Practice", async ({
+  page,
+}) => {
+  await page.goto("/?state=session&lang=en#/settings/look/shown");
+  const sets = page.locator("#setting-algorithms");
+  const practice = page.locator("#setting-menu-trainers");
+  await expect(sets).toHaveAttribute("aria-checked", "false");
+  await expect(page.locator("#setting-menu-progress")).toBeVisible();
+  await expect(practice).toHaveCount(0);
+  await sets.click();
+  await expect(practice).toHaveAttribute("aria-checked", "true");
 });
 
 test("hidden shortcuts and 3×3 sets stay hidden after reload and remain available by link", async ({

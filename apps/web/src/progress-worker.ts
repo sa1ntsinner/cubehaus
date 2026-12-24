@@ -1,6 +1,7 @@
 import { type Coach, coach } from "@cubehaus/coach/history";
 import { type CrossColour, eventInfo, faceOfCrossColour } from "@cubehaus/core";
 import { crossLengths } from "@cubehaus/cube/cross";
+import type { BestName } from "@cubehaus/stats";
 import type { ProgressScope, ProgressSeries, Store } from "@cubehaus/storage";
 import { type DailyTotal, dailyMedians, dailyTotals, localDayKey } from "./day";
 import {
@@ -83,8 +84,13 @@ export type ProgressModel = {
     scatter: boolean;
   } | null;
   series: (ProgressPoint | null)[];
-  /** The person's bests of the puzzle, whichever of its sessions are on show. */
+  /** The bests of the solves on show, each average inside one session. */
   records: PersonalBest[];
+  /**
+   * A folder or a selection: which of its bests a session outside it beats, so the page
+   * can say whose they are. One session names none.
+   */
+  beaten: BestName[];
   days: Details["days"];
   practice: Details["practice"];
   today: string;
@@ -100,6 +106,8 @@ export type ProgressModel = {
    */
   coach: Coach | null;
 };
+
+type ScopeBests = Pick<ProgressModel, "records" | "beaten">;
 
 type Frame = {
   model: ProgressModel;
@@ -243,7 +251,7 @@ export function createProgressReader(store: Store) {
   let counts: Promise<Record<string, number>> | undefined;
   const inputs = new Map<string, Promise<ProgressSeries>>();
   const frames = new Map<string, Frame>();
-  const bests = new Map<string, Promise<PersonalBest[]>>();
+  const bests = new Map<string, Promise<ScopeBests>>();
 
   function reset(next: number) {
     if (next === revision) return;
@@ -259,12 +267,14 @@ export function createProgressReader(store: Store) {
     return counts;
   }
 
-  /** The person's bests of a puzzle; `shown` is what was read of it for the chart. */
+  /** The bests of a scope; `shown` is what was read of it for the chart. */
   async function bestsOf(
-    event: ProgressScope["event"],
+    { kind, event }: ProgressScope,
     precision: 2 | 3,
     shown: ProgressSeries,
-  ): Promise<PersonalBest[]> {
+  ): Promise<ScopeBests> {
+    const records = personalBests(shown, event, precision);
+    if (kind === "session") return { records, beaten: [] };
     const sessions = await store.sessions.list();
     const read = new Set(Object.values(shown.sessionIds ?? {}));
     const others = sessions.filter(
@@ -272,13 +282,18 @@ export function createProgressReader(store: Store) {
     );
     const solves = others.length > 0 ? await countsOf() : {};
     // The chart's own read is enough when no other session of the puzzle has a solve.
-    return personalBests(
-      others.some(({ id }) => solves[id])
-        ? await readEvent(store, sessions, event)
-        : shown,
+    if (!others.some(({ id }) => solves[id])) return { records, beaten: [] };
+    const all = personalBests(
+      await readEvent(store, sessions, event),
       event,
       precision,
     );
+    const beaten = records
+      .filter(({ name, value }) =>
+        all.some((best) => best.name === name && best.value < value),
+      )
+      .map(({ name }) => name);
+    return { records, beaten };
   }
 
   return {
@@ -360,11 +375,11 @@ export function createProgressReader(store: Store) {
         kind === "time"
           ? dailyMedians(data.startedAt, data.values, options.now, 90, zone)
           : [];
-      const bestsKey = `${scope.event} ${precision}`;
-      let records = bests.get(bestsKey);
-      if (!records) {
-        records = bestsOf(scope.event, precision, read);
-        if (revision === options.revision) bests.set(bestsKey, records);
+      const bestsKey = `${scopeKey} ${precision}`;
+      let scopeBests = bests.get(bestsKey);
+      if (!scopeBests) {
+        scopeBests = bestsOf(scope, precision, read);
+        if (revision === options.revision) bests.set(bestsKey, scopeBests);
       }
       // The days count every solve; their mean and best are of those on show.
       let dayValues = data.values;
@@ -399,7 +414,7 @@ export function createProgressReader(store: Store) {
           heat: heatBounds(values, selected.first),
         },
         series: result.points,
-        records: await records,
+        ...(await scopeBests),
         days: details.days,
         practice: details.practice,
         today: details.today,

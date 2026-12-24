@@ -267,6 +267,9 @@ export function Attempt({
       </p>
       {result ? (
         <>
+          <strong data-clock="">
+            {time(result.ms + (penalty ? 2000 : 0))}
+          </strong>
           <p>
             {result.moves
               ? ru
@@ -276,9 +279,6 @@ export function Attempt({
                 ? "Экран или пробел"
                 : "Screen or Space"}
           </p>
-          <strong data-clock="">
-            {time(result.ms + (penalty ? 2000 : 0))}
-          </strong>
           <button
             type="button"
             disabled={busy}

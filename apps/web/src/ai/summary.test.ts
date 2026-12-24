@@ -38,6 +38,7 @@ function model(): ProgressModel {
     trend: null,
     series: [],
     records: personalBests(made, "333"),
+    beaten: [],
     drills: false,
     days: details.days,
     practice: details.practice,

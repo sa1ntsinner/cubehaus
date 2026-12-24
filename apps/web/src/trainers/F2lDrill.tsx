@@ -7,6 +7,7 @@ import {
   ranked,
   type Style,
 } from "@cubehaus/algs/base";
+import type { SetupAsk } from "@cubehaus/algs/random-setup";
 import type { Face } from "@cubehaus/cube";
 import { cubeState } from "@cubehaus/cube";
 import { holdingFaces } from "@cubehaus/cube/holding";
@@ -26,9 +27,12 @@ import { addUp } from "../learn/case-moves";
 import { knowledge } from "../learn/know";
 import { readSets, setHolds } from "../learn/read";
 import { learnWords } from "../learn/words";
+import { NoScramble } from "../scramble/NoScramble";
+import { drawnUntil, setups } from "../scramble/setups";
 import { SlotDiagram } from "../scramble/TrainingDiagrams";
 import { Chevron } from "../screens/Chevron";
 import { Choice } from "../screens/Choice";
+import { textFor } from "../text";
 import { FAMILIES } from "../train-state";
 import { CasePicker, type PickGroup, readPick, writePick } from "./CasePicker";
 import {
@@ -194,7 +198,10 @@ const pickOf = <T,>(list: readonly T[]) =>
 const oneTurnEach = (...moves: string[]) =>
   addUp(moves.join(" ").split(" ").filter(Boolean)).join(" ");
 
-/** The case set up from solved: a slot's case as the pair trainer builds it, a last slot one as its best way undone, turned on U. */
+/**
+ * The case as its best way starts, turned on U: a slot's as the pair trainer builds it.
+ * These moves only say which case it is; the person gets a random scramble that leaves it.
+ */
 export function setUp(
   item: Item,
   style: Style,
@@ -215,6 +222,32 @@ export function setUp(
   }
   const setup = oneTurnEach(inverse(moves), turn);
   return { setup, state: cubeState(3, setup), open: [item.slot] };
+}
+
+/** A case drawn, and what its scramble is asked for with. */
+type Drawn = { item: Item; turn: string; position: Position; ask: SetupAsk };
+/** A case, turned on U at random or as it `was`; one without a way is drawn again. */
+function drawOf(
+  id: () => string,
+  items: ReadonlyMap<string, Item>,
+  style: Style,
+  plain: boolean,
+  was?: string,
+): Drawn | null {
+  for (let tries = 0; tries < 10; tries++) {
+    const item = items.get(id()) as Item;
+    const turn = was ?? pickOf(U_AFTER);
+    const position = setUp(item, style, turn, plain);
+    if (!position) continue;
+    const set = SLOT_ORDER.includes(item.group as Slot)
+      ? "f2l"
+      : item.group === "ls"
+        ? "ls-right"
+        : item.group;
+    const algs = item.ways(style).map((way) => way.moves);
+    return { item, turn, position, ask: { set, moves: position.setup, algs } };
+  }
+  return null;
 }
 
 export function F2lDrill({ app, view, t }: TrainerProps) {
@@ -238,7 +271,11 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
     ReturnType<typeof loadItems>
   > | null>(null);
   const [task, setTask] = useState<Task | null>(null);
+  /** The cases did not load, or no scramble could be made: what asks for it anew. */
+  const [again, setAgain] = useState<{ ask(): void } | null>(null);
   const [shown, setShown] = useState(false);
+  /** The case answered last. */
+  const graded = useRef<Task | null>(null);
   // The task whose other solutions are open: the next one starts with them closed.
   const [others, setOthers] = useState<Task | null>(null);
   const [round, setRound] = useState(0);
@@ -273,9 +310,18 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
 
   useEffect(() => {
     let stale = false;
-    void loadItems().then((found) => {
-      if (!stale) setLoaded(found);
-    });
+    const load = () => {
+      setAgain(null);
+      void loadItems().then(
+        (found) => {
+          if (!stale) setLoaded(found);
+        },
+        () => {
+          if (!stale) setAgain({ ask: load });
+        },
+      );
+    };
+    load();
     return () => {
       stale = true;
     };
@@ -350,6 +396,8 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
   const knowRef = useRef(know);
   knowRef.current = know;
   const lastId = useRef<string | null>(null);
+  /** The case that comes next, drawn while this one is on the screen, and what it was drawn by. */
+  const ahead = useRef<{ drawn: Drawn; by: readonly unknown[] } | null>(null);
   const chosenRef = useRef(chosen);
   chosenRef.current = chosen;
 
@@ -379,46 +427,114 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
       ? { next: restored.caseId, allowed: ids, pending: pending.current }
       : drawDelayed(pending.current, ids);
     pending.current = delayed.pending;
-    const available = delayed.allowed;
-    const last = lastId.current;
-    const fresh =
-      available.length > 1 ? available.filter((id) => id !== last) : available;
-    const missed = fresh.filter(
-      (id) => knowRef.current.memory(id)?.lastWrong === true,
-    );
-    for (let tries = 0; tries < 10; tries++) {
-      const id =
-        delayed.next ??
-        (missed.length > 0 && chance() < 0.33 ? pickOf(missed) : pickOf(fresh));
-      const item = loaded.items.get(id) as Item;
-      const turn = restored ? (U_AFTER[restored.auf] ?? "") : pickOf(U_AFTER);
-      const position = setUp(item, style, turn, plain);
-      if (!position) continue;
-      lastId.current = id;
-      if (!temporary)
-        try {
-          sessionStorage.setItem(
-            checkpoint,
-            JSON.stringify({
-              scope,
-              day,
-              queue: [],
-              reviewed: [],
-              repeat: [],
-              pending: pending.current,
-              current: {
-                caseId: id,
-                auf: (U_AFTER as readonly string[]).indexOf(turn),
-                colour: 0,
-                scramble: null,
-              },
-            }),
-          );
-        } catch {}
-      setTask({ ...position, item, turn, shownAt: performance.now() });
+    /** The case put off that is due, else one of the others, the missed ones oftener. */
+    const pick = (
+      { next, allowed }: Pick<typeof delayed, "next" | "allowed">,
+      last: string | null,
+    ) => {
+      const fresh =
+        allowed.length > 1 ? allowed.filter((id) => id !== last) : allowed;
+      const missed = fresh.filter(
+        (id) => knowRef.current.memory(id)?.lastWrong === true,
+      );
+      return {
+        fresh,
+        id: () =>
+          next ??
+          (missed.length > 0 && chance() < 0.33
+            ? pickOf(missed)
+            : pickOf(fresh)),
+      };
+    };
+    const { fresh, id } = pick(delayed, lastId.current);
+    const by = [loaded, style, plain, scope];
+    const early = ahead.current;
+    ahead.current = null;
+    const holds =
+      early &&
+      !restored &&
+      early.by.every((each, i) => each === by[i]) &&
+      (delayed.next
+        ? delayed.next === early.drawn.item.id
+        : fresh.includes(early.drawn.item.id));
+    const drawn = holds
+      ? early.drawn
+      : drawOf(
+          id,
+          loaded.items,
+          style,
+          plain,
+          restored ? (U_AFTER[restored.auf] ?? "") : undefined,
+        );
+    if (!drawn) return;
+    const { item, turn, position, ask } = drawn;
+    lastId.current = item.id;
+    if (!temporary)
+      try {
+        sessionStorage.setItem(
+          checkpoint,
+          JSON.stringify({
+            scope,
+            day,
+            queue: [],
+            reviewed: [],
+            repeat: [],
+            pending: pending.current,
+            current: {
+              caseId: item.id,
+              auf: (U_AFTER as readonly string[]).indexOf(turn),
+              colour: 0,
+              scramble: null,
+            },
+          }),
+        );
+      } catch {}
+    let stale = false;
+    const show = (setup: string) => {
+      if (stale) return;
+      setTask({
+        ...position,
+        setup,
+        state: cubeState(3, setup),
+        item,
+        turn,
+        shownAt: performance.now(),
+      });
       setShown(false);
-      return;
-    }
+      const next = drawOf(
+        pick(drawDelayed(pending.current, ids), item.id).id,
+        loaded.items,
+        style,
+        plain,
+      );
+      if (!next) return;
+      ahead.current = { drawn: next, by };
+      setups().prepare(next.ask);
+    };
+    const bring = () => {
+      setAgain(null);
+      const made = setups().take(ask);
+      if (made !== null) {
+        show(made);
+        return;
+      }
+      // An answered case leaves the screen: its buttons have nothing left to do.
+      setTask((was) => (was && was === graded.current ? null : was));
+      void drawnUntil(ask, () => stale).then(
+        (scramble) => {
+          if (scramble !== null) show(scramble);
+        },
+        () => {
+          if (stale) return;
+          setTask(null);
+          setAgain({ ask: bring });
+        },
+      );
+    };
+    bring();
+    return () => {
+      stale = true;
+    };
   }, [loaded, hand, style, round, pickText, scope, temporary, plain]);
 
   const ways = useMemo(() => {
@@ -436,7 +552,6 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
       }));
   }, [task, style, choices, plain]);
   const revealedAt = useRef<number | null>(null);
-  const graded = useRef<Task | null>(null);
   const reveal = useCallback(() => {
     if (task && !shown) {
       revealedAt.current = performance.now();
@@ -553,13 +668,20 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
     />
   );
 
+  const words = textFor(view.settings.language);
   if (!task)
     return (
       <section data-part="tr-task" data-phase="loading" data-f2l="cases">
         {settings}
-        <p data-part="tr-note" data-late="" role="status">
-          {t.loading}
-        </p>
+        {again ? (
+          <p data-part="tr-note" role="status">
+            <NoScramble words={words} again={again.ask} />
+          </p>
+        ) : (
+          <p data-part="tr-note" data-late="" role="status">
+            {words.train.preparing}
+          </p>
+        )}
       </section>
     );
   const slot = task.item.slot;

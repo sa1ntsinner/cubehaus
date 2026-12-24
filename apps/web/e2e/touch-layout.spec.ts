@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { chooseDataFile } from "./helpers";
 
 // On a touch phone, in Russian (the longer words), every screen of Settings, the session
 // switcher and Progress fit the screen, and a segmented value or a stepper's step is a
@@ -226,4 +227,391 @@ test("at 320 px in Russian, the plate that names the exercise is in sight and wh
       route,
     ).toBe(true);
   }
+});
+
+// Where the solves are kept is said a moment after the timer is there: what a person is
+// already looking at stays where it is, and the line stands clear of it.
+for (const [width, height] of [
+  [320, 568],
+  [390, 844],
+  [430, 932],
+  [844, 390],
+] as const)
+  for (const lang of ["en", "ru"])
+    test(`at ${width}×${height} in ${lang} the line about where solves are kept moves nothing`, async ({
+      browser,
+      browserName,
+    }) => {
+      const context = await browser.newContext({
+        viewport: { width, height },
+        hasTouch: true,
+        ...(browserName === "chromium" && { isMobile: true }),
+      });
+      const page = await context.newPage();
+      // Where every part stands in each frame: in the last one before the line, and now.
+      await page.addInitScript(() => {
+        const places: Record<"before" | "now", string> = {
+          before: "",
+          now: "",
+        };
+        Object.assign(window, { places });
+        const look = () => {
+          const main = document.querySelector("main");
+          if (
+            main?.querySelector(':scope > [data-part="stats"]') &&
+            document.fonts.status === "loaded"
+          ) {
+            places.now = ["time", "stats", "file", "scramble-picture"]
+              .map((name) => {
+                const box = main
+                  .querySelector(`:scope > [data-part="${name}"]`)
+                  ?.getBoundingClientRect();
+                return `${name} ${box && Math.round(box.top)}`;
+              })
+              .join(", ");
+            if (!main.querySelector('[data-part="db-state"]'))
+              places.before = places.now;
+          }
+          requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      });
+      await page.goto(`/?state=event-333&bulk=150&rows=12&lang=${lang}`);
+      const line = page.locator('[data-part="db-state"][data-kind="copy"]');
+      await expect(line).toBeVisible({ timeout: 15_000 });
+      await page.evaluate(
+        () =>
+          new Promise((done) =>
+            requestAnimationFrame(() => requestAnimationFrame(done)),
+          ),
+      );
+      const { before, now } = await page.evaluate(
+        () =>
+          (window as unknown as { places: { before: string; now: string } })
+            .places,
+      );
+      expect(before).toMatch(/^time \d+, stats \d+/);
+      expect(now).toBe(before);
+      // Whole on the screen, and clear of the scramble and the time.
+      const [box, time, scramble] = await Promise.all([
+        line.boundingBox(),
+        page.locator('main > output[data-part="time"]').boundingBox(),
+        page.locator('main > [data-part="scramble"]').boundingBox(),
+      ]);
+      if (!box || !time || !scramble) throw new Error("A part is gone");
+      expect(box.y + box.height).toBeLessThanOrEqual(height - 4);
+      expect(box.y).toBeGreaterThanOrEqual(scramble.y + scramble.height);
+      expect(
+        box.y + box.height <= time.y || box.y >= time.y + time.height,
+      ).toBe(true);
+      await context.close();
+    });
+
+test("a line about where solves are kept that finds no room waits, and does not count as said", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const line = page.locator('[data-part="db-state"][data-kind="copy"]');
+  const said = () =>
+    page.evaluate(() => localStorage.getItem("cubehaus.safety.offered"));
+  // Seven lines of a 7×7 scramble leave none over the time.
+  await page.goto("/?state=event-777&bulk=150&rows=12&lang=en");
+  await expect(line).toBeAttached({ timeout: 15_000 });
+  await page.waitForTimeout(300);
+  await expect(line).toBeHidden();
+  expect(await said()).toBeNull();
+  await page.goto("/?state=event-333&bulk=150&rows=12&lang=en");
+  await expect(line).toBeVisible({ timeout: 15_000 });
+  await expect.poll(said).not.toBeNull();
+});
+
+/** The line, the time and what is said under it: where each stands, or null out of sight. */
+function standing(page: Page, kind = "copy") {
+  return page.evaluate((kind) => {
+    const box = (selector: string) => {
+      const part = document.querySelector<HTMLElement>(selector);
+      if (!part || getComputedStyle(part).visibility === "hidden") return null;
+      const { top, bottom, left, right } = part.getBoundingClientRect();
+      return bottom > top ? { top, bottom, left, right } : null;
+    };
+    return {
+      // A line may be there twice, with its plate and without: one is shown.
+      line:
+        box(`[data-part="db-state"][data-kind="${kind}"][data-stands]`) ??
+        box(`[data-part="db-state"][data-kind="${kind}"]`),
+      time: box('main > output[data-part="time"]'),
+      under: box('main > [data-part="time-under"]'),
+      plate: box('[data-action="session-switch"]'),
+      scramble: box('main > [data-part="scramble"]'),
+      picture: box('main > [data-part="scramble-picture"]'),
+      file: box('main > [data-part="file"]'),
+      stats: box('main > [data-part="stats"]'),
+      nav: box("footer > nav[data-phone-nav]"),
+    };
+  }, kind);
+}
+type Box = NonNullable<Awaited<ReturnType<typeof standing>>["line"]>;
+const apart = (a: Box, b: Box | null) =>
+  !b ||
+  a.bottom <= b.top + 0.5 ||
+  a.top >= b.bottom - 0.5 ||
+  a.right <= b.left + 0.5 ||
+  a.left >= b.right - 0.5;
+
+test("the line about where solves are kept follows the phone turned and back, and its bars", async ({
+  page,
+}) => {
+  const line = page.locator('[data-part="db-state"][data-kind="copy"]');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?state=event-333&bulk=150&rows=12&lang=en");
+  await expect(line).toBeVisible({ timeout: 15_000 });
+  for (const [width, height] of [
+    [844, 390],
+    [390, 844],
+    [390, 664],
+    [390, 745],
+    [390, 664],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const where = `${width}×${height}`;
+    await expect(line, where).toBeVisible();
+    await expect
+      .poll(
+        async () => {
+          const { line, time } = await standing(page);
+          return !!line && !!time && apart(line, time);
+        },
+        { message: where },
+      )
+      .toBe(true);
+  }
+  // Over the time again, as close to it as at first.
+  const { line: box, time } = await standing(page);
+  expect((time?.top ?? 0) - (box?.bottom ?? 0)).toBeCloseTo(16, 0);
+});
+
+test("on its side the line about where solves are kept covers neither words nor plates", async ({
+  page,
+}) => {
+  const line = page.locator('[data-part="db-state"][data-kind="copy"]');
+  for (const [width, height] of [
+    [568, 320],
+    [667, 331],
+    [844, 390],
+  ] as const)
+    for (const address of [
+      "state=browsing&bulk=150",
+      "state=browsing&bulk=150&type=1.35",
+      "state=stopped-plus2&bulk=150&type=1.35",
+      "state=event-minx&bulk=150&rows=12",
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.goto(`/?${address}&lang=ru`);
+      await expect(line).toBeAttached({ timeout: 15_000 });
+      await page.evaluate(
+        () =>
+          new Promise((done) =>
+            requestAnimationFrame(() => requestAnimationFrame(done)),
+          ),
+      );
+      const { line: box, time, under, plate } = await standing(page);
+      const where = `${width}×${height} ${address}`;
+      // Beside a 3×3 this phone has room for it.
+      if (width === 844 && address === "state=browsing&bulk=150")
+        expect(box, `the line, ${where}`).not.toBeNull();
+      if (!box) continue;
+      expect(apart(box, time), `the time, ${where}`).toBe(true);
+      expect(apart(box, under), `the words under it, ${where}`).toBe(true);
+      expect(apart(box, plate), `the session, ${where}`).toBe(true);
+      await page.evaluate(() => localStorage.clear());
+    }
+});
+
+test("under a long scramble the line about where solves are kept stands under the time", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/?state=event-777&bulk=150&rows=12&lang=ru");
+  await expect(
+    page.locator('[data-part="db-state"][data-kind="copy"]'),
+  ).toBeVisible({ timeout: 15_000 });
+  const { line, time } = await standing(page);
+  const file = await page.locator('main > [data-part="file"]').boundingBox();
+  if (!line || !time || !file) throw new Error("A part is gone");
+  expect(line.top).toBeGreaterThanOrEqual(time.bottom);
+  expect(line.bottom).toBeLessThanOrEqual(file.y);
+});
+
+/** Notes every change of the line on the screen. */
+const watchLines = (page: Page) =>
+  page.addInitScript(() => {
+    const seen: string[] = [];
+    Object.assign(window, { seen });
+    const look = () => {
+      const now =
+        [...document.querySelectorAll<HTMLElement>('[data-part="db-state"]')]
+          .filter((line) => getComputedStyle(line).visibility !== "hidden")
+          .map((line) => line.dataset.kind)
+          .join("+") || "none";
+      if (now !== seen.at(-1)) seen.push(now);
+    };
+    // After every change of the page: a line put up and taken down between two frames, over
+    // and over, is missed by looking at the frames alone.
+    new MutationObserver(look).observe(document, {
+      attributes: true,
+      childList: true,
+      subtree: true,
+    });
+  });
+const linesSeen = (page: Page) =>
+  page.evaluate(() => [...(window as unknown as { seen: string[] }).seen]);
+
+/** The line stands clear of every other part of the timer, whole on the screen. */
+async function clear(page: Page, kind: string, where: string) {
+  const { line, ...parts } = await standing(page, kind);
+  const size = page.viewportSize();
+  if (!line || !size) return false;
+  for (const [name, part] of Object.entries(parts))
+    expect(apart(line, part), `${name}, ${where}`).toBe(true);
+  expect(line.top, where).toBeGreaterThanOrEqual(0);
+  expect(line.left, where).toBeGreaterThanOrEqual(0);
+  expect(line.bottom, where).toBeLessThanOrEqual(size.height);
+  expect(line.right, where).toBeLessThanOrEqual(size.width);
+  return true;
+}
+
+test.describe("in Safari on an iPhone", () => {
+  test.use({
+    userAgent:
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1",
+  });
+
+  for (const [width, height] of [
+    [320, 568],
+    [375, 553],
+    [390, 844],
+  ] as const)
+    for (const lang of ["en", "ru"])
+      test(`at ${width}×${height} in ${lang} the Home Screen hint is said, upright and on its side, and covers nothing`, async ({
+        page,
+      }) => {
+        await watchLines(page);
+        const said = () =>
+          page.evaluate(() => localStorage.getItem("cubehaus.safety.home"));
+        const stands = page.locator('[data-kind="home"][data-stands]');
+        await page.setViewportSize({ width, height });
+        await page.goto(`/?state=event-333&bulk=30&rows=12&lang=${lang}`);
+        await expect(stands).toBeVisible({ timeout: 15_000 });
+        await page.waitForTimeout(400);
+        expect(await clear(page, "home", "upright")).toBe(true);
+        await expect.poll(said).toBe("1");
+        const lines = await linesSeen(page);
+        expect(lines.filter((line) => line === "home")).toHaveLength(1);
+        expect(lines.at(-1)).toBe("home");
+
+        await page.evaluate(() => localStorage.clear());
+        await page.setViewportSize({ width: height, height: width });
+        await page.goto(`/?state=event-333&bulk=30&rows=12&lang=${lang}`);
+        await expect(page.locator('[data-kind="home"]').first()).toBeAttached({
+          timeout: 15_000,
+        });
+        await page.waitForTimeout(400);
+        const seen = await clear(page, "home", "on its side");
+        // The smallest phone may have no room on its side: then it is not said yet.
+        if (width !== 320) expect(seen).toBe(true);
+        expect(await said()).toBe(seen ? "1" : null);
+      });
+
+  test("a Home Screen hint with no room gives way to the backup", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 568, height: 320 });
+    // Two lines of Russian words over a plate find room where the hint's seven do not.
+    await page.goto("/?state=event-333&bulk=150&rows=12&lang=ru");
+    await expect(page.locator('[data-kind="copy"][data-stands]')).toBeVisible({
+      timeout: 15_000,
+    });
+    await page.waitForTimeout(400);
+    expect(await clear(page, "copy", "on its side")).toBe(true);
+    const marks = await page.evaluate(() => [
+      localStorage.getItem("cubehaus.safety.home"),
+      localStorage.getItem("cubehaus.safety.offered") !== null,
+    ]);
+    expect(marks).toEqual([null, true]);
+  });
+});
+
+// In Russian: its offer is the wider one.
+test.describe("with an account to offer", () => {
+  test.use({ locale: "ru-RU" });
+  for (const [event, size, steps] of [
+    ["fto", [844, 390], 0],
+    ["333", [844, 390], 2],
+    ["333", [932, 430], 0],
+  ] as const)
+    test(`on its side at ${size.join("×")} with a wide picture (${event}, ${100 + steps * 10} %) the account's offer never comes and goes`, async ({
+      page,
+    }) => {
+      const [width, height] = size;
+      await watchLines(page);
+      await page.addInitScript(
+        (first) => {
+          localStorage.setItem(
+            "cubehaus.account.offer",
+            JSON.stringify({ first, offered: [], refused: [] }),
+          );
+        },
+        Date.now() - 3 * 86_400_000,
+      );
+      await page.setViewportSize({ width, height });
+      await page.goto("/#/settings/look/sizes");
+      const picture = page.locator('[data-size-control="picture"]');
+      await expect(picture.locator('[data-step="up"]')).toBeEnabled();
+      for (let step = 1; step <= steps; step++) {
+        await picture.locator('[data-step="up"]').click();
+        await expect(picture).toHaveAttribute(
+          "data-value",
+          `${100 + step * 10}`,
+        );
+      }
+      await page.goto("/#/settings/data");
+      const rows = Array.from({ length: 60 }, (_, i) => [
+        [0, 10_000 + i * 37],
+        "R U R' U'",
+        "",
+        1_700_000_000 + i * 60,
+      ]);
+      await chooseDataFile(page, {
+        name: "cstimer.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from(
+          JSON.stringify({
+            session1: rows,
+            properties: {
+              sessionData: JSON.stringify({
+                1: { name: "Wide", opt: { scrType: event } },
+              }),
+            },
+          }),
+        ),
+      });
+      await page.goto("/#/");
+      await expect(
+        page.locator(`main > [data-part="scramble"][data-event="${event}"]`),
+      ).toHaveAttribute("data-ready", "true", { timeout: 20_000 });
+      await expect(page.locator('[data-kind="account"]')).toBeAttached({
+        timeout: 10_000,
+      });
+      await page.waitForTimeout(500);
+      const before = await linesSeen(page);
+      await page.waitForTimeout(1500);
+      expect(await linesSeen(page)).toEqual(before);
+      expect(before.filter((line) => line === "account").length).toBeLessThan(
+        2,
+      );
+      expect(before.at(-1)).toBe("account");
+      expect(await clear(page, "account", `${event} ${width}×${height}`)).toBe(
+        true,
+      );
+    });
 });

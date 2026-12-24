@@ -6,10 +6,11 @@ export function createNodeDb(path: string): Db {
   const database = new DatabaseSync(path, {
     enableForeignKeyConstraints: true,
   });
-  // @types/node 26.6.6 predates StatementSync.close(), added in Node 26.8.
+  // StatementSync.close() came in Node 26.8 (@types/node 26.6.6 does not know it). Before
+  // it a statement is let go with the database, or when it is collected.
   function prepare(sql: string) {
     return database.prepare(sql) as ReturnType<typeof database.prepare> & {
-      close(): void;
+      close?(): void;
     };
   }
   return {
@@ -21,7 +22,7 @@ export function createNodeDb(path: string): Db {
       try {
         return statement.all(...params) as T[];
       } finally {
-        statement.close();
+        statement.close?.();
       }
     },
     async columns(sql, params = []) {
@@ -38,7 +39,7 @@ export function createNodeDb(path: string): Db {
           }),
         );
       } finally {
-        statement.close();
+        statement.close?.();
       }
     },
     async batch(statements) {
@@ -59,7 +60,7 @@ export function createNodeDb(path: string): Db {
         database.exec("ROLLBACK");
         throw error;
       } finally {
-        for (const statement of prepared.values()) statement.close();
+        for (const statement of prepared.values()) statement.close?.();
       }
     },
     async close() {

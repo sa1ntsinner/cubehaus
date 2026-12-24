@@ -24,17 +24,26 @@ export function AccountOffer({
   client,
   language,
   quiet,
+  standing,
   newest,
   sessions,
+  onAsk,
 }: {
   app: AppState;
   client: AccountClient;
   language: "en" | "ru";
   /** A solve, inspection, window, another screen or another line: not now. */
   quiet: boolean;
+  /**
+   * On a phone, the kind of line that has its place on the screen, or null: the offer is
+   * there to be measured before it is made. Undefined elsewhere: a due offer is shown.
+   */
+  standing: string | null | undefined;
   /** The signals that the count may have changed. */
   newest: string | undefined;
   sessions: number;
+  /** The offer has been seen: the invitation (AccountInvite.tsx) keeps away this visit. */
+  onAsk: (ask: "account") => void;
 }) {
   const { account, available } = useSyncExternalStore(
     client.subscribe,
@@ -74,27 +83,32 @@ export function AccountOffer({
     };
   }, [app, possible, offered, newest, sessions]);
 
-  // Counted once per visit, the moment it is first in view.
-  useEffect(() => {
-    if (offered || quiet || !possible || total === null) return;
-    const now = Date.now();
-    if (
-      !accountOffer({
+  const due =
+    offered ||
+    (possible &&
+      total !== null &&
+      accountOffer({
         signedIn: !!account,
         available,
         solves: total,
-        now,
+        now: Date.now(),
         marks,
-      })
-    )
-      return;
+      }));
+  const shown =
+    due && !quiet && (standing === undefined || standing === "account");
+
+  // Counted once per visit, the moment it is first in view.
+  useEffect(() => {
+    if (offered || !shown) return;
+    onAsk("account");
+    const now = Date.now();
     const next = noteOffered(readOfferMarks(offerStore()) ?? marks, now);
     writeOfferMarks(offerStore(), next);
     setMarks(next);
     setOffered(true);
-  }, [offered, quiet, possible, total, account, available, marks]);
+  }, [offered, shown, marks, onAsk]);
 
-  if (!offered || quiet || account) return null;
+  if (!due || quiet || account) return null;
   const words = accountWords(language).offer;
   return (
     <p data-part="db-state" data-kind="account">

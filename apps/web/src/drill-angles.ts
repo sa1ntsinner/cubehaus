@@ -120,6 +120,15 @@ export function nextDrillCase(input: {
 }
 
 /**
+ * How far the top is turned after a case's set-up, so that the case comes up at the angle
+ * `at`. `start` is where the set-up leaves it (its algorithm's start); written for another
+ * side in front, a scramble turns the case with the cube, `colour` quarters on. The angle
+ * is not read from the set-up renamed: only turns of the sides can be renamed.
+ */
+export const turnTo = (at: number, start: number, colour: number): number =>
+  (((at - start - colour) % 4) + 4) % 4;
+
+/**
  * The angle to meet a case at: its look from the model (a look never met first, then the
  * one that most wants it), then among the angles that look alike the one met longest ago.
  */

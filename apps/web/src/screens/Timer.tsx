@@ -29,7 +29,7 @@ import { haptic } from "../feel/haptics";
 import { type MoveBox, moveAt, moveLines } from "../input/scrub";
 import { isTouchPhone } from "../input/touch-screen";
 import { useScrub } from "../input/use-scrub";
-import { dateFormat, plainYear } from "../intl";
+import { dateFormat, dayAndTime } from "../intl";
 import type { Keymap } from "../keys/keymap";
 import { formatRunning, inspectionDisplay } from "../running";
 import { useFittedScramble } from "../scramble/fit-scramble";
@@ -155,10 +155,18 @@ export function usePhoneTimeLayout(
       // the session row off).
       const foot = main.lastElementChild;
       if (!(foot instanceof HTMLElement) || room <= 0) return;
-      const over =
+      // Upright the foot stands on the end of the last row, so where a message makes it
+      // taller than that row it reaches up into the picture instead of off the screen.
+      const row =
+        innerHeight > innerWidth
+          ? Number.parseFloat(style.gridTemplateRows.split(" ").at(-1) ?? "")
+          : Number.NaN;
+      const over = Math.max(
         foot.getBoundingClientRect().bottom -
-        (main.getBoundingClientRect().bottom -
-          Number.parseFloat(style.paddingBottom));
+          (main.getBoundingClientRect().bottom -
+            Number.parseFloat(style.paddingBottom)),
+        Number.isNaN(row) ? 0 : foot.offsetHeight - row,
+      );
       if (over > 0.5)
         main.style.setProperty(
           "--phone-time-room",
@@ -170,7 +178,7 @@ export function usePhoneTimeLayout(
       resize.disconnect();
       resize.observe(main);
       for (const part of main.querySelectorAll(
-        `${selector}, ${scrambleSelector}, ${fileSelector}, ${statsSelector}`,
+        `${selector}, ${scrambleSelector}, ${fileSelector}, ${statsSelector}, :scope > footer`,
       ))
         resize.observe(part);
       measure();
@@ -888,17 +896,7 @@ export function noteOf(
 
 /** When a past solve was done: day, month, the year only when it is not this one, time. */
 export function solveDate(at: number, language: "en" | "ru") {
-  const date = new Date(at);
-  return plainYear(
-    dateFormat(language === "en" ? "en-GB" : "ru", {
-      day: "numeric",
-      month: "short",
-      year:
-        date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    }),
-  ).format(date);
+  return dayAndTime(at, language === "en" ? "en-GB" : "ru");
 }
 
 export function SplitLine({
@@ -1427,14 +1425,22 @@ export function Moves({
         units[units.length - 1]?.push(" ", span);
       else units.push([span]);
     });
-    const moves = units.map((unit, index) => (
+    const drawn = units.map((unit, index) => (
       // biome-ignore lint/suspicious/noArrayIndexKey: units keep their order within a row.
       <Fragment key={index}>
         {index === phoneBreak && <br data-part="balanced-scramble-break" />}
-        {index > 0 && " "}
+        {index > 0 && index !== units.length - 2 && " "}
         {unit.length > 1 ? <span data-part="move-unit">{unit}</span> : unit}
       </Fragment>
     ));
+    // The last two in one span, so the timer can keep them on one line (fit-scramble.ts).
+    const moves = [
+      ...drawn.slice(0, -2),
+      drawn.length > 2 && " ",
+      <span key="pair" data-part="move-pair">
+        {drawn.slice(-2)}
+      </span>,
+    ];
     return (
       // Keyed by the scramble too: a new scramble draws its moves anew rather than patching
       // the old ones. WebKit (iPhone, on its side) kept a patched row's fitted width from

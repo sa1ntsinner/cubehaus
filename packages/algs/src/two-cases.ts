@@ -60,7 +60,7 @@ const Y = turn("U D'");
 const X2 = turn("R2 L2");
 
 /** The 24 ways to hold the cube, as whole-cube turns. */
-const HOLDS: readonly Two[] = (() => {
+export const HOLDS: readonly Two[] = (() => {
   const out: Two[] = [SOLVED];
   for (let i = 0; i < out.length; i++)
     for (const r of [Y, turn("R L'"), turn("F B'")]) {

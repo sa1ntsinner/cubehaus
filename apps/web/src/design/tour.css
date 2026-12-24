@@ -150,20 +150,24 @@
 [data-action="tour-timer-only"] {
   margin-top: var(--s4);
 }
-/* Skip at the start, where the step is in the middle, Back and Next at the end. */
+/* Skip at the start, where the step is in the middle, Back and Next at the end. Longer
+   words than a narrow card holds put Back and Next on a line of their own. */
 [data-part="tour-foot"] {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s2);
+  gap: var(--s2) var(--s1);
   margin: 20px 0 14px;
+}
+/* The last step has no Skip: its side stays, so the dots keep their place. */
+[data-part="tour-foot"] > span:not([data-part="tour-dots"]) {
+  flex: 1 1 0;
+  min-width: max-content;
+  min-height: 44px;
 }
 [data-part="tour-foot"] > span:last-child {
   display: flex;
   justify-content: flex-end;
-}
-[data-action="tour-skip"] {
-  justify-self: start;
 }
 /* The card's buttons are the house's compact plates (DESIGN.md section 17c): Next and
    Done the primary one, Back a plain plate, Skip a word that takes a plate under the
@@ -177,12 +181,24 @@
   font: 500 15px / 1.25 var(--font-ui);
 }
 [data-part="tour-foot"] [data-look="plate"] {
+  padding-inline: 12px;
   font-size: 15px;
 }
 [data-part="tour-dots"] {
-  grid-column: 2;
   display: flex;
-  gap: 5px;
+  gap: 4px;
+}
+/* Under 375 px, and on the narrow card of a phone on its side, Russian has no room for the
+   dots between its words: they stand centred in the empty strip under them. */
+@media (max-width: 374px), (max-height: 460px) and (orientation: landscape) {
+  [data-part="tour-foot"]:lang(ru) {
+    position: relative;
+    & > [data-part="tour-dots"] {
+      position: absolute;
+      inset: auto 0 -10px;
+      justify-content: center;
+    }
+  }
 }
 [data-part="tour-dots"] i {
   width: 5px;

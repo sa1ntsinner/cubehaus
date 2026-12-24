@@ -58,7 +58,7 @@ import {
   isTouchScreen,
   watchTouchPhone,
 } from "../input/touch-screen";
-import { dateFormat, plainYear } from "../intl";
+import { dayAndTime } from "../intl";
 import { ACTIONS } from "../keys/actions";
 import { groupOf, KEY_GROUPS, shortTitle } from "../keys/groups";
 import { capsText, Keycaps } from "../keys/Keycaps";
@@ -1364,16 +1364,19 @@ export function Settings({
           (on) => set("minimalToolbar", on),
         )}
         {!values.minimalToolbar &&
-          shortcuts.map((id) =>
-            menuSwitch(
-              id,
-              {
-                trainers: words.train.trainers,
-                today: words.mark.today,
-                progress: words.progress.title,
-              }[id],
-            ),
-          )}
+          shortcuts
+            // With the sets and exercises off the timer has no way into Practice to show.
+            .filter((id) => id !== "trainers" || values.algorithms)
+            .map((id) =>
+              menuSwitch(
+                id,
+                {
+                  trainers: words.train.trainers,
+                  today: words.mark.today,
+                  progress: words.progress.title,
+                }[id],
+              ),
+            )}
       </Group>
       <Group id="marks" title={t.shownGroups.timer}>
         {switchRow("recordCue", t.recordCue, values.recordCue, (on) =>
@@ -1805,7 +1808,7 @@ export function Settings({
                   words={words}
                 />
               )}
-              <Group id="view" title={t.shownGroups.buttons}>
+              <Group id="view">
                 {menuRow(
                   "layout",
                   t.layout,
@@ -2095,20 +2098,8 @@ function BackupSettings({
   const [asking, setAsking] = useState<BackupMeta | null>(null);
   // The year only when it is not this one, as under a past solve: the newest copy's time
   // and its Copy now share one line on a 320 px phone.
-  const when = (copy: BackupMeta) => {
-    const at = new Date(copy.createdAt);
-    return plainYear(
-      dateFormat(words.locale, {
-        day: "numeric",
-        month: "short",
-        ...(at.getFullYear() !== new Date().getFullYear() && {
-          year: "numeric",
-        }),
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
-    ).format(at);
-  };
+  const when = (copy: BackupMeta) =>
+    dayAndTime(new Date(copy.createdAt).getTime(), words.locale);
 
   useEffect(() => {
     let live = true;

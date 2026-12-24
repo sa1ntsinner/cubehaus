@@ -32,7 +32,7 @@ import { solveDate } from "./Timer";
 import { coarse, useWindowShell } from "./window-shell";
 import "../design/solve-window.css";
 import "../design/average-window.css";
-import { dateFormat } from "../intl";
+import { bareYear, dateFormat } from "../intl";
 import { Back } from "./Back";
 
 /** One line of the list, in px: a pointer's line, and a finger's target. */
@@ -63,16 +63,18 @@ export type AverageRequest = {
 };
 
 /** The days of an average that took more than one: `3–5 Jan 2025`, `28 Dec – 2 Jan`. */
-function daysOf(from: number, to: number, language: "en" | "ru") {
+export function daysOf(from: number, to: number, language: "en" | "ru") {
   const thisYear = new Date().getFullYear();
   const plain =
     new Date(from).getFullYear() === thisYear &&
     new Date(to).getFullYear() === thisYear;
-  return dateFormat(language === "en" ? "en-GB" : "ru", {
-    day: "numeric",
-    month: "short",
-    year: plain ? undefined : "numeric",
-  }).formatRange(new Date(from), new Date(to));
+  return bareYear(
+    dateFormat(language === "en" ? "en-GB" : "ru", {
+      day: "numeric",
+      month: "short",
+      year: plain ? undefined : "numeric",
+    }).formatRange(new Date(from), new Date(to)),
+  );
 }
 
 /**

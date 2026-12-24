@@ -1,6 +1,7 @@
 import { useLayoutEffect } from "react";
 import type { AppView } from "../app-state";
 import { goBack, replaceRoute, stepBelow } from "../navigation";
+import { useWarmSetups } from "../scramble/setups";
 import type { Text } from "../text";
 import { CrossPart } from "./CrossPart";
 import { Everything } from "./Everything";
@@ -23,6 +24,7 @@ export function Learn(props: {
   route: string;
 }) {
   const { route } = props;
+  useWarmSetups();
   const alias = aliasOf(route);
   useLayoutEffect(() => {
     if (!alias || location.hash !== route) return;

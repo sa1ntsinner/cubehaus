@@ -119,7 +119,7 @@ export function progressDetails(
       : (value: number) => displayedAverageMs(value, opts.precision);
   // The singles as a line of their own, beside the averages: a DNF a gap, a +2 counted
   // as shown. Each line's `record` is its own lowest point, marked on the chart: the
-  // person's bests of the puzzle are another matter (event-solves.ts).
+  // person's bests over all sessions are another matter (event-solves.ts).
   const singles =
     kind === "time" && values.length > 0
       ? [

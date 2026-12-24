@@ -25,7 +25,7 @@ export const HOME_SOLVES = 25;
 /** Days between offers of a copy, and how long a saved copy counts as recent. */
 export const COPY_DAYS = 14;
 
-export type SafetyLine = "copy" | "home" | null;
+export type SafetyLine = "copy" | "home";
 
 export interface SafetyFacts {
   /** The browser granted persistent storage (`navigator.storage.persisted()`). */
@@ -47,11 +47,15 @@ export interface SafetyFacts {
   homeSaid: boolean;
 }
 
-/** At most one line, and only when it is worth the person's attention. */
-export function safetyLine(facts: SafetyFacts): SafetyLine {
+/**
+ * What is worth the person's attention, the first one first. At most one is said: the
+ * next only where the screen has no room for the one before it.
+ */
+export function safetyLines(facts: SafetyFacts): SafetyLine[] {
   const { ios, safari, standalone, solves, now } = facts;
+  const due: SafetyLine[] = [];
   if (ios && !standalone && !facts.homeSaid && solves >= HOME_SOLVES)
-    return "home";
+    due.push("home");
   // Safari's 7-day rule holds even where persistence was granted.
   const atRisk = !facts.persisted || ((ios || safari) && !standalone);
   const since = (at: number | null) =>
@@ -62,8 +66,8 @@ export function safetyLine(facts: SafetyFacts): SafetyLine {
     since(facts.savedAt) &&
     since(facts.offeredAt)
   )
-    return "copy";
-  return null;
+    due.push("copy");
+  return due;
 }
 
 /**

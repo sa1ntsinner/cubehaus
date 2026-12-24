@@ -2,7 +2,6 @@ import type { TrainerAttempt } from "@cubehaus/storage";
 import { describe, expect, it } from "vitest";
 import {
   type DrillWalk,
-  pickOther,
   sessionSummary,
   walkBack,
   walkForward,
@@ -23,28 +22,6 @@ const attempt = (over: Partial<TrainerAttempt>): TrainerAttempt => ({
   grade: "good",
   at: 1_000,
   ...over,
-});
-
-describe("pickOther", () => {
-  it("never gives the scramble shown last for a case", () => {
-    const list = ["a", "b", "c"];
-    for (let i = 0; i < 300; i++) {
-      const value = (i % 97) / 97;
-      expect(pickOther(list, "b", () => value)).not.toBe("b");
-    }
-  });
-  it("reaches every other scramble", () => {
-    const list = ["a", "b", "c", "d"];
-    const seen = new Set<string>();
-    for (let i = 0; i < 40; i++)
-      seen.add(pickOther(list, "a", () => i / 40) ?? "");
-    expect([...seen].sort()).toEqual(["b", "c", "d"]);
-  });
-  it("gives the only scramble a case has, and any one with no last", () => {
-    expect(pickOther(["a"], "a", () => 0.5)).toBe("a");
-    expect(pickOther(["a", "b"], null, () => 0.99)).toBe("b");
-    expect(pickOther([], null, () => 0)).toBeUndefined();
-  });
 });
 
 describe("drillsOn", () => {

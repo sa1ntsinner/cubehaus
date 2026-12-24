@@ -99,6 +99,24 @@ for (const lang of ["en", "ru"] as const) {
       );
       await expect(link).toHaveAttribute("target", "_blank");
     }
+    // A WCA time stands clear of its name and ends on the home bests' decimal line.
+    const homeEnd = await single
+      .locator("data")
+      .evaluate((element) => element.getBoundingClientRect().right);
+    for (const row of await page
+      .locator('[data-part="progress-official"] > div')
+      .all()) {
+      const { gap, end } = await row.evaluate((element) => {
+        const name = element.querySelector("dt")?.getBoundingClientRect();
+        const time = element.querySelector("data")?.getBoundingClientRect();
+        return {
+          gap: (time?.left ?? 0) - (name?.right ?? 0),
+          end: time?.right ?? 0,
+        };
+      });
+      expect(gap).toBeGreaterThanOrEqual(12);
+      expect(Math.abs(end - homeEnd)).toBeLessThanOrEqual(1);
+    }
     // The rows keep their look: no line under a figure.
     for (const row of [single, ao5, ...(await wca.all())])
       expect(
@@ -192,17 +210,17 @@ test("a folder's bests and every average of its line are of one session each, an
   await page.keyboard.press("Escape");
   await expect(win).toHaveCount(0);
 
-  // With B alone on show the bests are still the person's: the single is A's.
+  // With B alone on show the bests are B's own: A's faster single is not among them.
   await scopeWord("session").click();
   await page
     .locator('[data-part="progress-event"]')
     .filter({ has: page.getByText("B", { exact: true }) })
     .click();
-  await expect(best(page, "single").locator("data")).toHaveText("10.00");
+  await expect(best(page, "single").locator("data")).toHaveText("11.00");
   await best(page, "single").click();
   const solve = solveWindow(page);
   await expect(solve.locator('[data-part="solve-window-time"]')).toHaveText(
-    "10.00",
+    "11.00",
   );
   await page.keyboard.press("Escape");
   await expect(solve).toHaveCount(0);
@@ -212,32 +230,59 @@ test("a folder's bests and every average of its line are of one session each, an
   await expect(sessionButton(page)).toHaveText("A");
 });
 
-test("the profile and Progress state the same bests, whichever session is on show", async ({
+test("Progress states the bests of the session on show, the profile the person's", async ({
   page,
 }) => {
-  // Three sessions of 3×3, a best in each (testing/bests-history.ts).
-  const figures = ["6.16", "8.45", "9.00", "10.86"];
+  // Four sessions of 3×3 (testing/bests-history.ts).
   await page.goto("/?state=progress-bests&lang=en#/progress");
   const pbs = page.locator('[data-part="progress-pbs"] data');
   const session = (name: string) =>
     page
       .locator('[data-part="progress-event"]')
       .filter({ has: page.getByText(name, { exact: true }) });
-  for (const name of ["Short", "Older", "Practice"]) {
+  for (const [name, figures] of [
+    ["Short", ["6.16"]],
+    ["Older", ["8.90", "8.97", "9.00"]],
+    ["Falling", ["14.00", "16.00"]],
+    ["Practice", ["6.31", "8.45", "10.48", "10.86"]],
+  ] as const) {
     await session(name).click();
     await expect(session(name)).toHaveAttribute("aria-pressed", "true");
     await expect(pbs).toHaveText(figures);
   }
-  // The line on show keeps its own lowest point, named the session's: the PB is another.
+  // The PB is the line's own lowest point, so nothing says whose best it is.
   await page
     .locator('[data-action="progress-stat"][data-value="ao12"]')
     .click();
-  await expect(
-    page.locator('[data-part="progress-ring-label"]').first(),
-  ).toHaveText("session best 10.48");
-  await expect(pbs).toHaveText(figures);
+  const ring = page.locator('[data-part="progress-ring-label"]').first();
+  const fromBest = page.locator(
+    '[data-part="progress-deltas"] [data-key="best"] dt',
+  );
+  await expect(ring).toHaveText("best 10.48");
+  await expect(fromBest).toHaveText("from best");
+  await expect(page.getByText("session best")).toHaveCount(0);
+  await session("Falling").click();
+  await page.locator('[data-action="progress-stat"][data-value="ao5"]').click();
+  await expect(ring).toHaveText("best 16.00");
+  await expect(page.getByText("session best")).toHaveCount(0);
 
-  // A best of a session that is not on show, an archived one, opens over its solves.
+  // Faster singles stand in the other sessions: this one shows its own, with its day, and
+  // opens it.
+  await expect(best(page, "single").locator("data")).toHaveText("14.00");
+  await expect(best(page, "single").locator("time")).toHaveAttribute(
+    "datetime",
+    "2026-10-14",
+  );
+  await best(page, "single").click();
+  await expect(
+    solveWindow(page).locator('[data-part="solve-window-time"]'),
+  ).toHaveText("14.00");
+  await page.keyboard.press("Escape");
+  await expect(solveWindow(page)).toHaveCount(0);
+
+  // An average of an archived session, not the one on the timer, opens over its solves.
+  await session("Older").click();
+  await expect(best(page, "ao12").locator("data")).toHaveText("9.00");
   await best(page, "ao12").click();
   await expect(
     averageWindow(page).locator('[data-part="solve-window-time"]'),
@@ -248,10 +293,34 @@ test("the profile and Progress state the same bests, whichever session is on sho
   await expect(best(page, "ao12")).toBeFocused();
   await expect(sessionButton(page)).toHaveText("Practice");
 
+  // Several: the bests of the chosen ones. Older's better ao12 is outside them, and the
+  // figure over the line says so once.
+  await session("Practice").click();
+  await expect(pbs).toHaveText(["6.31", "8.45", "10.48", "10.86"]);
+  await page
+    .locator('[data-action="progress-scope"][data-value="selection"]')
+    .click();
+  for (const [name, on] of [
+    ["Practice", true],
+    ["Falling", true],
+    ["Short", false],
+    ["Older", false],
+  ] as const) {
+    if ((await session(name).getAttribute("aria-pressed")) !== String(on))
+      await session(name).click();
+    await expect(session(name)).toHaveAttribute("aria-pressed", String(on));
+  }
+  await expect(pbs).toHaveText(["6.31", "8.45", "10.48", "10.86"]);
+  await page
+    .locator('[data-action="progress-stat"][data-value="ao12"]')
+    .click();
+  await expect(fromBest).toHaveText("from the best of these");
+  await expect(page.getByText("best of these")).toHaveCount(1);
+
   await page.locator('[data-action="profile"]').click();
   await expect(
     page.locator('[data-part="profile-bests"] tbody tr').first().locator("td"),
-  ).toHaveText(figures);
+  ).toHaveText(["6.16", "8.45", "9.00", "10.86"]);
 });
 
 test("drill solves are in no best: left out of the line, or a line of their own that names none", async ({
@@ -300,7 +369,8 @@ test("drill solves are in no best: left out of the line, or a line of their own 
   await expect(
     page.locator('[data-part="progress-deltas"] [data-key="best"]'),
   ).toHaveCount(0);
-  await expect(pbs).toHaveText(figures);
+  // Of its own two full solves alone.
+  await expect(pbs).toHaveText(["12.50"]);
   await page.locator('[data-action="profile"]').click();
   await expect(
     page

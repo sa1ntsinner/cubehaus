@@ -1,3 +1,4 @@
+import { randomSetup, type SetupAsk } from "@cubehaus/algs/random-setup";
 import {
   CROSS_MOVES,
   type Face,
@@ -11,10 +12,11 @@ import type { TrainingProfile } from "./training-client";
 /**
  * Drill scrambles and cross or xcross solutions, run in training-worker.ts off the page's
  * thread. The tables are built on the first request of each kind and kept while the
- * worker lives.
+ * worker lives. The set-ups of the lessons and the exercises are made here too.
  */
 export type Message =
   | { id: number; type: "training"; profile: TrainingProfile }
+  | { id: number; type: "setup"; ask: SetupAsk }
   | {
       id: number;
       type: "solution";
@@ -40,6 +42,10 @@ export async function handle(data: Message): Promise<{
       const request = data.profile.request;
       if (!request) throw new Error("No drill chosen");
       const value = await generateTraining(request, random);
+      return { id: data.id, ok: true, value };
+    }
+    if (data.type === "setup") {
+      const value = await randomSetup(data.ask, random);
       return { id: data.id, ok: true, value };
     }
     if (data.kind === "cross") {

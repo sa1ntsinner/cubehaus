@@ -1,5 +1,5 @@
 import { applyAccent } from "./accent";
-import { AccountInvite } from "./account/AccountInvite";
+import { type AccountAsk, AccountInvite } from "./account/AccountInvite";
 import { AccountOffer } from "./account/AccountOffer";
 import { type AccountClient, createAccountClient } from "./account/client";
 import { SourceChoice } from "./account/SourceChoice";
@@ -1133,7 +1133,6 @@ export function App({
         </div>
       )}
       <SourceChoice client={account} language={language} />
-      <AccountInvite client={account} language={language} />
     </Suspense>
   );
   function screen() {
@@ -2139,6 +2138,15 @@ function TimerPage({
   const [notice, setNotice] = useState<string | null>(null);
   // The web's line about keeping the history has something to say: the account's waits.
   const [safetySaid, setSafetySaid] = useState(false);
+  // On a phone, which of the lines about where the solves are kept has its place.
+  const [keptStanding, setKeptStanding] = useState<string | null>(null);
+  // Which of the two asks to sign in this visit has: the first to be seen, and only it.
+  const [accountAsk, setAccountAsk] = useState<AccountAsk | null>(null);
+  const claimAsk = useCallback(
+    (ask: AccountAsk) => setAccountAsk((now) => now ?? ask),
+    [],
+  );
+  const [inviteUp, setInviteUp] = useState(false);
   // What is said to a screen reader and never drawn.
   const [heard, setHeard] = useState<string | null>(null);
   useEffect(() => {
@@ -3579,14 +3587,6 @@ function TimerPage({
     progress: () => {
       location.hash = "#/progress";
     },
-    practice: () => {
-      holdDigits("#/trainers");
-      void learnScreen.preload().catch(dropDigits);
-      location.hash = "#/trainers";
-    },
-    "practice.run": () => {
-      location.hash = WORST_ROUTE;
-    },
     today: () => {
       location.hash = "#/today";
     },
@@ -3612,6 +3612,18 @@ function TimerPage({
   };
   for (let i = 0; i < 9; i++)
     handlers[`session.${i + 1}`] = () => goToSession(i);
+  // With the sets and exercises off there is no Practice to go to: its keys go, and their
+  // lines in Keys and in the commands, as its button does.
+  if (view.settings.algorithms) {
+    handlers.practice = () => {
+      holdDigits("#/trainers");
+      void learnScreen.preload().catch(dropDigits);
+      location.hash = "#/trainers";
+    };
+    handlers["practice.run"] = () => {
+      location.hash = WORST_ROUTE;
+    };
+  }
   // Only where the browser has a fullscreen: elsewhere the key and its line in Keys go.
   if (canFullscreen(document))
     handlers["view.fullscreen"] = () => toggleFullscreen(document);
@@ -3941,6 +3953,58 @@ function TimerPage({
   const messageShown = discardShown || noticeShown || hintShown || adviceShown;
   const statusQuiet =
     statusBusy || messageShown || safetySaid || dbKind !== "persistent";
+  // Once up, the invitation is not cut short by a line that waits for it to leave.
+  const inviteQuiet =
+    statusBusy ||
+    messageShown ||
+    (safetySaid && !inviteUp) ||
+    dbKind !== "persistent";
+  // Elsewhere than on a phone it has a place of its own over the time: beside the dock it
+  // would lie on a wide picture (FTO at 1024 px).
+  const invite = (
+    <AccountInvite
+      client={account}
+      language={view.settings.language}
+      quiet={inviteQuiet}
+      standing={keptStanding}
+      ask={accountAsk}
+      onAsk={claimAsk}
+      onUp={setInviteUp}
+    />
+  );
+  // The two lines about where the solves are kept come a moment after the timer. On a
+  // phone they stand with the messages, so nothing moves when they do (StandingPlace).
+  const keptWhere = (
+    <>
+      <SafetyLine
+        app={app}
+        view={view}
+        words={words}
+        onLine={setSafetySaid}
+        standing={phone ? keptStanding : undefined}
+        idle={
+          !(phone ? messageShown : adviceShown) &&
+          !inviteUp &&
+          !moveLine &&
+          !dbMessage &&
+          view.unsaved === 0 &&
+          (state.phase === "idle" || state.phase === "stopped") &&
+          state.holdStartedAt === null
+        }
+      />
+      {phone && invite}
+      <AccountOffer
+        app={app}
+        client={account}
+        language={view.settings.language}
+        newest={view.rows[0]?.solve.id}
+        sessions={view.sessions.length}
+        quiet={statusQuiet || accountAsk === "invite"}
+        standing={phone ? keptStanding : undefined}
+        onAsk={claimAsk}
+      />
+    </>
+  );
   const messages = (
     <>
       {discardShown && (
@@ -4744,6 +4808,14 @@ function TimerPage({
             : (heard ?? (hint ? words.gestures.hint[hint] : ""))}
       </p>
       {phone && <MessagePlace present={messageShown}>{messages}</MessagePlace>}
+      {phone && (
+        <StandingPlace onStand={setKeptStanding}>{keptWhere}</StandingPlace>
+      )}
+      {!phone && (
+        <StandingPlace wide onStand={setKeptStanding}>
+          {invite}
+        </StandingPlace>
+      )}
       <footer data-part="status-line">
         <Sessions
           app={app}
@@ -4810,7 +4882,7 @@ function TimerPage({
           !discardShown &&
           !noticeShown &&
           !dbMessage &&
-          !safetySaid &&
+          !(safetySaid && (!phone || keptStanding !== null)) &&
           dbKind === "persistent" &&
           view.unsaved === 0 &&
           state.phase === "idle" &&
@@ -4861,28 +4933,7 @@ function TimerPage({
                 )}
             </p>
           )}
-        <SafetyLine
-          app={app}
-          view={view}
-          words={words}
-          onLine={setSafetySaid}
-          idle={
-            !adviceShown &&
-            !moveLine &&
-            !dbMessage &&
-            view.unsaved === 0 &&
-            (state.phase === "idle" || state.phase === "stopped") &&
-            state.holdStartedAt === null
-          }
-        />
-        <AccountOffer
-          app={app}
-          client={account}
-          language={view.settings.language}
-          newest={view.rows[0]?.solve.id}
-          sessions={view.sessions.length}
-          quiet={statusQuiet}
-        />
+        {!phone && keptWhere}
         {view.unsaved > 0 && (
           <p data-part="db-state" data-kind="unsaved" role="alert">
             {words.unsaved(view.unsaved)}{" "}
@@ -4918,6 +4969,232 @@ function TimerPage({
   );
 }
 
+const bottomOf = (part: HTMLElement) => part.offsetTop + part.offsetHeight;
+
+/**
+ * The figure of a phone's timer and where what stands over it ends, from layout: a swipe or
+ * a nudge moves them by transforms.
+ */
+function phoneGround(main: HTMLElement) {
+  const figure = main.querySelector<HTMLElement>(
+    ':scope > output[data-part="time"], :scope > [data-part="entry"]:not(:has([data-part="cubes-solved"]))',
+  );
+  let above = 0;
+  for (const part of main.querySelectorAll<HTMLElement>(
+    ':scope > :is([data-part="scramble"], [data-part="drill"], [data-part="cross"], [data-part="hand-keys"], [data-part="entry"]:has([data-part="cubes-solved"]))',
+  ))
+    if (part.offsetHeight) above = Math.max(above, bottomOf(part));
+  // The scramble's steps hang under its last line.
+  const scramble = main.querySelector<HTMLElement>(
+    ':scope > [data-part="scramble"]',
+  );
+  for (const step of scramble?.querySelectorAll<HTMLElement>(
+    ":scope > button",
+  ) ?? [])
+    if (step.offsetHeight && scramble)
+      above = Math.max(above, scramble.offsetTop + bottomOf(step));
+  return { figure, above };
+}
+
+const sessionPlate = (main: HTMLElement) =>
+  main.querySelector<HTMLElement>('[data-action="session-switch"]');
+
+/** The clear ground a standing line keeps on either side, and what it keeps to the time. */
+const LINE_GAP = 8;
+const LINE_REST = 16;
+
+/**
+ * A phone's place for a line that stays while the timer waits (where the solves are kept):
+ * out of the flow, so the picture, the averages and the time keep theirs when it comes.
+ * Upright it stands on the free ground over the time or, with a long scramble there, under
+ * it; on its side on the foot's row, growing up towards the time, and only where all of it
+ * fits between the session's plate and the pictures. With no room for it the
+ * line waits out of sight, and is not said yet.
+ *
+ * Every line due is here all the time, out of sight, and the first that fits is shown. So
+ * each is measured as it would stand, and what is measured never depends on what is shown:
+ * the choice cannot go back and forth (an offer measured by a guessed width did, 2026-12-24).
+ */
+function StandingPlace({
+  wide = false,
+  onStand,
+  children,
+}: {
+  /** Not a phone: over the time (or under it) whichever way the window lies. */
+  wide?: boolean;
+  /** The kind of the line that stands there to be read, or null. */
+  onStand: (kind: string | null) => void;
+  children: ReactNode;
+}) {
+  const place = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = place.current;
+    const main = element?.parentElement;
+    if (!element || !main) return;
+    const measure = () => {
+      const lines = [...element.children] as HTMLElement[];
+      let stands: HTMLElement | undefined;
+      if (lines.length === 0) {
+        onStand(null);
+        return;
+      }
+      const { figure, above } = phoneGround(main);
+      const parts = ([...main.children] as HTMLElement[]).filter(
+        (part) =>
+          part.offsetHeight > 0 &&
+          // Its buttons for the keyboard alone and its words for the ear are not seen.
+          part.matches(
+            '[data-part]:not(footer, [data-heard], [data-part="message-place"])',
+          ),
+      );
+      if (!wide && matchMedia("(orientation: landscape)").matches) {
+        element.style.removeProperty("top");
+        // Between the session's plate and the pictures, whatever the session is called:
+        // the sides are counted from the row's own edges, as the place's are.
+        const foot = main.querySelector<HTMLElement>(":scope > footer");
+        const row = foot?.getBoundingClientRect();
+        const plate = sessionPlate(main)?.getBoundingClientRect();
+        const pictures = main
+          .querySelector(":scope > footer > [data-phone-nav]")
+          ?.getBoundingClientRect();
+        const start =
+          row && plate?.width
+            ? Math.ceil(plate.right - row.left) + LINE_GAP
+            : 0;
+        const end =
+          row && pictures?.width
+            ? Math.ceil(row.right - pictures.left) + LINE_GAP
+            : 0;
+        const put = (left: number, right: number) => {
+          element.style.setProperty("--phone-message-start", `${left}px`);
+          element.style.setProperty("--phone-message-end", `${right}px`);
+        };
+        // A plate and a cross do not wrap: a line is as wide as the place only if all it
+        // holds is. (A pixel for sizes rounded to whole ones.)
+        const within = (part: HTMLElement) =>
+          part.offsetLeft >= -1 &&
+          part.offsetLeft + part.offsetWidth <= element.offsetWidth + 1;
+        const fits = (line: HTMLElement) => {
+          if (
+            ![line, ...(line.children as Iterable<HTMLElement>)].every(within)
+          )
+            return false;
+          // The words are narrower than the place: only what stands over them counts.
+          const middle = element.offsetLeft + element.offsetWidth / 2;
+          const half = line.offsetWidth / 2;
+          const ends = parts
+            .filter(
+              (part) =>
+                part.offsetLeft < middle + half &&
+                part.offsetLeft + part.offsetWidth > middle - half,
+            )
+            .map(bottomOf);
+          const room = bottomOf(element) - Math.max(0, ...ends) - LINE_GAP;
+          return line.offsetHeight <= room;
+        };
+        // What stands beside the axis (the picture, the averages, the times) ends the
+        // ground for a line taller than the row.
+        const from = foot?.offsetLeft ?? 0;
+        const width = foot?.offsetWidth ?? 0;
+        const left = Math.max(
+          start,
+          ...parts
+            .map((part) => part.offsetLeft + part.offsetWidth - from)
+            .filter((edge) => edge < width / 2)
+            .map((edge) => edge + LINE_GAP),
+        );
+        const right = Math.max(
+          end,
+          ...parts
+            .map((part) => part.offsetLeft - from)
+            .filter((edge) => edge > width / 2)
+            .map((edge) => width - edge + LINE_GAP),
+        );
+        // On the screen's axis, under the time; only where a long name leaves no line room
+        // there, in the middle of the free ground beside it.
+        const side = Math.max(180, start, end);
+        for (const [before, after] of [
+          [side, side],
+          [start, end],
+          [left, right],
+        ] as const) {
+          put(before, after);
+          stands = lines.find(fits);
+          if (stands) break;
+        }
+      } else if (figure) {
+        const over = figure.offsetTop - above - 2 * LINE_GAP;
+        // What is said right under the time belongs to it; the next part is the limit.
+        const under = Math.max(
+          bottomOf(figure),
+          ...parts
+            .filter((part) => part.matches('[data-part="time-under"]'))
+            .map(bottomOf),
+        );
+        const next = Math.min(
+          ...[...parts, main.lastElementChild as HTMLElement]
+            .map((part) => part.offsetTop)
+            .filter((top) => top >= under),
+        );
+        const below = next - under - 2 * LINE_GAP;
+        stands = lines.find(
+          (line) => line.offsetHeight <= Math.max(over, below),
+        );
+        const height = stands?.offsetHeight ?? 0;
+        const spare = (free: number) =>
+          LINE_GAP + Math.min(LINE_REST - LINE_GAP, Math.max(0, free - height));
+        element.style.top =
+          height <= over || over >= below
+            ? `${figure.offsetTop - spare(over) - height}px`
+            : `${under + spare(below)}px`;
+      }
+      for (const line of lines)
+        line.toggleAttribute("data-stands", line === stands);
+      onStand(stands?.dataset.kind ?? null);
+    };
+    const resize = new ResizeObserver(measure);
+    const watched = new WeakSet<Element>();
+    const watch = () => {
+      for (const part of [
+        main,
+        ...main.children,
+        ...element.children,
+        // Another name makes it wider or narrower, and the row around it stays as it is.
+        sessionPlate(main),
+      ]) {
+        if (!part || watched.has(part)) continue;
+        watched.add(part);
+        resize.observe(part);
+      }
+      measure();
+    };
+    watch();
+    // The time's place is written on the timer itself (`usePhoneTimeLayout`), after its
+    // size changed: the phone turned, a browser's bars gone.
+    const layout = new MutationObserver(watch);
+    layout.observe(main, {
+      attributes: true,
+      attributeFilter: ["style"],
+      childList: true,
+    });
+    layout.observe(element, { childList: true });
+    return () => {
+      resize.disconnect();
+      layout.disconnect();
+    };
+  }, [onStand, wide]);
+  return (
+    <div
+      ref={place}
+      data-part="message-place"
+      data-standing=""
+      data-wide={wide || undefined}
+    >
+      {children}
+    </div>
+  );
+}
+
 /**
  * A phone's message (DESIGN.md section 5): out of the flow, so nothing moves when it comes
  * or goes. Upright it stands in the free ground over the time, 16 px above the figure;
@@ -4950,34 +5227,14 @@ function MessagePlace({
     const element = place.current;
     const main = element?.parentElement;
     if (!shown || !element || !main) return;
-    // Where each part rests, from layout: a swipe or a nudge moves them by transforms.
-    const bottomOf = (part: HTMLElement) => part.offsetTop + part.offsetHeight;
-    const time = () =>
-      main.querySelector<HTMLElement>(
-        ':scope > output[data-part="time"], :scope > [data-part="entry"]:not(:has([data-part="cubes-solved"]))',
-      );
     const measure = () => {
       if (matchMedia("(orientation: landscape)").matches) {
         element.style.removeProperty("top");
         main.removeAttribute("data-message-over-file");
         return;
       }
-      const figure = time();
+      const { figure, above } = phoneGround(main);
       const height = element.offsetHeight;
-      let above = 0;
-      for (const part of main.querySelectorAll<HTMLElement>(
-        ':scope > :is([data-part="scramble"], [data-part="drill"], [data-part="cross"], [data-part="hand-keys"], [data-part="entry"]:has([data-part="cubes-solved"]))',
-      ))
-        if (part.offsetHeight) above = Math.max(above, bottomOf(part));
-      // The scramble's steps hang under its last line.
-      const scramble = main.querySelector<HTMLElement>(
-        ':scope > [data-part="scramble"]',
-      );
-      for (const step of scramble?.querySelectorAll<HTMLElement>(
-        ":scope > button",
-      ) ?? [])
-        if (step.offsetHeight && scramble)
-          above = Math.max(above, scramble.offsetTop + bottomOf(step));
       if (figure && figure.offsetTop - 16 - height >= above + 8) {
         element.style.top = `${figure.offsetTop - 16 - height}px`;
         main.removeAttribute("data-message-over-file");
@@ -4996,7 +5253,7 @@ function MessagePlace({
     const resize = new ResizeObserver(measure);
     resize.observe(main);
     resize.observe(element);
-    const figure = time();
+    const { figure } = phoneGround(main);
     if (figure) resize.observe(figure);
     return () => {
       resize.disconnect();

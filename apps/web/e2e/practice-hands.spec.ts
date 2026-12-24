@@ -85,7 +85,7 @@ test.describe("on a phone", () => {
       await page.touchscreen.tap(x, y);
       await page.touchscreen.tap(x, y);
     };
-    await expect(action(page, "case-start")).toBeVisible();
+    await expect(action(page, "case-start")).toBeEnabled();
     // The clock goes on: its second tap is no stop.
     await twice("case-start");
     await expect(action(page, "case-stop")).toBeVisible();

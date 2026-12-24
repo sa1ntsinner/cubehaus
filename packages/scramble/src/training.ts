@@ -7,8 +7,7 @@ import {
   solveXCross,
   unframedMove,
 } from "@cubehaus/cube";
-import { KPattern } from "cubing/kpuzzle";
-import { kpuzzle333, solve333 } from "./cubing";
+import { kpuzzle333 } from "./cubing";
 import {
   f2lKey,
   f2lOf,
@@ -25,7 +24,7 @@ import {
   lastSlotDrawn,
   lastSlotOf,
 } from "./last-slot";
-import { LL_SETUPS } from "./ll-setups";
+import { patternOf, scrambleTo } from "./setup";
 import {
   type CubeLayout,
   type Fixed,
@@ -84,18 +83,6 @@ function shell(length: number): Int32Array {
   return found;
 }
 
-function patternOf(
-  layout: CubeLayout,
-  kpuzzle: Awaited<ReturnType<typeof kpuzzle333>>,
-) {
-  const solved = kpuzzle.defaultPattern().patternData;
-  return new KPattern(kpuzzle, {
-    ...solved,
-    EDGES: layout.edges,
-    CORNERS: layout.corners,
-  });
-}
-
 /** Outer turns only, a half turn written `2`, and nothing that cancels to nothing. */
 function plainTurns(alg: string): string[] {
   return alg
@@ -106,18 +93,6 @@ function plainTurns(alg: string): string[] {
       if (!TURN.test(turn)) throw new Error(`Unexpected turn ${token}`);
       return turn;
     });
-}
-
-/** A scramble that reaches the layout exactly, checked by playing it back. */
-async function scrambleFor(layout: CubeLayout): Promise<string> {
-  const kpuzzle = await kpuzzle333();
-  const target = patternOf(layout, kpuzzle);
-  const solution = await solve333(target);
-  const scramble = plainTurns(solution.invert().toString()).join(" ");
-  const reached = kpuzzle.defaultPattern().applyAlg(scramble);
-  if (!reached.isIdentical(target))
-    throw new Error("The scramble does not reach the drawn state");
-  return scramble;
 }
 
 /** A scramble found with the cross face at the bottom, named in the face's own frame. */
@@ -170,8 +145,6 @@ function checkFace(face: Face) {
 const CROSS_PLACES = [4, 5, 6, 7];
 const SLOT_EDGE = 8;
 const SLOT_CORNER = 4;
-
-const AUFS = ["", "U", "U2", "U'"] as const;
 
 /** Read back from the scramble alone: the class must be the one asked for. */
 async function classOf(
@@ -242,7 +215,7 @@ async function attemptOnce(
       ]),
       rng,
     );
-    const scramble = await scrambleFor(layout);
+    const scramble = await scrambleTo(layout, rng);
     const kpuzzle = await kpuzzle333();
     const reached = kpuzzle.defaultPattern().applyAlg(scramble);
     return f2lReady(reached) && f2lKey(f2lOf(reached)) === key
@@ -265,10 +238,13 @@ async function attemptOnce(
       CORNERS: CubeLayout["corners"];
       EDGES: CubeLayout["edges"];
     };
-    const scramble = await scrambleFor({
-      corners: data.CORNERS,
-      edges: data.EDGES,
-    });
+    const scramble = await scrambleTo(
+      {
+        corners: data.CORNERS,
+        edges: data.EDGES,
+      },
+      rng,
+    );
     const reached = kpuzzle.defaultPattern().applyAlg(scramble);
     return lastSlotOf(set, reached) === key ? { scramble, caseId: id } : null;
   }
@@ -277,17 +253,6 @@ async function attemptOnce(
     const id = request.caseIds[
       Math.floor(rng() * request.caseIds.length)
     ] as string;
-    // A PLL, OLL or COLL case drilled on the real cube: one of its short setups (outer
-    // turns, F2L kept), between a random U turn after it and before it, so the case
-    // comes up from any side and ends with any AUF; read back below like any other.
-    const setups = LL_SETUPS[id];
-    if (setups && setups.length > 0) {
-      const setup = setups[Math.floor(rng() * setups.length)] as string;
-      const before = AUFS[Math.floor(rng() * 4)] as string;
-      const after = AUFS[Math.floor(rng() * 4)] as string;
-      const scramble = [before, setup, after].filter(Boolean).join(" ");
-      return classOf(request.kind, id, scramble);
-    }
     const top = memberOf(id, rng);
     const layout: CubeLayout = {
       edges: {
@@ -299,7 +264,7 @@ async function attemptOnce(
         orientation: [...top.co, 0, 0, 0, 0],
       },
     };
-    return classOf(request.kind, id, await scrambleFor(layout));
+    return classOf(request.kind, id, await scrambleTo(layout, rng));
   }
   switch (request.kind) {
     case "easy-cross": {
@@ -316,7 +281,10 @@ async function attemptOnce(
           { piece: CROSS_PLACES[k] as number, orientation: flips[k] as number },
         ]),
       );
-      const scramble = await scrambleFor(randomLayout(fixed, new Map(), rng));
+      const scramble = await scrambleTo(
+        randomLayout(fixed, new Map(), rng),
+        rng,
+      );
       return {
         scramble: onFace(plainTurns(scramble), request.face),
         caseId: `easy-cross:${request.face}:${request.length}`,
@@ -346,7 +314,7 @@ async function attemptOnce(
         edges: data.EDGES as unknown as CubeLayout["edges"],
         corners: data.CORNERS as unknown as CubeLayout["corners"],
       };
-      const scramble = plainTurns(await scrambleFor(copy(layout)));
+      const scramble = plainTurns(await scrambleTo(copy(layout), rng));
       const shortest = solveXCross(scramble.join(" "), "D", {
         maxDepth: request.length,
       });
@@ -369,7 +337,7 @@ async function attemptOnce(
         rng,
       );
       if (isSolved(layout.edges) && isSolved(layout.corners)) return null;
-      const scramble = await scrambleFor(layout);
+      const scramble = await scrambleTo(layout, rng);
       return {
         scramble: onFace(plainTurns(scramble), request.face),
         caseId: `cross-solved:${request.face}`,
@@ -384,7 +352,7 @@ async function attemptOnce(
         rng,
       );
       if (isSolved(edges ? layout.edges : layout.corners)) return null;
-      return { scramble: await scrambleFor(layout), caseId: request.kind };
+      return { scramble: await scrambleTo(layout, rng), caseId: request.kind };
     }
     case "two-gen": {
       // A practice scramble from the R/U subgroup: alternating turns of R and U.

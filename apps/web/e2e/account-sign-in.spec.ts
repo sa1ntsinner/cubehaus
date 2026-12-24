@@ -2,7 +2,12 @@ import type { Page } from "@playwright/test";
 import { appleTestKey, fakeProvider } from "../server/fake-provider";
 import { clientKeyOf, localWorker } from "../server/local-fixture";
 import { expect, test } from "./fixtures";
-import { choose, chooseDataFile } from "./helpers";
+import {
+  choose,
+  chooseDataFile,
+  createSession,
+  switchSession,
+} from "./helpers";
 
 // One local Worker on the preview's API port at a time: these never run side by side.
 test.describe.configure({ mode: "serial" });
@@ -245,6 +250,54 @@ test("the offer waits out the first day, and Not now is kept", async ({
   } finally {
     await worker.close();
   }
+});
+
+test.describe("on a small phone", () => {
+  // Inside a browser's bars: with the whole 568 px the offer, 70 px tall, fits under the time.
+  test.use({
+    viewport: { width: 320, height: 520 },
+    hasTouch: true,
+    isMobile: ({ browserName }, use) => use(browserName === "chromium"),
+  });
+
+  test("an offer that finds no room by the time is not made, nor counted", async ({
+    page,
+    baseURL,
+  }) => {
+    if (!baseURL) throw new Error("Expected a local preview");
+    test.setTimeout(90_000);
+    const worker = await localWorker(apiPort(baseURL));
+    try {
+      await firstSeen(page, 3);
+      await page.goto("/");
+      await createSession(page, "Big", "777");
+      await withSolves(page, 60);
+      const made = () =>
+        page.evaluate(
+          () =>
+            JSON.parse(localStorage.getItem("cubehaus.account.offer") ?? "{}")
+              .offered,
+        );
+      const name = await page
+        .locator('[data-action="session-switch"]')
+        .textContent();
+      if (!name?.includes("Big")) await switchSession(page, "Big");
+      await page.reload();
+      await expect(
+        page.locator('main > [data-part="scramble"][data-event="777"]'),
+      ).toHaveAttribute("data-ready", "true", { timeout: 20_000 });
+      await page.waitForTimeout(3000);
+      // It may be there to be measured, never to be seen.
+      await expect(offer(page)).toBeHidden();
+      expect(await made()).toEqual([]);
+      // With a short scramble there is room.
+      await switchSession(page, "3x3");
+      await expect(offer(page)).toBeVisible({ timeout: 10_000 });
+      expect(await made()).toHaveLength(1);
+    } finally {
+      await worker.close();
+    }
+  });
 });
 
 test("who is signed in shows as a picture and a nickname, never the email", async ({

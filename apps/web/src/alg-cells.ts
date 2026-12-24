@@ -13,7 +13,7 @@ import type { AlgTable } from "./alg-table";
  */
 export function cellsIn(
   room: number,
-  { rows, setups }: Pick<AlgTable, "rows" | "setups">,
+  { rows }: Pick<AlgTable, "rows">,
 ): number {
   const most = Math.max(4, room);
   const cost = (cells: number, n: number) => {
@@ -21,9 +21,7 @@ export function cellsIn(
     return Math.ceil(n / cells) + (n > cells && last <= 2 ? 1.5 : 0);
   };
   const total = (cells: number) =>
-    rows.reduce((sum, n) => sum + cost(cells, n), 0) +
-    setups.reduce((sum, n) => sum + cost(cells, n), 0) /
-      Math.max(1, setups.length);
+    rows.reduce((sum, n) => sum + cost(cells, n), 0);
   let best = most;
   for (let cells = most - 1; cells >= 4; cells--)
     if (total(cells) <= total(best) + 1e-9) best = cells;
@@ -55,7 +53,7 @@ const CELL_GAP = [0.55, 1.1] as const;
  */
 export function useAlgCells(
   box: RefObject<HTMLElement | null>,
-  table: Pick<AlgTable, "signs" | "rows" | "setups">,
+  table: Pick<AlgTable, "signs" | "rows">,
 ): CSSProperties & { "--cells": number } {
   const [{ cells, gap }, setCells] = useState({
     cells: 8,

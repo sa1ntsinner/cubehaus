@@ -1,9 +1,14 @@
-import { CROSS_MOVES, crossMove, SOLVED_CROSS } from "@cubehaus/cube/cross";
+import {
+  CROSS_MOVES,
+  CROSS_STATES,
+  crossMove,
+  SOLVED_CROSS,
+} from "@cubehaus/cube/cross";
 
 /**
  * A cross a few moves away from a cube whose cross is made, for the steps of the cross
- * (parts.ts): the moves that set it up, and the moves that make it again, the shortest
- * there are. No table is built: the crosses within three moves of a made one are few, and
+ * (parts.ts): moves that leave it, and moves that make it again, the shortest there are.
+ * No table is built: the crosses within three moves of a made one are few, and
  * a cross that no two moves bring among them is at least six away.
  */
 export type CrossTask = { setup: string[]; solution: string[] };
@@ -49,15 +54,6 @@ export const back = (move: string) =>
 export const inverse = (moves: readonly string[]) =>
   [...moves].reverse().map(back);
 
-const AXIS: Record<string, string> = {
-  U: "y",
-  D: "y",
-  L: "x",
-  R: "x",
-  F: "z",
-  B: "z",
-};
-
 /** The state a cross is in after `moves` from a made one. */
 export const crossAfter = (moves: readonly string[]) =>
   moves.reduce(
@@ -65,26 +61,41 @@ export const crossAfter = (moves: readonly string[]) =>
     SOLVED_CROSS,
   );
 
+/** A way of so many moves back to a made cross, any of them; null where there is none. */
+function wayBack(
+  state: number,
+  moves: number,
+  pool: readonly string[],
+  rng: () => number,
+  last = "",
+): string[] | null {
+  if (moves === 0) return state === SOLVED_CROSS ? [] : null;
+  const start = Math.floor(rng() * pool.length);
+  for (let i = 0; i < pool.length; i++) {
+    const move = pool[(start + i) % pool.length] as string;
+    if (move[0] === last[0]) continue;
+    const to = crossMove(state, CROSS_MOVES.indexOf(move));
+    if (moves <= 4 && !within(moves - 1).has(to)) continue;
+    const rest = wayBack(to, moves - 1, pool, rng, move);
+    if (rest) return [move, ...rest];
+  }
+  return null;
+}
+
+/**
+ * One of the crosses that many moves from made, each as likely as any other, with a
+ * shortest way to make it. `setup` only says which cross it is: what a person is given is
+ * a random scramble that leaves it (scramble/setups.ts).
+ */
 export function drawStep(moves: number, rng: () => number): CrossTask {
   // The first steps leave the back alone: every turn is on a face she sees.
   const pool = CROSS_MOVES.filter((move) => moves > 4 || !/^B/.test(move));
   for (;;) {
-    const solution: string[] = [];
-    while (solution.length < moves) {
-      const move = pool[Math.floor(rng() * pool.length)] as string;
-      const last = solution.at(-1);
-      const before = solution.at(-2);
-      if (last?.[0] === move[0]) continue;
-      if (
-        last &&
-        before?.[0] === move[0] &&
-        AXIS[last[0] as string] === AXIS[move[0] as string]
-      )
-        continue;
-      solution.push(move);
-    }
-    // A turn of the top does nothing to a made cross, so it never ends one.
-    const setup = inverse(solution);
-    if (atLeast(crossAfter(setup), moves)) return { setup, solution };
+    const state = Math.floor(rng() * CROSS_STATES);
+    // Most states are too far away, and for a few moves that is known at once.
+    if (moves <= 3 && !within(moves).has(state)) continue;
+    if (!atLeast(state, moves)) continue;
+    const solution = wayBack(state, moves, pool, rng);
+    if (solution) return { setup: inverse(solution), solution };
   }
 }

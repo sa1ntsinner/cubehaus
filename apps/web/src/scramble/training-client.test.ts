@@ -1,6 +1,6 @@
 import { lastLayerCases } from "@cubehaus/scramble/last-layer";
 import { generateTraining } from "@cubehaus/scramble/training";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { textFor } from "../text";
 import {
   createTrainingClient,
@@ -24,17 +24,12 @@ function fakeWorker() {
       postMessage(message: Record<string, unknown>) {
         const reply = () => {
           if (self.terminated) return;
-          if (message.type === "training")
+          if (message.type === "setup")
             listener?.({
               data: {
                 id: message.id,
                 ok: true,
-                value: {
-                  scramble: `scramble for ${JSON.stringify(message.profile)}`,
-                  caseId: (
-                    message.profile as { request: { caseIds: string[] } }
-                  ).request.caseIds[0],
-                },
+                value: `scramble for ${JSON.stringify(message.ask)}`,
               },
             });
           else
@@ -51,6 +46,7 @@ function fakeWorker() {
       set onmessage(handler: ((event: { data: unknown }) => void) | null) {
         listener = handler;
       },
+      onerror: null,
       terminate() {
         self.terminated = true;
       },
@@ -66,10 +62,18 @@ const oll27: TrainingProfile = {
 
 it("late PLL result cannot replace the selected OLL scramble", async () => {
   const worker = fakeWorker();
-  const client = createTrainingClient(worker.spawn);
+  const client = createTrainingClient(
+    worker.spawn,
+    async ({ kind, caseIds }) => ({
+      ask: { set: kind, moves: "R" },
+      caseId: caseIds?.[0] ?? "",
+    }),
+  );
 
   const four = client.requestTraining(pllH, 4);
+  await vi.waitFor(() => expect(worker.held).toHaveLength(1));
   const five = client.requestTraining(oll27, 5);
+  await vi.waitFor(() => expect(worker.held).toHaveLength(2));
   // The newer request completes first, the older one after it.
   worker.held[1]?.reply();
   worker.held[0]?.reply();
@@ -77,7 +81,7 @@ it("late PLL result cannot replace the selected OLL scramble", async () => {
   expect(late).toBeNull();
   expect(shown).toEqual({
     sequence: 5,
-    scramble: `scramble for ${JSON.stringify(oll27)}`,
+    scramble: `scramble for ${JSON.stringify({ set: "oll", moves: "R" })}`,
     caseId: "oll-27",
   });
 
@@ -161,4 +165,23 @@ it("a drill of one case names it once the names are loaded", () => {
   expect(drillName(one("oll", o), words, false, names)).toBe("OLL 31");
   const two = { request: { kind: "pll", caseIds: [t, o] } } as const;
   expect(drillName(two, words, false, names)).toBe("PLL, 2 cases");
+});
+
+it("a drill of cases is picked on the page and asks for its set-up", async () => {
+  const { drillCase } = await import("./case-drill");
+  const [first, second] = lastLayerCases().pll.map((c) => c.id);
+  const met = new Set<string>();
+  for (let i = 0; i < 40; i++) {
+    const { ask, caseId } = await drillCase({
+      kind: "pll",
+      caseIds: [first as string, second as string],
+    });
+    expect(ask.set).toBe("pll");
+    expect(ask.algs?.length).toBeGreaterThan(0);
+    met.add(caseId);
+  }
+  expect(met).toEqual(new Set([first, second]));
+  await expect(
+    drillCase({ kind: "pll", caseIds: ["not-a-case"] }),
+  ).rejects.toThrow("Choose at least one case");
 });

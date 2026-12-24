@@ -55,6 +55,7 @@ import {
 import { lessonOf } from "../pair-lesson";
 import { readOwn } from "../paste/paste-client";
 import type { OwnAlg } from "../paste/paste-work";
+import { setups, setupUsed, useSetup } from "../scramble/setups";
 import {
   AlgChoice,
   AlgLine,
@@ -113,19 +114,29 @@ import {
   asideWords,
   type CubeNow,
   cubeAfter,
+  cubeLost,
+  cubeMet,
   cubeNow,
+  cubeStill,
   cubeWas,
   holdWords,
   kindOfSet,
   Letters,
-  leaves,
   seenAside,
   setUpWords,
   TryPane,
   toSolved,
+  useCubeAsked,
 } from "./Acts";
 import { AttemptFoot, useAttempt } from "./Attempt";
-import { caseNote, caseView, pictureNow, plainMoves } from "./algs";
+import {
+  askFor,
+  asScrambled,
+  caseNote,
+  caseView,
+  pictureNow,
+  plainMoves,
+} from "./algs";
 import { keepsTurn, pictureStart } from "./case-moves";
 import { Faster, f2lFaster } from "./Faster";
 import { Glyph } from "./Glyph";
@@ -159,7 +170,7 @@ import { CubePicture, KnowPicture } from "./pictures";
 import { ideaCase } from "./plan";
 import { type App, knowSet, readSets } from "./read";
 import { runRoute } from "./routes";
-import { CaseStage, usePlay } from "./Stage";
+import { CaseStage, type Play, usePlay } from "./Stage";
 import {
   firstCases,
   groupNameOf,
@@ -1119,13 +1130,15 @@ function Wall({
         !fluent,
       )
     : null;
-  const played = shown ? toSolved(set, shown.setup, shown.moves) : [];
-  const play = usePlay(`${set}/${open}`, played.length);
+  const ask = current && shown ? askFor(set, current, shown) : null;
   // A page left open overnight begins the new day's count with the first thing pressed.
   const day = dayStart(Date.now());
   const right = useMemo(() => rightToday(attempts, day), [attempts, day]);
   /** How the last try left the person's cube, whichever case it was. */
-  const [cube, setCube] = useState<CubeNow>(cubeNow);
+  const [cube, setCube] = useState<CubeNow>(cubeMet);
+  // Another case: the scramble of one left unanswered may be on the cube.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asked as the case changes.
+  useLayoutEffect(() => setCube(cubeNow()), [open]);
   /** What to do once the try over the page has closed: its entry goes first. */
   const afterTry = useRef<(() => void) | null>(null);
   const leaveTry = (then: () => void) => {
@@ -1143,6 +1156,16 @@ function Wall({
     else openLevel("try");
   };
   const stay = () => {};
+  const retold = round.id === open ? round.retold : undefined;
+  // An answer uses a scramble up, right or not: the next try has another.
+  const [uses, setUses] = useState(0);
+  const drawn = useSetup(ask && !retold ? ask : null, `${open}/${uses}`);
+  const scramble = retold?.scramble ?? drawn.scramble;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a scramble shown is what asks for the next.
+  useEffect(() => {
+    if (ask && drawn.scramble) setups().prepare(ask);
+  }, [drawn.scramble]);
+  const playing = useRef<Play | null>(null);
   const attempt = useAttempt({
     key: `${set}/${open}/${round.id === open ? round.n : 0}`,
     first: round.id !== null && round.id === open ? "try" : "see",
@@ -1150,34 +1173,35 @@ function Wall({
       current !== null &&
       (know.of(current.id) === "known" ||
         attempts.some((each) => each.caseId === current.id && !failed(each))),
-    answered: round.id === open ? round.retold?.execMs : undefined,
+    answered: retold?.execMs,
     paused: paused || current === null || !shown?.alg,
-    onPlay: play.play,
-    onStep: play.step,
+    ready: scramble !== null || ask === null,
+    onPlay: () => playing.current?.play(),
+    onStep: (by) => playing.current?.step(by),
     // A try is a level over the case: Back from it comes to the case.
     onTry: () => {
+      setCube(cubeStill());
       setRound((was) => (was.retold ? { id: was.id, n: was.n } : was));
       enterTry();
-      play.stop();
+      playing.current?.stop();
       // A new step begins at its top, however far down the list its button was pressed.
       caseRoom.current?.scrollTo({ top: 0 });
     },
     onSee: () => {
       leaveTry(stay);
-      play.play();
+      playing.current?.play();
     },
     onSaid: (worked, ms) => {
       if (!current || !shown) return;
-      const kept = onTry(current, worked, ms, shown.setup, round.retold);
+      setupUsed();
+      setUses((n) => n + 1);
+      const kept = onTry(current, worked, ms, scramble ?? "", round.retold);
       setSlip({ attempt: kept, cube, inTurn: inTurn.has(current.id) });
       play.stop();
       setCube(
         worked
-          ? cubeAfter(
-              kindOfSet(set),
-              leaves(set, shown.setup, toSolved(set, shown.setup, shown.moves)),
-            )
-          : cubeWas("mixed"),
+          ? cubeAfter(set, current.id, scramble ?? "", played)
+          : cubeLost(set),
       );
       // Counted now: the day may have turned since the last answer.
       const done =
@@ -1195,6 +1219,14 @@ function Wall({
       } else setRound((was) => ({ id: current.id, n: was.n + 1 }));
     },
   });
+  // Shown, the case is as its list has it; tried, it is the scramble's.
+  // To a fluent person its page shows the scramble as well, and it can be made from there.
+  useCubeAsked(set, attempt.act === "try" || fluent ? scramble : null);
+  const setup =
+    (attempt.act === "try" && scramble) || (shown ? shown.setup : "");
+  const played = shown ? toSolved(set, setup, shown.moves) : [];
+  const play = usePlay(`${set}/${open}`, played.length);
+  playing.current = play;
   const takeBack =
     slip &&
     slip.attempt.caseId === open &&
@@ -1202,7 +1234,7 @@ function Wall({
     !attempt.stopped &&
     attempt.drill.phase !== "holding"
       ? () => {
-          setCube(cubeWas(slip.cube));
+          setCube(cubeWas(slip.cube, set));
           onTakeBack(slip.attempt, slip.inTurn);
           setSlip(null);
           setRound((was) => ({
@@ -1576,9 +1608,13 @@ function Wall({
             <CaseStage
               set={set}
               c={c}
-              stickers={seen.stickers}
-              setup={seen.setup}
-              moves={toSolved(set, seen.setup, seen.moves)}
+              stickers={
+                trying && scramble
+                  ? asScrambled(set, seen.stickers, scramble)
+                  : seen.stickers
+              }
+              setup={setup}
+              moves={played}
               play={play}
               solved={attempt.stopped}
               asked={attempt.act === "try"}
@@ -1602,18 +1638,19 @@ function Wall({
             right={right.get(c.id) ?? 0}
             t={t}
             name={label}
-            say={setUpWords(t, kindOfSet(set), cube)}
+            say={setUpWords(t, set, c.id, cube)}
             hold={fluent && !seenAside(set) ? null : holdWords(holding, t, set)}
-            kind={kindOfSet(set)}
+            kind={kindOfSet(set, c.id)}
             setup={
               <SetupLine
                 alone
-                setup={seen.setup}
+                setup={ask ? scramble : ""}
+                again={drawn.again}
                 words={words}
                 tabIndex={undefined}
               />
             }
-            moves={toSolved(set, seen.setup, seen.moves).join(" ")}
+            moves={played.join(" ")}
             running={running}
             format={(ms) => formatTime(ms, { precision })}
           />
@@ -1669,7 +1706,8 @@ function Wall({
                     read as one more to a person who learns. */}
                 {fluent && (
                   <SetupLine
-                    setup={seen.setup}
+                    setup={live ? scramble : null}
+                    again={live ? drawn.again : null}
                     words={words}
                     tabIndex={caseTabIndex}
                   />

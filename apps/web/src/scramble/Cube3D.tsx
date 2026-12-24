@@ -455,7 +455,9 @@ export function Cube3D({
     };
   }, [plain]);
 
-  useEffect(() => {
+  // They come and go with the canvas itself, in the same step: taken away after the paint,
+  // they answered for a cube that was no longer there.
+  useLayoutEffect(() => {
     if (!TEST) return;
     const hooks = {
       kind: () => renderer.current?.kind,

@@ -1,3 +1,5 @@
+import { DatabaseSync } from "node:sqlite";
+import { migrate } from "@cubehaus/storage";
 import { expect, it } from "vitest";
 import type { NativeDb } from "./native";
 import { nativeSync } from "./native-sync";
@@ -76,3 +78,42 @@ it("rolls a failed step back and lets the next call through", async () => {
   expect(file.log).not.toContain("COMMIT");
   await expect(db.all("SELECT 1")).resolves.toEqual([{ n: 0 }]);
 });
+
+/** The desktop's file: a batch inside a transaction opens none of its own (database.rs). */
+function opened() {
+  const raw = new DatabaseSync(":memory:");
+  const all = (sql: string, params: never[] = []) =>
+    raw.prepare(sql).all(...params);
+  return {
+    all: async (sql: string, params?: never[]) => all(sql, params),
+    async batch(statements: { sql: string; params?: never[] }[]) {
+      const own = !raw.isTransaction;
+      if (own) raw.exec("BEGIN IMMEDIATE");
+      try {
+        for (const { sql, params } of statements) all(sql, params);
+        if (own) raw.exec("COMMIT");
+      } catch (error) {
+        if (own) raw.exec("ROLLBACK");
+        throw error;
+      }
+    },
+  } as unknown as NativeDb;
+}
+
+it("opens the history, and what is asked of it meanwhile gets its answer", async () => {
+  const file = opened();
+  await migrate(file);
+  const { db, sync } = nativeSync(file);
+  const heard: number[] = [];
+  sync.subscribe(() => heard.push(1));
+  const init = sync.init();
+  const read = db.all("SELECT count(*) AS n FROM solve");
+  expect((await init).account).toBeNull();
+  expect(await read).toEqual([{ n: 0 }]);
+  await db.batch([
+    {
+      sql: "INSERT INTO session (id, name, event, order_key, created_at, updated_at) VALUES ('s', 'Main', '333', 'a0', 1, 1)",
+    },
+  ]);
+  expect(heard).toHaveLength(1);
+}, 3000);

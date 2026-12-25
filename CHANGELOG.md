@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The computer app shows your solves again. Since 1.0.3 it opened with an empty history and kept new solves aside; nothing was lost, and they all come back with this version. The app could not update itself while this lasted, so this version has to be downloaded once by hand.
 - During inspection and a solve nothing opens under the hand: a finger anywhere on the screen, the last times included, arms, starts or stops the timer. A thumb that lands sliding during inspection arms it too.
 - Stop a solve and put the thumb straight back where it was: the next attempt begins there, on the last times, the averages, the session's name, the pictures at the foot or the scramble picture too. They open again a second after the thumb has lifted.
 - Divide session here is in a solve's own menu and no longer on the last times, where a resting thumb could press it. On a phone Undo stands beside it for a few seconds and puts the session back as it was.

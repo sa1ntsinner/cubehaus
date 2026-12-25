@@ -62,13 +62,13 @@ export function nativeSync(raw: NativeDb): { db: NativeDb; sync: SyncDb } {
   }
   const steps = localSync(raw, transaction);
   const sync: SyncDb = {
-    init: () =>
-      alone(async () => {
-        const info = await steps.init();
-        installed = true;
-        await notify();
-        return info;
-      }),
+    // Its steps take their turn one by one: held for all of them, the gate would never open.
+    async init() {
+      const info = await steps.init();
+      installed = true;
+      await alone(notify);
+      return info;
+    },
     info: () => alone(steps.info),
     attach: steps.attach,
     stage: steps.stage,

@@ -978,6 +978,7 @@ const en = {
       "plus2-off": "+2 removed.",
       "dnf-off": "DNF removed.",
       clean: "Penalty removed.",
+      split: "Session divided.",
     },
     undo: "Undo",
     comment: ["Swipe the time ↑", "Comment on the solve"] as readonly [
@@ -2368,6 +2369,7 @@ const ru: Text = {
       "plus2-off": "+2 снят.",
       "dnf-off": "DNF снят.",
       clean: "Штраф снят.",
+      split: "Сессия разделена.",
     },
     undo: "Отменить",
     comment: ["Смахните время ↑", "Оставить комментарий к сборке"] as const,

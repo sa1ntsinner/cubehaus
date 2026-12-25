@@ -2,6 +2,7 @@ import type {
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
 } from "react";
+import { onAttempt, settled } from "../input/attempt";
 import { haptic } from "./haptics";
 
 /** As long as the press that opens the way back's levels (screens/WayBack.tsx). */
@@ -20,10 +21,11 @@ export function heldTo(run: () => void) {
   };
   return {
     onPointerDown(down: ReactPointerEvent) {
-      if (!down.isPrimary || down.button !== 0) return;
+      if (!down.isPrimary || down.button !== 0 || !settled()) return;
       const { clientX, clientY, pointerId } = down;
       const off = () => {
         clearTimeout(timer);
+        overtaken();
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", off);
         window.removeEventListener("pointercancel", off);
@@ -36,6 +38,7 @@ export function heldTo(run: () => void) {
         )
           off();
       };
+      const overtaken = onAttempt(() => off());
       const timer = setTimeout(() => {
         off();
         // The finger lifts over the screen that has come: that is no press on it.

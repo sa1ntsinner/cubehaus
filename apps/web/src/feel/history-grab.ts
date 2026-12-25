@@ -7,6 +7,8 @@
  * list starts where the finger is, not where it was.
  */
 
+import { onAttempt } from "../input/attempt";
+
 /** How far a finger moves before a pull is a pull and not a tap. */
 export const CLAIM_PX = 10;
 
@@ -131,6 +133,12 @@ export function takeGrab(): Grab | null {
   handed = null;
   return grab;
 }
+
+// An attempt began under another finger: the pull is over and opens nothing.
+onAttempt(() => {
+  handed = null;
+  if (current) finish(true);
+});
 
 /** The span of moves the speed at release is read over, in ms. */
 export const SPEED_SPAN_MS = 80;

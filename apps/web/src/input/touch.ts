@@ -1,4 +1,5 @@
 import type { TimerInput, TimerPhase } from "@cubehaus/timer";
+import { justStopped, noteStop } from "./attempt";
 import { onGround } from "./ground";
 import { isInteractive, isNoTimer, isScrubTouch } from "./target";
 
@@ -13,6 +14,26 @@ const SECOND_HAND_MS = 400;
 // The immediate second palm can land on a control as the results fade in.
 // Deliberate taps get their own click before the longer surface guard expires.
 const CONTROL_GUARD_MS = 150;
+/** What opens something over the timer waits out the whole of the second hand's time. */
+const OPENS = "[aria-haspopup]";
+/**
+ * Where the thumb lies between solves: the last times, the averages, the session's name,
+ * a phone's pictures of the other screens and the scramble picture. Just after a stop
+ * (input/attempt.ts) a finger there is on the timer's ground. Undo, beside those pictures,
+ * is a button and stays one.
+ */
+const RESTING = [
+  '[data-action="solve-show"]',
+  '[data-action="solves-history"]',
+  '[data-part="stats"]',
+  '[data-action="session-switch"]',
+  "[data-phone-nav] a",
+  '[data-action="picture-enlarge"]',
+].join(", ");
+/** The few controls that are there during an attempt: Cancel, the cross to choose. */
+const ATTEMPT_CONTROL = "[data-attempt-control]";
+const within = (target: EventTarget | null, selector: string) =>
+  (target as Element | null)?.closest?.(selector) != null;
 /**
  * A touch from rest that moves this far this early is a swipe's shape (input/use-swipe.ts
  * claims the same on the time): it never starts an attempt, even where no swipe takes it
@@ -31,6 +52,8 @@ const DRAG_PX = 8;
  * window's focus, and only brings it forward.
  */
 const WINDOW_PRESS_MS = 150;
+
+const timing = (phase: TimerPhase) => phase !== "idle" && phase !== "stopped";
 
 export function bindTouch(
   target: EventTarget,
@@ -54,14 +77,32 @@ export function bindTouch(
      * inspection's Cancel is the button's alone (a tap cancels) and never the timer's.
      */
     holdMs?: () => number;
+    /**
+     * The timer's own screen: during an attempt a finger on any part of it is the timer's,
+     * but for the few controls marked `data-attempt-control`. A trainer keeps its buttons.
+     */
+    whole?: boolean;
   } = {},
 ): () => void {
   let pointerId: number | null = null;
   let pointerType: string | null = null;
+  // The finger that stopped the clock, until it lifts.
+  let stopper: number | null = null;
+  const stopperLifted = (at: number) => {
+    stopper = null;
+    noteStop(at);
+  };
   // Remember where each contact began, even when it does not time.
   const touching = new Map<
     number,
-    { type: string; preventMenu: boolean; onCancel: boolean; control: boolean }
+    {
+      type: string;
+      preventMenu: boolean;
+      onCancel: boolean;
+      control: boolean;
+      /** Landed on a control that is the timer's ground just now: it presses nothing. */
+      stray: boolean;
+    }
   >();
   // A tap is followed by a click on whatever lies under the finger, the faded controls
   // included: the release that starts a solve could open a stat slot, the touch that stops
@@ -77,7 +118,6 @@ export function bindTouch(
     x: number;
     y: number;
     at: number;
-    inspection: boolean;
   } | null = null;
   // When the window was last brought forward.
   let focusedAt = Number.NEGATIVE_INFINITY;
@@ -117,8 +157,44 @@ export function bindTouch(
         quiet.delete(id);
         claimed.delete(id);
       }
+      // A stopping finger whose end never came says nothing of when it lifted.
+      stopper = null;
     }
     const running = getPhase() === "running";
+    const interactive = isInteractive(
+      pointer.target,
+      pointer.pointerType !== "mouse",
+    );
+    // A new first contact on a control, with a hold whose end never came: that hold lets
+    // go before anything else, or the control would stay shut and the hold go on.
+    if (
+      !running &&
+      interactive &&
+      pointer.isPrimary &&
+      pointerId !== null &&
+      pointer.pointerType === pointerType
+    ) {
+      pointerId = null;
+      fromRest = null;
+      dispatch({ type: interrupted(), at: pointer.timeStamp });
+    }
+    // What stands under the finger at rest, seen or faded, is no control during an attempt.
+    // A design rule once gave the last times their touches back while they were out of
+    // sight, and a thumb resting there opened them during inspection instead of arming.
+    const attempting =
+      options.whole === true &&
+      pointer.pointerType !== "mouse" &&
+      (timing(getPhase()) ||
+        (getPhase() === "idle" && pointerId !== null && !pointer.isPrimary));
+    const resting =
+      options.whole === true &&
+      pointer.pointerType !== "mouse" &&
+      justStopped(pointer.timeStamp) &&
+      within(pointer.target, RESTING);
+    const control =
+      interactive &&
+      !resting &&
+      (!attempting || within(pointer.target, ATTEMPT_CONTROL));
     // While the clock runs every touch stops it, wherever it lands.
     // Inspection's Cancel stands where a resting thumb lands: a finger on it holds the
     // timer as anywhere else on the stage, and the button takes it as a tap only when it
@@ -135,8 +211,12 @@ export function bindTouch(
     const looks = !running && isScrubTouch(pointer);
     touching.set(pointer.pointerId, {
       type: pointer.pointerType,
-      control: !running && !onCancel && isInteractive(pointer.target, true),
-      preventMenu: onCancel || !isNoTimer(pointer.target, true),
+      control: !running && !onCancel && control,
+      stray: !running && !onCancel && interactive && !control,
+      preventMenu:
+        onCancel ||
+        !isNoTimer(pointer.target, true) ||
+        (interactive && !control),
       onCancel,
     });
     if ((onCancel && !cancelHolds) || looks) return;
@@ -147,7 +227,8 @@ export function bindTouch(
       (claimed.size > 0 || pointer.timeStamp < quietUntil) &&
       (onCancel ||
         pointer.timeStamp < quietUntil - SECOND_HAND_MS + CONTROL_GUARD_MS ||
-        !isInteractive(pointer.target, true))
+        !control ||
+        within(pointer.target, OPENS))
     ) {
       quiet.add(pointer.pointerId);
       pointer.preventDefault();
@@ -159,31 +240,29 @@ export function bindTouch(
     if (pointer.button !== 0) return;
     // A new primary pointer of the same type recovers a lost release.
     if (pointer.isPrimary) pointerId = null;
-    if (
-      !running &&
-      (pointerId !== null ||
-        (!onCancel &&
-          isInteractive(pointer.target, pointer.pointerType !== "mouse")))
-    )
-      return;
+    if (!running && (pointerId !== null || (!onCancel && control))) return;
     pointerId = pointer.pointerId;
     pointerType = pointer.pointerType;
     // The button keeps its own press (its shrink); it takes no scroll or callout anyway.
     if (!onCancel) pointer.preventDefault();
     const phase = getPhase();
     if (running) quietUntil = pointer.timeStamp + SECOND_HAND_MS;
+    // Inspection has no swipes: a thumb that lands sliding there is still arming.
     fromRest =
-      phase === "idle" ||
-      phase === "stopped" ||
-      (phase === "inspecting" && !onCancel && cancelHolds)
-        ? {
-            x: pointer.clientX,
-            y: pointer.clientY,
-            at: pointer.timeStamp,
-            inspection: phase === "inspecting",
-          }
+      phase === "idle" || phase === "stopped"
+        ? { x: pointer.clientX, y: pointer.clientY, at: pointer.timeStamp }
         : null;
     dispatch({ type: "press", at: pointer.timeStamp });
+    // A split goes on running; a mouse is no thumb at rest.
+    if (
+      running &&
+      options.whole &&
+      pointer.pointerType !== "mouse" &&
+      getPhase() !== "running"
+    ) {
+      stopper = pointer.pointerId;
+      noteStop(pointer.timeStamp);
+    }
   };
   const move = (event: Event) => {
     const pointer = event as PointerEvent;
@@ -191,23 +270,17 @@ export function bindTouch(
       return;
     const mouse = pointerType === "mouse";
     const elapsed = pointer.timeStamp - fromRest.at;
-    if (
-      mouse
-        ? getPhase() === "ready"
-        : elapsed > SWIPE_WITHIN_MS ||
-          (fromRest.inspection && elapsed >= (options.holdMs?.() ?? 300))
-    ) {
+    if (mouse ? getPhase() === "ready" : elapsed > SWIPE_WITHIN_MS) {
       fromRest = null;
       return;
     }
     const dx = pointer.clientX - fromRest.x;
     const dy = pointer.clientY - fromRest.y;
     if (Math.hypot(dx, dy) < (mouse ? DRAG_PX : SWIPE_PX)) return;
-    const inspection = fromRest.inspection;
     fromRest = null;
     pointerId = null;
     claimed.add(pointer.pointerId);
-    dispatch({ type: inspection ? "blur" : "cancel", at: pointer.timeStamp });
+    dispatch({ type: "cancel", at: pointer.timeStamp });
   };
   // System interruptions let go of a hold. Only an explicit cancel may
   // discard a running attempt, including the contact that just marked a split.
@@ -217,12 +290,20 @@ export function bindTouch(
     const pointer = event as PointerEvent;
     const contact = touching.get(pointer.pointerId);
     touching.delete(pointer.pointerId);
+    if (pointer.pointerId === stopper) stopperLifted(pointer.timeStamp);
     if (
       contact?.control &&
       pointer.type === "pointerup" &&
       !quiet.has(pointer.pointerId)
     )
-      swallowUntil = Number.NEGATIVE_INFINITY;
+      // A press on a control that an attempt overtook (the other hand began one) is off.
+      swallowUntil =
+        options.whole &&
+        timing(getPhase()) &&
+        !within(pointer.target, ATTEMPT_CONTROL)
+          ? pointer.timeStamp + CLICK_AFTER_TOUCH_MS
+          : Number.NEGATIVE_INFINITY;
+    if (contact?.stray) swallowUntil = pointer.timeStamp + CLICK_AFTER_TOUCH_MS;
     // Cancel disappears on pointerup. Swallow the click that could land on Settings.
     if (contact?.onCancel)
       swallowUntil = pointer.timeStamp + CLICK_AFTER_TOUCH_MS;
@@ -252,6 +333,7 @@ export function bindTouch(
   const lifted = (event: Event) => {
     const touches = (event as TouchEvent).touches;
     if (!touches || touches.length > 0) return;
+    if (stopper !== null) stopperLifted(event.timeStamp);
     if (quiet.size > 0 || claimed.size > 0) {
       quiet.clear();
       claimed.clear();
@@ -306,6 +388,7 @@ export function bindTouch(
   };
   const blur = () => {
     pointerId = null;
+    stopper = null;
     touching.clear();
     quiet.clear();
     claimed.clear();

@@ -101,6 +101,7 @@ export function SolveWindow({
   onLeave,
   onClose,
   onRepeat,
+  onSplit,
   onAverage,
   stays = false,
   onCase,
@@ -135,6 +136,8 @@ export function SolveWindow({
   scroll?: WindowScroll | undefined;
   /** Solve again: the timer takes this solve's scramble. Left out where it cannot. */
   onRepeat?: (() => void) | undefined;
+  /** Everything before this solve into a new session. Left out where it cannot. */
+  onSplit?: ((id: string) => void) | undefined;
   /**
    * An average that ended on this solve was pressed: resolves to what opens its window
    * from the figure pressed, run as this one fades under it. Left out where the window
@@ -320,6 +323,7 @@ export function SolveWindow({
         onStep={step}
         onLeave={leave}
         onRepeat={onRepeat}
+        onSplit={onSplit}
         onCase={onCase}
         practice={practice}
         onAverage={
@@ -363,6 +367,7 @@ function Content({
   onStep,
   onLeave,
   onRepeat,
+  onSplit,
   onAverage,
   onCase,
   practice,
@@ -391,6 +396,7 @@ function Content({
   onStep(by: -1 | 1, swipe?: boolean): void;
   onLeave(then?: () => void): void;
   onRepeat: (() => void) | undefined;
+  onSplit: ((id: string) => void) | undefined;
   onAverage: ((name: "ao5" | "ao12", from: HTMLElement) => void) | undefined;
   onCase: ((scroll: WindowScroll) => void) | undefined;
   practice: Practice | undefined;
@@ -822,6 +828,21 @@ function Content({
                 text={() => formatSolveLine(solve, precision)}
                 onPress={close}
               />
+              {onSplit && !first && (
+                // Here and on its key only, never on the times a hand rests by: sessions
+                // were divided by accident from there (2026-12-25).
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-action="solve-split"
+                  onClick={() => {
+                    close();
+                    onLeave(() => onSplit(solve.id));
+                  }}
+                >
+                  {words.splitHere}
+                </button>
+              )}
               <hr data-part="pop-menu-rule" />
               <button
                 type="button"

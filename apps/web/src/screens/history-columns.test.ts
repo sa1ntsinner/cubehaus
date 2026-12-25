@@ -48,7 +48,6 @@ test.each(["en", "ru"] as const)(
       createElement(SolveList, {
         ...props,
         onMove: () => {},
-        onSplit: () => {},
         onHistory: () => {},
       }),
     );

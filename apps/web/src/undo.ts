@@ -5,12 +5,13 @@ export type UndoOfferKind =
   | "dnf"
   | "plus2-off"
   | "dnf-off"
-  | "clean";
+  | "clean"
+  | "split";
 
 export interface UndoEntry {
   label: string;
   deletedAt?: number;
-  /** An edit to the solve on show that a phone offers to undo, and when it was made. */
+  /** An edit to the solve on show, or a session divided, that a phone offers to undo, and when it was made. */
   offer?: { at: number; kind: Exclude<UndoOfferKind, "deleted"> };
   undo(): Promise<void>;
 }

@@ -217,6 +217,7 @@ export function SolveHistory({
   words,
   onClose,
   onRepeat,
+  onSplit,
   phone = false,
   start = "key",
   ...solving
@@ -231,6 +232,8 @@ export function SolveHistory({
   start?: Start;
   /** Solve again: the timer takes the solve on show's scramble (App.tsx). */
   onRepeat(): void;
+  /** Everything before the solve into a new session; the list closes on it. */
+  onSplit?: ((id: string) => void) | undefined;
 } & Pick<
   ComponentProps<typeof SolveWindow>,
   // What a solve's window leads on to, as from the timer.
@@ -524,6 +527,7 @@ export function SolveHistory({
             repeating.current = true;
             onRepeat();
           }}
+          onSplit={onSplit}
         />
       )}
     </dialog>

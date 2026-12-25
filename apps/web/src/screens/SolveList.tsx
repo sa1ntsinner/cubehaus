@@ -50,6 +50,7 @@ const noRecords: Records = {
 
 import { startGrab } from "../feel/history-grab";
 import type { Start } from "../feel/unfold";
+import { attemptOn, onAttempt, settled } from "../input/attempt";
 import { windowOf } from "../list/window";
 import type { SessionStats } from "../session-stats";
 import {
@@ -79,7 +80,6 @@ export const SolveList = memo(function SolveList({
   view,
   words: text,
   onMove,
-  onSplit,
   onStatPicker,
   onAverage,
   onBest,
@@ -97,8 +97,6 @@ export const SolveList = memo(function SolveList({
   words: Text;
   /** Opens the sheet that picks where the solve on show, or the picked ones, go. */
   onMove(opener: HTMLElement): void;
-  /** Everything before this solve into a new session. */
-  onSplit(pivotId: string): void;
   onStatPicker?(open: boolean): void;
   onAverage?: InspectAverage;
   /** The totals' `best` opens the session's best single in the solve window. */
@@ -145,7 +143,10 @@ export const SolveList = memo(function SolveList({
       config: { ...DEFAULT_SWIPE, directions: ["left"], holdMs: 350 },
       subject: (element) => element.closest<HTMLElement>("li[data-solve-id]"),
       enabled: () =>
-        enabled && picked.size === 0 && (gesturesReady?.() ?? false),
+        enabled &&
+        picked.size === 0 &&
+        settled() &&
+        (gesturesReady?.() ?? false),
       word: () => text.deleteSolve,
       tone: () => "error",
       onCommit: (_direction, line) => {
@@ -424,16 +425,22 @@ export const SolveList = memo(function SolveList({
     if (press.current) clearTimeout(press.current.timer);
     press.current = null;
   };
-  useEffect(
-    () => () => {
+  // Picking a line ends with the list, and as an attempt begins under another finger.
+  useEffect(() => {
+    const end = () => {
       if (press.current) clearTimeout(press.current.timer);
-    },
-    [],
-  );
+      press.current = null;
+    };
+    const overtaken = onAttempt(end);
+    return () => {
+      overtaken();
+      end();
+    };
+  }, []);
 
   // The file is one tab stop, the line on show (else the newest); the arrows walk it:
   // up and down show the line before or after (the timer's own keys) and the keyboard
-  // goes with it, left and right move between a line's time and its other word.
+  // goes with it.
   const focusId = shownId ?? newest?.id;
   const tabId = shown.rows.some(({ solve }) => solve.id === focusId)
     ? focusId
@@ -453,23 +460,6 @@ export const SolveList = memo(function SolveList({
       return;
     row(focusId, "solve-show")?.focus({ preventScroll: true });
   });
-  const walkRow = (key: ReactKeyboardEvent<HTMLOListElement>) => {
-    if (key.altKey || key.metaKey || key.ctrlKey || key.shiftKey) return;
-    if (key.key !== "ArrowLeft" && key.key !== "ArrowRight") return;
-    const at = key.target as HTMLElement;
-    const line = at.closest("li");
-    if (!line || at.tagName !== "BUTTON") return;
-    const stops = [
-      ...line.querySelectorAll<HTMLElement>(
-        '[data-action="solve-show"], [data-action="solve-split"]',
-      ),
-    ];
-    const next = stops[stops.indexOf(at) + (key.key === "ArrowRight" ? 1 : -1)];
-    if (!next) return;
-    key.preventDefault();
-    next.focus();
-  };
-
   const height = rowHeight.current;
   const newer = shown.first;
   const end = newer + shown.rows.length;
@@ -535,6 +525,7 @@ export const SolveList = memo(function SolveList({
           onTouchStart={
             onHistory && phone && count > 0
               ? (touch) => {
+                  if (!settled()) return;
                   const aside = touch.currentTarget;
                   void onHistoryNear?.();
                   startGrab(touch.nativeEvent, () => onHistory(aside, "grab"));
@@ -581,7 +572,6 @@ export const SolveList = memo(function SolveList({
               )
                 requestMore();
             }}
-            onKeyDown={walkRow}
             onPointerEnter={() => void onHistoryNear?.()}
             onWheel={handsOn}
             onTouchStart={handsOn}
@@ -631,7 +621,8 @@ export const SolveList = memo(function SolveList({
                     pressedBy.current = down.pointerType;
                     endPress();
                     swallow.current = false;
-                    if (down.pointerType === "mouse" || !enabled) return;
+                    if (down.pointerType === "mouse" || !enabled || !settled())
+                      return;
                     const id = solve.id;
                     press.current = {
                       id,
@@ -719,17 +710,6 @@ export const SolveList = memo(function SolveList({
                       {formatAverage(ao12, { precision })}
                     </span>{" "}
                   </>
-                )}
-                {picked.size === 1 && picked.has(solve.id) && (
-                  // One picked line is a place in the file: the session can part there.
-                  <button
-                    type="button"
-                    data-action="solve-split"
-                    tabIndex={-1}
-                    onClick={() => onSplit(solve.id)}
-                  >
-                    {text.splitHere}
-                  </button>
                 )}
               </li>,
             ])}
@@ -945,12 +925,24 @@ function StatSlots({
     fired: boolean;
   } | null>(null);
   const swallowClick = useRef(false);
-  useEffect(() => () => window.clearTimeout(hold.current?.timer), []);
   const [choosing, setChoosing] = useState<{
     index: number;
     above: boolean;
     maxHeight: number;
   } | null>(null);
+  // An attempt began: no list opens from a press under way, and an open one closes.
+  const overtake = useRef(() => {});
+  overtake.current = () => {
+    letGo();
+    if (choosing) close(false);
+  };
+  useEffect(() => {
+    const overtaken = onAttempt(() => overtake.current());
+    return () => {
+      overtaken();
+      window.clearTimeout(hold.current?.timer);
+    };
+  }, []);
   const opener = useRef<HTMLButtonElement | null>(null);
   const options = useRef<HTMLDivElement>(null);
   const [custom, setCustom] = useState("");
@@ -986,7 +978,7 @@ function StatSlots({
   const toGo = (name: StatId) => solvesToGo(name, stats.count);
   /** The list of statistics for the slot at `index`, opened from `button`. */
   const choose = (index: number, button: HTMLButtonElement) => {
-    if (choosing?.index === index) return;
+    if (choosing?.index === index || attemptOn()) return;
     opener.current = button;
     setCustom("");
     setInvalid(false);
@@ -1076,6 +1068,7 @@ function StatSlots({
                   if (!event.isPrimary || event.button !== 0) return;
                   letGo();
                   swallowClick.current = false;
+                  if (!settled()) return;
                   const button = event.currentTarget;
                   const press = {
                     x: event.clientX,

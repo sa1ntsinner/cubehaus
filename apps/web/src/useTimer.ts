@@ -27,6 +27,7 @@ import { browserCallOutputs, createCaller } from "./calls";
 import { haptic } from "./feel/haptics";
 import { linkState, listenLink, stopLink } from "./hardware/link";
 import { useTimerButton } from "./input/activation";
+import { attemptStage, setAttempt } from "./input/attempt";
 import { endHandBack } from "./input/focus-intent";
 import { bindKeyboard } from "./input/keyboard";
 import { timerCube } from "./input/smart-cube";
@@ -306,6 +307,10 @@ export function useTimer(options: {
         ),
       onChange: (next, previous) => {
         timerCube.changed(next, previous);
+        // Said first: what waits to open over the timer ends before anything is drawn. A
+        // fixture replayed as the page opens is no attempt of anyone's until it stands.
+        if (!latest.current.asleep && !replaying.current)
+          setAttempt(attemptStage(next));
         setState(next);
         if (
           next.phase !== previous.phase &&
@@ -510,6 +515,7 @@ export function useTimer(options: {
     for (const step of seed.steps)
       timer.dispatch({ ...step, at: now + step.at });
     replaying.current = false;
+    if (!latest.current.asleep) setAttempt(attemptStage(timer.state));
     setElapsedMs(seed.elapsedMs);
   }, [scramble, seed, session, timer]);
 
@@ -576,6 +582,11 @@ export function useTimer(options: {
   // Covered by another screen: a hold in progress lets go; a running clock runs on, its
   // stop is the next press back on the timer.
 
+  // The screen over it opens what it likes meanwhile.
+  useLayoutEffect(() => {
+    setAttempt(asleep ? "rest" : attemptStage(timer.state));
+    return () => setAttempt("rest");
+  }, [asleep, timer]);
   useLayoutEffect(() => {
     if (!asleep) return;
     resetKeyboard.current?.();
@@ -600,6 +611,7 @@ export function useTimer(options: {
         mouseOn: 'main[data-timer-surface] > output[data-part="time"]',
         mouseGround: "main[data-timer-surface]",
         holdMs: () => latest.current.settings.holdMs,
+        whole: true,
       },
     );
   }, [enabled, modal, asleep, outputs, timer, fromKeys, buttonMode]);

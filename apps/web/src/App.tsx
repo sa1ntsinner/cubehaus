@@ -83,6 +83,13 @@ import { noteGoalRoute } from "./goals/goal-return";
 import { TodayRing, todayStanding } from "./goals/TodayRing";
 import { usePlanned, useToday } from "./goals/useToday";
 import { todayWords } from "./goals/words";
+import {
+  attemptOn,
+  attemptStage,
+  onAttempt,
+  SWIPE_AFTER_STOP_MS,
+  setAttempt,
+} from "./input/attempt";
 import { dropDigits, holdDigits } from "./input/early-key";
 import { handBack } from "./input/focus-intent";
 import { keysShown } from "./input/hardware-keys";
@@ -1933,7 +1940,7 @@ function TimerPage({
   const [historyStart, setHistoryStart] = useState<Start>("key");
   // An average opened from a solve in the list: the list stands under it, as it was.
   const [historyUnder, setHistoryUnder] = useState(false);
-  const [modal, setModal] = useState<
+  const [modal, setModalNow] = useState<
     | "palette"
     | "help"
     | "switch"
@@ -1961,6 +1968,11 @@ function TimerPage({
               ? "own"
               : null,
   );
+  // Every window over the timer opens here, and none does while an attempt is under way,
+  // whatever asked for it: a tap, a pull, or an answer that came late (input/attempt.ts).
+  const setModal = useCallback((next: typeof modal) => {
+    if (next === null || !attemptOn()) setModalNow(next);
+  }, []);
   const [renameOnOpen, setRenameOnOpen] = useState(false);
   // The switch opened by M picks where solves go.
   const [moveOpen, setMoveOpen] = useState(seed?.state === "move");
@@ -2036,11 +2048,15 @@ function TimerPage({
     setModal(next);
   };
   // The status line's Move: the same sheet as M, focus back on the button after.
-  const openMove = useCallback((opener: HTMLElement) => {
-    dialogOpener.current = opener;
-    setMoveOpen(true);
-    setModal("switch");
-  }, []);
+  const openMove = useCallback(
+    (opener: HTMLElement) => {
+      if (attemptOn()) return;
+      dialogOpener.current = opener;
+      setMoveOpen(true);
+      setModal("switch");
+    },
+    [setModal],
+  );
   // The address that opens the palette or the drills (Settings › Shortcuts' link): the
   // timer stays mounted under Settings, so it opens them when the address arrives.
   const routeSheet = openCommands ? "palette" : openDrills ? "drills" : null;
@@ -2051,7 +2067,7 @@ function TimerPage({
     previousRouteSheet.current = routeSheet;
     if (routeSheet !== null) setModal(routeSheet);
     else if (previous !== null && modal === previous) closeNow.current();
-  }, [routeSheet, modal]);
+  }, [routeSheet, modal, setModal]);
   // A screen of its own opened over a sheet (a command, a link): the sheet does not stay
   // on top of it.
   useLayoutEffect(() => {
@@ -2059,7 +2075,7 @@ function TimerPage({
     setModal(null);
     setMoveOpen(false);
     setAverage(null);
-  }, [covered]);
+  }, [covered, setModal]);
   const closeDialog = () => {
     setModal(null);
     setHistoryUnder(false);
@@ -2321,6 +2337,30 @@ function TimerPage({
     phase: state.phase,
     inspectionStartedAt: state.inspectionStartedAt,
   });
+  // The phone pad's attempt is one too; the timer's own says so itself (useTimer.ts).
+  const remoteStage = remote.state ? attemptStage(remote.state) : "rest";
+  useLayoutEffect(() => {
+    if (remoteStage === "rest" || asleep) return;
+    setAttempt(remoteStage);
+    return () => setAttempt("rest");
+  }, [remoteStage, asleep]);
+  // What is open as an attempt begins closes at once. A window already on its way out has
+  // given the keys back, and goes on leaving.
+  const overtake = useRef(() => {});
+  overtake.current = () => {
+    if (modal !== null && !solveLeaving) closeNow.current();
+    setZoom((current) => (current === "open" ? null : current));
+  };
+  useEffect(() => onAttempt(() => overtake.current()), []);
+  // Lines picked for a move or a delete are let go: a pick made by a stray press is not
+  // still waiting after the solve.
+  useEffect(
+    () =>
+      onAttempt(() => {
+        if (app.view.selected.size > 0) void app.clearSelection();
+      }, "on"),
+    [app],
+  );
   const displayMs = remote.state ? remote.displayMs : timer.displayMs;
   const inspecting =
     state.inspectionStartedAt !== null &&
@@ -2514,7 +2554,7 @@ function TimerPage({
         await app.extend(-1);
       })();
     }
-  }, [seed, editable, seedRows, app]);
+  }, [seed, editable, seedRows, app, setModal]);
   const pictureAvailable =
     dbKind !== undefined &&
     view.settings.picture &&
@@ -3092,7 +3132,7 @@ function TimerPage({
     zoom === null &&
     !statPicker &&
     commenting === null &&
-    performance.now() - stoppedAt.current > 700;
+    performance.now() - stoppedAt.current > SWIPE_AFTER_STOP_MS;
   // A finger can reach this screen (a phone, a tablet, a laptop with a touch screen).
   const touches =
     typeof navigator !== "undefined" && navigator.maxTouchPoints > 0;
@@ -3809,7 +3849,10 @@ function TimerPage({
           aria-hidden={undoOffer ? undefined : true}
           tabIndex={undoOffer ? undefined : -1}
           onClick={() => {
-            if (undoOffer) void app.undo(undoOffer.at);
+            if (!undoOffer) return;
+            // What the notice said of a divided session is no longer so.
+            if (undoOffer.kind === "split") setNotice(null);
+            void app.undo(undoOffer.at);
           }}
         >
           <NavIcon name="undo" />
@@ -4365,6 +4408,7 @@ function TimerPage({
                   key={colour}
                   type="button"
                   data-action="cross-pick"
+                  data-attempt-control=""
                   data-colour={colour}
                   onClick={() => pickColour(colour)}
                 >
@@ -4607,6 +4651,7 @@ function TimerPage({
                   }
                 : undefined
             }
+            onSplit={editable ? splitBefore : undefined}
           />
         )}
         {modal === "f2l" && (
@@ -4682,6 +4727,14 @@ function TimerPage({
               dialogOpener.current = null;
               void app.repeat().then(() => closeDialog());
             }}
+            onSplit={
+              editable
+                ? (id) => {
+                    closeDialog();
+                    splitBefore(id);
+                  }
+                : undefined
+            }
           />
         )}
         {(modal === "average" || averageOut) && average && (
@@ -4743,7 +4796,6 @@ function TimerPage({
         view={view}
         words={words}
         onMove={openMove}
-        onSplit={splitBefore}
         onStatPicker={setStatPicker}
         onAverage={openAverage}
         onBest={openBest}

@@ -1391,57 +1391,6 @@ test("Shift+S splits the session before the solve on show; undo joins it, and a 
   expect(await sessionNames(page)).toEqual(["Before the camp", "3×3"]);
 });
 
-test.describe("splitting on a touch screen", () => {
-  test.use({
-    hasTouch: true,
-    isMobile: true,
-    viewport: { width: 390, height: 844 },
-  });
-
-  test("a long-pressed line splits the session there, and undo joins it", async ({
-    page,
-  }) => {
-    await page.goto("/");
-    await ready(page, "333");
-    for (const attempt of [1, 2, 3]) await solve(page, attempt, 9000 + attempt);
-    await expect(rows(page)).toHaveCount(3);
-    const line = rows(page)
-      .filter({ has: page.locator('[data-part="solve-no"]:text-is("2")') })
-      .locator('[data-action="solve-show"]');
-    await line.scrollIntoViewIfNeeded();
-    const box = await line.boundingBox();
-    if (!box) throw new Error("no line");
-    const at = { clientX: box.x + box.width / 2, clientY: box.y + 4 };
-    await line.dispatchEvent("pointerdown", {
-      pointerType: "touch",
-      isPrimary: true,
-      ...at,
-    });
-    const split = action(page, "solve-split");
-    await expect(split).toHaveText("Divide session here");
-    await line.dispatchEvent("pointerup", { pointerType: "touch", ...at });
-    await line.dispatchEvent("click");
-    // Two picked lines are no single place: the action goes.
-    const first = rows(page)
-      .filter({ has: page.locator('[data-part="solve-no"]:text-is("1")') })
-      .locator('[data-action="solve-show"]');
-    await first.tap();
-    await expect(split).toHaveCount(0);
-    await first.tap();
-    await split.tap();
-    await expect(part(page, "notice")).toHaveText(
-      /^1 earlier solve is now in “3×3 until /,
-    );
-    await expect(rows(page)).toHaveCount(2);
-    await expect(part(page, "last-actions")).not.toHaveAttribute(
-      "data-selecting",
-    );
-    await action(page, "undo").press("Enter");
-    await expect(rows(page)).toHaveCount(3);
-    expect(await sessionNames(page)).toEqual(["3×3"]);
-  });
-});
-
 test("standard and custom rolling averages follow the shown solve and persist", async ({
   page,
 }) => {

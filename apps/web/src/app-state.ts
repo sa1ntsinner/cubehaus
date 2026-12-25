@@ -2258,6 +2258,7 @@ export function createAppState(
         await reread(db, wasShown ? pivot : shown);
         history.push({
           label: text.undoSplit,
+          offer: { at: performance.now(), kind: "split" },
           async undo() {
             try {
               await db.sessions.undoSplit(receipt);

@@ -830,6 +830,7 @@ export function Timer({
         <button
           type="button"
           data-action="timer-activate"
+          data-attempt-control=""
           data-visible={buttonMode || undefined}
           aria-disabled={settled && scramble === null}
           onClick={(event) => {

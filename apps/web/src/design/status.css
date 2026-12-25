@@ -341,8 +341,14 @@ main[data-touch-phone]
     line-height: 18px;
   }
 }
-/* While Undo is offered no other line stands with it (DESIGN.md section 18b). */
+/* While Undo is offered no other line stands with it (DESIGN.md section 18b): what a
+   delete or a penalty did is on the time itself. A divided session is not, so its own
+   words stay. */
 main[data-touch-phone]:has(> footer [data-action="undo-delete"])
+  > [data-part="message-place"][data-standing],
+main[data-touch-phone]:has(
+    > footer [data-action="undo-delete"]:not([data-offer="split"])
+  )
   > [data-part="message-place"] {
   visibility: hidden;
 }

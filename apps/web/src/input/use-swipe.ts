@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useRef } from "react";
 import { haptic } from "../feel/haptics";
 import { SPRINGS, springCurve } from "../feel/spring";
+import { attemptOn, onAttempt } from "./attempt";
 import {
   type Direction,
   reduceSwipe,
@@ -545,6 +546,7 @@ export function useSwipe(
       // A new press owns its click, even within the previous swipe's grace period.
       swallowUntil = Number.NEGATIVE_INFINITY;
       if (event.pointerType !== "touch" && event.pointerType !== "pen") return;
+      if (attemptOn("on")) return;
       // A finger already on it counts, so a second one ends a swipe under way.
       if (state.phase === "idle") {
         const target = event.target instanceof Element ? event.target : null;
@@ -597,6 +599,12 @@ export function useSwipe(
       if (event.target instanceof Element && event.propertyName === "transform")
         event.target.removeAttribute("data-swipe-settling");
     };
+    // An attempt began (another finger, a key, a cube): the swipe under way acts no more.
+    const overtaken = onAttempt(() => {
+      if (state.phase === "idle") return;
+      if (state.phase === "tracking") reset(true);
+      state = { phase: "blocked", ids: state.ids };
+    }, "on");
     element.addEventListener("pointerdown", down);
     element.addEventListener("pointermove", move);
     element.addEventListener("pointerup", up);
@@ -606,6 +614,7 @@ export function useSwipe(
     element.addEventListener("transitionend", settled);
     element.addEventListener("scrubclaim", looked);
     return () => {
+      overtaken();
       element.removeEventListener("scrubclaim", looked);
       element.removeEventListener("pointerdown", down);
       element.removeEventListener("pointermove", move);

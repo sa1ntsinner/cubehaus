@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import {
   action,
+  choose,
   createSession,
   enableAlgorithms,
   inspectionOff,
@@ -21,6 +22,8 @@ interface Stroke {
   ms?: number;
   /** How long it rests before moving. */
   rest?: number;
+  /** It moves as soon as the hold has armed. */
+  armed?: boolean;
   /** Where on the part it starts, as a fraction of its box (default the centre). */
   at?: { x: number; y: number };
 }
@@ -43,7 +46,7 @@ async function swipe(page: Page, selector: string, stroke: Stroke) {
   if (!box) throw new Error(`${selector} has no box`);
   const at = stroke.at ?? { x: 0.5, y: 0.5 };
   await page.evaluate(
-    async ({ selector, x, y, dx, dy, ms, rest }) => {
+    async ({ selector, x, y, dx, dy, ms, rest, armed }) => {
       const part = document.querySelector(selector);
       if (!part) throw new Error(selector);
       const target = document.elementFromPoint(x, y) ?? part;
@@ -66,6 +69,8 @@ async function swipe(page: Page, selector: string, stroke: Stroke) {
         new Promise((done) => setTimeout(done, time));
       fire("pointerdown", x, y);
       if (rest) await wait(rest);
+      const main = document.querySelector<HTMLElement>("main[data-phase]");
+      while (armed && main?.dataset.phase !== "ready") await wait(4);
       // The first move goes past the 12 px a swipe needs at once, in the same task: a
       // stroke's first steps waited on the page's own timers, and on a loaded runner they
       // came more than 250 ms after the press, which the app rightly reads as a hold
@@ -91,6 +96,7 @@ async function swipe(page: Page, selector: string, stroke: Stroke) {
       dy: stroke.dy ?? 0,
       ms: stroke.ms ?? 240,
       rest: stroke.rest ?? 0,
+      armed: stroke.armed ?? false,
     },
   );
 }
@@ -139,7 +145,7 @@ const lines = (page: Page) =>
 /** A solve, then the moment after a stop in which gestures wait. */
 async function solve(page: Page) {
   await keyboardSolve(page);
-  await page.waitForTimeout(800);
+  await page.waitForTimeout(1050);
 }
 
 test.describe("touch gestures", () => {
@@ -262,7 +268,7 @@ test.describe("touch gestures", () => {
 
     // A line of the file swiped left is deleted (a line on screen: the larger picture
     // leaves the file room for the newest lines only).
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(1050);
     await swipe(
       page,
       '[data-part="solves"] > li[data-solve-id]:not([data-fit-hidden])',
@@ -273,6 +279,81 @@ test.describe("touch gestures", () => {
     );
     await expect(lines(page)).toHaveCount(2);
   });
+
+  // With no hold time a press is armed at once, and with a short one a finger may still
+  // set off after it has armed: it is a swipe all the same (input/attempt.ts).
+  for (const hold of [0, 100, 200])
+    test(`without inspection and with a hold of ${hold} ms the time and the scramble still take swipes, and a hold starts`, async ({
+      page,
+    }) => {
+      const main = page.locator("main[data-phase]");
+      await page.goto("/#/settings/timer");
+      await choose(page.locator("#setting-holdMs"), String(hold));
+      await page.goto("/#/");
+      await expect(page.locator("main")).toHaveCount(1);
+      await expect(main).toHaveAttribute("data-inspection", "off");
+      await solve(page);
+      const line = lines(page).first();
+      const armed = true;
+      await swipe(page, TIME, { dx: 120, armed });
+      await expect(line).toHaveAttribute("data-penalty", "plus2");
+      await swipe(page, TIME, { dx: 0, dy: 120, armed });
+      await expect(line).toHaveAttribute("data-penalty", "dnf");
+      await swipe(page, TIME, { dx: 0, dy: -120, armed });
+      const comment = page.locator('[data-part="time-comment-input"]');
+      await expect(comment).toBeFocused();
+      await comment.press("Escape");
+      await expect(comment).toHaveCount(0);
+      const scramble = page.locator('main > [data-part="scramble"]');
+      await expect(scramble).toHaveAttribute("data-ready", "true");
+      const part = 'main > [data-part="scramble"]';
+      // Beside the moves of a short line: a finger on a move, or within 12 px of a line's
+      // end, looks at it and holds nothing. Null when every line fills the width.
+      const beside = () =>
+        page.locator(part).evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          const ends = new Map<number, DOMRect>();
+          for (const move of element.querySelectorAll("[data-n]")) {
+            const rect = move.getBoundingClientRect();
+            ends.set(rect.top, rect);
+          }
+          for (const { right, top, height } of ends.values())
+            if (box.right - right > 20)
+              return {
+                x: (right + 14 - box.left) / box.width,
+                y: (top + height / 2 - box.top) / box.height,
+              };
+          return null;
+        });
+      // While one scramble travels out and the next one in, both are in the text.
+      const paged = async () => {
+        await expect(scramble.locator('[data-n="0"]')).toHaveCount(1);
+        await page.waitForTimeout(300);
+      };
+      for (let step = 0; step < 12 && (await beside()) === null; step++) {
+        const shown = (await scramble.textContent()) ?? "";
+        await swipe(page, part, { dx: -120 });
+        await expect(scramble).not.toHaveText(shown);
+        await paged();
+      }
+      const at = await beside();
+      if (!at) throw new Error("no scramble leaves room beside it");
+      const first = await scramble.textContent();
+      await swipe(page, part, { dx: -120, at, armed });
+      await expect(scramble).not.toHaveText(first ?? "");
+      await paged();
+      await swipe(page, part, { dx: 120 });
+      await expect(scramble).toHaveText(first ?? "");
+      await swipe(page, TIME, { dx: -120, armed });
+      await expect(lines(page)).toHaveCount(0);
+      await expect(main).toHaveAttribute("data-phase", "idle");
+      // The finger that stays where it is starts the clock as it lifts.
+      await swipe(page, TIME, { dx: 0, armed });
+      await expect(main).toHaveAttribute("data-phase", "running");
+      await page.waitForTimeout(150);
+      await swipe(page, TIME, { dx: 0 });
+      await expect(lines(page)).toHaveCount(1);
+    });
 
   // Owner on the iPhone, 2026-11-26: on the way down nothing under the time leaves at
   // once. Its averages go with it, the file steps back as the finger comes.

@@ -18,7 +18,6 @@ test.each([
     createElement(SolveList, {
       app,
       onMove: () => {},
-      onSplit: () => {},
       words: text,
       view: {
         ...app.view,
@@ -90,7 +89,6 @@ function renderSession(
       view,
       words: text,
       onMove: () => {},
-      onSplit: () => {},
     }),
   );
 }

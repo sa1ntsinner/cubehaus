@@ -2,6 +2,7 @@ import { eventInfo } from "@cubehaus/core";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AppState, AppView } from "../app-state";
 import type { GestureId } from "../gesture-hints";
+import { attemptOn, onAttempt, settled } from "../input/attempt";
 import { moveInMenu } from "../input/menu";
 import { DEFAULT_SWIPE, useSwipe } from "../input/use-swipe";
 import { listed } from "../session-order";
@@ -66,7 +67,7 @@ export const Sessions = memo(function Sessions({
         ...(neighbourOf(-1) ? (["right"] as const) : []),
       ],
     },
-    enabled: () => enabled && (ready?.() ?? true),
+    enabled: () => enabled && settled() && (ready?.() ?? true),
     word: (direction) => neighbourOf(direction === "left" ? 1 : -1)?.name ?? "",
     onCommit: (direction) => {
       const next = neighbourOf(direction === "left" ? 1 : -1);
@@ -92,6 +93,16 @@ export const Sessions = memo(function Sessions({
     () => () => {
       if (press.current) clearTimeout(press.current.timer);
     },
+    [],
+  );
+  // An attempt began meanwhile: neither the press under way nor the menu stays.
+  useEffect(
+    () =>
+      onAttempt(() => {
+        if (press.current) clearTimeout(press.current.timer);
+        press.current = null;
+        setOpen(false);
+      }),
     [],
   );
   const box = useRef<HTMLDivElement>(null);
@@ -153,7 +164,7 @@ export const Sessions = memo(function Sessions({
         onPointerDown={(down) => {
           endPress();
           swallow.current = false;
-          if (!menu || down.pointerType === "mouse") return;
+          if (!menu || down.pointerType === "mouse" || !settled()) return;
           press.current = {
             x: down.clientX,
             y: down.clientY,
@@ -178,6 +189,7 @@ export const Sessions = memo(function Sessions({
         onContextMenu={(event) => {
           if (!menu) return;
           event.preventDefault();
+          if (attemptOn()) return;
           // A right click (or the menu key) opens it; a finger's long press has its own
           // timer above.
           if (press.current === null && !swallow.current) setOpen(true);

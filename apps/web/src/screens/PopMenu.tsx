@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { attemptOn, onAttempt } from "../input/attempt";
 import { menuRoom, moveInMenu } from "../input/menu";
 
 /**
@@ -97,6 +98,7 @@ export function PopMenu({
   }, [open, side]);
   useLayoutEffect(() => {
     if (!open) return;
+    const overtaken = onAttempt(() => setOpen(false));
     list.current
       ?.querySelector<HTMLElement>('[role^="menuitem"]:not(:disabled)')
       ?.focus({ preventScroll: true });
@@ -122,6 +124,7 @@ export function PopMenu({
     document.addEventListener("pointerdown", away, true);
     document.addEventListener("keydown", leave, true);
     return () => {
+      overtaken();
       document.removeEventListener("pointerdown", away, true);
       document.removeEventListener("keydown", leave, true);
     };
@@ -167,6 +170,7 @@ export function PopMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => {
+          if (attemptOn()) return;
           opening.current += 1;
           setOpen((was) => !was);
         }}

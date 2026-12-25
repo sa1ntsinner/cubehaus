@@ -483,6 +483,45 @@ test("the open session splits before the solve on show and stays open; undo join
   }
 });
 
+test("a divided session comes back from Undo exactly: its solves, their order and its bests", async () => {
+  const { db, app, store, open } = await setup();
+  try {
+    await open();
+    const session = app.view.current;
+    ok(session);
+    const times = [14, 9.5, 12, 11, 13, 10.2, 15, 12.4, 11.1, 16, 12.9, 13.3];
+    for (const [index, seconds] of times.entries())
+      await app.add(
+        solve(session, index + 1, seconds * 1000, {
+          plus2: index === 3 ? 2 : 0,
+          dnf: index === 6,
+          comment: index === 1 ? "the best" : null,
+        }),
+      );
+    // Read back from the store, as it is after an undo.
+    await open();
+    const whole = async () => ({
+      rows: app.view.rows,
+      stats: app.view.stats,
+      records: app.view.records,
+      sessions: app.view.sessions,
+      open: app.view.current,
+      solves: await store.solves.page(session.id, { limit: 50 }),
+    });
+    const before = await whole();
+    await app.splitBefore("00006", () => "Before");
+    expect(app.view.stats.count).toBe(7);
+    expect(app.view.stats.best).toBe(10200);
+    // A phone, where no key undoes, offers it beside the word of what happened.
+    expect(app.view.undoOffer?.kind).toBe("split");
+    await app.undo(app.view.undoOffer?.at);
+    expect(await whole()).toEqual(before);
+    expect(app.view.stats.best).toBe(9500);
+  } finally {
+    await db.close();
+  }
+});
+
 test("the solve on show and a selection move to another session of their puzzle, and back by undo", async () => {
   const db = createNodeDb(":memory:");
   await migrate(db);

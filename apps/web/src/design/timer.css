@@ -1036,23 +1036,6 @@ li[data-penalty="dnf"] [data-part="solve-time"] {
   color: var(--gutter);
   white-space: nowrap;
 }
-/* One picked line offers to part the session above it, in the line's own gap, so the
-   action row keeps one line in every language. */
-[data-part="solves"] [data-action="solve-split"] {
-  grid-column: 2;
-  grid-row: 1;
-  justify-self: start;
-  font-family: var(--font-ui);
-  font-weight: 500;
-  font-size: max(var(--text-floor), calc(13px * var(--size-times, 1)));
-  color: var(--dim);
-  white-space: nowrap;
-}
-@media (hover: hover) {
-  [data-part="solves"] [data-action="solve-split"]:hover {
-    color: var(--ink);
-  }
-}
 [data-part="solves"] > [data-part="solves-sentinel"] {
   padding: 0;
   flex: 0 0 1px;
@@ -3494,8 +3477,7 @@ main[data-touch-phone] [data-part="solves"] > li {
 main[data-touch-phone] [data-part="solves"] > li > [data-part="solve-no"] {
   display: none;
 }
-main[data-touch-phone] [data-part="solves"] > li > [data-part="solve-marks"],
-main[data-touch-phone] [data-part="solves"] > li > [data-action="solve-split"] {
+main[data-touch-phone] [data-part="solves"] > li > [data-part="solve-marks"] {
   grid-column: 1;
 }
 main[data-touch-phone] [data-part="solves"] > li > [data-action="solve-show"] {

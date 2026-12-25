@@ -317,6 +317,8 @@ test.describe("picking lines on a touch screen", () => {
         .locator('[data-action="solve-show"]');
     const picked = part(page, "solves").locator("li[data-selected]");
 
+    // Not in the moment after a stop, when the other hand may still be coming down.
+    await page.waitForTimeout(1050);
     // Held 450 ms without moving: picked; the tap that ends the press shows nothing.
     const held = time("3");
     await held.scrollIntoViewIfNeeded();

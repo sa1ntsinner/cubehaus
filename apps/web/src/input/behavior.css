@@ -199,6 +199,39 @@ main:is([data-phase="holding"], [data-phase="ready"], [data-phase="running"])
   [data-no-timer] {
   touch-action: none;
 }
+/*
+ * And whole, down to every part inside: from the press that begins an attempt until its
+ * stop nothing on the stage is there for a finger, whatever a design rule says of its
+ * parts. On a phone the last times' own lines take touches at rest (design/timer.css), and
+ * that rule held during inspection too: a thumb there opened the list, or picked a line
+ * and then divided the session at it, instead of arming (2026-12-25, owner on the iPhone).
+ * Only what is marked as an attempt's own control stays: Cancel, the cross to choose. A
+ * window over the stage is no part of it (input/attempt.ts keeps those shut).
+ */
+@media (pointer: coarse) {
+  main[data-layout]:is(
+      [data-inspecting],
+      [data-phase="holding"],
+      [data-phase="ready"],
+      [data-phase="running"]
+    )
+    > :not(dialog),
+  main[data-layout]:is(
+      [data-inspecting],
+      [data-phase="holding"],
+      [data-phase="ready"],
+      [data-phase="running"]
+    )
+    > :not(dialog)
+    * {
+    /* biome-ignore lint/complexity/noImportantStyles: no rule of a part's own may bring its touches back */
+    pointer-events: none !important;
+  }
+  main[data-layout] [data-attempt-control][data-attempt-control] {
+    /* biome-ignore lint/complexity/noImportantStyles: over the rule above */
+    pointer-events: auto !important;
+  }
+}
 
 [data-part="solves"] {
   max-height: 40dvh;

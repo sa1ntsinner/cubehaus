@@ -45,6 +45,7 @@ export function InspectionCancel({
       data-action="inspection-cancel"
       data-look="capsule"
       data-no-timer
+      data-attempt-control=""
       data-shown={shown || undefined}
       aria-hidden={shown ? undefined : true}
       tabIndex={shown ? undefined : -1}

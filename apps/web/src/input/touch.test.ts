@@ -4,10 +4,14 @@ import {
   type TimerInput,
   type TimerPhase,
 } from "@cubehaus/timer";
-import { expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
+import { justStopped, noteStop } from "./attempt";
 import { createCancelTap } from "./cancel-tap";
 import { claimForScrub } from "./target";
 import { bindTouch } from "./touch";
+
+// The moment after a stop is the page's own, shared by whatever asks for it.
+afterEach(() => noteStop(Number.NEGATIVE_INFINITY));
 
 function setup() {
   const target = new EventTarget();
@@ -585,7 +589,11 @@ test("unbind removes the click listener", () => {
 
 // Several fingers, with the real timer behind the binding: what a phone sees when two hands
 // come down on it, a palm rests on it, or the second hand lands a moment after the first.
-function withTimer(inspectionMs: number | null = null, splitNames?: string[]) {
+function withTimer(
+  inspectionMs: number | null = null,
+  splitNames?: string[],
+  whole = false,
+) {
   const target = new EventTarget();
   let state = createTimerState();
   const solves: number[] = [];
@@ -604,6 +612,7 @@ function withTimer(inspectionMs: number | null = null, splitNames?: string[]) {
         if (effect.type === "solve") solves.push(effect.timeMs);
     },
     () => state.phase,
+    { whole },
   );
   let primaryDown = 0;
   const emit = (
@@ -1307,15 +1316,16 @@ test("assistive clicks are never the trailing touch click", () => {
   expect(emit("click", 0, 510, { detail: 0 }).defaultPrevented).toBe(false);
 });
 
-test("an early inspection swipe releases the hold without ending inspection", () => {
+test("a finger that lands sliding during inspection still arms, and a quick slide starts nothing", () => {
   const { emit, phase } = withTimer(15000);
   emit("pointerdown", 1, 100);
   emit("pointerup", 1, 200);
   emit("pointerdown", 2, 500, { clientX: 40, clientY: 20 });
   emit("pointermove", 2, 550, { clientX: 120, clientY: 20 });
-  emit("pointerup", 2, 900);
+  emit("pointerup", 2, 700);
   expect(phase()).toBe("inspecting");
-  emit("pointerdown", 3, 1000);
+  emit("pointerdown", 3, 1000, { clientX: 40, clientY: 80 });
+  emit("pointermove", 3, 1060, { clientX: 40, clientY: 40 });
   emit("pointerup", 3, 1400);
   expect(phase()).toBe("running");
 });
@@ -1338,4 +1348,182 @@ test("the other palm cannot hit a button 90ms after stopping", () => {
   emit("pointerdown", 3, 3590, { target });
   emit("pointerup", 3, 3610, { target });
   expect(emit("click", 3, 3611, { target }).defaultPrevented).toBe(true);
+});
+
+test("during inspection a finger where a control stands at rest holds the timer, and its click goes nowhere", () => {
+  const { emit, phase } = withTimer(15000, undefined, true);
+  emit("pointerdown", 1, 100);
+  emit("pointerup", 1, 200);
+  const target = { tagName: "BUTTON", closest: () => null };
+  emit("pointerdown", 2, 1000, { target });
+  emit("pointerup", 2, 1100, { target });
+  expect(phase()).toBe("inspecting");
+  expect(emit("click", 2, 1101, { target }).defaultPrevented).toBe(true);
+  emit("pointerdown", 3, 2000, { target });
+  emit("pointerup", 3, 2400, { target });
+  expect(phase()).toBe("running");
+  expect(emit("click", 3, 2401, { target }).defaultPrevented).toBe(true);
+});
+test("a control of the attempt itself keeps its press during inspection", () => {
+  const { emit, phase } = withTimer(15000, undefined, true);
+  emit("pointerdown", 1, 100);
+  emit("pointerup", 1, 200);
+  const target = {
+    tagName: "BUTTON",
+    closest: (selector: string) =>
+      selector === "[data-attempt-control]" ? {} : null,
+  };
+  emit("pointerdown", 2, 1000, { target });
+  emit("pointerup", 2, 1400, { target });
+  expect(phase()).toBe("inspecting");
+  expect(emit("click", 2, 1401, { target }).defaultPrevented).toBe(false);
+});
+test("a press on a control that the other hand's attempt overtook does nothing", () => {
+  const { emit, phase } = withTimer(15000, undefined, true);
+  const target = { tagName: "BUTTON", closest: () => null };
+  emit("pointerdown", 1, 100, { target });
+  emit("pointerdown", 2, 150, { isPrimary: false });
+  emit("pointerup", 2, 250, { isPrimary: false });
+  expect(phase()).toBe("inspecting");
+  emit("pointerup", 1, 900, { target });
+  expect(emit("click", 1, 901, { target }).defaultPrevented).toBe(true);
+});
+test("the other hand, late after a stop, opens nothing; a penalty meant then is set", () => {
+  for (const [opens, taken] of [
+    [true, true],
+    [false, false],
+  ]) {
+    const { emit } = withTimer();
+    emit("pointerdown", 1, 100);
+    emit("pointerup", 1, 500);
+    emit("pointerdown", 2, 3500);
+    emit("pointerup", 2, 3510);
+    emit("click", 2, 3520);
+    const target = {
+      tagName: "BUTTON",
+      closest: (selector: string) =>
+        opens && selector === "[aria-haspopup]" ? {} : null,
+    };
+    emit("pointerdown", 3, 3800, { target });
+    emit("pointerup", 3, 3850, { target });
+    expect(emit("click", 3, 3851, { target }).defaultPrevented).toBe(taken);
+  }
+});
+test("a trainer keeps its own buttons during inspection", () => {
+  const { emit, phase } = withTimer(15000);
+  emit("pointerdown", 1, 100);
+  emit("pointerup", 1, 200);
+  const target = { tagName: "BUTTON", closest: () => null };
+  emit("pointerdown", 2, 1000, { target });
+  emit("pointerup", 2, 1400, { target });
+  expect(phase()).toBe("inspecting");
+  expect(emit("click", 2, 1401, { target }).defaultPrevented).toBe(false);
+});
+
+/** A button of the timer's screen, as `closest` finds it. */
+const plate = (own: string) => ({
+  tagName: "BUTTON",
+  closest: (selector: string) => (selector.includes(own) ? {} : null),
+});
+
+/** A solve of 2 s that a finger stops at `at`, and lifts `stay` ms later. */
+function stopAt(
+  { emit, phase }: ReturnType<typeof withTimer>,
+  at: number,
+  stay: number,
+) {
+  emit("pointerdown", 1, at - 3000);
+  emit("pointerup", 1, at - 2000);
+  expect(phase()).toBe("running");
+  emit("pointerdown", 1, at);
+  emit("pointerup", 1, at + stay);
+  expect(phase()).toBe("idle");
+}
+
+test.each([60, 250, 600, 1500])(
+  "for a second after the finger that stopped has lifted (%i ms) a touch where it lay begins the next attempt",
+  (stay) => {
+    for (const own of [
+      '[data-action="solve-show"]',
+      '[data-part="stats"]',
+      '[data-action="session-switch"]',
+      "[data-phone-nav] a",
+      '[data-action="picture-enlarge"]',
+    ]) {
+      const timer = withTimer(null, undefined, true);
+      const { emit, phase } = timer;
+      const target = plate(own);
+      stopAt(timer, 10_000, stay);
+      const back = 10_000 + stay + 950;
+      emit("pointerdown", 1, back, { target });
+      expect(phase(), own).toBe("holding");
+      emit("pointerup", 1, back + 60, { target });
+      expect(
+        emit("click", 1, back + 70, { target }).defaultPrevented,
+        own,
+      ).toBe(true);
+      // Later than that it is a control again.
+      const late = 20_000;
+      stopAt(timer, late, stay);
+      emit("pointerdown", 1, late + stay + 1050, { target });
+      emit("pointerup", 1, late + stay + 1110, { target });
+      expect(phase(), own).toBe("idle");
+      expect(
+        emit("click", 1, late + stay + 1120, { target }).defaultPrevented,
+        own,
+      ).toBe(false);
+    }
+  },
+);
+
+test("half a second after a stop the times are the timer's while Undo and the penalties stay live", () => {
+  const timer = withTimer(null, undefined, true);
+  const { emit, phase } = timer;
+  stopAt(timer, 10_000, 250);
+  for (const [own, at, live] of [
+    ['[data-action="undo-delete"]', 10_300, true],
+    ['[data-action="plus2"]', 10_500, true],
+    ['[data-action="solve-show"]', 10_750, false],
+    ['[data-action="undo-delete"]', 10_900, true],
+  ] as const) {
+    const target = plate(own);
+    emit("pointerdown", 1, at, { target });
+    expect(phase(), `${own} at ${at}`).toBe(live ? "idle" : "holding");
+    emit("pointerup", 1, at + 60, { target });
+    expect(
+      emit("click", 1, at + 70, { target }).defaultPrevented,
+      `${own} at ${at}`,
+    ).toBe(!live);
+  }
+});
+
+test("a stop no finger made, or one a split goes on after, leaves the times as they are", () => {
+  const target = plate('[data-action="solve-show"]');
+  const { inputs, emit, setPhase } = setup();
+  // A key, a cube or a timer stopped it: nothing came through here.
+  setPhase("running");
+  setPhase("stopped");
+  emit("pointerdown", 1, 500, { target });
+  emit("pointerup", 1, 560, { target });
+  expect(inputs).toEqual([]);
+  const split = withTimer(null, ["Cross", "F2L"], true);
+  split.emit("pointerdown", 1, 7000);
+  split.emit("pointerup", 1, 8000);
+  split.emit("pointerdown", 1, 9000);
+  split.emit("pointerup", 1, 9100);
+  expect(split.phase()).toBe("running");
+  expect(justStopped(9200)).toBe(false);
+});
+
+test("a hold whose end never came lets go as the next finger lands on a control", () => {
+  const { emit, state, phase } = withTimer(null, undefined, true);
+  emit("pointerdown", 1, 1000);
+  expect(phase()).toBe("holding");
+  const target = plate('[data-action="session-switch"]');
+  emit("pointerdown", 2, 5000, { target, isPrimary: true });
+  expect(phase()).toBe("idle");
+  expect(state().holdStartedAt).toBeNull();
+  emit("pointerup", 2, 5060, { target });
+  expect(phase()).toBe("idle");
+  expect(emit("click", 2, 5070, { target }).defaultPrevented).toBe(false);
 });

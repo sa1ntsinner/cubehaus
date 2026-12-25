@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- During inspection and a solve nothing opens under the hand: a finger anywhere on the screen, the last times included, arms, starts or stops the timer. A thumb that lands sliding during inspection arms it too.
+- Stop a solve and put the thumb straight back where it was: the next attempt begins there, on the last times, the averages, the session's name, the pictures at the foot or the scramble picture too. They open again a second after the thumb has lifted.
+- Divide session here is in a solve's own menu and no longer on the last times, where a resting thumb could press it. On a phone Undo stands beside it for a few seconds and puts the session back as it was.
 - cubehaus has a new icon: a house built of cube stickers, and the one missing from the window sits on the roof as the chimney. It is the same on the phone, on the computer and in the browser's tab.
 - The invitation to sign in no longer lies on the scramble: it stands on free ground by the time, or waits when there is none. The timer asks you to sign in once a visit, never twice at the same time.
 - On a phone on its side, the buttons of a line at the foot of the timer, such as Sign in and its cross, answer a tap.

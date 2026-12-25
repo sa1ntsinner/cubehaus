@@ -615,3 +615,55 @@ test.describe("with an account to offer", () => {
       );
     });
 });
+
+for (const [width, height] of [
+  [320, 568],
+  [390, 844],
+] as const)
+  test.describe(`the averages on a ${width}×${height} phone`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    test("take a finger in the free ground over and under them", async ({
+      page,
+    }) => {
+      await page.goto("/?state=session&bulk=60");
+      const slots = page.locator('[data-part="stats-now"] > button[data-slot]');
+      await expect(slots).toHaveCount(2);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const tall = () =>
+        slots.evaluateAll((buttons) =>
+          buttons.map((button) => {
+            const box = button.getBoundingClientRect();
+            const x = box.left + box.width / 2;
+            let height = 0;
+            for (let y = box.top - 24; y < box.bottom + 24; y++)
+              if (button.contains(document.elementFromPoint(x, y))) height++;
+            return height;
+          }),
+        );
+      await expect
+        .poll(async () => Math.min(...(await tall())))
+        .toBeGreaterThanOrEqual(35);
+      // The list's card over them and the buttons under them keep every pixel of their own.
+      expect(
+        await page.evaluate(() =>
+          [
+            ...document.querySelectorAll(
+              'main > [data-part="file"], [data-action="session-switch"], main footer nav a',
+            ),
+          ]
+            .filter((part) => part.checkVisibility())
+            .flatMap((part) => {
+              const box = part.getBoundingClientRect();
+              return [box.top + 1, box.bottom - 1]
+                .map((y) =>
+                  document
+                    .elementFromPoint(box.left + box.width / 2, y)
+                    ?.closest<HTMLElement>("button[data-slot]"),
+                )
+                .filter((slot) => slot)
+                .map((slot) => slot?.dataset.slot);
+            }),
+        ),
+      ).toEqual([]);
+    });
+  });

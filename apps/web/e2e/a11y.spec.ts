@@ -6,6 +6,7 @@ import {
   choose,
   enableAlgorithms,
   inspectionOff,
+  keyboardSolve,
   spaceStarts,
 } from "./helpers";
 
@@ -391,6 +392,46 @@ test("a finished solve and a penalty are heard once each, the running time never
   // A4: a delete is said, and the deleted time is not left in the line.
   await page.keyboard.press("Backspace");
   await expect(said).toHaveText("Deleted.");
+});
+
+test("a past solve, undo and a mistake are heard as they come", async ({
+  page,
+}) => {
+  await page.goto("/?state=session&lang=en&theme=dark");
+  await ready(page);
+  const said = page.locator('[data-part="time-said"]');
+  const status = page.locator('p[data-heard][role="status"]');
+  await page.keyboard.press("ArrowUp");
+  await expect(said).toHaveText(/^(DNF|\d+\.\d\d).*, solve \d+$/);
+  await page.keyboard.press("ArrowDown");
+  await expect(said).toHaveText(/^\d+\.\d\d[^s]*$/);
+  await page.keyboard.press("1");
+  await expect(status).toHaveText("Mistake: Cross");
+  await page.keyboard.press("0");
+  await expect(status).toHaveText("No mistake");
+  await page.keyboard.press("ControlOrMeta+KeyZ");
+  await expect(status).toHaveText("Undone.");
+});
+
+test("a session gone to with [ or ] is heard by its name", async ({ page }) => {
+  await page.goto("/?lang=en");
+  await keyboardSolve(page);
+  // No key counts for 700 ms after a stop.
+  await page.waitForTimeout(800);
+  await page.keyboard.press("KeyM");
+  const query = page.locator('[data-part="switch-query"]');
+  await query.fill("Second");
+  await query.press("Enter");
+  await expect(page.locator('[data-part="switch"]')).toHaveCount(0);
+  await expect(page.locator('[data-part="solve-time"]')).toHaveCount(0);
+  await page.keyboard.press("BracketRight");
+  await expect(page.locator('[data-action="session-switch"]')).toContainText(
+    "Second",
+  );
+  // Also while the line that says where the solve went still stands.
+  await expect(page.locator('p[data-heard][role="status"]')).toHaveText(
+    "Second",
+  );
 });
 
 test("A4: the first solve of an empty session is heard", async ({ page }) => {

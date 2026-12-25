@@ -358,3 +358,33 @@ test("temporary storage offers a usable copy without leaving the timer", async (
   expect(backup.tables.solve).toHaveLength(1);
   await expect(line).toBeVisible();
 });
+
+test("the computer app's About says that it has ended, and the website's does not", async ({
+  page,
+  context,
+}) => {
+  const row = page.locator('[data-setting="desktop-end"]');
+  await page.goto("/#/settings/data/about");
+  await expect(page.locator('[data-setting="version"]')).toBeVisible();
+  await expect(row).toHaveCount(0);
+
+  // The window's bridge alone, its history closed: the words do not wait for it.
+  const desktop = await context.newPage();
+  await desktop.addInitScript(() => {
+    Object.assign(window, {
+      __TAURI_INTERNALS__: {
+        async invoke(command: string) {
+          if (command === "list_backups") return [];
+          throw new Error(command);
+        },
+      },
+    });
+  });
+  await desktop.goto("/#/settings/data/about");
+  const said = desktop.locator('[data-setting="desktop-end"]');
+  await expect(said).toContainText("The computer app is no longer updated.");
+  await expect(said.getByRole("button", { name: "Save backup" })).toBeVisible();
+  await expect(
+    said.getByRole("link", { name: "Open cubehaus.app" }),
+  ).toHaveAttribute("href", "https://cubehaus.app/#/settings/data");
+});

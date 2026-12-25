@@ -33,15 +33,11 @@ export interface TourWords {
   open: string;
   touch: Record<
     Exclude<TourStepId, "penalty" | "commands">,
-    (options: {
-      phone: boolean;
-      algorithms: boolean;
-      inspection: boolean;
-    }) => string
+    (options: { phone: boolean; inspection: boolean }) => string
   >;
   keys: Record<
     Exclude<TourStepId, "swipe">,
-    (options: { algorithms: boolean; inspection: boolean }) => string
+    (options: { inspection: boolean }) => string
   >;
   /** The demo time's word after each try. */
   demo: {
@@ -70,14 +66,12 @@ const en: TourWords = {
       `Swipe the time: ← delete, → +2, ↓ DNF${phone ? ", ↑ comment" : ""}. Try it here.`,
     scramble: () =>
       "Swipe the scramble for another. Rest a finger on a move to see the cube after it.",
-    stats: () =>
-      "Tap a time to open it. Tap ao5 for its solves, hold it to show another average.",
+    stats: ({ phone }) =>
+      phone
+        ? "Tap your last times to see them all. Tap ao5 for its solves."
+        : "Tap a time to open it. Tap ao5 for its solves, hold it for another average.",
     session: () =>
       "Sessions and events. Tap the name for all of them, swipe it for the next.",
-    screens: ({ algorithms }) =>
-      algorithms
-        ? "Practice, progress with patterns in your times, settings with import and themes."
-        : "Progress with patterns in your times, settings with import and themes.",
   },
   keys: {
     start: ({ inspection }) =>
@@ -92,10 +86,6 @@ const en: TourWords = {
       "Click a time to open it. Click ao5 for its solves, right-click it to show another average.",
     session: () =>
       "Sessions and events: {switch}. {sessionPrevious} {sessionNext} go through them.",
-    screens: ({ algorithms }) =>
-      algorithms
-        ? "Practice, progress with patterns in your times, settings with import and themes."
-        : "Progress with patterns in your times, settings with import and themes.",
     commands: () => "{palette} runs any command. {help} lists every key.",
   },
   demo: {
@@ -124,14 +114,12 @@ const ru: TourWords = {
       `Смахните время: ← удалить, → +2, ↓ DNF${phone ? ", ↑ комментарий" : ""}. Попробуйте здесь.`,
     scramble: () =>
       "Смахните скрамбл — будет другой. Задержите палец на ходе — увидите куб после него.",
-    stats: () =>
-      "Нажмите на время — откроется сборка. На ao5 — его сборки, подержите — другое среднее.",
+    stats: ({ phone }) =>
+      phone
+        ? "Нажмите на последние времена, чтобы увидеть все. Нажмите на ao5, чтобы увидеть его сборки."
+        : "Нажмите на время, чтобы открыть сборку. Нажмите на ao5, чтобы увидеть его сборки. Удерживайте ao5, чтобы выбрать другое среднее.",
     session: () =>
       "Сессии и дисциплины. Нажмите на название — все сессии, смахните — следующая.",
-    screens: ({ algorithms }) =>
-      algorithms
-        ? "Тренировка, прогресс с закономерностями ваших времён, настройки с импортом и темами."
-        : "Прогресс с закономерностями ваших времён, настройки с импортом и темами.",
   },
   keys: {
     start: ({ inspection }) =>
@@ -143,13 +131,9 @@ const ru: TourWords = {
     penalty: () =>
       "После сборки: {plus2} — +2, {dnf} — DNF, {delete} — удалить, {undo} — вернуть. Попробуйте здесь.",
     stats: () =>
-      "Нажмите на время — откроется сборка. На ao5 — его сборки, правой кнопкой — другое среднее.",
+      "Нажмите на время, чтобы открыть сборку. Нажмите на ao5, чтобы увидеть его сборки. Нажмите на ao5 правой кнопкой, чтобы выбрать другое среднее.",
     session: () =>
       "Сессии и дисциплины: {switch}. {sessionPrevious} {sessionNext} — листать.",
-    screens: ({ algorithms }) =>
-      algorithms
-        ? "Тренировка, прогресс с закономерностями ваших времён, настройки с импортом и темами."
-        : "Прогресс с закономерностями ваших времён, настройки с импортом и темами.",
     commands: () => "{palette} — любая команда. {help} — все клавиши.",
   },
   demo: {

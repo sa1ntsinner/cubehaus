@@ -1,4 +1,4 @@
-import { formatTime, nextPlus2 } from "@cubehaus/core";
+import { afterPenaltyKey, formatTime } from "@cubehaus/core";
 import {
   createTimerState,
   OFFICIAL_TIMER_CONFIG,
@@ -14,6 +14,7 @@ import {
   useState,
 } from "react";
 import { browserLanguage } from "../browser-language";
+import { onTimeRow } from "../input/ground";
 import { bindTouch } from "../input/touch";
 import { DEFAULT_SWIPE, useSwipe } from "../input/use-swipe";
 import { inPhoneApp, wakeLockHost } from "../phone-app";
@@ -122,6 +123,7 @@ function ConnectedPad({
   const machine = useRef(createTimerState());
   const [state, setState] = useState(machine.current);
   const [result, setResult] = useState<Result | null>(null);
+  const stage = useRef<HTMLElement>(null);
   const output = useRef<HTMLOutputElement>(null);
   const [inspectionMs, setInspectionMs] = useState(0);
 
@@ -336,19 +338,25 @@ function ConnectedPad({
 
   const shown =
     state.phase === "stopped" || state.phase === "idle" ? result : null;
-  useSwipe(output, {
+  // On the stage, not on the time: a second swipe comes while the time still springs back
+  // from the first, away from under the finger.
+  useSwipe(stage, {
     config: { ...DEFAULT_SWIPE, directions: ["right", "down"] },
+    subject: (element, at) => {
+      const time = output.current;
+      if (!time || !stage.current) return null;
+      return time.contains(element) ||
+        (element === stage.current && onTimeRow(stage.current, time, at.y))
+        ? time
+        : null;
+    },
     enabled: () => !!shown && status !== "ended" && queue.current.length < 32,
     word: (direction) => (direction === "right" ? "+2" : "DNF"),
     tone: (direction) => (direction === "right" ? "warn" : "error"),
     onCommit: (direction) => {
       if (!result) return;
       const action = direction === "right" ? "plus2" : "dnf";
-      setResult(
-        action === "plus2"
-          ? { ...result, plus2: nextPlus2(result) }
-          : { ...result, dnf: !result.dnf },
-      );
+      setResult({ ...result, ...afterPenaltyKey(result, action) });
       send({
         type: "penalty",
         seq: ++serial.current,
@@ -387,6 +395,7 @@ function ConnectedPad({
 
   return (
     <main
+      ref={stage}
       data-part="phone-pad"
       data-timer-surface
       data-phase={state.phase}

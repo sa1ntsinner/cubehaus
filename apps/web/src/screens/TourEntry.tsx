@@ -1,9 +1,14 @@
+import { useEffect, useState } from "react";
+
+/** The plate has drawn itself: after a solve it stands there again without a word. */
+let drawn = false;
+
 /**
  * The tour's way in on the timer (DESIGN.md section 18d, 2026-12-07). Someone who skipped
  * the tour at the start finds it here: a compact plate with a drawn mark, three steps on
  * a path, that draws itself once as the plate first shows (no motion under reduced
- * motion), and a small × beside it that puts the offer away. Taking the tour or putting
- * the offer away ends it on this device (tour.ts, TOUR_ENTRY_KEY).
+ * motion), and a small × beside it that puts the offer away. Taking the tour, putting the
+ * offer away or the first few solves end it on this device (tour.ts, TOUR_ENTRY_KEY).
  */
 export function TourEntry({
   label,
@@ -16,8 +21,12 @@ export function TourEntry({
   onOpen(): void;
   onHide(): void;
 }) {
+  const [still] = useState(drawn);
+  useEffect(() => {
+    drawn = true;
+  }, []);
   return (
-    <p data-part="tour-entry" data-no-timer>
+    <p data-part="tour-entry" data-still={still || undefined} data-no-timer>
       <button
         type="button"
         data-action="tour-entry"

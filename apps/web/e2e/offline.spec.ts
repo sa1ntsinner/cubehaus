@@ -325,7 +325,7 @@ test("a drill works offline before any drill was ever asked for", {
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
   await expect(page.locator('[data-part="drill"]')).toContainText(
-    "Practice: white x-cross in 3 moves",
+    "Practice: white X-cross in 3 moves",
   );
   await expect(scramble).toHaveAttribute("data-ready", "true", {
     timeout: 15_000,

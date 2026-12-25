@@ -73,12 +73,12 @@ export const ACTIONS: readonly ActionSpec[] = [
   // 2 of +2, in the order of a solve; the same digit again takes the mark off.
   ...(
     [
-      ["cross", "Mark: cross", "Отметка: крест", "Digit1"],
-      ["f2l", "Mark: F2L", "Отметка: F2L", "Digit3"],
-      ["oll", "Mark: OLL", "Отметка: OLL", "Digit4"],
-      ["pll", "Mark: PLL", "Отметка: PLL", "Digit5"],
-      ["lockup", "Mark: lockup", "Отметка: локап", "Digit6"],
-      ["clear", "No mark", "Без отметки", "Digit0"],
+      ["cross", "Mistake: cross", "Ошибка: крест", "Digit1"],
+      ["f2l", "Mistake: F2L", "Ошибка: F2L", "Digit3"],
+      ["oll", "Mistake: OLL", "Ошибка: OLL", "Digit4"],
+      ["pll", "Mistake: PLL", "Ошибка: PLL", "Digit5"],
+      ["lockup", "Mistake: lockup", "Ошибка: локап", "Digit6"],
+      ["clear", "No mistake", "Без ошибки", "Digit0"],
     ] as const
   ).map(
     ([mark, en, ru, key]): ActionSpec => ({

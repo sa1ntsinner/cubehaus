@@ -250,10 +250,12 @@ export function WayBack({
 
 /**
  * Escape goes the way the screen's way back goes. Out of a long text it leaves the field
- * first, so that a slip of the hand does not cost what was written there.
+ * first, so that a slip of the hand does not cost what was written there. Not while
+ * `off`: a seat in a match is not left by a key.
  */
-export function useEscapeBack() {
+export function useEscapeBack(off = false) {
   useLayoutEffect(() => {
+    if (off) return;
     const close = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || event.repeat)
         return;
@@ -267,5 +269,5 @@ export function useEscapeBack() {
     };
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
-  }, []);
+  }, [off]);
 }

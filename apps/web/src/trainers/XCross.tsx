@@ -27,6 +27,7 @@ import { frontsFor, heldFrom, readTyped, slotIn } from "./fronts";
 import { inspectionClock, nextLimit } from "./inspection";
 import { LOG, xcrossAttempt } from "./log";
 import { MovesField } from "./MovePad";
+import { NoPlan } from "./NoPlan";
 import { Player } from "./Player";
 import type { Drawn } from "./plan-work";
 import { Foot, giveKeysBack, Room } from "./Round";
@@ -304,7 +305,16 @@ export function XCross({ app, view, t }: TrainerProps) {
     );
 
   keys.current = () => false;
-  if (failed) return <p data-part="tr-note">{t.failed}</p>;
+  if (failed)
+    return (
+      <NoPlan
+        language={view.settings.language}
+        again={() => {
+          setFailed(false);
+          setRound((n) => n + 1);
+        }}
+      />
+    );
   if (!onScreen || level === null || limit === null || cross === null)
     return (
       <section data-part="tr-task" data-trainer="xcross" data-phase="loading">

@@ -191,10 +191,8 @@ export function Paste({
   };
 
   const number = (value: number, digits: number) =>
-    value.toLocaleString(view.settings.language, {
-      minimumFractionDigits: digits,
-      maximumFractionDigits: digits,
-    });
+    // A point in both languages, as every time in the app has (DESIGN.md, section 17).
+    value.toFixed(digits);
   const seconds = (value: number) => t.seconds(number(value, 2));
   const rankWords = (m: ReadMatch) => {
     // Opened from a case, that case's page shows no place and no time to compare with.

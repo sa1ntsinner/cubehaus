@@ -74,6 +74,23 @@ export function inspectionPenalty(inspectionMs: number | null): {
   };
 }
 
+/**
+ * What the key or the swipe of a penalty makes of a solve, wherever it is pressed: on the
+ * timer, on a paired phone, in a competition. DNF goes on and off over the +2 under it; +2
+ * goes on and off too, and on a DNF makes it a +2: out of sight under the DNF it would
+ * change nothing one can see.
+ */
+export function afterPenaltyKey(
+  solve: Pick<Solve, "inspectionMs" | "plus2" | "dnf">,
+  key: "plus2" | "dnf",
+): { plus2: number; dnf: boolean } {
+  if (key === "dnf") return { plus2: solve.plus2, dnf: !solve.dnf };
+  return {
+    plus2: solve.dnf && solve.plus2 > 0 ? solve.plus2 : nextPlus2(solve),
+    dnf: false,
+  };
+}
+
 export function nextPlus2(
   solve: Pick<Solve, "inspectionMs" | "plus2">,
 ): number {

@@ -1527,3 +1527,52 @@ test("a hold whose end never came lets go as the next finger lands on a control"
   expect(phase()).toBe("idle");
   expect(emit("click", 2, 5070, { target }).defaultPrevented).toBe(false);
 });
+
+test("two thumbs stop together and the second lifts later: its place is the timer's a second from there", () => {
+  const { emit, phase } = withTimer(null, undefined, true);
+  emit("pointerdown", 1, 0);
+  emit("pointerup", 1, 400);
+  emit("pointerdown", 1, 10_000);
+  emit("pointerdown", 2, 10_030);
+  emit("pointerup", 1, 10_100);
+  emit("pointerup", 2, 10_900);
+  const target = plate('[data-action="solve-show"]');
+  emit("pointerdown", 1, 11_700, { target });
+  expect(phase()).toBe("holding");
+  emit("pointerup", 1, 11_760, { target });
+  expect(emit("click", 1, 11_770, { target }).defaultPrevented).toBe(true);
+});
+
+test("a mouse has no other hand: right after its stop a control takes its press", () => {
+  const target = new EventTarget();
+  let phase: TimerPhase = "running";
+  bindTouch(
+    target,
+    (input) => {
+      if (input.type === "press") phase = "stopped";
+    },
+    () => phase,
+    { mouseOn: "main", whole: true },
+  );
+  const emit = (type: string, at: number, control = false) => {
+    const event = new Event(type, { cancelable: true });
+    for (const [key, value] of Object.entries({
+      pointerId: 1,
+      timeStamp: at,
+      pointerType: "mouse",
+      button: 0,
+      detail: 1,
+      isPrimary: true,
+      ...(control ? { target: plate('[data-action="solve-delete"]') } : {}),
+    }))
+      Object.defineProperty(event, key, { value });
+    target.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  emit("pointerdown", 1000);
+  expect(phase).toBe("stopped");
+  emit("pointerup", 1040);
+  expect(emit("pointerdown", 1100, true)).toBe(false);
+  emit("pointerup", 1140, true);
+  expect(emit("click", 1141, true)).toBe(false);
+});

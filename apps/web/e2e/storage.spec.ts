@@ -1,7 +1,12 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { keyboardSolve, sessionButton } from "./helpers";
+import {
+  chooseDataFile,
+  inspectionOff,
+  keyboardSolve,
+  sessionButton,
+} from "./helpers";
 
 const dbState = (page: Page) => page.locator('[data-part="db-state"]');
 const solves = (page: Page) =>
@@ -551,4 +556,34 @@ test("a file imports after Progress has read the history", async ({ page }) => {
     await page.locator('[data-action="import-confirm"]').click();
     await expect(page.locator('[data-action="import-confirm"]')).toHaveCount(0);
   }
+});
+
+test("the line about where solves are kept leaves after three more solves", async ({
+  page,
+}) => {
+  await page.goto("/#/settings/data");
+  await chooseDataFile(page, {
+    name: "times.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from(
+      Array.from({ length: 120 }, (_, i) => `${10 + (i % 7)}.21`).join("\n"),
+    ),
+  });
+  await page.goto("/#/");
+  const line = page.locator('[data-part="db-state"][data-kind="copy"]');
+  // Settings slides away first.
+  await expect(page.locator("main")).toHaveCount(1);
+  await inspectionOff(page);
+  await expect(line).toBeVisible();
+  for (let solve = 1; solve <= 3; solve++) {
+    await page.waitForTimeout(250);
+    await keyboardSolve(page);
+    if (solve < 3) await expect(line).toBeVisible();
+  }
+  await expect(line).toHaveCount(0);
+  // Not over the next solve, and not after the count that follows it.
+  await page.waitForTimeout(1300);
+  await keyboardSolve(page);
+  await page.waitForTimeout(1300);
+  await expect(line).toHaveCount(0);
 });

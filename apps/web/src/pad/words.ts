@@ -45,7 +45,7 @@ export function padWords(language: "en" | "ru") {
         otherCode: "Another code",
         code: "Code from the computer",
         noAnswer: "No answer. Check the internet and the code.",
-        retry: "Retry",
+        retry: "Try again",
         back: "Timer",
         running: "Solving",
         waiting: "Open the timer on the computer",

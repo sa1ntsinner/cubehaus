@@ -561,6 +561,8 @@ export function useSwipe(
         clearSlide?.();
         subject = picked;
         mover = latest.current.travels?.(subject) ?? subject;
+        // Still springing back from the last swipe: it is home at once, and measured there.
+        mover.removeAttribute("data-swipe-settling");
         box = mover.getBoundingClientRect();
         viewport = { width: window.innerWidth, height: window.innerHeight };
         painted = { x: 0, y: 0 };

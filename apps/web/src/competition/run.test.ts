@@ -130,6 +130,9 @@ describe("a judge's penalty", () => {
     expect(run.solves[1]?.dnf).toBe(true);
     run = declare(run, "dnf");
     expect(run.solves[1]?.dnf).toBe(false);
+    // +2 on a DNF is a +2, not one hidden under it.
+    run = declare(declare(run, "dnf"), "plus2");
+    expect(run.solves[1]).toMatchObject({ plus2: 1, dnf: false });
     run = begin(run);
     expect(penaltyOpen(run)).toBe(false);
     expect(declare(run, "dnf")).toBe(run);
@@ -143,6 +146,7 @@ describe("a judge's penalty", () => {
     expect(run.solves[0]?.plus2).toBe(1);
     run = solved([solve(10000, { inspectionMs: 17200, dnf: true })]);
     expect(declare(run, "dnf")).toBe(run);
+    expect(declare(run, "plus2")).toBe(run);
   });
 
   test("stays open in the pause for the round's last solve, closed by the next round", () => {

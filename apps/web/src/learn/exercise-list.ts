@@ -36,7 +36,7 @@ export function exerciseOf(
   const found = exercisesOf(tab, t).find((each) => each.id === id);
   if (!found) return t.tabs[tab];
   // PLL and OLL share their exercises' names: the set is said with them.
-  return tab === "pll" || tab === "oll"
+  return (tab === "pll" || tab === "oll") && !found.name.includes(t.tabs[tab])
     ? `${t.tabs[tab]}: ${found.name.toLowerCase()}`
     : found.name;
 }

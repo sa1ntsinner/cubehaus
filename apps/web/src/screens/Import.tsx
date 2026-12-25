@@ -1,6 +1,7 @@
 import { eventInfo, formatTime } from "@cubehaus/core";
 import { useEffect, useRef, useState } from "react";
 import { csvIssueCodes, type ImportPreview } from "../import";
+import { otherPuzzleIn } from "../session-switch";
 import type { Text } from "../text";
 import "../design/import-preview.css";
 
@@ -35,7 +36,13 @@ function issueLines(
     const add = (kind: string, text: string) =>
       lines.push({ id: JSON.stringify([key, kind]), text });
     for (const { code, value } of own) {
-      if (code === "unknown-event")
+      // csTimer writes no puzzle for its ordinary 3×3, and the row says 3×3 already: only a
+      // name that speaks of another puzzle is worth a word. It names its sessions by number,
+      // so a bare `2` is no 2×2.
+      if (
+        code === "unknown-event" &&
+        (value !== undefined || otherPuzzleIn(name) !== undefined)
+      )
         add(
           JSON.stringify([code, value]),
           t.importUnknownEvent(name, value, from),
@@ -184,6 +191,9 @@ export function ImportPreviewPanel({
             )}
           </p>
         )}
+        <span data-heard role="status">
+          {busy && (preview.backup ? t.restoring : t.importing)}
+        </span>
         <p data-part="import-actions">
           {!nothingNew && (
             <button
@@ -194,7 +204,11 @@ export function ImportPreviewPanel({
               ref={primary}
               disabled={busy}
             >
-              {t.importConfirm(preview.added, preview.penalized)}
+              {busy
+                ? preview.backup
+                  ? t.restoring
+                  : t.importing
+                : t.importConfirm(preview.added, preview.penalized)}
             </button>
           )}
           <button

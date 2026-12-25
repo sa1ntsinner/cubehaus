@@ -36,6 +36,6 @@ export function parentsOf(route: string): string[] {
   if (/^#\/settings\/account(\/|$)/.test(route)) return ["#/settings"];
   if (route === "#/profile/edit" || route === "#/people") return ["#/profile"];
   if (/^#\/u\/[^/]+$/.test(route)) return ["#/profile", "#/people"];
-  if (/^#\/rooms(\/[a-f0-9]{32})?$/.test(route)) return ["#/competition"];
+  if (/^#\/rooms(\/(?!practice$)[^/]*)?$/.test(route)) return ["#/competition"];
   return [];
 }

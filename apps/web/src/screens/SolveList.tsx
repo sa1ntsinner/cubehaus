@@ -79,6 +79,8 @@ export const SolveList = memo(function SolveList({
   app,
   view,
   words: text,
+  lost = false,
+  onUndo = () => void app.undo(),
   onMove,
   onStatPicker,
   onAverage,
@@ -95,6 +97,9 @@ export const SolveList = memo(function SolveList({
   app: AppState;
   view: AppView;
   words: Text;
+  /** A solve let go by Escape waits to be brought back. */
+  lost?: boolean;
+  onUndo?(): void;
   /** Opens the sheet that picks where the solve on show, or the picked ones, go. */
   onMove(opener: HTMLElement): void;
   onStatPicker?(open: boolean): void;
@@ -836,8 +841,8 @@ export const SolveList = memo(function SolveList({
               data-look="icon"
               aria-label={text.undo}
               title={undoTip}
-              disabled={!enabled || !view.canUndo}
-              onClick={() => void app.undo()}
+              disabled={!enabled || !(view.canUndo || lost)}
+              onClick={onUndo}
             >
               <NavIcon name="undo" />
             </button>

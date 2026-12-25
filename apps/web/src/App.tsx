@@ -53,6 +53,7 @@ import { formatSolveLine } from "./average-copy";
 import { backupFileName, handOff } from "./backup-file";
 import { competitionWords } from "./competition/words";
 import { colourNews, createCrossAssigner, crossHistory } from "./cross-assign";
+import { DesktopEndFoot, DesktopEndLine, useEndFoot } from "./DesktopEnd";
 import { DbFailure } from "./db/DbFailure";
 import { replayDrillChanges } from "./db/drill-journal";
 import { backupDue } from "./db/native";
@@ -66,6 +67,7 @@ import {
 import { SafetyLine, SaveCopy } from "./db/SafetyLine";
 import { watchChanges } from "./db/tabs";
 import { tellDesktopAppearance } from "./desktop-appearance";
+import { desktopEnd, endShown, endStands } from "./desktop-end";
 import { tellDesktopLanguage } from "./desktop-language";
 import { followDesktopQuit } from "./desktop-quit";
 import { inMacDesktopApp, writeDesktopWidgetSnapshot } from "./desktop-widgets";
@@ -76,6 +78,7 @@ import { leaveScreen, screenArrived, screenShown } from "./feel/screens";
 import { leaveSheet } from "./feel/sheet";
 import type { Start } from "./feel/unfold";
 import { LEARN_SOLVES, readLearned, writeLearned } from "./first-minute";
+import { type Box, freeGround } from "./free-ground";
 import { canFullscreen, toggleFullscreen } from "./fullscreen";
 import type { GestureId } from "./gesture-hints";
 import { DayAdvice, useDayAdvice } from "./goals/DayAdvice";
@@ -174,6 +177,7 @@ import {
   usePhoneTimeLayout,
 } from "./screens/Timer";
 import { TourEntry } from "./screens/TourEntry";
+import { Loaded, Unloaded } from "./screens/Unloaded";
 import { UpdatePrompt } from "./screens/UpdatePrompt";
 import { TrailContext } from "./screens/WayBack";
 import { listed } from "./session-order";
@@ -202,7 +206,7 @@ import { tourWords } from "./tour-words";
 import { setWord } from "./train-state";
 import { routeSet } from "./trainers/practice-stack";
 import { noteTrainersRoute } from "./trainers/trainers-return";
-import { runUpdates } from "./updates";
+import { createUndoPress, type UndoTurn } from "./undo";
 import { sessionTimerConfig, useTimer } from "./useTimer";
 import {
   DEFAULT_SIZES,
@@ -234,23 +238,12 @@ import "./input/behavior.css";
 // once here, renders at once. A lazy component alone suspends on its first render even when
 // its chunk is cached, and the key typed straight after the opening one was lost.
 function warm<P extends object>(load: () => Promise<ComponentType<P>>) {
-  let got: ComponentType<P> | null = null;
-  let pending: Promise<ComponentType<P>> | null = null;
-  const start = () => {
-    pending ??= load().then((component) => {
-      got = component;
-      return component;
-    });
-    return pending;
-  };
-  const Later = lazy(() =>
-    start().then((component) => ({ default: component })),
-  );
-  // biome-ignore lint/correctness/noComponentHookFactories: called once per sheet at module level, never during a render.
-  const Sheet = (props: P) =>
-    createElement((got ?? Later) as ComponentType<P>, props);
-  return [Sheet, start] as const;
+  const { Component, preload } = readyLazy(load);
+  return [Component, preload] as const;
 }
+/** The same, loaded when it is first opened. */
+const later = <P extends object>(load: () => Promise<ComponentType<P>>) =>
+  readyLazy(load).Component;
 const [Help, warmHelp] = warm(() =>
   import("./keys/Help").then(({ Help }) => Help),
 );
@@ -260,10 +253,8 @@ const [Palette, warmPalette] = warm(() =>
 // Fetched as a finger comes down on a phone's last times, so the sheet a pull raises is
 // there by the time the pull is one (screens/SolveList.tsx).
 const loadSolveHistory = () => import("./screens/SolveHistory");
-const SolveHistory = lazy(() =>
-  loadSolveHistory().then(({ SolveHistory }) => ({
-    default: SolveHistory,
-  })),
+const SolveHistory = later(() =>
+  loadSolveHistory().then((m) => m.SolveHistory),
 );
 // A line of the file opens its solve at once: the window's code is there before a press.
 const [SolveWindow, warmSolve] = warm(() =>
@@ -278,14 +269,12 @@ const [AverageWindow, warmAverage] = warm(() =>
   import("./screens/AverageWindow").then(({ AverageWindow }) => AverageWindow),
 );
 // A long scramble part by part, from the glyph under it.
-const ScrambleReading = lazy(() =>
-  import("./screens/ScrambleReading").then(({ ScrambleReading }) => ({
-    default: ScrambleReading,
-  })),
+const ScrambleReading = later(() =>
+  import("./screens/ScrambleReading").then((m) => m.ScrambleReading),
 );
 // Opened from a key, a command or the session's menu: a solve's window with no solve yet.
-const OwnRecon = lazy(() =>
-  import("./screens/OwnRecon").then(({ OwnRecon }) => ({ default: OwnRecon })),
+const OwnRecon = later(() =>
+  import("./screens/OwnRecon").then((m) => m.OwnRecon),
 );
 const [SessionGrid, warmGrid] = warm(() =>
   import("./screens/SessionGrid").then(({ SessionGrid }) => SessionGrid),
@@ -305,11 +294,11 @@ if (typeof window !== "undefined")
       void start().catch(() => {});
   }, 0);
 // The timer's F2L case sheet: the cases' data and pictures load when it opens.
-const F2lCases = lazy(() =>
-  import("./screens/F2lCases").then(({ F2lCases }) => ({ default: F2lCases })),
+const F2lCases = later(() =>
+  import("./screens/F2lCases").then((m) => m.F2lCases),
 );
-const Training = lazy(() =>
-  import("./scramble/Training").then(({ Training }) => ({ default: Training })),
+const Training = later(() =>
+  import("./scramble/Training").then((m) => m.Training),
 );
 const learnScreen = readyLazy(() => import("./learn").then((m) => m.Learn));
 const Learn = learnScreen.Component;
@@ -328,9 +317,7 @@ const practiceHeld = (() => {
   };
 })();
 // Many algorithms pasted at once (`#/train/paste`, or `…/paste/<set>/<case>` from a case).
-const Paste = lazy(() =>
-  import("./paste/Paste").then(({ Paste }) => ({ default: Paste })),
-);
+const Paste = later(() => import("./paste/Paste").then((m) => m.Paste));
 // The trainers (xcross, first pair, PLL and OLL at one look) and their solver load when
 // one is opened.
 const trainersScreen = readyLazy(() =>
@@ -345,28 +332,32 @@ const settingsScreen = readyLazy(() =>
   import("./screens/Settings").then(({ Settings }) => Settings),
 );
 const loadSettings = settingsScreen.warm;
-const Tour = lazy(() =>
-  import("./screens/Tour").then(({ Tour }) => ({ default: Tour })),
-);
+const Tour = later(() => import("./screens/Tour").then((m) => m.Tour));
 
 // The competition run (#/competition): loaded when it is opened.
 import { clearExpired as clearExpiredRooms } from "./rooms/recovery";
 
-const RoomScreen = lazy(() => import("./rooms/RoomScreen"));
-const roomRoute = /^#\/rooms(?:\/(?:practice|[a-f0-9]{32}))?$/;
-const Competition = lazy(() =>
-  import("./competition/Competition").then(({ Competition }) => ({
-    default: Competition,
-  })),
+const RoomScreen = later(() =>
+  import("./rooms/RoomScreen").then((m) => m.default),
 );
-const SiteMoveReceiver = lazy(() => import("./screens/SiteMoveReceiver"));
-const HardwareLine = lazy(() =>
-  import("./hardware/HardwareLine").then(({ HardwareLine }) => ({
-    default: HardwareLine,
-  })),
+const roomRoute = /^#\/rooms(?:\/[^/]*)?$/;
+const roomTitle = (route: string, words: Text): string =>
+  route === "#/rooms/practice"
+    ? words.settings.smartCube
+    : words.language === "ru"
+      ? "Собирать вместе"
+      : "Solve together";
+const Competition = later(() =>
+  import("./competition/Competition").then((m) => m.Competition),
 );
-const Capture = lazy(() =>
-  import("./hardware/Capture").then(({ Capture }) => ({ default: Capture })),
+const SiteMoveReceiver = later(() =>
+  import("./screens/SiteMoveReceiver").then((m) => m.default),
+);
+const HardwareLine = later(() =>
+  import("./hardware/HardwareLine").then((m) => m.HardwareLine),
+);
+const Capture = later(() =>
+  import("./hardware/Capture").then((m) => m.Capture),
 );
 const Settings = settingsScreen.Component;
 const progressScreen = readyLazy(() =>
@@ -381,14 +372,10 @@ const todayScreen = readyLazy(() =>
 const loadToday = todayScreen.warm;
 const Today = todayScreen.Component;
 // Weak spots: loaded when opened (from Today, or its address).
-const Weak = lazy(() =>
-  import("./weak/Weak").then(({ Weak }) => ({ default: Weak })),
-);
+const Weak = later(() => import("./weak/Weak").then((m) => m.Weak));
 // The profile, People and someone's profile: loaded when one is opened.
-const SocialScreens = lazy(() =>
-  import("./social/Screens").then(({ SocialScreens }) => ({
-    default: SocialScreens,
-  })),
+const SocialScreens = later(() =>
+  import("./social/Screens").then((m) => m.SocialScreens),
 );
 
 export function App({
@@ -853,14 +840,19 @@ export function App({
   useEffect(() => {
     if (tourFirst && view.current !== null && !firstRun) setTourFirst(false);
   }, [tourFirst, firstRun, view.current]);
+  const [tourLeft, setTourLeft] = useState(false);
+  if (tourLeft && route !== "#/tour") setTourLeft(false);
   const touring =
-    route === "#/tour" || (firstRun && (route === "" || route === "#/"));
+    (route === "#/tour" && !tourLeft) ||
+    (firstRun && (route === "" || route === "#/"));
   // Skipped at the start, the tour waits on the timer as a plate (screens/TourEntry.tsx)
-  // until it is taken, finished or put away. The empty test state shows it.
+  // until it is taken, finished or put away, or a few solves are timed. The empty test state shows it.
   const [tourEntry, setTourEntry] = useState(
     () =>
       seed?.state === "empty" ||
-      (!seed && readTourEntry(deviceStorage()) === "waiting"),
+      (!seed &&
+        readTourEntry(deviceStorage()) === "waiting" &&
+        readLearned(readStarted()) < LEARN_SOLVES),
   );
   const endTourEntry = () => {
     if (!seed) writeTourEntry(deviceStorage(), "done");
@@ -874,6 +866,8 @@ export function App({
       setTourEntry(true);
     }
     setTourFirst(false);
+    // The address follows a moment later; the timer is awake at once.
+    setTourLeft(true);
     leaveTour();
     // The keys are the timer's again at once: Space starts a solve.
     document
@@ -981,26 +975,28 @@ export function App({
   const heading =
     route === "#/capture"
       ? hardwareWords(language).capture.title
-      : routeScreen === "social"
-        ? route === "#/people"
-          ? socialWords(language).people
-          : socialWords(language).title
-        : route.startsWith("#/settings/account")
-          ? accountWords(language).title
-          : routeScreen === "#/settings"
-            ? words.settings.title
-            : routeScreen === "#/progress"
-              ? words.progress.title
-              : routeScreen === "#/today"
-                ? todayWords[words.language === "ru" ? "ru" : "en"].title
-                : routeScreen === "#/competition"
-                  ? competitionWords[words.language === "ru" ? "ru" : "en"]
-                      .title
-                  : routeScreen === "#/weak"
-                    ? weakWords[words.language === "ru" ? "ru" : "en"].title
-                    : routeScreen === "train"
-                      ? words.train.trainers
-                      : null;
+      : roomRoute.test(route)
+        ? roomTitle(route, words)
+        : routeScreen === "social"
+          ? route === "#/people"
+            ? socialWords(language).people
+            : socialWords(language).title
+          : route.startsWith("#/settings/account")
+            ? accountWords(language).title
+            : routeScreen === "#/settings"
+              ? words.settings.title
+              : routeScreen === "#/progress"
+                ? words.progress.title
+                : routeScreen === "#/today"
+                  ? todayWords[words.language === "ru" ? "ru" : "en"].title
+                  : routeScreen === "#/competition"
+                    ? competitionWords[words.language === "ru" ? "ru" : "en"]
+                        .title
+                    : routeScreen === "#/weak"
+                      ? weakWords[words.language === "ru" ? "ru" : "en"].title
+                      : routeScreen === "train"
+                        ? words.train.trainers
+                        : null;
   useLayoutEffect(() => {
     document.title = heading ? `${heading} · cubehaus` : "cubehaus";
   }, [heading]);
@@ -1046,9 +1042,7 @@ export function App({
     if (to === "#/weak") return weakWords[ru ? "ru" : "en"].title;
     if (to === "#/progress") return words.progress.title;
     if (to === "#/competition") return competitionWords[ru ? "ru" : "en"].title;
-    if (to === "#/rooms/practice") return words.settings.smartCube;
-    if (to.startsWith("#/rooms"))
-      return ru ? "Собирать вместе" : "Solve together";
+    if (to.startsWith("#/rooms")) return roomTitle(to, words);
     if (to === "#/people") return socialWords(language).people;
     if (to.startsWith("#/u/")) return `@${decodeURIComponent(to.slice(4))}`;
     if (to.startsWith("#/profile")) return socialWords(language).title;
@@ -1108,24 +1102,25 @@ export function App({
           />
           {over && <div data-part="under-dim" aria-hidden="true" />}
           {touring && view.current !== null && (
-            <Tour
-              words={tourWords[language]}
-              language={language}
-              input={isTouchScreen() ? "touch" : "keys"}
-              phone={isTouchPhone()}
-              algorithms={view.settings.algorithms}
-              inspection={view.settings.inspection !== "off"}
-              keymap={view.keymap}
-              onTimerOnly={
-                view.settings.minimalToolbar || !stored
-                  ? undefined
-                  : () => {
-                      void app.setSetting("minimalToolbar", true);
-                      closeTour(true);
-                    }
-              }
-              onClose={closeTour}
-            />
+            <Loaded at="tour" onFail={() => closeTour()}>
+              <Tour
+                words={tourWords[language]}
+                language={language}
+                input={isTouchScreen() ? "touch" : "keys"}
+                phone={isTouchPhone()}
+                inspection={view.settings.inspection !== "off"}
+                keymap={view.keymap}
+                onTimerOnly={
+                  view.settings.minimalToolbar || !stored
+                    ? undefined
+                    : () => {
+                        void app.setSetting("minimalToolbar", true);
+                        closeTour(true);
+                      }
+                }
+                onClose={closeTour}
+              />
+            </Loaded>
           )}
         </div>
       )}
@@ -1133,7 +1128,14 @@ export function App({
         <div data-part={page ? undefined : "screen-layer"}>
           <Suspense fallback={null}>
             <TrailContext.Provider value={ways}>
-              {screen()}
+              <Loaded
+                at={route}
+                instead={(why, again) => (
+                  <Unloaded words={words} why={why} again={again} />
+                )}
+              >
+                {screen()}
+              </Loaded>
             </TrailContext.Provider>
             {!page && <Arrived />}
           </Suspense>
@@ -1156,6 +1158,7 @@ export function App({
           running={view.settings.running}
           social={social}
           words={words}
+          keymap={view.keymap}
         />
       );
     if (route === "#/competition")
@@ -2163,6 +2166,8 @@ function TimerPage({
     [],
   );
   const [inviteUp, setInviteUp] = useState(false);
+  // The computer app's last notice.
+  const endDue = useSyncExternalStore(desktopEnd.subscribe, desktopEnd.due);
   // What is said to a screen reader and never drawn.
   const [heard, setHeard] = useState<string | null>(null);
   useEffect(() => {
@@ -2242,6 +2247,17 @@ function TimerPage({
     hostPad.state?.status === "dropped";
   // Escape during a solve: the solve as it stood then, with an undo for a few seconds.
   const [discarded, setDiscarded] = useState<Solve | null>(null);
+  // The same solve past those seconds: until another is timed or something newer is edited,
+  // it is what undo brings back.
+  // One let go on a repeated scramble (`root`) comes back there alone: it is a repeat, and
+  // once that scramble is left it would come back as a solve of its own.
+  const repeated = view.repeat?.root.id;
+  const [letGo, setLost] = useState<{
+    solve: Solve;
+    at: number;
+    root: string | undefined;
+  } | null>(null);
+  const lost = letGo && letGo.root === repeated ? letGo : null;
   useEffect(() => {
     if (!discarded) return;
     const timeout = setTimeout(() => setDiscarded(null), 6000);
@@ -2251,9 +2267,13 @@ function TimerPage({
     scramble: view.repeat?.root.scramble ?? scramble,
     onSolve: (solve) => {
       setDiscarded(null);
+      setLost(null);
       onTimedSolve(solve);
     },
-    onDiscarded: setDiscarded,
+    onDiscarded: (solve) => {
+      setDiscarded(solve);
+      setLost(solve && { solve, at: performance.now(), root: repeated });
+    },
     onEffect: (effect) => {
       // A colour picked in the choosing drill ends inspection; that says nothing.
       if (effect.type === "inspectionCancelled" && quietCancel.current) {
@@ -2382,6 +2402,11 @@ function TimerPage({
       return count + 1;
     });
   }, [state.phase, seed]);
+  // Whoever has timed those needs no tour: its offer goes for good.
+  const endTourOffer = !seed && solvesTimed >= LEARN_SOLVES && tourEntry?.hide;
+  useEffect(() => {
+    if (endTourOffer) endTourOffer();
+  }, [endTourOffer]);
   const syncBusy =
     inspecting ||
     state.phase === "holding" ||
@@ -2463,12 +2488,6 @@ function TimerPage({
   }, [settledPhase, view.browsing, app]);
   const editable = dbKind === "persistent" || dbKind === "memory";
 
-  // Desktop: a signed newer release installs itself only while the timer is safe to leave
-  // (settled, no inspection, nothing open, every solve written); off unless the build has
-  // an updater key. Only a failure is said, once.
-  const updates =
-    view.dbState?.kind === "persistent" ? view.dbState.updates : undefined;
-  const safeToLeave = useRef(false);
   const reloadSafe =
     !covered &&
     !asleep &&
@@ -2480,23 +2499,6 @@ function TimerPage({
     !statPicker &&
     commenting === null &&
     measuredMs === undefined;
-  safeToLeave.current = reloadSafe;
-  const updateFailed = words.updateFailed;
-  useEffect(() => {
-    if (!updates) return;
-    return runUpdates(
-      updates,
-      async () => {
-        const safe = () =>
-          safeToLeave.current &&
-          !document.querySelector("dialog[open], [data-entry-dirty]");
-        if (!safe()) return false;
-        await app.flushPending();
-        return safe() && app.pendingSolves().length === 0;
-      },
-      () => setNotice(updateFailed),
-    );
-  }, [updates, app, updateFailed]);
   // Desktop: however the app is quit, a running clock stops at that moment, as a press
   // would stop it, and the app ends once the solve is written (desktop-quit.ts).
   const { stopForQuit } = timer;
@@ -3384,9 +3386,40 @@ function TimerPage({
   const shownSessions = listed(view.sessions, sessionId);
   const goToSession = (index: number) => {
     const target = shownSessions[index];
-    if (target && editable) void app.selectSession(target.id);
+    if (!target || !editable) return;
+    if (target.id !== sessionId) setHeard(target.name);
+    void app.selectSession(target.id);
   };
   const currentIndex = shownSessions.findIndex((item) => item.id === sessionId);
+  // Read when a press has its turn, which may be after the one before it was written.
+  const undoTurn = useRef<() => UndoTurn<NonNullable<typeof letGo>> | null>(
+    () => null,
+  );
+  undoTurn.current = () =>
+    editable
+      ? {
+          lost: lost?.solve.sessionId === session?.id ? lost : null,
+          newestEditAt: app.newestEditAt,
+          bringBack({ solve }) {
+            setLost(null);
+            setDiscarded(null);
+            onTimedSolve(solve);
+            setHeard(words.spokenUndone);
+          },
+          undo: () =>
+            app.undo().then((undone) => {
+              if (undone) setHeard(words.spokenUndone);
+            }),
+        }
+      : null;
+  const [pressUndo] = useState(() => createUndoPress(() => undoTurn.current()));
+  /** The last thing done, taken back: a solve let go by Escape too. */
+  const undoLast = () => {
+    if (!editable) return;
+    // What was said of the edit goes with it.
+    setNotice(null);
+    pressUndo();
+  };
   const handlers: Record<string, () => void> = {
     "solve.plus2": () => {
       if (!editable) return;
@@ -3447,11 +3480,16 @@ function TimerPage({
         () => {
           if (!editable || repeat) return;
           if (!target) unavailable(words.noSolve);
-          else
-            void app.setMark(
-              target,
-              mark === "clear" ? null : toggleMark(target.mark, mark),
+          else {
+            const next =
+              mark === "clear" ? null : toggleMark(target.mark, mark);
+            void app.setMark(target, next);
+            setHeard(
+              next
+                ? `${words.mark.label}: ${words.mark.names[next]}`
+                : words.spokenNoMistake,
             );
+          }
         },
       ]),
     ),
@@ -3513,9 +3551,7 @@ function TimerPage({
           true,
         );
     },
-    undo: () => {
-      if (editable) void app.undo();
-    },
+    undo: undoLast,
     "theme.system": () => {
       if (editable) void app.setSetting("theme", "system");
     },
@@ -3887,6 +3923,7 @@ function TimerPage({
               data-all={standing.all}
               aria-label={todayName}
               title={navTip(todayName, "today")}
+              draggable={false}
               onPointerEnter={loadToday}
               onPointerDown={loadToday}
               onFocus={loadToday}
@@ -3900,6 +3937,7 @@ function TimerPage({
               data-action="progress"
               aria-label={words.progress.title}
               title={navTip(words.progress.title, "progress")}
+              draggable={false}
               onPointerEnter={loadProgress}
               onPointerDown={loadProgress}
               onFocus={loadProgress}
@@ -3927,6 +3965,7 @@ function TimerPage({
         data-action="settings"
         aria-label={words.settings.title}
         title={navTip(words.settings.title, "settings.open")}
+        draggable={false}
         onPointerEnter={loadSettings}
         onPointerDown={loadSettings}
         onFocus={loadSettings}
@@ -3977,28 +4016,56 @@ function TimerPage({
   }, [estimated, words.cubeEstimated]);
   // What just happened, or a gesture's hint. On a phone they stand apart from the status
   // row, in no one's place (MessagePlace); elsewhere in the row's message place.
-  const discardShown = discarded !== null && !undoDelete;
+  const discardShown = discarded !== null && lost !== null && !undoDelete;
   // Stands for as long as the clock waits for the person's own stop.
   const cubeLost =
     timer.cube.phase === "interrupted" && state.phase === "running";
   const noticeShown =
     cubeLost || !!notice || (merged > 0 && !syncBusy && !undoDelete);
   const hintShown = !notice && (merged === 0 || syncBusy) && hint !== null;
+  const endUp = endShown(
+    endDue,
+    statusBusy ||
+      discardShown ||
+      noticeShown ||
+      hintShown ||
+      dbKind !== "persistent",
+  );
+  // On the screen, it is alone there; with no room for it, it passes once in the
+  // row of the solve's actions.
+  const endSeen = endStands(endUp, keptStanding);
+  // Not after a solve, nor over picked lines.
+  const endFoot = useEndFoot(
+    endUp &&
+      !endSeen &&
+      !inviteUp &&
+      state.phase === "idle" &&
+      view.selected.size === 0,
+    timerActive || inspecting || state.holdStartedAt !== null,
+  );
   // The day's advice (goals/DayAdvice.tsx) is a message too, after what just happened;
   // it stands before the line about keeping the history, which waits.
   const adviceShown =
     !view.settings.minimalToolbar &&
     !!dayAdvice.advice &&
     !statusBusy &&
+    !endSeen &&
+    !endFoot &&
     !discardShown &&
     !noticeShown &&
     !hintShown;
-  const messageShown = discardShown || noticeShown || hintShown || adviceShown;
+  const messageShown =
+    discardShown || noticeShown || hintShown || endFoot || adviceShown;
   const statusQuiet =
-    statusBusy || messageShown || safetySaid || dbKind !== "persistent";
+    statusBusy ||
+    endSeen ||
+    messageShown ||
+    safetySaid ||
+    dbKind !== "persistent";
   // Once up, the invitation is not cut short by a line that waits for it to leave.
   const inviteQuiet =
     statusBusy ||
+    endSeen ||
     messageShown ||
     (safetySaid && !inviteUp) ||
     dbKind !== "persistent";
@@ -4013,6 +4080,13 @@ function TimerPage({
       ask={accountAsk}
       onAsk={claimAsk}
       onUp={setInviteUp}
+    />
+  );
+  const endLine = endUp && (
+    <DesktopEndLine
+      app={app}
+      words={words}
+      onSaved={() => setNotice(words.settings.savedToDownloads)}
     />
   );
   // The two lines about where the solves are kept come a moment after the timer. On a
@@ -4063,6 +4137,7 @@ function TimerPage({
             data-action="undo-discard"
             onClick={() => {
               setDiscarded(null);
+              setLost(null);
               onTimedSolve(discarded);
             }}
           >
@@ -4096,6 +4171,7 @@ function TimerPage({
           </button>
         </p>
       )}
+      {phone && endFoot && <DesktopEndFoot words={words} message />}
       {adviceShown && dayAdvice.advice && (
         <DayAdvice
           advice={dayAdvice.advice}
@@ -4510,263 +4586,286 @@ function TimerPage({
           )}
         </p>
       )}
-      <Suspense
-        fallback={modal === "palette" ? <EarlyTyping into={early} /> : null}
+      <Loaded
+        at={modal ?? ""}
+        onFail={(why) => {
+          closeDialog();
+          setNotice(why === "load" ? words.unloaded : words.notOpened);
+        }}
       >
-        {modal === "palette" && (
-          <Palette
-            timed={kind === "time"}
-            algorithms={view.settings.algorithms}
-            actions={actions.filter(
-              (action) =>
-                action.id !== "palette" &&
-                !action.id.startsWith("timer.") &&
-                action.id !== "escape" &&
-                action.when.some((when) => when === helpState),
-            )}
-            language={view.settings.language}
-            keymap={view.keymap}
-            title={words.paletteTitle}
-            placeholder={words.palettePlaceholder}
-            closeLabel={words.backToTimer}
-            emptyLabel={words.paletteEmpty}
-            early={early}
-            onClose={closeDialog}
-          />
-        )}
-        {modal === "switch" && !moveOpen && (
-          <SessionGrid
-            app={app}
-            view={view}
-            words={words}
-            renameCurrent={renameOnOpen}
-            startIn={
-              seed?.state === "switch-archive"
-                ? "archive"
-                : seed?.state === "switch-trash"
-                  ? "trash"
-                  : "list"
-            }
-            onClose={(picked) => {
-              // A session picked: the keyboard is on the timer, so Space times at once.
-              if (picked) dialogOpener.current = null;
-              // The popover transition defers unmounting until its snapshot.
-              // An immediate S would otherwise type into the previous grid.
-              if (picked === "keyboard") return closeDialog();
-              // On a touch screen it goes down the way it came, then closes (a touch
-              // beside it, a session chosen, Back); a pointer's screen closes at once.
-              const sheet = document.querySelector<HTMLDialogElement>(
-                'dialog[open][data-part="switch"][data-layout="grid"]',
-              );
-              // Over the dock with a pointer, it goes back into the session plate.
-              if (sheet?.hasAttribute("data-anchored"))
-                leavePopover(sheet, () => flushSync(() => closeNow.current()));
-              else if (sheet) leaveSheet(sheet, () => closeNow.current());
-              else closeDialog();
-            }}
-          />
-        )}
-        {modal === "switch" && moveOpen && (
-          <SessionSwitch
-            app={app}
-            view={view}
-            words={words}
-            moving={{
-              count: Math.max(1, view.selected.size),
-              event,
-              onPick: (to: string | { name: string }) =>
-                void app.moveSolves(to).then((result) => {
-                  if ("to" in result) {
-                    if (result.moved > 0)
-                      setNotice(words.movedTo(result.moved, result.to.name));
-                  } else if (result.error !== "nothing")
-                    setNotice(words.notMoved[result.error]);
-                }),
-            }}
-            onClose={closeDialog}
-          />
-        )}
-        {modal === "help" && (
-          <Help
-            bindings={bindingsFor(helpState, actions)}
-            language={view.settings.language}
-            title={keysShown() ? words.keysTitle : words.gestures.title}
-            gestures={
-              keysShown()
-                ? undefined
-                : gestureList(words, phone, view.settings.algorithms)
-            }
-            marks={gestureMarks(phone, view.settings.algorithms)}
-            markGroups={words.gestures.on}
-            closeLabel={words.backToTimer}
-            commandsLabel={words.paletteTitle}
-            onCommands={() => setModal("palette")}
-            tourLabel={tourWords[view.settings.language].open}
-            onTour={openTour}
-            onClose={closeDialog}
-          />
-        )}
-        {modal === "drills" && event === "333" && session && (
-          <Training
-            profile={profile}
-            words={words}
-            drilled={trainerDrills}
-            holding={view.settings.holding}
-            colourAssigned={view.settings.cross === "assigned"}
-            onChange={(next) =>
-              void app.setSetting("training", next, session.id)
-            }
-            onClose={closeDialog}
-          />
-        )}
-        {(modal === "solve" || solveOut) && (
-          <SolveWindow
-            key={`solve:${solveKey}`}
-            app={app}
-            view={view}
-            words={words}
-            onCase={
-              editable
-                ? (scroll) => {
-                    casesFrom.current = scroll;
-                    openDialog("f2l");
+        <Suspense
+          fallback={modal === "palette" ? <EarlyTyping into={early} /> : null}
+        >
+          {modal === "palette" && (
+            <Palette
+              byAddress={openCommands}
+              timed={kind === "time"}
+              algorithms={view.settings.algorithms}
+              actions={actions.filter(
+                (action) =>
+                  action.id !== "palette" &&
+                  !action.id.startsWith("timer.") &&
+                  action.id !== "escape" &&
+                  action.when.some((when) => when === helpState),
+              )}
+              language={view.settings.language}
+              keymap={view.keymap}
+              title={words.paletteTitle}
+              placeholder={words.palettePlaceholder}
+              closeLabel={words.backToTimer}
+              emptyLabel={words.paletteEmpty}
+              early={early}
+              onClose={closeDialog}
+            />
+          )}
+          {modal === "switch" && !moveOpen && (
+            <SessionGrid
+              app={app}
+              view={view}
+              words={words}
+              renameCurrent={renameOnOpen}
+              startIn={
+                seed?.state === "switch-archive"
+                  ? "archive"
+                  : seed?.state === "switch-trash"
+                    ? "trash"
+                    : "list"
+              }
+              onClose={(picked) => {
+                // A session picked: the keyboard is on the timer, so Space times at once.
+                if (picked) dialogOpener.current = null;
+                // The popover transition defers unmounting until its snapshot.
+                // An immediate S would otherwise type into the previous grid.
+                if (picked === "keyboard") return closeDialog();
+                // On a touch screen it goes down the way it came, then closes (a touch
+                // beside it, a session chosen, Back); a pointer's screen closes at once.
+                const sheet = document.querySelector<HTMLDialogElement>(
+                  'dialog[open][data-part="switch"][data-layout="grid"]',
+                );
+                // Over the dock with a pointer, it goes back into the session plate.
+                if (sheet?.hasAttribute("data-anchored"))
+                  leavePopover(sheet, () =>
+                    flushSync(() => closeNow.current()),
+                  );
+                else if (sheet) leaveSheet(sheet, () => closeNow.current());
+                else closeDialog();
+              }}
+            />
+          )}
+          {modal === "switch" && moveOpen && (
+            <SessionSwitch
+              app={app}
+              view={view}
+              words={words}
+              moving={{
+                count: Math.max(1, view.selected.size),
+                event,
+                onPick: (to: string | { name: string }) =>
+                  void app.moveSolves(to).then((result) => {
+                    if ("to" in result) {
+                      if (result.moved > 0)
+                        setNotice(words.movedTo(result.moved, result.to.name));
+                    } else if (result.error !== "nothing")
+                      setNotice(words.notMoved[result.error]);
+                  }),
+              }}
+              onClose={closeDialog}
+            />
+          )}
+          {modal === "help" && (
+            <Help
+              bindings={
+                // A field takes the letters: beside it only what still works is listed.
+                entry
+                  ? [
+                      ...bindingsFor("typing", actions),
+                      ...bindingsFor(
+                        helpState,
+                        actions.filter(({ id }) => id === "undo"),
+                      ),
+                    ]
+                  : bindingsFor(helpState, actions)
+              }
+              language={view.settings.language}
+              title={keysShown() ? words.keysTitle : words.gestures.title}
+              gestures={
+                keysShown()
+                  ? undefined
+                  : gestureList(words, phone, view.settings.algorithms)
+              }
+              marks={gestureMarks(phone, view.settings.algorithms)}
+              markGroups={words.gestures.on}
+              closeLabel={words.backToTimer}
+              commandsLabel={words.paletteTitle}
+              onCommands={() => setModal("palette")}
+              tourLabel={tourWords[view.settings.language].open}
+              onTour={openTour}
+              onClose={closeDialog}
+            />
+          )}
+          {modal === "drills" && event === "333" && session && (
+            <Training
+              byAddress={openDrills}
+              profile={profile}
+              words={words}
+              drilled={trainerDrills}
+              holding={view.settings.holding}
+              colourAssigned={view.settings.cross === "assigned"}
+              onChange={(next) =>
+                void app.setSetting("training", next, session.id)
+              }
+              onClose={closeDialog}
+            />
+          )}
+          {(modal === "solve" || solveOut) && (
+            <SolveWindow
+              key={`solve:${solveKey}`}
+              app={app}
+              view={view}
+              words={words}
+              onCase={
+                editable
+                  ? (scroll) => {
+                      casesFrom.current = scroll;
+                      openDialog("f2l");
+                    }
+                  : undefined
+              }
+              practice={practice}
+              scroll={solveScroll.current}
+              opener={solveOpener.current}
+              onLeave={() => {
+                setSolveLeaving(true);
+                timerPage.current?.focus({ preventScroll: true });
+              }}
+              editing={solveEditing.current}
+              onClose={closeSolve}
+              onAverage={averageOf(true)}
+              onRepeat={
+                editable && kind === "time"
+                  ? () => {
+                      repeating.current = true;
+                      void app.repeat();
+                    }
+                  : undefined
+              }
+              onSplit={editable ? splitBefore : undefined}
+            />
+          )}
+          {modal === "f2l" && (
+            <F2lCases
+              app={app}
+              view={view}
+              words={words}
+              onClose={casesFrom.current ? backFromCases : closeDialog}
+              onAdded={setNotice}
+              {...(casesFrom.current && casesFor
+                ? {
+                    back: words.mark.backTo(casesFor.no),
+                    onNamed: (named: NamedCase, name: string) =>
+                      setNamedCase({ solveId: casesFor.id, case: named, name }),
                   }
-                : undefined
-            }
-            practice={practice}
-            scroll={solveScroll.current}
-            opener={solveOpener.current}
-            onLeave={() => {
-              setSolveLeaving(true);
-              timerPage.current?.focus({ preventScroll: true });
-            }}
-            editing={solveEditing.current}
-            onClose={closeSolve}
-            onAverage={averageOf(true)}
-            onRepeat={
-              editable && kind === "time"
-                ? () => {
-                    repeating.current = true;
-                    void app.repeat();
-                  }
-                : undefined
-            }
-            onSplit={editable ? splitBefore : undefined}
-          />
-        )}
-        {modal === "f2l" && (
-          <F2lCases
-            app={app}
-            view={view}
-            words={words}
-            onClose={casesFrom.current ? backFromCases : closeDialog}
-            onAdded={setNotice}
-            {...(casesFrom.current && casesFor
-              ? {
-                  back: words.mark.backTo(casesFor.no),
-                  onNamed: (named: NamedCase, name: string) =>
-                    setNamedCase({ solveId: casesFor.id, case: named, name }),
-                }
-              : {})}
-          />
-        )}
-        {modal === "reading" && shownScramble !== null && (
-          <ScrambleReading
-            scramble={shownScramble}
-            event={event}
-            words={words}
-            opener={dialogOpener.current}
-            start={
-              readingPlace.current?.scramble === shownScramble
-                ? readingPlace.current.at
-                : 0
-            }
-            onPlace={(at) => {
-              readingPlace.current = { scramble: shownScramble, at };
-            }}
-            onClose={closeDialog}
-          />
-        )}
-        {modal === "own" && (
-          <OwnRecon
-            app={app}
-            view={view}
-            words={words}
-            opener={dialogOpener.current}
-            onLeave={() => {
-              setSolveLeaving(true);
-              timerPage.current?.focus({ preventScroll: true });
-            }}
-            onSave={saveOwn}
-            onClose={() => {
-              setSolveLeaving(false);
-              closeDialog();
-            }}
-          />
-        )}
-        {(modal === "history" || historyUnder) && (
-          <SolveHistory
-            app={app}
-            view={view}
-            words={words}
-            phone={phone}
-            start={historyStart}
-            practice={practice}
-            onAverage={averageOf(false)}
-            onCase={
-              editable
-                ? (scroll) => {
-                    casesFrom.current = scroll;
-                    setSolveFrom("live");
-                    openDialog("f2l");
-                  }
-                : undefined
-            }
-            onClose={closeDialog}
-            onRepeat={() => {
-              dialogOpener.current = null;
-              void app.repeat().then(() => closeDialog());
-            }}
-            onSplit={
-              editable
-                ? (id) => {
-                    closeDialog();
-                    splitBefore(id);
-                  }
-                : undefined
-            }
-          />
-        )}
-        {(modal === "average" || averageOut) && average && (
-          <AverageWindow
-            key={`average:${averageKey}`}
-            request={average}
-            app={app}
-            view={view}
-            words={words}
-            opener={averageOpener.current}
-            onBack={
-              averageBack.current || historyUnder ? backToSolve : undefined
-            }
-            inPlace={averageBack.current}
-            onLeave={() => {
-              if (averageBack.current || historyUnder) return;
-              setSolveLeaving(true);
-              timerPage.current?.focus({ preventScroll: true });
-            }}
-            onClose={closeAverage}
-            onRepeat={
-              editable && kind === "time"
-                ? () => {
-                    dialogOpener.current = null;
-                    averageBack.current = false;
-                    void app.repeat().then(() => closeDialog());
-                  }
-                : undefined
-            }
-          />
-        )}
-      </Suspense>
+                : {})}
+            />
+          )}
+          {modal === "reading" && shownScramble !== null && (
+            <ScrambleReading
+              scramble={shownScramble}
+              event={event}
+              words={words}
+              opener={dialogOpener.current}
+              start={
+                readingPlace.current?.scramble === shownScramble
+                  ? readingPlace.current.at
+                  : 0
+              }
+              onPlace={(at) => {
+                readingPlace.current = { scramble: shownScramble, at };
+              }}
+              onClose={closeDialog}
+            />
+          )}
+          {modal === "own" && (
+            <OwnRecon
+              app={app}
+              view={view}
+              words={words}
+              opener={dialogOpener.current}
+              onLeave={() => {
+                setSolveLeaving(true);
+                timerPage.current?.focus({ preventScroll: true });
+              }}
+              onSave={saveOwn}
+              onClose={() => {
+                setSolveLeaving(false);
+                closeDialog();
+              }}
+            />
+          )}
+          {(modal === "history" || historyUnder) && (
+            <SolveHistory
+              app={app}
+              view={view}
+              words={words}
+              phone={phone}
+              start={historyStart}
+              practice={practice}
+              onAverage={averageOf(false)}
+              onCase={
+                editable
+                  ? (scroll) => {
+                      casesFrom.current = scroll;
+                      setSolveFrom("live");
+                      openDialog("f2l");
+                    }
+                  : undefined
+              }
+              onClose={closeDialog}
+              onRepeat={() => {
+                dialogOpener.current = null;
+                void app.repeat().then(() => closeDialog());
+              }}
+              onSplit={
+                editable
+                  ? (id) => {
+                      closeDialog();
+                      splitBefore(id);
+                    }
+                  : undefined
+              }
+            />
+          )}
+          {(modal === "average" || averageOut) && average && (
+            <AverageWindow
+              key={`average:${averageKey}`}
+              request={average}
+              app={app}
+              view={view}
+              words={words}
+              opener={averageOpener.current}
+              onBack={
+                averageBack.current || historyUnder ? backToSolve : undefined
+              }
+              inPlace={averageBack.current}
+              onLeave={() => {
+                if (averageBack.current || historyUnder) return;
+                setSolveLeaving(true);
+                timerPage.current?.focus({ preventScroll: true });
+              }}
+              onClose={closeAverage}
+              onRepeat={
+                editable && kind === "time"
+                  ? () => {
+                      dialogOpener.current = null;
+                      averageBack.current = false;
+                      void app.repeat().then(() => closeDialog());
+                    }
+                  : undefined
+              }
+            />
+          )}
+        </Suspense>
+      </Loaded>
       {entry && session && !stageSolve && (
         <Entry
           key={`entry:${session.id}`}
@@ -4775,6 +4874,7 @@ function TimerPage({
           words={words}
           keymap={view.keymap}
           onSave={save}
+          onUndo={undoLast}
           awake={!covered && modal === null}
           multi={
             isMulti
@@ -4795,6 +4895,8 @@ function TimerPage({
         app={app}
         view={view}
         words={words}
+        lost={lost !== null}
+        onUndo={undoLast}
         onMove={openMove}
         onStatPicker={setStatPicker}
         onAverage={openAverage}
@@ -4855,19 +4957,22 @@ function TimerPage({
         {/* A notice is drawn in a status of its own, which says it. */}
         {undoOffer
           ? words.gestures.offer[undoOffer.kind]
-          : notice
-            ? ""
-            : (heard ?? (hint ? words.gestures.hint[hint] : ""))}
+          : (heard ?? (notice || !hint ? "" : words.gestures.hint[hint]))}
       </p>
       {phone && <MessagePlace present={messageShown}>{messages}</MessagePlace>}
       {phone && (
-        <StandingPlace onStand={setKeptStanding}>{keptWhere}</StandingPlace>
+        <StandingPlace onStand={setKeptStanding}>
+          {endLine}
+          {keptWhere}
+        </StandingPlace>
       )}
       {!phone && (
         <StandingPlace wide onStand={setKeptStanding}>
+          {endLine}
           {invite}
         </StandingPlace>
       )}
+      {!phone && endFoot && <DesktopEndFoot words={words} />}
       <footer data-part="status-line">
         <Sessions
           app={app}
@@ -5005,12 +5110,14 @@ function TimerPage({
           !notice &&
           !hint &&
           (view.settings.timerInput !== "keys" ? (
-            <Suspense fallback={null}>
-              <HardwareLine
-                input={view.settings.timerInput}
-                language={view.settings.language}
-              />
-            </Suspense>
+            <Loaded at="hardware">
+              <Suspense fallback={null}>
+                <HardwareLine
+                  input={view.settings.timerInput}
+                  language={view.settings.language}
+                />
+              </Suspense>
+            </Loaded>
           ) : (
             <PadLine host={hostPad} language={view.settings.language} />
           ))}
@@ -5055,6 +5162,46 @@ const sessionPlate = (main: HTMLElement) =>
 const LINE_GAP = 8;
 const LINE_REST = 16;
 
+/** The timer's parts as they lie, the foot too: what a line on free ground keeps clear of. */
+function boxesOf(main: HTMLElement): Box[] {
+  const page = main.getBoundingClientRect();
+  return [
+    ...main.querySelectorAll(
+      ':scope > :is([data-part]:not([data-heard], [data-part="message-place"], [data-part="end-foot"]), [data-visible]), :scope > [data-part="scramble"] > button, :scope > footer > *',
+    ),
+  ]
+    .map((part) => part.getBoundingClientRect())
+    .filter((part) => part.width > 0 && part.height > 0)
+    .map((part) => ({
+      left: part.left - page.left,
+      right: part.right - page.left,
+      top: part.top - page.top + main.scrollTop,
+      bottom: part.bottom - page.top + main.scrollTop,
+    }));
+}
+
+/** On the time's axis, as near to under the averages as it is free (free-ground.ts). */
+function groundFor(line: HTMLElement, main: HTMLElement, figure: HTMLElement) {
+  const averages =
+    main.querySelector<HTMLElement>(':scope > [data-part="stats"]') ??
+    main.querySelector<HTMLElement>(':scope > [data-part="time"]');
+  return freeGround(
+    { width: line.offsetWidth + 1, height: line.offsetHeight },
+    boxesOf(main),
+    {
+      left: LINE_REST,
+      top: LINE_REST,
+      right: main.clientWidth - LINE_REST,
+      bottom: main.clientHeight - LINE_GAP,
+    },
+    {
+      x: figure.offsetLeft + figure.offsetWidth / 2,
+      y: averages ? bottomOf(averages) + LINE_REST : main.clientHeight / 2,
+    },
+    LINE_GAP,
+  );
+}
+
 /**
  * A phone's place for a line that stays while the timer waits (where the solves are kept):
  * out of the flow, so the picture, the averages and the time keep theirs when it comes.
@@ -5066,6 +5213,8 @@ const LINE_REST = 16;
  * Every line due is here all the time, out of sight, and the first that fits is shown. So
  * each is measured as it would stand, and what is measured never depends on what is shown:
  * the choice cannot go back and forth (an offer measured by a guessed width did, 2026-12-24).
+ *
+ * Not on a phone, a line marked `data-ground` may stand wherever the timer is free.
  */
 function StandingPlace({
   wide = false,
@@ -5189,9 +5338,13 @@ function StandingPlace({
             .filter((top) => top >= under),
         );
         const below = next - under - 2 * LINE_GAP;
-        stands = lines.find(
-          (line) => line.offsetHeight <= Math.max(over, below),
-        );
+        let ground: ReturnType<typeof freeGround> = null;
+        stands = lines.find((line) => {
+          if (!wide || line.dataset.ground === undefined)
+            return line.offsetHeight <= Math.max(over, below);
+          ground = groundFor(line, main, figure);
+          return ground !== null;
+        });
         const height = stands?.offsetHeight ?? 0;
         const spare = (free: number) =>
           LINE_GAP + Math.min(LINE_REST - LINE_GAP, Math.max(0, free - height));
@@ -5199,6 +5352,11 @@ function StandingPlace({
           height <= over || over >= below
             ? `${figure.offsetTop - spare(over) - height}px`
             : `${under + spare(below)}px`;
+        const free = ground as ReturnType<typeof freeGround>;
+        if (free) {
+          element.style.top = `${free.top}px`;
+          element.style.setProperty("--line-left", `${free.left}px`);
+        }
       }
       for (const line of lines)
         line.toggleAttribute("data-stands", line === stands);

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { onGround } from "./ground";
+import { onGround, onTimeRow } from "./ground";
 
 /** A page with one stage and what stands on it, each a box; the last one is on top. */
 function page(
@@ -63,4 +63,19 @@ test("a control that cannot be pressed there keeps nothing from the ground", () 
   expect(hidden(110, 120)).toBe(true);
   const text = page({ tag: "P", box: [120, 110, 164, 154] });
   expect(text(110, 120)).toBe(true);
+});
+
+test("a finger where the time belongs is on its row while the time still springs back", () => {
+  const stage = { getBoundingClientRect: () => ({ top: 10 }) as DOMRect };
+  const time = {
+    offsetTop: 370,
+    offsetHeight: 84,
+    // Let go 80 px lower, as after a DNF.
+    getBoundingClientRect: () => ({ top: 460, bottom: 544 }),
+  };
+  expect(onTimeRow(stage, time, 400)).toBe(true);
+  expect(onTimeRow(stage, time, 364)).toBe(true);
+  expect(onTimeRow(stage, time, 480)).toBe(true);
+  expect(onTimeRow(stage, time, 363)).toBe(false);
+  expect(onTimeRow(stage, time, 481)).toBe(false);
 });

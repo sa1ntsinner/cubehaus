@@ -18,6 +18,7 @@ import type { AppView } from "../app-state";
 import { byShape, groupName, shapeOf } from "../catalogue";
 import { firstCollPick } from "../coll-shapes";
 import { replayDrillChanges } from "../db/drill-journal";
+import { asksForKeys } from "../keys/KeyLines";
 import { holdWords } from "../learn/Acts";
 import { holdingFor } from "../learn/held-for";
 import { type Knowledge, knowledge } from "../learn/know";
@@ -195,7 +196,7 @@ export function OnCube({
   useLayoutEffect(() => {
     function key(event: KeyboardEvent) {
       if (event.defaultPrevented) return;
-      if (event.key === "?" && !event.metaKey && !event.ctrlKey) {
+      if (asksForKeys(event)) {
         event.preventDefault();
         setKeysOpen((open) => !open);
       }

@@ -178,6 +178,41 @@ main[data-part="room"] [data-phase="holding"] [data-clock] {
 [data-part="room"] [data-phase="running"] ~ ol {
   visibility: hidden;
 }
+/* While the clock runs there is the time and nothing to press by mistake. */
+main[data-part="room"]:has([data-part="room-attempt"][data-phase="running"])
+  > :not([data-part="room-attempt"]) {
+  visibility: hidden;
+}
+/* A phone on its side: the scramble at the left, the clock beside it, all in sight. */
+@media (orientation: landscape) and (max-height: 500px) {
+  main[data-part="room"]:has([data-part="room-attempt"]) {
+    max-width: none;
+  }
+  main[data-part="room"]:has([data-part="room-attempt"])
+    > :is(h1, [data-part="room-terms"]) {
+    display: none;
+  }
+  main[data-part="room"]:has([data-part="room-attempt"]) > h2 {
+    margin-block: var(--s1);
+  }
+  [data-part="room-attempt"] {
+    position: relative;
+    box-sizing: border-box;
+    min-height: 200px;
+    padding-inline-start: 44%;
+  }
+  [data-part="room-attempt"] [data-scramble] {
+    position: absolute;
+    inset-inline-start: 0;
+    top: 0;
+    width: 40%;
+    margin: 0;
+  }
+  main[data-part="room"] [data-part="room-attempt"] [data-clock] {
+    padding: var(--s3) 0;
+    font-size: clamp(48px, 10vw, 80px);
+  }
+}
 [data-part="room"] select {
   appearance: auto;
   min-width: 0;

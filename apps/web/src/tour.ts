@@ -22,7 +22,6 @@ export type TourStepId =
   | "penalty"
   | "stats"
   | "session"
-  | "screens"
   | "commands";
 
 /**
@@ -32,16 +31,8 @@ export type TourStepId =
  */
 export function tourSteps(input: TourInput): readonly TourStepId[] {
   return input === "touch"
-    ? ["start", "swipe", "scramble", "stats", "session", "screens"]
-    : [
-        "start",
-        "scramble",
-        "penalty",
-        "stats",
-        "session",
-        "screens",
-        "commands",
-      ];
+    ? ["start", "swipe", "scramble", "stats", "session"]
+    : ["start", "scramble", "penalty", "stats", "session", "commands"];
 }
 
 export interface FirstRunFacts {

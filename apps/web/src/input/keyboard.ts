@@ -8,7 +8,7 @@ export const defaultHandCodes = ["ControlLeft", "ControlRight"] as const;
 const MODIFIER = /^(Meta|OS|Control|Alt)(Left|Right)$/;
 
 /** Quit and Close Window (Cmd on a Mac, Ctrl elsewhere): they stop a solve and still act. */
-function leaves(key: KeyboardEvent): boolean {
+export function leaves(key: KeyboardEvent): boolean {
   return (
     (key.metaKey || key.ctrlKey) &&
     !key.altKey &&

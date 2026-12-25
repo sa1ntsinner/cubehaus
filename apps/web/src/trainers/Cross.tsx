@@ -14,9 +14,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { browserCallOutputs, createCaller } from "../calls";
 import { listenLink } from "../hardware/link";
 import { strayControl } from "../input/focus-intent";
+import { ScreenKeys } from "../keys/KeyLines";
 import { replaceRoute } from "../navigation";
 import { Segmented } from "../screens/Segmented";
 import { Stepper } from "../screens/Switch";
+import { texts } from "../text";
 import {
   checkOwnCross,
   lengthSummary,
@@ -26,8 +28,10 @@ import {
 } from "./cross-length";
 import { frontsFor, heldFrom, slotIn } from "./fronts";
 import { callsOn, inspectionClock, nextLimit } from "./inspection";
+import { exerciseKeys } from "./keys";
 import { crossAttempt, LOG } from "./log";
 import { MovesField } from "./MovePad";
+import { NoPlan } from "./NoPlan";
 import { Player } from "./Player";
 import { Foot, Room } from "./Round";
 import { SetupRow } from "./Setup";
@@ -582,7 +586,16 @@ export function Cross({
     };
   }, []);
 
-  if (failed) return <p data-part="tr-note">{t.failed}</p>;
+  if (failed)
+    return (
+      <NoPlan
+        language={view.settings.language}
+        again={() => {
+          setFailed(false);
+          setRound((n) => n + 1);
+        }}
+      />
+    );
   if (!onScreen || level === null || mode === null || limit === null)
     return (
       <section data-part="tr-task" data-trainer="cross" data-phase="loading">
@@ -669,6 +682,11 @@ export function Cross({
       }
       aria-busy={loading || undefined}
     >
+      <ScreenKeys
+        lines={exerciseKeys(pairMode ? "crossPair" : "cross", language)}
+        words={texts[language]}
+        closeLabel={t.title}
+      />
       {/* The task; while the next one loads, the last one stands busy in its place. */}
       <div data-part="tr-body" inert={loading}>
         <Room>

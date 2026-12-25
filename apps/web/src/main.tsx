@@ -110,8 +110,8 @@ window.addEventListener("hashchange", () => {
 });
 let renderApp: (() => void) | undefined;
 // Only the offline specs opt in so other specs can intercept network requests. The desktop
-// app runs from its bundled files and updates through its own signed updater, never the
-// service worker. The phone app runs from the files inside it and updates through the App
+// app runs from its bundled files and has no updates any more, nor ever the service
+// worker. The phone app runs from the files inside it and updates through the App
 // Store; a WKWebView on a custom scheme has no service worker.
 const offlineEnabled =
   import.meta.env.PROD &&

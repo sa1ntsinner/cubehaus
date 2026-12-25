@@ -1,0 +1,6 @@
+/* A screen whose file did not come (screens/Unloaded.tsx). */
+[data-part="unloaded"] > p {
+  margin: var(--s6) 0 var(--s4);
+  font-size: 17px;
+  line-height: 1.45;
+}

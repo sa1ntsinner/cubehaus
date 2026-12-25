@@ -103,6 +103,23 @@ test("a paired phone times the solve and adds +2 after a delayed stop", async ({
     await expect(host.locator(time)).toHaveText(
       (await phoneTime.textContent()) ?? "",
     );
+    // DNF, then +2 on it, then DNF again: the phone and the computer say the same.
+    const swipe = async (x: number, y: number) => {
+      const from = { x: 195, y: 400 };
+      await touch("touchStart", from.x, from.y);
+      await touch("touchMove", from.x + x / 2, from.y + y / 2);
+      await touch("touchMove", from.x + x, from.y + y);
+      await touch("touchEnd", from.x + x, from.y + y);
+    };
+    for (const [x, y, penalty] of [
+      [0, 95, "dnf"],
+      [95, 0, "plus2"],
+      [0, 95, "dnf"],
+    ] as const) {
+      await swipe(x, y);
+      await expect(phoneTime).toHaveAttribute("data-penalty", penalty);
+      await expect(row).toHaveAttribute("data-penalty", penalty);
+    }
   } finally {
     await phone.close();
     await computer.close();

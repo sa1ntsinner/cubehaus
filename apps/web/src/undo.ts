@@ -16,18 +16,62 @@ export interface UndoEntry {
   undo(): Promise<void>;
 }
 
+/** What a press of Undo finds when its turn comes. */
+export interface UndoTurn<T extends { at: number }> {
+  /** A solve let go with Escape, and when, while it can still come back. */
+  lost: T | null;
+  newestEditAt: number | undefined;
+  bringBack(lost: T): void;
+  undo(): Promise<unknown>;
+}
+
+/**
+ * Undo, pressed: the newer of the last edit and the solve let go is taken back. A press
+ * while another is being written waits for it, so each acts on what the one before left.
+ */
+export function createUndoPress<T extends { at: number }>(
+  turn: () => UndoTurn<T> | null,
+): () => void {
+  let last: Promise<void> = Promise.resolve();
+  let open = 0;
+  // Brought back already, though the screen may not have been drawn since.
+  let brought: T | null = null;
+  const act = async () => {
+    const now = turn();
+    if (!now) return;
+    const { lost } = now;
+    if (lost && lost !== brought && (now.newestEditAt ?? 0) <= lost.at) {
+      brought = lost;
+      now.bringBack(lost);
+    } else await now.undo();
+  };
+  return () => {
+    const run = open > 0 ? last.then(act) : act();
+    open += 1;
+    last = run
+      .catch((error) => console.error(error))
+      .then(() => {
+        open -= 1;
+      });
+  };
+}
+
 export function createUndoStack(limit = 50) {
-  const entries: UndoEntry[] = [];
+  const entries: (UndoEntry & { pushedAt?: number })[] = [];
   let queue = Promise.resolve();
   return {
     push(entry: UndoEntry): void {
       if (limit <= 0) return;
-      entries.push(entry);
+      entries.push(Object.assign(entry, { pushedAt: performance.now() }));
       if (entries.length > limit) entries.shift();
     },
     /** The newest entry, the one Undo would take back. */
     get top(): UndoEntry | undefined {
       return entries.at(-1);
+    },
+    /** When the newest edit was made, whatever it was. */
+    get newestAt(): number | undefined {
+      return entries.at(-1)?.pushedAt;
     },
     get deletedAt() {
       return entries.at(-1)?.deletedAt;

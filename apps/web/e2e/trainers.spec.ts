@@ -658,7 +658,9 @@ test.describe("on a desktop", () => {
     await expect(part(page, "tr-keys")).toHaveCount(0);
     await letGo(page);
     await page.keyboard.press("Space");
-    await expect(part(page, "tr-keys")).toHaveText("X x-cross · C cross + 1");
+    await expect(part(page, "tr-keys")).toHaveText(
+      "X for the X-cross, C for cross + 1",
+    );
     await letGo(page);
     const pays = (await section.getAttribute("data-test-worth")) === "true";
     await page.keyboard.press(pays ? "x" : "c");
@@ -703,6 +705,30 @@ test.describe("on a desktop", () => {
     await expect(part(page, "tr-progress")).toContainText("% right");
   });
 
+  for (const [trainer, how] of [
+    ["cross", "Space"],
+    ["xcross", "a press"],
+    ["pair", "the network's return"],
+  ] as const)
+    test(`${trainer} without a scramble asks again by ${how}`, async ({
+      page,
+    }) => {
+      const worker = "**/assets/plan-worker-*.js";
+      await page.route(worker, (route) => route.abort());
+      await open(page, trainer);
+      const again = page.locator('[data-action="scramble-again"]');
+      await expect(again).toBeVisible();
+      await page.unroute(worker);
+      if (how === "Space") await page.keyboard.press("Space");
+      else if (how === "a press") await again.click();
+      else await page.evaluate(() => dispatchEvent(new Event("online")));
+      await expect(
+        page.locator(
+          'main[data-trainers] [data-part="tr-task"]:not([data-phase="loading"], [data-phase="failed"])',
+        ),
+      ).toBeVisible({ timeout: 15_000 });
+    });
+
   test("xcross reports a worker load failure and works after returning from the guide", async ({
     page,
   }) => {
@@ -710,8 +736,10 @@ test.describe("on a desktop", () => {
     await page.route(worker, (route) => route.abort());
     await open(page, "xcross");
     await expect(part(page, "tr-note")).toHaveText(
-      "The solver did not start. Reload the page.",
+      "Could not make a scramble. Try again",
     );
+    // A screen reader hears it too.
+    await expect(part(page, "tr-note")).toHaveRole("alert");
     await open(page, "xcross", "guide");
     await expect(part(page, "tr-guide")).toBeVisible();
     await page.unroute(worker);

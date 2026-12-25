@@ -24,15 +24,20 @@ main > [data-part="message-place"][data-wide] {
   color: var(--dim);
   pointer-events: none;
 }
-main > [data-part="message-place"][data-wide] button {
+main > [data-part="message-place"][data-wide] :is(a, button) {
   pointer-events: auto;
 }
+/* What waits unseen is measured out of the way: up and to the left of the place, where it
+   neither pushes the line that stands nor gives the timer something to scroll to. */
 main
   > [data-part="message-place"][data-wide]
-  > [data-kind="invite"]:not([data-stands]) {
+  > :is([data-kind="invite"], [data-kind="desktop-end"]):not([data-stands]) {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
   visibility: hidden;
 }
-[data-action="invite-close"] {
+:is([data-action="invite-close"], [data-action="desktop-end-close"]) {
   display: grid;
   place-items: center;
   flex: none;
@@ -50,26 +55,29 @@ main
     background-color var(--colour-t),
     color var(--colour-t);
 }
-[data-action="invite-close"] > svg {
+:is([data-action="invite-close"], [data-action="desktop-end-close"]) > svg {
   width: 20px;
   height: 20px;
 }
 @media (hover: hover) {
-  [data-action="invite-close"]:hover {
+  :is([data-action="invite-close"], [data-action="desktop-end-close"]):hover {
     background: var(--plate-fill-hover);
     color: var(--ink);
   }
 }
-[data-action="invite-close"]:focus-visible {
+:is(
+  [data-action="invite-close"],
+  [data-action="desktop-end-close"]
+):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 /* A finger's 44 px, without a taller line. */
 @media (pointer: coarse) {
-  [data-action="invite-close"] {
+  :is([data-action="invite-close"], [data-action="desktop-end-close"]) {
     position: relative;
   }
-  [data-action="invite-close"]::before {
+  :is([data-action="invite-close"], [data-action="desktop-end-close"])::before {
     content: "";
     position: absolute;
     inset: -4px;

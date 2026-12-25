@@ -1,4 +1,5 @@
 import {
+  afterPenaltyKey,
   countedMs,
   EVENTS,
   type EventId,
@@ -6,7 +7,6 @@ import {
   formatTime,
   inspectionPenalty,
   isEventId,
-  nextPlus2,
 } from "@cubehaus/core";
 import { statOf } from "@cubehaus/stats";
 import type { CallMode } from "../calls";
@@ -193,11 +193,9 @@ export function declare(run: Run, kind: "plus2" | "dnf"): Run {
   const last = run.solves.at(-1);
   if (!last || !penaltyOpen(run)) return run;
   const auto = inspectionPenalty(last.inspectionMs);
-  if (kind === "dnf" && auto.dnf) return run;
-  const changed: RunSolve =
-    kind === "plus2"
-      ? { ...last, plus2: nextPlus2(last) }
-      : { ...last, dnf: !last.dnf };
+  // The clock's own DNF, an inspection too long, is not the judge's to change.
+  if (auto.dnf) return run;
+  const changed: RunSolve = { ...last, ...afterPenaltyKey(last, kind) };
   return { ...run, solves: [...run.solves.slice(0, -1), changed] };
 }
 

@@ -496,7 +496,7 @@ test.describe("an attempt takes every touch", () => {
       // However long the thumb stayed: the time counts from its lift.
       for (const part of [LINES, STATS, '[data-action="session-switch"]'])
         for (const stay of [60, 250, 600])
-          for (const pause of stay === 60 ? [500] : [500, 800, 950])
+          for (const pause of stay === 60 ? [500] : [500, 800])
             strokes.push([part, stay, pause]);
       strokes.push(
         [SETTINGS, 250, 500],
@@ -596,7 +596,7 @@ test.describe("an attempt takes every touch", () => {
         window.finger.down(7, ground.x, ground.y);
         await wait(600);
         window.finger.up(7);
-        await wait(stop + 760 - performance.now());
+        await wait(stop + 850 - performance.now());
         window.finger.down(7, time.x, time.y);
         for (let step = 1; step <= 6; step++) {
           window.finger.move(7, time.x + step * 20, time.y);

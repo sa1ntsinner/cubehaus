@@ -11,7 +11,9 @@ import {
 import { backupFileName, handOff } from "../backup-file";
 import { GanCapture } from "../hardware/gan-cube";
 import type { CubeReading } from "../hardware/smart-cube";
+import { REST_MS } from "../input/attempt";
 import { strayControl } from "../input/focus-intent";
+import { ScreenKeys } from "../keys/KeyLines";
 import { closeLevel, levelHere, openLevel } from "../navigation";
 import { inPhoneApp } from "../phone-app";
 import { Cube3D } from "../scramble/Cube3D";
@@ -21,6 +23,7 @@ import { PopMenu } from "../screens/PopMenu";
 import { Moves } from "../screens/Timer";
 import { WayBack } from "../screens/WayBack";
 import type { Settings } from "../settings";
+import type { Text } from "../text";
 import {
   connectAttempt,
   reconnecting,
@@ -112,14 +115,15 @@ function useScrambles() {
 }
 
 export function Practice({
-  ru,
+  words,
   holdMs,
   running: shows,
 }: {
-  ru: boolean;
+  words: Text;
   holdMs: number;
   running: Settings["running"];
 }) {
+  const ru = words.language === "ru";
   const t = (en: string, translation: string) => (ru ? translation : en);
   const link = useRoomCube(false, true);
   const [log] = useState(() => new GanCapture());
@@ -358,10 +362,14 @@ export function Practice({
     phase === "ready" ||
     phase === "running" ||
     (phase === "done" && !!link.current);
+  const stoppedAt = useRef(Number.NEGATIVE_INFINITY);
   const hand = useHandClock(
     byHand && !result && !!scramble,
     holdMs,
-    useCallback((ms: number) => setResult({ ms, cube: false }), []),
+    useCallback((ms: number) => {
+      stoppedAt.current = performance.now();
+      setResult({ ms, cube: false });
+    }, []),
   );
   const solving = phase === "running" || hand.running !== undefined;
   const view = result
@@ -403,8 +411,18 @@ export function Practice({
       if (to) setTab(to);
       return;
     }
+    if (view === "result" && event.code === "Digit2") {
+      event.preventDefault();
+      if (performance.now() - stoppedAt.current >= REST_MS) penalise();
+      return;
+    }
     if (event.key !== "Enter" && event.code !== "Space") return;
     if (on?.closest("button,a") && !strayControl(on)) return;
+    // A second press of the hand that stopped the clock is not the next solve.
+    if (view === "result" && performance.now() - stoppedAt.current < REST_MS) {
+      event.preventDefault();
+      return;
+    }
     if (view === "result") advance();
     else if (view === "failed") another();
     else if (view === "cube" && phase !== "asking" && canConnect())
@@ -431,6 +449,47 @@ export function Practice({
 
   const shown = result && time(result.ms + (plus2 ? 2000 : 0));
   const title = t("Smart cube practice", "Тренировка со смарт-кубом");
+  const lines = [
+    ...(view === "hand"
+      ? [
+          {
+            id: "cube.time",
+            title: t(
+              "Hold and let go to start, any key to stop",
+              "Зажмите и отпустите, чтобы начать. Остановит любая клавиша",
+            ),
+            keys: ["Space"],
+          },
+        ]
+      : view === "result"
+        ? [
+            {
+              id: "cube.next",
+              title: t("Next solve", "Следующая сборка"),
+              keys: ["Space", "Enter"],
+            },
+            { id: "cube.plus2", title: "+2", keys: ["Digit2"] },
+          ]
+        : view === "cube" && canConnect()
+          ? [
+              {
+                id: "cube.connect",
+                title: t("Connect the cube", "Подключить куб"),
+                keys: ["Space", "Enter"],
+              },
+            ]
+          : []),
+    ...(view === "review" || (view === "result" && result?.cube)
+      ? [
+          {
+            id: "cube.review",
+            title: t("Another view of the solve", "Другой вид разбора"),
+            keys: ["ArrowLeft", "ArrowRight"],
+          },
+        ]
+      : []),
+    { id: "cube.back", title: t("Back", "Назад"), keys: ["Escape"] },
+  ];
   const leaveHand = () => {
     setByHand(false);
     if (result) advance();
@@ -467,6 +526,7 @@ export function Practice({
       data-view={view}
       data-solving={solving || undefined}
     >
+      <ScreenKeys lines={lines} words={words} closeLabel={title} />
       <header data-part="cube-head">
         {solving ? null : out ? (
           <Back onClick={out}>{t("Smart cube", "Смарт-куб")}</Back>
@@ -564,7 +624,7 @@ export function Practice({
             data-weight="primary"
             onClick={another}
           >
-            {t("Try again", "Повторить")}
+            {t("Try again", "Ещё раз")}
           </button>
         </section>
       ) : view === "hand" ? (
@@ -847,7 +907,7 @@ function Ways({
                     "Not a practice file. Choose another",
                     "Это не файл тренировки. Выберите другой",
                   )
-                : t("Open practice file", "Открыть тренировку")}
+                : t("Open practice file", "Открыть файл тренировки")}
             </span>
             <Chevron />
             <input

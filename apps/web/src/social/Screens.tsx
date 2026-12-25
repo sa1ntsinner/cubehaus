@@ -15,6 +15,7 @@ import {
 } from "@cubehaus/social";
 import {
   type FormEvent,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -282,11 +283,13 @@ function ProfileEdit({ words, account, social, stats }: Props) {
   const [handle, setHandle] = useState(kept?.handle ?? me?.handle ?? "");
   // The profile arrives after the screen: the fields take it once.
   const filled = useRef(kept !== null || me !== null);
+  // What was typed before it came is the person's.
+  const typed = useRef({ name: false, handle: false });
   useEffect(() => {
     if (filled.current || !me) return;
     filled.current = true;
-    setName(me.name);
-    setHandle(me.handle ?? "");
+    if (!typed.current.name) setName(me.name);
+    if (!typed.current.handle) setHandle(me.handle ?? "");
   }, [me]);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -418,7 +421,10 @@ function ProfileEdit({ words, account, social, stats }: Props) {
             autoComplete="off"
             maxLength={60}
             value={name}
-            onChange={(event) => setName(event.currentTarget.value)}
+            onChange={(event) => {
+              typed.current.name = true;
+              setName(event.currentTarget.value);
+            }}
           />
         </label>
         <label data-part="account-field">
@@ -432,9 +438,10 @@ function ProfileEdit({ words, account, social, stats }: Props) {
             maxLength={21}
             placeholder={t.handlePlaceholder}
             value={handle}
-            onChange={(event) =>
-              setHandle(event.currentTarget.value.replace(/\s/g, ""))
-            }
+            onChange={(event) => {
+              typed.current.handle = true;
+              setHandle(event.currentTarget.value.replace(/\s/g, ""));
+            }}
           />
         </label>
         <div data-part="account-message">
@@ -595,6 +602,78 @@ function ProfileEdit({ words, account, social, stats }: Props) {
   );
 }
 
+/** Longer than this without an answer, a read is given up: there is a button instead. */
+const READ_MS = 12_000;
+/** Shorter than this it says nothing: a word that only flashes is worse than none. */
+const SAY_MS = 600;
+
+/** One read of the server's: under way, failed with a code, and asked again. */
+type Read = { failed: string | null; slow: boolean; again(): void };
+
+/** Reads on arrival, when asked again, and by itself once the network is back. */
+function useRead(run: (() => Promise<unknown>) | null): Read {
+  const [turn, setTurn] = useState(0);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
+  const again = useCallback(() => setTurn((n) => n + 1), []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new turn reads again.
+  useEffect(() => {
+    if (!run) return;
+    let live = true;
+    setFailed(null);
+    setSlow(false);
+    const word = setTimeout(() => setSlow(true), SAY_MS);
+    const end = (code: string | null) => {
+      if (!live) return;
+      live = false;
+      clearTimeout(word);
+      clearTimeout(limit);
+      setFailed(code);
+    };
+    const limit = setTimeout(() => end("offline"), READ_MS);
+    run().then(
+      () => end(null),
+      (failure) => end(codeOf(failure)),
+    );
+    return () => {
+      live = false;
+      clearTimeout(word);
+      clearTimeout(limit);
+    };
+  }, [run, turn]);
+  useEffect(() => {
+    if (failed !== "offline") return;
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, [failed, again]);
+  return { failed, slow, again };
+}
+
+/** What stands in the place of a list or a page that has not come. */
+function Reading({ read, words: t }: { read: Read; words: SocialWords }) {
+  if (!read.failed)
+    return (
+      <p data-part="profile-missing" role="status">
+        {read.slow ? t.reading : ""}
+      </p>
+    );
+  return (
+    <div data-part="profile-unread">
+      <p data-part="profile-missing" role="alert">
+        {read.failed === "server_error" ? t.unread : t.error(read.failed)}
+      </p>
+      <button
+        type="button"
+        data-action="profile-again"
+        data-look="plate"
+        onClick={read.again}
+      >
+        {t.again}
+      </button>
+    </div>
+  );
+}
+
 function People({ words, account, social }: Props) {
   const language = words.language;
   const t = socialWords(language);
@@ -609,9 +688,8 @@ function People({ words, account, social }: Props) {
   const [handle, setHandle] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    if (signedIn) void social.people().catch(() => undefined);
-  }, [social, signedIn]);
+  const read = useCallback(() => social.people(), [social]);
+  const list = useRead(signedIn ? read : null);
   const now = Date.now();
   function follow(event: FormEvent) {
     event.preventDefault();
@@ -683,6 +761,7 @@ function People({ words, account, social }: Props) {
               </p>
             )}
           </div>
+          {people === null && <Reading read={list} words={t} />}
           <ul data-part="people" data-look="group">
             {(people ?? []).map((person) => {
               const streak = liveStreak(
@@ -780,24 +859,18 @@ function UserProfile({ words, social, handle }: Props & { handle: string }) {
   const language = words.language;
   const t = socialWords(language);
   const [seen, setSeen] = useState<Seen | null>(null);
-  const [missing, setMissing] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reporting, setReporting] = useState(false);
   const [reason, setReason] = useState("photo");
   const [note, setNote] = useState("");
   const [reported, setReported] = useState(false);
-  useLayoutEffect(() => {
-    if (!handle) return;
-    let live = true;
-    social.see(handle).then(
-      (answer) => live && setSeen(answer),
-      (failure) => live && setMissing(codeOf(failure)),
-    );
-    return () => {
-      live = false;
-    };
-  }, [social, handle]);
+  const read = useCallback(
+    () => social.see(handle).then(setSeen),
+    [social, handle],
+  );
+  const page = useRead(handle ? read : null);
+  const missing = page.failed === "not_found";
   const model = useMemo(
     () => (seen ? profileModel(seen.profile, language, Date.now()) : null),
     [seen, language],
@@ -823,10 +896,10 @@ function UserProfile({ words, social, handle }: Props & { handle: string }) {
       data-no-timer
     >
       <WayBack data-action="settings-close" />
-      {(!handle || missing) && (
-        <p data-part="profile-missing">
-          {missing && missing !== "not_found" ? t.error(missing) : t.missing}
-        </p>
+      {!handle || missing ? (
+        <p data-part="profile-missing">{t.missing}</p>
+      ) : (
+        !seen && <Reading read={page} words={t} />
       )}
       {seen && model && (
         <ProfileView

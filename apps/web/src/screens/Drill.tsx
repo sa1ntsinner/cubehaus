@@ -47,6 +47,7 @@ import { isTouchScreen } from "../input/touch-screen";
 import { DEFAULT_SWIPE, useSwipe } from "../input/use-swipe";
 import type { Action } from "../keys/engine";
 import { Help } from "../keys/Help";
+import { useListKeys } from "../keys/KeyLines";
 import { Letters } from "../learn/Acts";
 import { caseView, plainMoves } from "../learn/algs";
 import { keepsTurn, thenTurn } from "../learn/case-moves";
@@ -135,17 +136,7 @@ export function TrainKeys({
   /** Where the way back leads: Practice unless named. */
   back?: string;
 }) {
-  useLayoutEffect(() => {
-    // Esc and ? close the list first, before the trainer hears them.
-    function key(event: KeyboardEvent) {
-      if (event.key !== "Escape" && event.key !== "?") return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      onClose();
-    }
-    window.addEventListener("keydown", key, { capture: true });
-    return () => window.removeEventListener("keydown", key, { capture: true });
-  }, [onClose]);
+  useListKeys(onClose);
   const bindings = words.train.keys.map(([keys, title], i) => ({
     action: {
       id: `train.${i}`,

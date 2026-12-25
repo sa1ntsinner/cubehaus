@@ -318,7 +318,7 @@ main[data-touch-phone]:not(
     [data-phase="running"]
   )
   > [data-part="message-place"]:not([data-leaving])
-  button {
+  :is(a, button) {
   pointer-events: auto;
 }
 

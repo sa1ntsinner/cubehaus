@@ -2366,6 +2366,8 @@ export function SessionGrid({
       tabIndex={-1}
       data-part="switch"
       data-level=""
+      // Back leaves the name before it closes the sheet.
+      data-inner={renaming ? "" : undefined}
       data-layout="grid"
       data-cards={cards || undefined}
       data-no-timer
@@ -2379,7 +2381,8 @@ export function SessionGrid({
       onKeyDown={onKeys}
       onCancel={(cancel) => {
         cancel.preventDefault();
-        if (!renaming) back();
+        if (renaming) endRename();
+        else back();
       }}
       onClick={(click) => {
         if (renaming) return;

@@ -21,7 +21,7 @@ export type HintMemory = Partial<
 >;
 
 /** A hint is shown at most this many times. */
-export const MAX_SHOWN = 3;
+export const MAX_SHOWN = 2;
 /**
  * Gestures that are the only way on where they work, with no word beside them: hinted
  * until used, however many times that takes (the drill's Next and Missed, which a phone
@@ -44,15 +44,15 @@ export function nextHint(
   solvesSinceHint: number,
 ): GestureId | null {
   if (solvesSinceHint < HINT_GAP) return null;
-  return (
-    available.find((id) => {
-      const entry = memory[id];
-      return (
-        !entry ||
-        (!entry.used && (entry.shown < MAX_SHOWN || ONLY_WAY.includes(id)))
-      );
-    }) ?? null
-  );
+  const shown = (id: GestureId) => memory[id]?.shown ?? 0;
+  // They take turns: the one said least, in the order given, so none is said twice running.
+  const [next] = available
+    .filter(
+      (id) =>
+        !memory[id]?.used && (shown(id) < MAX_SHOWN || ONLY_WAY.includes(id)),
+    )
+    .sort((a, b) => shown(a) - shown(b));
+  return next ?? null;
 }
 
 export function shownHint(memory: HintMemory, id: GestureId): HintMemory {

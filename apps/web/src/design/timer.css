@@ -3519,6 +3519,27 @@ main[data-touch-phone]
   padding-inline: 12px;
   box-sizing: border-box;
 }
+/* The free ground over the first line and under the last is theirs to the finger. */
+main[data-touch-phone] [data-part="stats-now"] > button[data-slot] {
+  position: relative;
+}
+main[data-touch-phone]
+  [data-part="stats-now"]
+  > button[data-slot]:is(:first-child, :last-child)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+main[data-touch-phone]
+  [data-part="stats-now"]
+  > button[data-slot]:first-child::before {
+  top: -8px;
+}
+main[data-touch-phone]
+  [data-part="stats-now"]
+  > button[data-slot]:last-child::before {
+  bottom: -8px;
+}
 main[data-touch-phone]
   [data-part="stats-now"]
   > span[data-slot="today"]
@@ -3765,6 +3786,10 @@ main
     width: 44px;
     height: 44px;
   }
+}
+[data-part="tour-entry"][data-still],
+[data-part="tour-entry"][data-still] :is(button, circle, path) {
+  animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
   [data-part="tour-entry"],

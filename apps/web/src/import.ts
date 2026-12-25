@@ -34,6 +34,11 @@ import { isPendingSolve } from "./db/pending";
 import { parseTimerTable } from "./import-table";
 import { eventNamed } from "./session-switch";
 
+/** The puzzle a session's name speaks of; 3×3 when it speaks of none. */
+export function puzzleOfName(name: string): EventId {
+  return eventNamed(name) ?? eventOfScrType("333", name).id;
+}
+
 export type TimerImport = Omit<ImportResult, "source"> & {
   source: ImportResult["source"] | "prisma" | "csv" | "pending";
   /** The file has no session column: its one session is named after the file. */
@@ -120,7 +125,7 @@ async function detectFormat(file: File): Promise<TimerImport | BackupImport> {
         .replace(/\.[^.]+$/, "")
         .replace(/^CubeTime - /i, "")
         .trim() || eventInfo("333").label;
-    const guessed = eventNamed(name) ?? eventOfScrType("333", name).id;
+    const guessed = puzzleOfName(name);
     const event = eventInfo(guessed).kind === "time" ? guessed : "333";
     if (/^"?Time"?,"?Comment"?,"?Scramble"?,"?Date"?(?:[\r\n]|$)/.test(text)) {
       const result = parseCubeTimeCsv(text, {

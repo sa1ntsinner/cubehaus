@@ -392,6 +392,14 @@ li[data-penalty="dnf"] [data-part="history-time"] {
   color: var(--ink);
   font: 400 15px var(--font-ui);
 }
+/* With a pointer the newest line stands at the foot: the strip goes under the field, off the
+   lines the hand is at. */
+dialog:not([data-phone]) [data-part="history-undo"] {
+  inset: 104px 12px auto;
+}
+dialog:not([data-phone])[data-columns="clock"] [data-part="history-undo"] {
+  top: 72px;
+}
 [data-part="history-undo"] > button {
   min-width: 44px;
   min-height: 44px;

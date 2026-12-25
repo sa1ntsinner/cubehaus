@@ -1,4 +1,5 @@
 import {
+  afterPenaltyKey,
   countedSeries,
   type EventId,
   eventInfo,
@@ -1841,9 +1842,7 @@ export function createAppState(
                   plus2: solve.plus2 > 0 ? solve.plus2 : nextPlus2(solve),
                   dnf: false,
                 }
-            : action === "dnf"
-              ? { plus2: solve.plus2, dnf: !solve.dnf }
-              : { plus2: nextPlus2(solve), dnf: solve.dnf },
+            : afterPenaltyKey(solve, action),
       );
     },
     /**
@@ -2405,12 +2404,20 @@ export function createAppState(
     expireTrash(at = Date.now()): Promise<number> {
       return store ? store.trash.expire(at) : Promise.resolve(0);
     },
-    undo(deletedAt?: number): Promise<void> {
+    /** When the newest edit Undo would take back was made. */
+    get newestEditAt() {
+      return history.newestAt;
+    },
+    /** Whether there was anything to take back. */
+    undo(deletedAt?: number): Promise<boolean> {
+      let undone = false;
       return edit(async (db) => {
+        const before = history.size;
         await history.undo(deletedAt);
+        undone = history.size < before;
         await locateShown(db);
         if (again && !(await db.solves.get(again.root.id))) again = null;
-      });
+      }).then(() => undone);
     },
   };
 }

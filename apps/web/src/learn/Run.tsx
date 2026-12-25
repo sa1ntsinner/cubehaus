@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import type { AppView } from "../app-state";
+import { asksForKeys } from "../keys/KeyLines";
 import { goBack, nameHere, replaceRoute } from "../navigation";
 import { setups, setupUsed, useSetup } from "../scramble/setups";
 import { SetupLine } from "../screens/AlgChoice";
@@ -308,7 +309,7 @@ export function Run({
   useLayoutEffect(() => {
     function key(event: KeyboardEvent) {
       if (event.defaultPrevented) return;
-      if (event.key === "?" && !event.metaKey && !event.ctrlKey) {
+      if (asksForKeys(event)) {
         event.preventDefault();
         setKeysOpen((open) => !open);
       } else if (document.querySelector("dialog[open]")) return;

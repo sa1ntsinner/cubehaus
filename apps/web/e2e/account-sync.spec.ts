@@ -341,7 +341,7 @@ test("activity reaches the other device, and deleting it on every device holds a
     await page.evaluate(() => {
       location.hash = "#/settings/data";
     });
-    const record = page.getByRole("switch", { name: "Track activity" });
+    const record = page.getByRole("switch", { name: "Record practice" });
     await record.click();
     await expect(record).toHaveAttribute("aria-checked", "false");
     const deletion = page.waitForResponse(
@@ -351,7 +351,7 @@ test("activity reaches the other device, and deleting it on every device holds a
     await page.locator('[data-action="activity-delete"]').click();
     await page.locator('[data-action="activity-delete-confirm"]').click();
     await expect(page.locator('[data-from="activity"]')).toHaveText(
-      "Activity deleted.",
+      "Practice record deleted.",
     );
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await deletion;

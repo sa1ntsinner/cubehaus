@@ -97,6 +97,23 @@ test.describe("timing by hand", () => {
     }
   });
 
+  for (const keys of [["Control"], ["Alt"], ["Shift"], ["Control", "KeyJ"]])
+    test(`a palm on ${keys.join(" and ")} stops it, as on the timer`, async ({
+      page,
+    }) => {
+      await start(page);
+      await page.keyboard.down("Space");
+      await expect(pad(page)).toHaveAttribute("data-phase", "ready");
+      // A key already held as it starts does not take the others with it.
+      if (keys.length > 1) await page.keyboard.down("Control");
+      await page.keyboard.up("Space");
+      await expect(room(page)).toHaveAttribute("data-solving", "true");
+      await page.waitForTimeout(150);
+      await page.keyboard.down(keys.at(-1) ?? "");
+      await expect(button(page, "Next solve")).toBeVisible();
+      for (const key of keys) await page.keyboard.up(key);
+    });
+
   test("the second solve starts from its own first hold, by pointer", async ({
     page,
   }) => {

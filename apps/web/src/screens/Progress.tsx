@@ -41,7 +41,7 @@ import { localDayKey } from "../day";
 import { DbFailure } from "../db/DbFailure";
 import type { ResultSolves } from "../event-solves";
 import { focusControl } from "../input/focus-intent";
-import { actionKey } from "../keys/keymap";
+import { actionKey, keysFor } from "../keys/keymap";
 import { goBack } from "../navigation";
 import { PLOT_RIGHT } from "../progress-chart";
 import {
@@ -83,16 +83,17 @@ import { SolveWindow } from "./SolveWindow";
 import "../design/progress.css";
 import type { CoachChart } from "@cubehaus/coach/history";
 import { dateFormat, numberFormat, plainYear } from "../intl";
+import { ACTIONS } from "../keys/actions";
+import { ScreenKeys } from "../keys/KeyLines";
+import { readyLazy } from "../ready-lazy";
 import type { SocialClient } from "../social/client";
 import { ProfileChip } from "../social/ProfileChip";
 import type { LocalStats } from "../social/stats";
 import { WayBack } from "./WayBack";
 
-const AverageWindow = lazy(() =>
-  import("./AverageWindow").then(({ AverageWindow }) => ({
-    default: AverageWindow,
-  })),
-);
+const AverageWindow = readyLazy(() =>
+  import("./AverageWindow").then((m) => m.AverageWindow),
+).Component;
 
 /**
  * A best open in the solve window or the average window: the row it was opened from, and
@@ -915,6 +916,17 @@ export function Progress({
       <nav>
         <WayBack />
       </nav>
+      <ScreenKeys
+        lines={ACTIONS.filter(({ id }) =>
+          /^(chart\.|progress\.close$)/.test(id),
+        ).map(({ id, title }) => ({
+          id,
+          keys: keysFor(view.keymap, id),
+          title: title[text.language === "ru" ? "ru" : "en"],
+        }))}
+        words={text}
+        closeLabel={labels.title}
+      />
       <header data-part="progress-heading">
         <h1>{labels.title}</h1>
         <ProfileChip

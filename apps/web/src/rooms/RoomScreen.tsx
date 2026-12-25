@@ -4,11 +4,12 @@ import { apiFetch, nativeAccount } from "../account/transport";
 import { handOff } from "../backup-file";
 import { readPlatform } from "../db/safety";
 import { useOver } from "../input/over";
+import type { Keymap } from "../keys/keymap";
 import { inPhoneApp } from "../phone-app";
 import { Choice } from "../screens/Choice";
 import { LinkCode } from "../screens/LinkCode";
 import { Switch } from "../screens/Switch";
-import { WayBack } from "../screens/WayBack";
+import { useEscapeBack, WayBack } from "../screens/WayBack";
 import type { Settings } from "../settings";
 import type { SocialClient } from "../social/client";
 import type { Text } from "../text";
@@ -40,8 +41,10 @@ export default function RoomScreen({
   words,
   holdMs,
   running,
+  keymap,
 }: {
   id: string;
+  keymap: Keymap;
   social: SocialClient;
   words: Text;
   holdMs: number;
@@ -54,13 +57,7 @@ export default function RoomScreen({
   const [asGuest, resumeGuest] = useState(false);
   const player = asGuest ? null : account;
   if (id === "practice")
-    return (
-      <Practice
-        ru={words.language === "ru"}
-        holdMs={holdMs}
-        running={running}
-      />
-    );
+    return <Practice words={words} holdMs={holdMs} running={running} />;
   return (
     <Lobby
       key={player ?? ""}
@@ -71,6 +68,7 @@ export default function RoomScreen({
       display={player ? me?.name || me?.handle || "" : ""}
       words={words}
       holdMs={holdMs}
+      keymap={keymap}
     />
   );
 }
@@ -82,7 +80,9 @@ function Lobby({
   display,
   words,
   holdMs,
+  keymap,
 }: {
+  keymap: Keymap;
   id: string;
   asGuest: () => void;
   owner: string;
@@ -98,7 +98,15 @@ function Lobby({
   const [format, setFormat] = useState<Format>("ao5");
   const [count, setCount] = useState(5);
   const [smart, setSmart] = useState(false);
-  const [error, setError] = useState("");
+  // An address cut or mistyped is no room's, and nobody needs to be asked.
+  const whole = !id || /^[a-f0-9]{32}$/.test(id);
+  const [error, setError] = useState(
+    whole
+      ? ""
+      : ru
+        ? "Комната закрыта или ссылка неверна"
+        : "Room expired or link invalid",
+  );
   const [offline, setOffline] = useState(false);
   const [handing, setHanding] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -120,7 +128,7 @@ function Lobby({
   }, [id, profile, memory]);
   const [box] = useState(() => outbox(id));
   const [pending, setPending] = useState<Submission>();
-  const [halted, halt] = useState(false);
+  const [halted, halt] = useState(!whole);
   const [personal, savePersonal] = useState<Submission>();
   const current = useRef<{
     room?: Room | undefined;
@@ -146,7 +154,7 @@ function Lobby({
     expired: ru
       ? "Комната закрыта или ссылка неверна"
       : "Room expired or link invalid",
-    started: ru ? "Турнир уже начался" : "Match already started",
+    started: ru ? "Матч уже начался" : "Match already started",
     full: ru ? "Нет свободных мест" : "Room full",
     taken: ru ? "Имя занято" : "Name taken",
     changed: ru ? "Раунд изменился" : "Round changed",
@@ -381,6 +389,7 @@ function Lobby({
   const myPlace = ranked.find((p) => p.i === room?.seat)?.place;
   const page = useRef<HTMLElement>(null);
   useOver(page);
+  useEscapeBack(!!joined && !done);
   return (
     <main ref={page} data-part="room" data-look="page" data-no-timer="">
       <WayBack />
@@ -420,6 +429,12 @@ function Lobby({
         <form
           onSubmit={(event) => {
             event.preventDefault();
+            if (!(display || name).trim()) {
+              // Spaces pass `required`: they are cleared, and the keys go there.
+              setName("");
+              document.getElementById("room-name")?.focus();
+              return;
+            }
             request(id ? "join" : "create", {
               name: display || name,
               limit,
@@ -528,22 +543,26 @@ function Lobby({
               ? "Участники увидят имя, время и способ замера."
               : "Players see your name, times and timing method."}
           </p>
-          <button
-            data-primary=""
-            disabled={busy || !(display || name).trim()}
-            type="submit"
-          >
-            {id
-              ? !profile
-                ? ru
-                  ? "Войти как гость"
-                  : "Join as guest"
+          <button data-primary="" disabled={busy} type="submit">
+            {busy
+              ? ru
+                ? id
+                  ? "Входим…"
+                  : "Создаём…"
+                : id
+                  ? "Joining…"
+                  : "Creating…"
+              : id
+                ? !profile
+                  ? ru
+                    ? "Войти как гость"
+                    : "Join as guest"
+                  : ru
+                    ? "Войти в комнату"
+                    : "Join room"
                 : ru
-                  ? "Войти в комнату"
-                  : "Join room"
-              : ru
-                ? "Создать комнату"
-                : "Create room"}
+                  ? "Создать комнату"
+                  : "Create room"}
           </button>
           {!profile && (
             <button
@@ -563,14 +582,12 @@ function Lobby({
           {ru ? "Тренировка со смарт-кубом" : "Smart cube practice"}
         </a>
       )}
-      {id && !room && !error && !offline && <p>…</p>}
+      {id && !room && !error && !offline && (
+        <p role="status">{ru ? "Открываем комнату…" : "Opening the room…"}</p>
+      )}
       {room && !joined && !room.guestSeat && !waiting && (
         <p>
-          {done
-            ? ru
-              ? "Турнир завершён"
-              : "Match finished"
-            : failures.started}
+          {done ? (ru ? "Матч завершён" : "Match finished") : failures.started}
         </p>
       )}
       {room && joined && (
@@ -608,8 +625,8 @@ function Lobby({
                 (!inBrowserWithCube() ? (
                   <p>
                     {ru
-                      ? "Нужен Web Bluetooth или приложение с GiiKER 3×3"
-                      : "Requires Web Bluetooth or the app with GiiKER 3×3"}
+                      ? "Смарт-кубу нужен Chrome или приложение с GiiKER 3×3"
+                      : "A smart cube needs Chrome, or the app with a GiiKER 3×3"}
                   </p>
                 ) : (
                   <>
@@ -679,6 +696,8 @@ function Lobby({
                     seat={room.seat}
                     round={room.round}
                     holdMs={holdMs}
+                    words={words}
+                    keymap={keymap}
                     ru={ru}
                     scramble={room.scramble}
                     smart={room.smart}
@@ -708,8 +727,8 @@ function Lobby({
                   ? `Ваше место — ${myPlace} из ${ranked.length}`
                   : `Your place · ${myPlace} of ${ranked.length}`
                 : ru
-                  ? "Без зачётного результата"
-                  : "No qualifying result"}
+                  ? "Без результата"
+                  : "No result"}
             </h2>
           )}
           <ol aria-label={ru ? "Участники" : "Players"}>
@@ -791,12 +810,13 @@ function Lobby({
             </button>
           )}
           {waiting &&
-            (host ? (
+            (host && room.players.length < 2 ? (
+              <p>{ru ? "Ждём остальных" : "Waiting for others"}</p>
+            ) : host ? (
               <button
                 type="button"
                 disabled={
                   busy ||
-                  room.players.length < 2 ||
                   (room.smart &&
                     (!linkCube.current?.device ||
                       ranked.some((p) => !p.cubeReady)))
@@ -835,7 +855,7 @@ function Lobby({
                         if (
                           confirm(
                             ru
-                              ? `Передать роль ведущего игроку ${p.name}?`
+                              ? `Сделать ${p.name} ведущим?`
                               : `Make ${p.name} the host?`,
                           )
                         )
@@ -855,14 +875,14 @@ function Lobby({
                 if (
                   confirm(
                     ru
-                      ? `Без результата: ${missing}. Записать им DNF?`
-                      : `Give DNF to ${missing} players without results?`,
+                      ? `Участников без результата: ${missing}. Записать DNF?`
+                      : `Players without a result: ${missing}. Give them DNF?`,
                   )
                 )
                   request("advance", { round: room.round });
               }}
             >
-              {ru ? "Завершить раунд" : "Close round"}
+              {ru ? "Закрыть раунд" : "Close round"}
             </button>
           )}
         </>

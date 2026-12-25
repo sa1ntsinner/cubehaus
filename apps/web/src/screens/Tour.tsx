@@ -8,6 +8,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
+import { isInteractive } from "../input/target";
 import { matchesBinding } from "../keys/engine";
 import { type Keymap, keysFor } from "../keys/keymap";
 import { isMacPlatform, keyLabel } from "../keys/label";
@@ -26,7 +28,8 @@ import "../input/tour-behavior.css";
 /**
  * The tour (tour.ts): a card beside the real part of the timer it is about, the rest of
  * the screen dimmed. The timer sleeps under it (no key or touch reaches it), so nothing
- * here starts a solve or writes one. Two steps are tried for real: the scramble's moves
+ * here starts a solve or writes one, but for the first step: it says how to start, and
+ * whoever does it has started, the tour gone and waiting on its plate. Two steps are tried for real: the scramble's moves
  * under the pointer or a finger, and the time's swipes or penalty keys on a demo time in
  * the card, which is never saved.
  */
@@ -42,9 +45,6 @@ const TARGETS: Record<TourStepId, readonly string[]> = {
     'main [data-part="solves"] > li',
   ],
   session: ['main [data-action="session-switch"]'],
-  screens: [
-    'main [data-action="train"], main [data-action="trainers"], main [data-action="progress"], main [data-action="settings"]',
-  ],
   commands: ['main [data-action="keys"]'],
 };
 
@@ -115,7 +115,6 @@ export function Tour({
   language,
   input,
   phone,
-  algorithms,
   inspection,
   keymap,
   onTimerOnly,
@@ -125,7 +124,6 @@ export function Tour({
   language: "en" | "ru";
   input: TourInput;
   phone: boolean;
-  algorithms: boolean;
   /** Inspection runs before the time: the start step says so. */
   inspection: boolean;
   keymap: Keymap;
@@ -208,7 +206,8 @@ export function Tour({
     const box = card.current?.getBoundingClientRect();
     if (!box) return;
     const next = placeCard(
-      hole,
+      // No times yet to point at: clear of the big figure all the same.
+      hole ?? (step === "stats" ? padded(targetBox(TARGETS.start)) : null),
       { width: box.width, height: box.height },
       view,
     );
@@ -248,6 +247,16 @@ export function Tour({
         (event.key === "Enter" || event.key === " " || event.key === "Tab")
       )
         return;
+      // Told to hold it, a person holds it: the press is the timer's.
+      if (
+        step === "start" &&
+        event.type === "keydown" &&
+        !event.repeat &&
+        own(TOUR_KEYS.start, event)
+      ) {
+        flushSync(() => closeRef.current());
+        return;
+      }
       event.stopPropagation();
       if (event.type !== "keydown") return;
       if (event.key === "Tab") return;
@@ -292,9 +301,45 @@ export function Tour({
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("keyup", onKey, true);
     };
-  }, [keymap]);
+  }, [keymap, step]);
 
-  const options = { phone, algorithms, inspection };
+  // The same by a finger, on the card's words too: on a small phone it covers the middle.
+  // Or by a mouse on the time. A control under the dim stays shut.
+  useLayoutEffect(() => {
+    if (step !== "start") return;
+    const press = (event: PointerEvent) => {
+      const { target } = event;
+      const inCard = target instanceof Node && card.current?.contains(target);
+      const mouse = event.pointerType === "mouse";
+      if (inCard && (mouse || isInteractive(target))) return;
+      const time = targetBox(TARGETS.start);
+      const onTime =
+        time !== null &&
+        event.clientX >= time.x &&
+        event.clientX <= time.x + time.width &&
+        event.clientY >= time.y &&
+        event.clientY <= time.y + time.height;
+      if (isInteractive(target) || (mouse && !onTime)) {
+        event.stopPropagation();
+        return;
+      }
+      flushSync(() => closeRef.current());
+    };
+    const click = (event: MouseEvent) => {
+      const { target } = event;
+      if (target instanceof Node && card.current?.contains(target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener("pointerdown", press, true);
+    window.addEventListener("click", click, true);
+    return () => {
+      window.removeEventListener("pointerdown", press, true);
+      window.removeEventListener("click", click, true);
+    };
+  }, [step]);
+
+  const options = { phone, inspection };
   const text =
     input === "touch"
       ? words.touch[step as keyof TourWords["touch"]](options)
@@ -313,7 +358,8 @@ export function Tour({
   return (
     <div
       data-part="tour"
-      data-no-timer
+      // The first step's press is the timer's, though its words have the focus.
+      data-no-timer={step === "start" ? undefined : ""}
       data-step={step}
       data-input={input}
       role="dialog"
@@ -367,7 +413,7 @@ export function Tour({
           ),
       )}
       {/* What a press outside the card meets: nothing, or the live part in its hole. */}
-      {live && hole ? (
+      {step === "start" ? null : live && hole ? (
         <Blockers hole={hole} view={view} />
       ) : (
         <div data-part="tour-block" style={{ inset: 0 }} />

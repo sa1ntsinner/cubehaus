@@ -113,6 +113,8 @@ function startingAnywhere<T>(list: readonly T[]) {
   const start = Math.floor(chance() * list.length);
   return [...list.slice(start), ...list.slice(0, start)];
 }
+/** The four plates as they stand, the back two over the front two; keys 1 to 4. */
+const PLATES: readonly Slot[] = ["BL", "BR", "FL", "FR"];
 const othersOf = (slot: Slot) => SLOTS.filter((each) => each !== slot);
 const someOf = (list: readonly Slot[]) => {
   const chosen = list.filter(() => chance() < 0.5);
@@ -309,8 +311,14 @@ function F2lParts({
       const target = event.target as Element | null;
       if (target?.closest("input, textarea, [data-part='choice-layer']"))
         return;
+      // A key held down is one press, not the next question and the one after it.
+      if (event.repeat) {
+        if (event.key === " " && !target?.closest("button, a, select"))
+          event.preventDefault();
+        return;
+      }
       if (/^[1-4]$/.test(event.key) && task?.ask.kind === "first" && !picked) {
-        const slot = SLOT_ORDER[Number(event.key) - 1] as Slot;
+        const slot = PLATES[Number(event.key) - 1] as Slot;
         if (task.open.includes(slot)) {
           event.preventDefault();
           answer(slot);
@@ -613,14 +621,13 @@ function SlotMap({
       : ask.kind === "pseudo"
         ? [ask.corner, ask.edge]
         : [];
-  const place: readonly Slot[] = ["BL", "BR", "FL", "FR"];
   return (
     <fieldset data-part="f2l-slots-map">
       <legend>{legend}</legend>
-      {place.map((slot) => {
+      {PLATES.map((slot, index) => {
         const open = task.open.includes(slot);
         const rank = ranking.findIndex((o) => o.slot === slot);
-        const key = SLOT_ORDER.indexOf(slot) + 1;
+        const key = index + 1;
         return (
           <button
             key={slot}
@@ -637,6 +644,11 @@ function SlotMap({
             aria-label={`${slot}, ${names[slot]}${rank >= 0 ? `, ${rank + 1}` : ""}`}
             onClick={() => onPick?.(slot)}
           >
+            {onPick && open && (
+              <span data-part="rec-option-key" aria-hidden="true">
+                {key}
+              </span>
+            )}
             <span>{slot}</span>
             {rank >= 0 && <span data-part="f2l-rank">{rank + 1}</span>}
           </button>

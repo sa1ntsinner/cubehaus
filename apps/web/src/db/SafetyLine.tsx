@@ -14,6 +14,8 @@ import {
 } from "./safety";
 
 type Line = Due | "wiped";
+/** Solves timed under a line before it leaves: by then it has been read. */
+const READ_SOLVES = 3;
 
 /**
  * The web's one quiet line about keeping the history (db/safety.ts): in the status line's
@@ -44,9 +46,14 @@ export function SafetyLine({
   const open = web && view.dbState?.kind === "persistent";
   const [lines, setLines] = useState<readonly Line[]>([]);
   const [stood, setStood] = useState(false);
+  // When the line was first seen, and the solves timed since: after a few it is over.
+  const [since, setSince] = useState<number | null>(null);
+  const [read, setRead] = useState<readonly string[]>([]);
+  const over = read.length >= READ_SOLVES;
   const none = lines.length === 0;
   const [total, setTotal] = useState<number | null>(null);
-  const newest = view.rows[0]?.solve.id;
+  const last = view.rows[0]?.solve;
+  const newest = last?.id;
   const sessions = view.sessions.length;
 
   // The live solves, counted when the history opens and after it changes.
@@ -91,7 +98,7 @@ export function SafetyLine({
 
   // Persistence is asked for once there is something to keep; then at most one line.
   useEffect(() => {
-    if (total === null || total === 0 || !none) return;
+    if (total === null || total === 0 || !none || over) return;
     let live = true;
     void askPersistence().then((persisted) => {
       if (!live) return;
@@ -109,9 +116,18 @@ export function SafetyLine({
     return () => {
       live = false;
     };
-  }, [total, none]);
+  }, [total, none, over]);
 
-  // A wipe is said until the first new solve; the others for this visit.
+  const timed =
+    since !== null && last && last.startedAt >= since ? last.id : null;
+  useEffect(() => {
+    if (timed) setRead((ids) => (ids.includes(timed) ? ids : [...ids, timed]));
+  }, [timed]);
+  useEffect(() => {
+    if (over) setLines((now) => (now[0] === "wiped" ? now : []));
+  }, [over]);
+
+  // A wipe is said until the first new solve; the others until a few more are timed.
   useEffect(() => {
     if (lines[0] === "wiped" && total !== null && total > 0) setLines([]);
   }, [lines, total]);
@@ -126,11 +142,12 @@ export function SafetyLine({
     // One line a visit: what waited behind it waits for another.
     setLines((now) => (now.length > 1 ? [shown] : now));
     setStood(true);
+    setSince((at) => at ?? Date.now());
     if (shown === "home") safetyMarks.noteHome();
     if (shown === "copy") safetyMarks.noteOffered();
   }, [shown]);
 
-  const said = open && !none && (inRow || stood);
+  const said = open && (over || (!none && (inRow || stood)));
   useEffect(() => onLine?.(said), [onLine, said]);
 
   // The account's offer, once it stands, keeps the place.

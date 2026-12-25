@@ -3,9 +3,41 @@
 ## Unreleased
 
 - The computer app shows your solves again. Since 1.0.3 it opened with an empty history and kept new solves aside; nothing was lost, and they all come back with this version. The app could not update itself while this lasted, so this version has to be downloaded once by hand.
+- This is the last version of the computer app. The website cubehaus.app and the phone apps go on: save a backup in the computer app, then open it at cubehaus.app in Settings › Data.
+- A window or a screen that could not open because the network was gone opens on the next try, without loading the page again.
+- Import warns again when a session's name speaks of another puzzle, such as "4x4 main", and the file does not say which it was.
+- In a competition the other hand coming down with the last stop of a round no longer skips the pause, where +2 and DNF are declared.
 - During inspection and a solve nothing opens under the hand: a finger anywhere on the screen, the last times included, arms, starts or stops the timer. A thumb that lands sliding during inspection arms it too.
 - Stop a solve and put the thumb straight back where it was: the next attempt begins there, on the last times, the averages, the session's name, the pictures at the foot or the scramble picture too. They open again a second after the thumb has lifted.
 - Divide session here is in a solve's own menu and no longer on the last times, where a resting thumb could press it. On a phone Undo stands beside it for a few seconds and puts the session back as it was.
+- Smart cube practice, timed by hand on a phone: the touch that stops the clock no longer jumps to the next scramble, and the time stays until you go on. 2 sets +2.
+- In a room a touch anywhere and any key stop the clock, and while it runs nothing else can be pressed: the way back used to take you out of the round. 2, D and Enter set +2, DNF and send the result. On a phone on its side the clock is in sight.
+- Looking at another tab during a competition's inspection no longer hides an attempt that has begun: the inspection goes on.
+- A competition of five rounds finished early shows its rounds without an empty mean, and Space leaves the results.
+- A room's link cut short says that it is wrong, where it used to open the timer.
+- A name typed on your profile before the profile has loaded is no longer replaced.
+- People and a person's page say when nothing came and try again, by a press or once the network is back.
+- In Order of the pairs the keys 1 to 4 are the plates as they stand, each with its digit. Space held down in Keyhole and Free slots shows one answer, not thirty questions.
+- Cross, X-cross and Follow a pair have a button to ask for a scramble again, where they told you to reload the page.
+- Smart cube practice: Connect pressed the moment the scramble came could stay at "Connecting…" for good. It no longer does.
+- Clearer Russian in rooms and Smart cube practice: a practice file is called a file, a round is closed by «Закрыть раунд», and people in a room are «участники» throughout.
+- Pasted algorithms write their times with a point in Russian too, as everywhere.
+- The key list closed, the keyboard is again on the control it was on, in Practice and competition too.
+- Back closes the key list, the commands, the scramble choice, the F2L cases and the enlarged picture, where it used to leave the timer.
+- Undo brings back a solve you let go with Escape, also after its message has gone. With typed times it works from the empty field.
+- +2 on a DNF makes it a +2, on a paired phone and in a competition too. It used to change nothing you could see.
+- ? lists the keys on Progress, in every exercise and in a competition, not only on the timer, with a Russian keyboard too. In the list's search Escape empties the field first.
+- Exercises are called by what you do: Predict PLL.
+- A room says what it waits for: that it is opening, or that nobody else has come yet.
+- In a competition, Abandon pressed with the keyboard leaves you on Cancel.
+- A screen reader hears the past solve you step to, undo, a mistake you set and the session you go to with the keys; in a competition, a penalty given by a key and a scramble that could not be made.
+- The tour is a step shorter. If you skip it, its Quick tour button draws itself once, not after every solve, and goes away by itself after your first five solves.
+- One thing has one name: the keys and commands say Mistake: cross, as the solve window does, X-cross is written the same everywhere, and another go is always Try again.
+- A csTimer file's ordinary 3×3 sessions come in without a warning, and Import says Importing… on the button you pressed.
+- The line that your solves are kept only in this browser leaves after three more solves instead of standing all day.
+- Gesture hints on a phone take turns, and each comes twice at most; only the drill's own, the one way on there, stays until used.
+- Escape leaves the first screen of rooms, as it leaves every other screen. A seat in a match is never left by a key.
+- On a phone ao5 and ao12 are easier to hit: the free ground over and under them takes the finger too.
 - cubehaus has a new icon: a house built of cube stickers, and the one missing from the window sits on the roof as the chimney. It is the same on the phone, on the computer and in the browser's tab.
 - The invitation to sign in no longer lies on the scramble: it stands on free ground by the time, or waits when there is none. The timer asks you to sign in once a visit, never twice at the same time.
 - On a phone on its side, the buttons of a line at the foot of the timer, such as Sign in and its cross, answer a tap.
@@ -211,6 +243,16 @@
 - A long scramble on the timer no longer ends on a line of one move.
 - A long name in People goes on to a second line before it is cut.
 - On a phone the line that says your solves are kept only in this browser no longer pushes the picture and the averages up. It stands over the time, and waits when there is no room.
+- Create room no longer sits grey without saying why: pressed without a name, it puts you into the name.
+- The guides in Practice use a cuber's words: Перемешайте куб, X-cross and the shortest cross, where they said Запутайте, extended cross and the solver's cross.
+- When Practice cannot make a scramble it says so in plain words, and a screen reader hears it.
+- On a poor network a screen that does not load no longer turns the whole app white: it says so, offers one more try, and the timer is there as you left it.
+- Settings › Data: Track activity is now Record practice (Записывать занятия).
+- The tour's first step does what it says: hold the screen or Space and let go, and your first inspection starts. The rest of the tour waits on the timer.
+- The tour's step about the times no longer lies over the big figure, and on a phone it says what a tap on the last times does.
+- In a lesson the bar of the case in hand is lit.
+- With a mouse, Deleted and Undo in the list of solves stand under the search, off the solves.
+- An empty Target on Progress no longer looks like a target of 9.00.
 
 ## 1.0.5
 

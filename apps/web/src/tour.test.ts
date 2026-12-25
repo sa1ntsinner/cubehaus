@@ -28,7 +28,6 @@ describe("the steps for each device", () => {
       "scramble",
       "stats",
       "session",
-      "screens",
     ]);
   });
 
@@ -39,7 +38,6 @@ describe("the steps for each device", () => {
       "penalty",
       "stats",
       "session",
-      "screens",
       "commands",
     ]);
   });
@@ -48,7 +46,7 @@ describe("the steps for each device", () => {
     for (const input of ["touch", "keys"] as const) {
       const steps = tourSteps(input);
       expect(steps.length).toBeGreaterThanOrEqual(5);
-      expect(steps.length).toBeLessThanOrEqual(7);
+      expect(steps.length).toBeLessThanOrEqual(6);
       expect(new Set(steps).size).toBe(steps.length);
     }
     expect(tourSteps("touch")).not.toContain("penalty");
@@ -171,8 +169,8 @@ describe("where the card stands", () => {
 
 describe("the words of each step", () => {
   const options = [
-    { phone: true, algorithms: true, inspection: true },
-    { phone: false, algorithms: false, inspection: false },
+    { phone: true, inspection: true },
+    { phone: false, inspection: false },
   ];
 
   test("every step on every device has its words in both languages", () => {
@@ -197,14 +195,12 @@ describe("the words of each step", () => {
       for (const step of tourSteps("touch")) {
         const line = words.touch[step as keyof typeof words.touch]({
           phone: true,
-          algorithms: true,
           inspection: true,
         });
         expect(line).not.toMatch(/\{|point at|click|навед|правой кнопкой/i);
       }
       for (const step of tourSteps("keys")) {
         const line = words.keys[step as keyof typeof words.keys]({
-          algorithms: true,
           inspection: true,
         });
         expect(line).not.toMatch(/swipe|tap|смахн/i);
@@ -215,7 +211,7 @@ describe("the words of each step", () => {
   });
 
   test("the comment swipe is a phone's alone", () => {
-    const options = { algorithms: true, inspection: true };
+    const options = { inspection: true };
     expect(tourWords.en.touch.swipe({ phone: true, ...options })).toMatch(
       "comment",
     );
@@ -227,7 +223,7 @@ describe("the words of each step", () => {
   test("with inspection on, the start step says the first release starts inspection", () => {
     for (const language of ["en", "ru"] as const) {
       const words = tourWords[language];
-      const on = { phone: true, algorithms: true, inspection: true };
+      const on = { phone: true, inspection: true };
       const off = { ...on, inspection: false };
       expect(words.touch.start(on)).toMatch(/inspection|инспекция/);
       expect(words.touch.start(off)).not.toMatch(/inspection|инспекция/);

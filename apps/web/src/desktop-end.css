@@ -1,0 +1,131 @@
+/*
+ * The computer app's last notice (DesktopEnd.tsx): its words, then its plates and cross
+ * under them, no wider than the column of the time, so the times and the picture beside
+ * it stay clear. The cross is the invitation's (account/invite.css).
+ */
+main
+  > [data-part="message-place"]
+  > [data-part="db-state"][data-kind="desktop-end"] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s2);
+  box-sizing: border-box;
+  max-width: min(56em, 100% - 2 * var(--s4));
+  color: var(--ink);
+  text-align: center;
+  text-wrap: balance;
+}
+[data-kind="desktop-end"] > [data-part="invite-ways"] {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+@media (min-width: 700px) {
+  main
+    > [data-part="message-place"][data-wide]
+    > [data-part="db-state"][data-kind="desktop-end"] {
+    /* The stage's margins, its two side columns and the gaps beside them. */
+    max-width: min(
+      56em,
+      100% -
+      2 *
+      (var(--side) + var(--s6) + max(var(--s6), var(--stage-gutter)))
+    );
+  }
+}
+/* The short forms, wherever the timer is free (free-ground.ts): in a row, or the plate and
+   the cross under the words. */
+main
+  > [data-part="message-place"][data-wide]
+  > [data-part="db-state"][data-ground] {
+  width: max-content;
+  max-width: none;
+}
+main
+  > [data-part="message-place"][data-wide]
+  > [data-part="db-state"][data-form="row"] {
+  flex-direction: row;
+  gap: var(--s3);
+  white-space: nowrap;
+}
+main
+  > [data-part="message-place"][data-wide]
+  > [data-part="db-state"][data-form="column"] {
+  max-width: 20em;
+}
+main
+  > [data-part="message-place"][data-wide]
+  > [data-part="db-state"][data-ground][data-stands] {
+  justify-self: start;
+  margin-inline-start: var(--line-left, 0);
+}
+[data-action="desktop-end-next"] > [data-word="gone"] {
+  display: none;
+}
+/* No free ground on the axis: one row in the place of the solve's actions, which keep
+   their room unseen. Out of the flow, so it adds no height and moves nothing. */
+main > [data-part="end-foot"] {
+  grid-area: actions;
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s3);
+  margin: 0;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+main > [data-part="end-foot"] > [data-part="invite-ways"] {
+  flex-wrap: nowrap;
+}
+main:has(> [data-part="end-foot"]) > [data-part="last-actions"] {
+  visibility: hidden;
+}
+/* Narrower than the sentence, or in the times' column, the plate says it alone. */
+@media (max-width: 479px), (min-width: 700px) {
+  main > [data-part="end-foot"] > :first-child,
+  main > [data-part="end-foot"] [data-word="next"] {
+    display: none;
+  }
+  main > [data-part="end-foot"] [data-word="gone"] {
+    display: inline;
+  }
+}
+@media (min-width: 700px) {
+  main > [data-part="end-foot"] {
+    justify-content: flex-end;
+  }
+  main > [data-part="end-foot"] [data-action="desktop-end-next"] {
+    padding-inline: 10px;
+    font-size: 14px;
+  }
+}
+/* On a phone it is a message among the others. */
+[data-part="notice"][data-kind="desktop-end"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  color: var(--ink);
+}
+/* In Settings the sentence has the row's width, its plates the next line; as far from the
+   rules as the words of a one-line row. */
+[data-part="settings"] [data-look="group"] > li[data-setting="desktop-end"] {
+  padding-block: 14px;
+}
+[data-part="settings"]
+  [data-look="group"]
+  > li[data-setting="desktop-end"]
+  > :first-child {
+  flex: 1 1 100%;
+}
+[data-part="settings"]
+  [data-look="group"]
+  > li[data-setting="desktop-end"]
+  > [data-part="export-choice"] {
+  justify-content: flex-start;
+  margin-inline-start: 0;
+}

@@ -145,7 +145,7 @@ const lines = (page: Page) =>
 /** A solve, then the moment after a stop in which gestures wait. */
 async function solve(page: Page) {
   await keyboardSolve(page);
-  await page.waitForTimeout(1050);
+  await page.waitForTimeout(750);
 }
 
 test.describe("touch gestures", () => {
@@ -268,7 +268,7 @@ test.describe("touch gestures", () => {
 
     // A line of the file swiped left is deleted (a line on screen: the larger picture
     // leaves the file room for the newest lines only).
-    await page.waitForTimeout(1050);
+    await page.waitForTimeout(750);
     await swipe(
       page,
       '[data-part="solves"] > li[data-solve-id]:not([data-fit-hidden])',

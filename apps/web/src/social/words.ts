@@ -37,7 +37,7 @@ export function socialWords(language: "en" | "ru") {
         photo_type: "That photo didn’t work. Choose another",
         photo_size: "That photo didn’t work. Choose another",
         follow_limit: "You can’t follow more people",
-        try_later: "Too many tries. Try again later",
+        try_later: "Too many attempts. Try again later",
         offline: "No connection",
         signed_out: "Sign in first",
         not_found: "No public profile with this handle",
@@ -66,6 +66,9 @@ export function socialWords(language: "en" | "ru") {
     save: ru ? "Сохранить" : "Save",
     saved: ru ? "Сохранено" : "Saved",
     cancel: ru ? "Отмена" : "Cancel",
+    again: ru ? "Ещё раз" : "Try again",
+    reading: ru ? "Загрузка…" : "Loading…",
+    unread: ru ? "Не получилось загрузить" : "This could not be loaded",
     back: ru ? "Назад" : "Back",
     handleWait: (seconds: number) =>
       ru

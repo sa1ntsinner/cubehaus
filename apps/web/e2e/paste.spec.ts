@@ -133,3 +133,17 @@ test("a messy pasted block: each line in its case, two kept and in their lists",
   await expect(page.locator('[data-part="train-own-undo"]')).toHaveCount(0);
   await expect(gd).toBeVisible();
 });
+
+test("in Russian a pasted algorithm's seconds have a point, as every time has", async ({
+  page,
+}) => {
+  await page.goto("/?state=learn-known&algorithms=1&lang=ru#/train/pll/learn");
+  await page.locator('[data-action="train-paste"]').click();
+  const field = page.locator("main textarea");
+  await field.fill(BLOCK);
+  await field.press("ControlOrMeta+Enter");
+  await expect(rowOf(page, 19)).toBeVisible();
+  const rows = page.locator('[data-part="paste-row"]');
+  await expect(rows.filter({ hasText: /\d\.\d\d\sс/ }).first()).toBeVisible();
+  await expect(rows.filter({ hasText: /\d,\d/ })).toHaveCount(0);
+});

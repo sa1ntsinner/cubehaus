@@ -140,7 +140,7 @@ export function ProgressTarget({
         inputMode="decimal"
         autoComplete="off"
         spellCheck={false}
-        placeholder="9.00"
+        placeholder="0.00"
         aria-invalid={invalid || undefined}
         value={draft}
         onChange={(input) => setDraft(input.currentTarget.value)}

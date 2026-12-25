@@ -225,6 +225,35 @@ test("a chooser that was closed or left open leads back to the start", async ({
   await expect(page).toHaveURL(/#\/$/);
 });
 
+test("a press the moment the scramble has come connects like any other", async ({
+  page,
+}) => {
+  await fakeGan(page, { chooser: "dismiss" });
+  // Pressed as soon as the button can be, before anything else has its turn.
+  await page.addInitScript(() => {
+    const seen = new MutationObserver(() => {
+      const on = [
+        ...document.querySelectorAll<HTMLButtonElement>(
+          '[data-part="cube-panel"] button:enabled',
+        ),
+      ].find((b) => b.textContent?.startsWith("Connect GAN i4"));
+      if (!on) return;
+      seen.disconnect();
+      on.click();
+    });
+    seen.observe(document, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    });
+  });
+  await open(page);
+  await expect(page.locator('[data-part="cube-panel"]')).toContainText(
+    "No cube chosen",
+  );
+});
+
 test("the packet log waits in the menu and is saved from there", async ({
   page,
 }) => {

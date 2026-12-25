@@ -11,6 +11,7 @@ import {
 } from "react";
 import type { AppView } from "../app-state";
 import { heldDigit } from "../input/early-key";
+import { asksForKeys } from "../keys/KeyLines";
 import { goBack } from "../navigation";
 import { Held } from "../screens/case-picture";
 import { WayBack } from "../screens/WayBack";
@@ -201,7 +202,7 @@ export function Home({
         event.preventDefault();
         link.click();
       };
-      if (event.key === "?") {
+      if (asksForKeys(event)) {
         event.preventDefault();
         setKeysOpen(true);
       } else if (event.key === "Escape") goBack();

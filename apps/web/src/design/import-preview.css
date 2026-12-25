@@ -4,6 +4,14 @@
   margin-top: var(--s4);
   animation: preview-in 160ms var(--ease);
 }
+/* Heard, not drawn: the button in view says the same. */
+[data-part="import-preview"] [data-heard] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 @keyframes preview-in {
   from {
     opacity: 0;

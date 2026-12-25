@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { keyboardSolve } from "./helpers";
 
 // The whole session's search (DESIGN.md section 8, *Past solves*): one
 // field under the head finds solves by comment, number, date, penalty and mark. A solve
@@ -344,4 +345,32 @@ test("with reduced motion the list opens over the times and on the newest, as wi
       });
   };
   expect(await place("reduce")).toEqual(await place("no-preference"));
+});
+
+test("with a pointer, Deleted and Undo lie over no line of a short list", async ({
+  page,
+}) => {
+  await page.goto("/");
+  for (let i = 0; i < 3; i++) await keyboardSolve(page);
+  // No key counts for 700 ms after a stop.
+  await page.waitForTimeout(800);
+  await page.keyboard.press("KeyH");
+  await opened(page);
+  await sheet(page).locator('[data-action="history-show"]').last().click();
+  await page.locator('[data-action="solve-more"]').click();
+  await page.locator('dialog [data-action="solve-delete"]').click();
+  const strip = page.locator('[data-part="history-undo"]');
+  await expect(strip).toBeVisible();
+  const lines = sheet(page).locator('[data-action="history-show"]');
+  await expect(lines).toHaveCount(2);
+  const box = await strip.boundingBox();
+  const over = await lines.evaluateAll(
+    (all, { top, bottom }) =>
+      all.filter((line) => {
+        const at = line.getBoundingClientRect();
+        return at.top < bottom && at.bottom > top;
+      }).length,
+    { top: box?.y ?? 0, bottom: (box?.y ?? 0) + (box?.height ?? 0) },
+  );
+  expect(over).toBe(0);
 });

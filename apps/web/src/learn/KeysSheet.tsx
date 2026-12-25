@@ -1,6 +1,5 @@
-import { useLayoutEffect, useState } from "react";
-import type { Action } from "../keys/engine";
-import { Help } from "../keys/Help";
+import { useState } from "react";
+import { KeyLines } from "../keys/KeyLines";
 import type { Text } from "../text";
 import { WORST_ROUTE } from "./routes";
 import type { LearnWords } from "./words";
@@ -77,31 +76,10 @@ export function KeysSheet({
         : [];
     }),
   );
-  useLayoutEffect(() => {
-    // Esc and ? close the list first, before the screen hears them.
-    function key(event: KeyboardEvent) {
-      if (event.key !== "Escape" && event.key !== "?") return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      onClose();
-    }
-    window.addEventListener("keydown", key, { capture: true });
-    return () => window.removeEventListener("keydown", key, { capture: true });
-  }, [onClose]);
   return (
-    <Help
-      bindings={here.map(({ i, title, keys }) => ({
-        action: {
-          id: `learn.${i}`,
-          title: { en: title, ru: title },
-          keys,
-          when: [],
-          run() {},
-        } satisfies Action,
-        keys,
-      }))}
-      language={words.language === "ru" ? "ru" : "en"}
-      title={words.keysTitle}
+    <KeyLines
+      lines={here.map(({ i, ...line }) => ({ id: `learn.${i}`, ...line }))}
+      words={words}
       closeLabel={t.title}
       onClose={onClose}
     />

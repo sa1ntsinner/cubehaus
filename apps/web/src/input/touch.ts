@@ -1,5 +1,11 @@
 import type { TimerInput, TimerPhase } from "@cubehaus/timer";
-import { justStopped, noteStop } from "./attempt";
+import {
+  forgetFingers,
+  joinStop,
+  justStopped,
+  noteLift,
+  noteStop,
+} from "./attempt";
 import { onGround } from "./ground";
 import { isInteractive, isNoTimer, isScrubTouch } from "./target";
 
@@ -86,12 +92,6 @@ export function bindTouch(
 ): () => void {
   let pointerId: number | null = null;
   let pointerType: string | null = null;
-  // The finger that stopped the clock, until it lifts.
-  let stopper: number | null = null;
-  const stopperLifted = (at: number) => {
-    stopper = null;
-    noteStop(at);
-  };
   // Remember where each contact began, even when it does not time.
   const touching = new Map<
     number,
@@ -157,8 +157,7 @@ export function bindTouch(
         quiet.delete(id);
         claimed.delete(id);
       }
-      // A stopping finger whose end never came says nothing of when it lifted.
-      stopper = null;
+      if (pointer.pointerType !== "mouse") forgetFingers();
     }
     const running = getPhase() === "running";
     const interactive = isInteractive(
@@ -225,12 +224,16 @@ export function bindTouch(
     if (
       !running &&
       (claimed.size > 0 || pointer.timeStamp < quietUntil) &&
+      // A mouse has no other hand: its press on a control is meant.
+      !(pointer.pointerType === "mouse" && control) &&
       (onCancel ||
         pointer.timeStamp < quietUntil - SECOND_HAND_MS + CONTROL_GUARD_MS ||
         !control ||
         within(pointer.target, OPENS))
     ) {
       quiet.add(pointer.pointerId);
+      if (options.whole && pointer.timeStamp < quietUntil)
+        joinStop(pointer.pointerId);
       pointer.preventDefault();
       return;
     }
@@ -259,10 +262,8 @@ export function bindTouch(
       options.whole &&
       pointer.pointerType !== "mouse" &&
       getPhase() !== "running"
-    ) {
-      stopper = pointer.pointerId;
-      noteStop(pointer.timeStamp);
-    }
+    )
+      noteStop(pointer.timeStamp, pointer.pointerId);
   };
   const move = (event: Event) => {
     const pointer = event as PointerEvent;
@@ -290,7 +291,7 @@ export function bindTouch(
     const pointer = event as PointerEvent;
     const contact = touching.get(pointer.pointerId);
     touching.delete(pointer.pointerId);
-    if (pointer.pointerId === stopper) stopperLifted(pointer.timeStamp);
+    noteLift(pointer.timeStamp, pointer.pointerId);
     if (
       contact?.control &&
       pointer.type === "pointerup" &&
@@ -333,7 +334,7 @@ export function bindTouch(
   const lifted = (event: Event) => {
     const touches = (event as TouchEvent).touches;
     if (!touches || touches.length > 0) return;
-    if (stopper !== null) stopperLifted(event.timeStamp);
+    noteLift(event.timeStamp);
     if (quiet.size > 0 || claimed.size > 0) {
       quiet.clear();
       claimed.clear();
@@ -388,7 +389,7 @@ export function bindTouch(
   };
   const blur = () => {
     pointerId = null;
-    stopper = null;
+    forgetFingers();
     touching.clear();
     quiet.clear();
     claimed.clear();

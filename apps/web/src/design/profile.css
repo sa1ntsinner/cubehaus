@@ -64,6 +64,12 @@
   margin-top: var(--s6);
   font-size: 17px;
 }
+/* What did not come, and the way to ask for it again. */
+[data-part="profile-unread"] {
+  display: grid;
+  justify-items: start;
+  gap: var(--s4);
+}
 [data-part="profile-notice"][data-error] {
   color: var(--error);
 }

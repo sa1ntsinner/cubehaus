@@ -12,6 +12,7 @@ import {
   renameCurrentSession,
   sessionButton,
   sessionNames,
+  settledSheet,
   switchSession,
   tourSeen,
 } from "./helpers";
@@ -464,4 +465,74 @@ test("a timer’s file is looked at first, and a plain list imports", async ({
   expect(await chooseDataFile(page, list)).toBe(
     "All 4 solves are already here.",
   );
+});
+
+test("a csTimer file's ordinary 3×3 sessions come without a warning, and the pressed button says it is importing", async ({
+  page,
+}) => {
+  const rows = (count: number) =>
+    Array.from({ length: count }, (_, i) => [
+      [0, 10_000 + (i % 900)],
+      "R U R' U'",
+      "",
+      1_700_000_000 + i * 60,
+    ]);
+  await openImport(page);
+  await page.locator('[data-action="import-file"] input').setInputFiles({
+    name: "cstimer.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from(
+      JSON.stringify({
+        session1: rows(3000),
+        session2: rows(3),
+        session3: rows(4),
+        properties: {
+          sessionData: JSON.stringify({
+            1: { name: "Main", opt: {} },
+            2: { name: 2, opt: {} },
+            3: { name: "OH", opt: {} },
+          }),
+        },
+      }),
+    ),
+  });
+  const preview = page.locator('[data-part="import-preview"]');
+  await expect(preview.locator('[data-part="import-sessions"] li')).toHaveCount(
+    3,
+  );
+  // Only the name that speaks of another puzzle is worth a word.
+  await expect(preview.locator('[data-part="import-issue"]')).toHaveText([
+    "“OH” names no puzzle, so it becomes a 3×3 session.",
+  ]);
+  // The list has arrived and stands still.
+  await settledSheet(page, preview);
+  const confirm = page.locator('[data-action="import-confirm"]');
+  await confirm.evaluate((button) => {
+    const row = document.querySelector('[data-action="import-file"]');
+    const under = () =>
+      Math.round(
+        button.getBoundingClientRect().top -
+          (row?.getBoundingClientRect().top ?? 0),
+      );
+    const at = under();
+    const seen: [string, number][] = [];
+    Object.assign(window, { seen });
+    new MutationObserver(() =>
+      seen.push([button.textContent ?? "", under() - at]),
+    ).observe(button, {
+      attributes: true,
+      characterData: true,
+      childList: true,
+      subtree: true,
+    });
+  });
+  await confirm.click();
+  await expect(page.locator('[data-part="data-result"]')).toHaveText(
+    "Added 3,007 solves in 3 new sessions.",
+  );
+  const seen = await page.evaluate(
+    () => (window as unknown as { seen: [string, number][] }).seen,
+  );
+  // It says so, and does not move under the finger.
+  expect(seen[0]).toEqual(["Importing…", 0]);
 });

@@ -1333,6 +1333,10 @@ main[data-part="train"] [data-part="train-table"] {
       transform-origin: left;
       transition: scale 240ms var(--ease);
     }
+    /* The one in hand: between what is left and what is done. */
+    &[data-now] {
+      background: color-mix(in srgb, var(--ink) 62%, var(--ground));
+    }
     &[data-skipped] {
       opacity: 0.4;
     }

@@ -185,9 +185,12 @@ export function Entry({
   words,
   keymap,
   onSave,
+  onUndo,
   multi,
   awake = true,
 }: {
+  /** The last edit taken back, while there is nothing typed to take back. */
+  onUndo?: () => void;
   /** The timer is the front screen with no sheet over it. */
   awake?: boolean;
   session: Session;
@@ -426,6 +429,16 @@ export function Entry({
           event.preventDefault();
           event.stopPropagation();
           discard();
+        } else if (
+          onUndo &&
+          !input &&
+          !solved &&
+          event.target === fieldRef.current &&
+          actionKey(keymap ?? {}, "undo", event)
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          onUndo();
         } else if (actionKey(keymap ?? {}, "entry.submit", event)) {
           if (event.code === "Enter") return;
           event.preventDefault();

@@ -59,7 +59,7 @@ export function BackupStamp({
       ? "Файлы → cubehaus"
       : "Files → cubehaus"
     : ru
-      ? "Последняя выгрузка"
+      ? "Последний экспорт"
       : "Last export";
   return (
     <li data-part="data-under">
@@ -101,7 +101,7 @@ export function BackupStamp({
                 window.dispatchEvent(new Event("cubehaus-copy-retry"))
               }
             >
-              {ru ? "Повторить" : "Retry"}
+              {ru ? "Ещё раз" : "Try again"}
             </button>
           </span>
         )}

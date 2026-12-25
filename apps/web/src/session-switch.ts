@@ -100,6 +100,26 @@ export function eventNamed(name: string): EventId | undefined {
 }
 
 /**
+ * A puzzle other than 3×3 that a longer name speaks of (`4x4 main`, `Megaminx home`): one
+ * of its names stands in it as words of its own. A bare number of one or two digits is a
+ * session's own number, not a puzzle's.
+ */
+export function otherPuzzleIn(name: string): EventId | undefined {
+  const spaced = (text: string) =>
+    ` ${fold(text)
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim()} `;
+  const text = spaced(name);
+  return ranked.find(
+    ({ id }) =>
+      id !== "333" &&
+      terms(id).some(
+        (term) => !/^\d{1,2}$/.test(term) && text.includes(spaced(term)),
+      ),
+  )?.id;
+}
+
+/**
  * The WCA's name of a puzzle in the language in use, its sizes with the sign the tiles
  * use: `3×3×3 Cube`, never `3x3x3`.
  */

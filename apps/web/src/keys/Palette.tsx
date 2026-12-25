@@ -165,8 +165,11 @@ export function Palette({
   closeLabel,
   emptyLabel,
   early,
+  byAddress = false,
   onClose,
 }: {
+  /** Opened by its own address: that entry is its Back. */
+  byAddress?: boolean;
   algorithms?: boolean;
   timed?: boolean;
   actions: readonly Action[];
@@ -223,6 +226,12 @@ export function Palette({
       data-part="palette"
       tabIndex={-1}
       data-no-timer
+      data-level={byAddress ? undefined : ""}
+      // The browser's Back, by input/window-levels.ts.
+      onCancel={(cancel) => {
+        cancel.preventDefault();
+        onClose();
+      }}
       open
       aria-label={title}
       onBlur={keepFocusInside}

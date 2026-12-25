@@ -188,34 +188,6 @@ export function createNativeBackups(
   return backups;
 }
 
-/** What `apply_update_when_idle` did (apps/desktop/src-tauri/src/update.rs). */
-export type UpdateState = "waiting" | "applied" | "current";
-
-/**
- * The desktop app's signed updates. Off (check gives null, nothing is fetched) unless the
- * release build carries an updater key.
- */
-export type NativeUpdates = {
-  /** Looks for a newer release and downloads it; its version, or null. */
-  check(): Promise<string | null>;
-  /**
-   * Installs the downloaded release if `ready` (the timer idle, no edit open, no solve
-   * waiting to be written) and nothing natively is writing; the app then relaunches.
-   */
-  apply(ready: boolean): Promise<UpdateState>;
-};
-
-export function createNativeUpdates(invoke: Invoke): NativeUpdates {
-  return {
-    async check() {
-      return ((await invoke("check_update")) as string | null) ?? null;
-    },
-    async apply(ready) {
-      return (await invoke("apply_update_when_idle", { ready })) as UpdateState;
-    },
-  };
-}
-
 const day = (ms: number) => new Date(ms).toDateString();
 
 /**

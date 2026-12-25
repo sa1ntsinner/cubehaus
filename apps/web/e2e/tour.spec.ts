@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { action, keyboardSolve, sessionButton } from "./helpers";
+import { action, inspectionOff, keyboardSolve, sessionButton } from "./helpers";
 
 // The first-run tour (src/tour.ts, screens/Tour.tsx). `welcome: true` starts from a
 // profile that has never had its first run; every other spec has it marked seen.
@@ -22,14 +22,14 @@ test.describe("a new person at a keyboard", () => {
     await page.goto("/");
     await expect(tour(page)).toBeVisible();
     await expect(tour(page)).toHaveAttribute("data-input", "keys");
-    await expect(page.locator('[data-part="tour-dots"] i')).toHaveCount(7);
+    await expect(page.locator('[data-part="tour-dots"] i')).toHaveCount(6);
     // The step's words have the focus, so a screen reader reads them.
     await expect(said(page)).toBeFocused();
-    await expect(said(page)).toContainText("1 of 7");
+    await expect(said(page)).toContainText("1 of 6");
     await expect(said(page)).toContainText("Hold Space");
     // Never a swipe at a keyboard.
     await expect(said(page)).not.toContainText(/swipe/i);
-    for (let step = 1; step < 7; step++)
+    for (let step = 1; step < 6; step++)
       await action(page, "tour-next").click();
     await expect(tour(page)).toHaveAttribute("data-step", "commands");
     await expect(action(page, "tour-skip")).toHaveCount(0);
@@ -48,8 +48,9 @@ test.describe("a new person at a keyboard", () => {
   }) => {
     await page.goto("/");
     await expect(tour(page)).toBeVisible();
-    // Space and the arrows walk the steps; no attempt starts under the tour.
-    await page.keyboard.press("Space");
+    // The arrows, Enter and, past the first step, Space walk the steps; no attempt starts
+    // under the tour.
+    await page.keyboard.press("ArrowRight");
     await expect(tour(page)).toHaveAttribute("data-step", "scramble");
     await page.keyboard.press("ArrowRight");
     await expect(tour(page)).toHaveAttribute("data-step", "penalty");
@@ -78,6 +79,53 @@ test.describe("a new person at a keyboard", () => {
     await page.reload();
     await expect(page.locator('[data-part="time"]')).toBeVisible();
     await expect(tour(page)).toHaveCount(0);
+  });
+
+  test("the step about the times stands clear of the big figure while there are none", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    for (const step of ["scramble", "penalty", "stats"]) {
+      await action(page, "tour-next").click();
+      await expect(tour(page)).toHaveAttribute("data-step", step);
+    }
+    const time = await page
+      .locator('main > output[data-part="time"]')
+      .boundingBox();
+    if (!time) throw new Error("no time");
+    await expect
+      .poll(async () => {
+        const card = await page
+          .locator('[data-part="tour-card"]')
+          .boundingBox();
+        return (
+          !!card &&
+          (card.y >= time.y + time.height || card.y + card.height <= time.y)
+        );
+      })
+      .toBe(true);
+  });
+
+  test("Space held as the first step says starts the first inspection, and the tour waits on the timer", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(said(page)).toContainText("Hold Space");
+    await page.keyboard.down("Space");
+    await expect(tour(page)).toHaveCount(0);
+    await page.waitForTimeout(400);
+    await page.keyboard.up("Space");
+    const timer = page.locator("main[data-timer-surface]");
+    await expect(timer).toHaveAttribute("data-phase", "inspecting");
+    // The same key once more is the first solve.
+    await page.keyboard.down("Space");
+    await expect(timer).toHaveAttribute("data-phase", "ready");
+    await page.keyboard.up("Space");
+    await expect(timer).toHaveAttribute("data-phase", "running");
+    await page.waitForTimeout(300);
+    await page.keyboard.press("Space");
+    await expect(rows(page)).toHaveCount(1);
+    await expect(action(page, "tour-entry")).toBeVisible();
   });
 
   test("Skip in one press", async ({ page }) => {
@@ -120,6 +168,37 @@ test.describe("someone who skipped the tour", () => {
     await expect.poll(() => page.evaluate(() => location.hash)).toBe("");
     await page.reload();
     await expect(page.locator('[data-part="time"]')).toBeVisible();
+    await expect(entry).toHaveCount(0);
+  });
+
+  test("draws the offer once, not again after each solve, and after five solves it is gone", async ({
+    page,
+  }) => {
+    const entry = page.locator('[data-part="tour-entry"]');
+    const moving = () =>
+      entry.evaluate(
+        (element) =>
+          element
+            .getAnimations({ subtree: true })
+            .filter(({ playState }) => playState === "running").length,
+      );
+    await page.goto("/");
+    await action(page, "tour-skip").click();
+    await expect(entry).toBeVisible();
+    await expect.poll(moving).toBeGreaterThan(0);
+    await expect.poll(moving).toBe(0);
+    await inspectionOff(page);
+    for (let solve = 1; solve <= 4; solve++) {
+      await page.waitForTimeout(250);
+      await keyboardSolve(page);
+      await expect(entry).toBeVisible();
+      expect(await moving()).toBe(0);
+    }
+    await page.waitForTimeout(250);
+    await keyboardSolve(page);
+    await expect(entry).toHaveCount(0);
+    await page.reload();
+    await expect(rows(page)).toHaveCount(5);
     await expect(entry).toHaveCount(0);
   });
 
@@ -227,7 +306,7 @@ test.describe("a new person on a touch phone", () => {
       "this browser does not report a touch screen for an emulated phone",
     );
     await expect(tour(page)).toHaveAttribute("data-input", "touch");
-    await expect(page.locator('[data-part="tour-dots"] i')).toHaveCount(6);
+    await expect(page.locator('[data-part="tour-dots"] i')).toHaveCount(5);
     await expect(said(page)).toContainText("Hold the screen");
     // Never a hover or a key on a phone.
     await expect(tour(page)).not.toContainText(/point at|click|kbd/i);
@@ -257,7 +336,7 @@ test.describe("a new person on a touch phone", () => {
     });
     await expect(demo).toHaveAttribute("data-shown", "delete");
     await expect(demo).toContainText("Deleted");
-    for (let step = 2; step < 6; step++) await action(page, "tour-next").tap();
+    for (let step = 2; step < 5; step++) await action(page, "tour-next").tap();
     await action(page, "tour-done").tap();
     await expect(tour(page)).toHaveCount(0);
     await expect(rows(page)).toHaveCount(0);
@@ -276,6 +355,56 @@ test.describe("a new person on a touch phone", () => {
     await page.reload();
     await expect(page.locator('[data-part="time"]')).toBeVisible();
     await expect(tour(page)).toHaveCount(0);
+  });
+});
+
+test.describe("a new person who does what the first step says", () => {
+  test.use({
+    welcome: true,
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+
+  test("a finger held on the screen starts the first inspection; a control under the dim does nothing", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "a held finger needs CDP");
+    await page.goto("/");
+    await expect(said(page)).toContainText("Hold the screen");
+    const settings = await page
+      .locator('main [data-action="settings"]')
+      .boundingBox();
+    if (!settings) throw new Error("no settings");
+    await page.touchscreen.tap(
+      settings.x + settings.width / 2,
+      settings.y + settings.height / 2,
+    );
+    await expect(tour(page)).toBeVisible();
+    expect(await page.evaluate(() => location.hash)).toBe("");
+    const time = await page
+      .locator('main > output[data-part="time"]')
+      .boundingBox();
+    if (!time) throw new Error("no time");
+    const finger = await page.context().newCDPSession(page);
+    await finger.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [
+        { x: time.x + time.width / 2, y: time.y + time.height / 2 },
+      ],
+    });
+    await expect(tour(page)).toHaveCount(0);
+    await page.waitForTimeout(400);
+    await finger.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await expect(page.locator("main[data-timer-surface]")).toHaveAttribute(
+      "data-phase",
+      "inspecting",
+    );
+    await expect(page).toHaveURL(/\/$/);
   });
 });
 

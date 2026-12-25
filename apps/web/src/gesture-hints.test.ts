@@ -37,6 +37,18 @@ describe("which hint, when", () => {
     ).toBe("time-down");
   });
 
+  test("the hints take turns: none comes twice before each has come once", () => {
+    let memory: HintMemory = {};
+    const available = ["time-right", "time-down", "time-left"] as const;
+    const seen: (string | null)[] = [];
+    for (let round = 0; round < 7; round++) {
+      const hint = nextHint(memory, available, HINT_GAP);
+      seen.push(hint);
+      if (hint) memory = shownHint(memory, hint);
+    }
+    expect(seen).toEqual([...available, ...available, null]);
+  });
+
   test("a gesture not available here is never hinted", () => {
     expect(nextHint({}, [], HINT_GAP)).toBe(null);
   });

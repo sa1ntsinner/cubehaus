@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
+import { textFor } from "../text";
 import { whyFailed } from "./CubePanel";
 import { Practice } from "./Practice";
 import { count, Facts, Review } from "./Review";
@@ -8,7 +9,11 @@ import { count, Facts, Review } from "./Review";
 afterEach(() => vi.unstubAllGlobals());
 const practice = (ru: boolean) =>
   renderToStaticMarkup(
-    createElement(Practice, { ru, holdMs: 0, running: "seconds" }),
+    createElement(Practice, {
+      words: textFor(ru ? "ru" : "en"),
+      holdMs: 0,
+      running: "seconds",
+    }),
   );
 
 test.each([true, false])(

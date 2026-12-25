@@ -63,11 +63,22 @@ async function attempt(page: Page, ms: number, inspect = 5000) {
   );
 }
 
-/** Space in the pause between rounds: the next round, or the results after the last. */
+/**
+ * Space in the pause between rounds: the next round, or the results after the last. Not
+ * heard while the hands are still coming down from the stop.
+ */
 async function goOn(page: Page) {
   await expect(screen(page)).toHaveAttribute("data-stage", "pause");
-  await page.keyboard.press("Space");
+  await expect(async () => {
+    await page.keyboard.press("Space");
+    await expect(screen(page)).not.toHaveAttribute("data-stage", "pause", {
+      timeout: 200,
+    });
+  }).toPass();
 }
+
+/** Next round and Finish rest half a second after a stop, as Space does. */
+const rested = (page: Page) => page.waitForTimeout(600);
 
 const roundTimes = (round: number) =>
   [10_000, 11_000, 12_000, 13_000, 14_000].map((ms) => ms + 100 * round);
@@ -208,6 +219,7 @@ test("one round, chosen by default and kept: finished, it is a result; asked for
     "primary",
   );
   await expect(action(page, "competition-abandon")).toHaveCount(0);
+  await rested(page);
   await action(page, "competition-next").click();
   await expect(part(page, "comp-place")).toHaveText("Round 2");
   // Left after one solve of the second: the first stands as a result, the second does not.
@@ -474,4 +486,264 @@ test.describe("a long round scramble", () => {
         )
         .toEqual(Array(7).fill("11 U"));
     });
+});
+
+test("a round has its keys under ?, says a penalty given by a key, and asks before it is left with the hand on Cancel", async ({
+  page,
+}) => {
+  await open(page);
+  const list = page.locator('[data-part="keys-help"]');
+  await page.keyboard.press("Shift+Slash");
+  await expect(list).toContainText("Start");
+  // The list's keys are its own: Space starts nothing under it.
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+  await expect(screen(page)).toHaveAttribute("data-stage", "start");
+  await page.keyboard.press("Enter");
+  await expect(screen(page)).toHaveAttribute("data-stage", "solving");
+  await attempt(page, 9_000);
+  await expect(
+    part(page, "comp-times").locator("li[data-penalty]"),
+  ).toHaveCount(1);
+  await page.keyboard.press("Shift+Slash");
+  await expect(list).toContainText("DNF on the last solve");
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+  await expect(screen(page)).not.toHaveAttribute("data-inspecting", "true");
+  await page.keyboard.press("Digit2");
+  await expect(screen(page).locator('[data-part="time-said"]')).toHaveText(
+    "Solve: 11.00+",
+  );
+  await page.keyboard.press("KeyD");
+  await expect(screen(page).locator('[data-part="time-said"]')).toHaveText(
+    /^Solve: DNF/,
+  );
+
+  // Abandon by the keyboard: the question has the focus, and Cancel loses nothing.
+  await action(page, "competition-abandon").focus();
+  await page.keyboard.press("Enter");
+  await expect(action(page, "competition-abandon-no")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(part(page, "comp-ask")).toHaveCount(0);
+  await expect(screen(page)).toHaveAttribute("data-stage", "solving");
+});
+
+test("another tab looked at in inspection does not stop it, as nothing does at a table", async ({
+  page,
+}) => {
+  await open(page);
+  await page.keyboard.press("Enter");
+  await expect(part(page, "comp-scramble")).toHaveAttribute(
+    "data-ready",
+    "true",
+  );
+  await page.keyboard.press("Space");
+  await expect(screen(page)).toHaveAttribute("data-inspecting", "true");
+  await page.evaluate(async () => {
+    const look = (hidden: boolean) => {
+      Object.defineProperty(document, "hidden", {
+        value: hidden,
+        configurable: true,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    look(true);
+    await new Promise((done) => setTimeout(done, 300));
+    look(false);
+  });
+  await expect(screen(page)).toHaveAttribute("data-inspecting", "true");
+  // It goes on from where it was: a hold and a release start the solve.
+  await page.waitForTimeout(600);
+  await page.keyboard.down("Space");
+  await expect(screen(page)).toHaveAttribute("data-phase", "ready");
+  await page.keyboard.up("Space");
+  await expect(screen(page)).toHaveAttribute("data-phase", "running");
+});
+
+test("five rounds finished after two show no mean of nothing, and Space leaves", async ({
+  page,
+}) => {
+  await open(page);
+  await page.locator('[data-length="5"]').click();
+  await action(page, "competition-start").click();
+  for (let round = 1; round <= 2; round++) {
+    for (let i = 0; i < 5; i++) await attempt(page, 9000 + i * 1000);
+    await expect(screen(page)).toHaveAttribute("data-stage", "pause");
+    await rested(page);
+    if (round === 1) await action(page, "competition-next").click();
+  }
+  await action(page, "competition-finish").click();
+  await expect(screen(page)).toHaveAttribute("data-stage", "done");
+  await expect(part(page, "comp-averages").locator("li")).toHaveCount(3);
+  await expect(part(page, "comp-mean")).toHaveCount(0);
+  await page.waitForTimeout(600);
+  await page.keyboard.press("Space");
+  await expect(screen(page)).toHaveCount(0);
+});
+
+test("the judge still calls 8 and 12 seconds after a look at another tab", async ({
+  page,
+}) => {
+  await open(page);
+  await page.keyboard.press("Enter");
+  await expect(part(page, "comp-scramble")).toHaveAttribute(
+    "data-ready",
+    "true",
+  );
+  await page.keyboard.press("Space");
+  await expect(screen(page)).toHaveAttribute("data-inspecting", "true");
+  await page.evaluate(async () => {
+    const look = (hidden: boolean) => {
+      Object.defineProperty(document, "hidden", {
+        value: hidden,
+        configurable: true,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    look(true);
+    await new Promise((done) => setTimeout(done, 300));
+    look(false);
+  });
+  // A test build writes the calls down instead of saying them.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          () =>
+            (window as unknown as { cubehausCalls: string[] }).cubehausCalls,
+        ),
+      { timeout: 14_000 },
+    )
+    .toEqual(["en-8", "en-12"]);
+});
+
+test("two quick presses at the end do not run past the results", async ({
+  page,
+}) => {
+  await open(page);
+  await page.locator('[data-length="5"]').click();
+  await action(page, "competition-start").click();
+  for (let i = 0; i < 5; i++) await attempt(page, 9000 + i * 1000);
+  await expect(screen(page)).toHaveAttribute("data-stage", "pause");
+  await rested(page);
+  await action(page, "competition-finish").click();
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(700);
+  await expect(screen(page)).toHaveAttribute("data-stage", "done");
+});
+
+test("the other hand coming down with the round's last stop does not end the pause", async ({
+  page,
+}) => {
+  await open(page);
+  await page.locator('[data-length="5"]').click();
+  await action(page, "competition-start").click();
+  for (let i = 0; i < 4; i++) await attempt(page, 9000 + i * 1000);
+  // Both hands in one turn of the page, so no slow machine comes between them.
+  await page.evaluate(() => {
+    const seen = new MutationObserver(() => {
+      if (!document.querySelector('main[data-stage="pause"]')) return;
+      seen.disconnect();
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          code: "Space",
+          key: " ",
+          bubbles: true,
+        }),
+      );
+    });
+    seen.observe(document.body, { subtree: true, attributes: true });
+  });
+  await attempt(page, 13_000);
+  await expect(screen(page)).toHaveAttribute("data-stage", "pause");
+  // The chance to declare is still there.
+  await page.keyboard.press("Digit2");
+  await expect(part(page, "comp-times").locator("li").last()).toHaveText(
+    /15\.00/,
+  );
+  await goOn(page);
+  await expect(part(page, "comp-place")).toHaveText(/^Round 2/);
+});
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true });
+
+  test("the other thumb landing on Next round just after the last stop does not end the pause", async ({
+    page,
+  }) => {
+    await open(page);
+    await page.locator('[data-length="5"]').click();
+    await action(page, "competition-start").click();
+    for (let i = 0; i < 4; i++) await attempt(page, 9000 + i * 1000);
+    await expect(part(page, "comp-scramble")).toHaveAttribute(
+      "data-ready",
+      "true",
+    );
+    // The attempt's keys carry their own times, as in `attempt`; one thumb stops the clock,
+    // the other taps the plate past the 150 ms in which the timer itself drops it. All in
+    // one turn of the page, so no slow machine comes between them.
+    const between = await page.evaluate(async () => {
+      const host = window as unknown as { compClock?: number };
+      let at = Math.max(performance.now(), host.compClock ?? 0) + 1000;
+      const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+      const send = (on: EventTarget, event: Event) => {
+        Object.defineProperty(event, "timeStamp", { value: at });
+        on.dispatchEvent(event);
+      };
+      const init = { bubbles: true, cancelable: true, composed: true };
+      const touch = (on: Element, type: string, pointerId: number) =>
+        send(
+          on,
+          new PointerEvent(type, {
+            ...init,
+            pointerId,
+            pointerType: "touch",
+            isPrimary: pointerId === 1,
+          }),
+        );
+      for (const [type, after] of [
+        ["keydown", 0],
+        ["keyup", 50],
+        ["keydown", 4600],
+        ["keyup", 400],
+      ] as const) {
+        at += after;
+        send(
+          window,
+          new KeyboardEvent(type, { ...init, code: "Space", key: " " }),
+        );
+      }
+      at += 13_000;
+      const from = performance.now();
+      touch(document.body, "pointerdown", 1);
+      const plate = () =>
+        document.querySelector('[data-action="competition-next"]');
+      while (!plate() && performance.now() - from < 5000) await wait(4);
+      await wait(Math.max(0, 170 - (performance.now() - from)));
+      const next = plate();
+      if (!next) throw new Error("no Next round");
+      at += 170;
+      touch(next, "pointerdown", 2);
+      touch(next, "pointerup", 2);
+      send(next, new MouseEvent("click", { ...init, detail: 1 }));
+      const pressed = performance.now() - from;
+      touch(document.body, "pointerup", 1);
+      host.compClock = at + 1000;
+      return pressed;
+    });
+    expect(between).toBeLessThan(500);
+    await expect(screen(page)).toHaveAttribute("data-stage", "pause");
+    // The chance to declare is still there, and the plate answers after the rest.
+    await page.keyboard.press("Digit2");
+    await expect(part(page, "comp-times").locator("li").last()).toHaveAttribute(
+      "data-penalty",
+      "plus2",
+    );
+    await rested(page);
+    await action(page, "competition-next").click();
+    await expect(part(page, "comp-place")).toHaveText(/^Round 2/);
+  });
 });

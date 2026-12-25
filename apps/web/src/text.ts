@@ -51,7 +51,7 @@ const en = {
   pictureEnlarge: "Enlarge the scramble picture",
   pictureClose: "Close the picture",
   close: "Close",
-  retry: "Retry",
+  retry: "Try again",
   sessions: "Sessions",
   newSession: "New session",
   renameSession: "Rename session",
@@ -259,6 +259,10 @@ const en = {
   },
   spokenRecord: "session best",
   spokenDeleted: "Deleted.",
+  spokenUndone: "Undone.",
+  spokenNoMistake: "No mistake",
+  /** A past solve come to with ↑ ↓: its result, then which one it is. */
+  spokenNo: (result: string, no: number) => `${result}, solve ${no}`,
   /** Said after a picked line or session, which the eye tells by its fill. */
   spokenPicked: "picked",
   noSolve: "No solve yet",
@@ -372,7 +376,7 @@ const en = {
   undoOrder: "Session order",
   undoPenalty: "Change penalty",
   undoComment: "Change comment",
-  undoMark: "Change mark",
+  undoMark: "Change mistake",
   mark: {
     // The mark's one word (owner, 2026-12-14): the solve window's plate before a mark is
     // set, and its name for a screen reader; Today counts them under the plural.
@@ -685,6 +689,9 @@ const en = {
   },
   updateAction: "Update cubehaus",
   updateFailed: "Update failed. You can keep using this version.",
+  unloaded: "Could not open this. Check the connection.",
+  notOpened: "Could not open this.",
+  unloadedAgain: "Try again",
   dbMemory: "Reloading or closing this tab will erase your solves.",
   dbEarlier:
     "Solves from the earlier version are kept apart. Settings › Data can add them.",
@@ -703,6 +710,15 @@ const en = {
     saveFailed: "Backup could not be saved.",
     restoreFile: "Restore at cubehaus.app › Settings › Data.",
     received: (n: number) => `Moved ${n} ${n === 1 ? "solve" : "solves"}`,
+  },
+  /** The computer app's last notice (DesktopEnd.tsx). */
+  desktopEnd: {
+    text: "The computer app is no longer updated. cubehaus goes on at cubehaus.app: save a backup here and open it there.",
+    short: "The computer app is no longer updated.",
+    next: "What now",
+    /** The plate alone, where the sentence has no room beside it. */
+    gone: "No longer updated",
+    close: "Not now",
   },
   safety: {
     copy: "Your solves are kept only in this browser.",
@@ -794,10 +810,10 @@ const en = {
     crossIn: (n: number, colour: string) =>
       `${colour} cross in ${n} ${n === 1 ? "move" : "moves"}`,
     xcrossIn: (n: number, colour: string) =>
-      `${colour} x-cross in ${n} ${n === 1 ? "move" : "moves"}`,
+      `${colour} X-cross in ${n} ${n === 1 ? "move" : "moves"}`,
     crossSolvedOn: (colour: string) => `${colour} cross solved`,
     anyCrossIn: (n: number) => `cross in ${n} ${n === 1 ? "move" : "moves"}`,
-    anyXcrossIn: (n: number) => `x-cross in ${n} ${n === 1 ? "move" : "moves"}`,
+    anyXcrossIn: (n: number) => `X-cross in ${n} ${n === 1 ? "move" : "moves"}`,
     anyCrossSolved: "cross solved",
     choose: "choose the cross",
     edgesOnly: "edges only",
@@ -1023,7 +1039,7 @@ const en = {
       time: "The time",
       scramble: "Scramble",
       list: "Solve list",
-      session: "Session name",
+      session: "Session title",
       algorithms: "Practice",
     },
     /** The hold on the timer's Practice, with a mouse. */
@@ -1037,8 +1053,8 @@ const en = {
         "Your three worst cases, or the next step",
       ],
       ["Swipe an open case ← →", "The next case or the one before"],
-      ["Solve: swipe ← after a case", "Next case"],
-      ["Solve: swipe → after a case", "Missed"],
+      ["From a scramble: swipe ← after a case", "Next case"],
+      ["From a scramble: swipe → after a case", "Missed"],
     ] as readonly (readonly [string, string])[],
   },
   switcher: {
@@ -1333,7 +1349,7 @@ const en = {
     precision: "Final time",
     holdingTop: "Cube top",
     holdingFront: "Cube front",
-    holdingAny: "Any side",
+    holdingAny: "Any",
     cross: "Cross colour",
     thisSession: "This session",
     apart: "Separate for this session",
@@ -1569,7 +1585,7 @@ const ru: Text = {
     unreadShort: "не читается как CFOP",
     names: {
       cross: "крест",
-      xcross: "x-кросс",
+      xcross: "X-кросс",
       pairs: "пары",
       oll: "OLL",
       pll: "PLL",
@@ -1619,7 +1635,7 @@ const ru: Text = {
     back: "Назад к сборке",
     train: {
       cross: "крест",
-      xcross: "x-кросс",
+      xcross: "X-кросс",
       pair: (n?: number) => (n ? `пару ${n}` : "F2L"),
     },
   },
@@ -1711,6 +1727,9 @@ const ru: Text = {
   },
   spokenRecord: "лучшее в сессии",
   spokenDeleted: "Удалено.",
+  spokenUndone: "Отменено.",
+  spokenNoMistake: "Без ошибки",
+  spokenNo: (result, no) => `${result}, сборка ${no}`,
   spokenPicked: "выбрано",
   noSolve: "Сборок ещё нет",
   noEarlier: "Раньше сборок нет",
@@ -1815,7 +1834,7 @@ const ru: Text = {
   undoOrder: "Порядок сессий",
   undoPenalty: "Смена штрафа",
   undoComment: "Смена комментария",
-  undoMark: "Смена отметки",
+  undoMark: "Смена ошибки",
   mark: {
     label: "Ошибка",
     ask: "Ошибка",
@@ -2082,6 +2101,9 @@ const ru: Text = {
   },
   updateAction: "Обновить cubehaus",
   updateFailed: "Не удалось обновить cubehaus. Текущая версия доступна.",
+  unloaded: "Не открылось. Проверьте сеть.",
+  notOpened: "Не открылось.",
+  unloadedAgain: "Ещё раз",
   dbMemory: "При обновлении или закрытии вкладки сборки исчезнут.",
   dbEarlier:
     "Сборки из прежней версии хранятся отдельно. Добавить их можно в Настройках › Данные.",
@@ -2101,6 +2123,13 @@ const ru: Text = {
     restoreFile: "Восстановите на cubehaus.app › Настройки › Данные.",
     received: (n: number) =>
       `${plural(n, "Перенесена", "Перенесены", "Перенесено")} ${n} ${plural(n, "сборка", "сборки", "сборок")}`,
+  },
+  desktopEnd: {
+    text: "Приложение для компьютера больше не обновляется. cubehaus продолжается на cubehaus.app: сохраните копию здесь и откройте её там.",
+    short: "Приложение больше не обновляется.",
+    next: "Что дальше",
+    gone: "Больше не обновляется",
+    close: "Не сейчас",
   },
   safety: {
     copy: "Сборки хранятся только в этом браузере.",
@@ -2186,12 +2215,12 @@ const ru: Text = {
     crossIn: (n: number, colour: string) =>
       `${colour} крест, ${n} ${plural(n, "ход", "хода", "ходов")}`,
     xcrossIn: (n: number, colour: string) =>
-      `${colour} x-кросс, ${n} ${plural(n, "ход", "хода", "ходов")}`,
+      `${colour} X-кросс, ${n} ${plural(n, "ход", "хода", "ходов")}`,
     crossSolvedOn: (colour: string) => `${colour} крест собран`,
     anyCrossIn: (n: number) =>
       `крест, ${n} ${plural(n, "ход", "хода", "ходов")}`,
     anyXcrossIn: (n: number) =>
-      `x-кросс, ${n} ${plural(n, "ход", "хода", "ходов")}`,
+      `X-кросс, ${n} ${plural(n, "ход", "хода", "ходов")}`,
     anyCrossSolved: "крест собран",
     choose: "выбор креста",
     edgesOnly: "только рёбра",
@@ -2302,9 +2331,8 @@ const ru: Text = {
   inspectionCancelled: "Инспекция отменена",
   solveDiscarded: "Сборка отменена",
   tooShort: "Меньше 0.06 с. Попытка не записана.",
-  cubeInterrupted: "Связь с кубиком потеряна. Остановите таймер сами.",
-  cubeEstimated:
-    "Первый или последний ход кубика потерян. Проверьте это время.",
+  cubeInterrupted: "Связь с кубом потеряна. Остановите таймер сами.",
+  cubeEstimated: "Первый или последний ход куба потерян. Проверьте это время.",
   plus2Sum: (raw: string, added: number, result: string) =>
     `+2: ${raw} + ${added} = ${result}`,
   inspectionPenalty: (penalty: "+2" | "DNF", seconds: string) =>
@@ -2326,7 +2354,7 @@ const ru: Text = {
     countFirst: (shown: number, typed: number) =>
       `Скрамблы на экране для ${shown} ${plural(shown, "кубика", "кубиков", "кубиков")}. Нажмите «Показать скрамблы» для ${typed}.`,
     invalidMove: (move: string) => `Недопустимый ход: ${move}`,
-    unsolved: "Решение не собирает кубик",
+    unsolved: "Решение не собирает куб",
     checkFailed: "Не удалось проверить решение. Попробуйте ещё раз.",
   },
   fmcHint: "Введите число ходов, Enter. D: DNF",
@@ -2419,8 +2447,8 @@ const ru: Text = {
         "Три худших случая или следующий шаг",
       ],
       ["Смахните открытый случай ← →", "Следующий случай или предыдущий"],
-      ["Сборка: смахните ← после случая", "Следующий случай"],
-      ["Сборка: смахните → после случая", "Ошибка"],
+      ["Из скрамбла: смахните ← после случая", "Следующий случай"],
+      ["Из скрамбла: смахните → после случая", "Ошибка"],
     ],
   },
   switcher: {
@@ -2696,7 +2724,7 @@ const ru: Text = {
     precision: "Результат",
     holdingTop: "Куб сверху",
     holdingFront: "Куб спереди",
-    holdingAny: "Любая",
+    holdingAny: "Любой",
     cross: "Цвет креста",
     thisSession: "Эта сессия",
     apart: "Отдельно для этой сессии",

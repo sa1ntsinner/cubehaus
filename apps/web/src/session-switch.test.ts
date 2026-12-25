@@ -6,6 +6,7 @@ import {
   findSwitchRows,
   nextEvent,
   normalizeQuery,
+  otherPuzzleIn,
 } from "./session-switch";
 
 const session = (id: string, name: string, event: EventId): Session => ({
@@ -246,4 +247,14 @@ test("a move lists the other sessions of the same puzzle, and a new one by name"
   expect(findMoveRows("two", all, "a", "333").map(({ id }) => id)).toEqual([
     "create",
   ]);
+});
+
+test("a longer session name still speaks of its puzzle, and a session's number does not", () => {
+  expect(otherPuzzleIn("4x4 main")).toBe("444");
+  expect(otherPuzzleIn("Megaminx home")).toBe("minx");
+  expect(otherPuzzleIn("Мой 5×5")).toBe("555");
+  expect(otherPuzzleIn("222")).toBe("222");
+  expect(otherPuzzleIn("444")).toBe("444");
+  for (const name of ["2", "12", "Session 4", "3x3 main", "333", "Main"])
+    expect(otherPuzzleIn(name)).toBeUndefined();
 });

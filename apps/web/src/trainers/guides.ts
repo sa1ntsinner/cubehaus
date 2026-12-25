@@ -75,7 +75,7 @@ const enCube: readonly Block[] = [
   },
   {
     steps: [
-      "Scramble your cube by the scramble, eyes on the screen.",
+      "Scramble your cube, eyes on the screen.",
       "Hold [[Space or the screen|the screen]] and let go: the clock starts at your first look at the cube.",
       "Recognise the case, solve it with the last U turn, and [[press any key or tap|tap]] to stop.",
       "The case comes up with its picture, your algorithm and your usual time for it. [[M marks a wrong algorithm or a miss: it|A wrong algorithm or a miss can be marked: it]] does not count as a success.",
@@ -125,7 +125,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
           {
             href: CUBEFREAK,
             title: "Cubefreak: Cross",
-            note: "Cross planning, looking ahead and the extended cross.",
+            note: "Cross planning, looking ahead and the X-cross.",
           },
         ],
       },
@@ -135,11 +135,11 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
     title: "X-cross",
     blocks: [
       {
-        p: "An x-cross is the cross and one F2L pair solved together. It is planned in inspection and made without a pause. The skill is seeing, before the first move, a pair that the cross moves almost solve.",
+        p: "An X-cross is the cross and one F2L pair solved together. It is planned in inspection and made without a pause. The skill is seeing, before the first move, a pair that the cross moves almost solve.",
       },
       { h: "When it pays" },
       {
-        p: "The shortest x-cross is never shorter than the shortest cross. On most scrambles it costs one or two moves more. One or two moves for a whole pair is a good trade; four or five is not. If no pair comes cheaply, plan a plain cross and the first pair after it.",
+        p: "The shortest X-cross is never shorter than the shortest cross. On most scrambles it costs one or two moves more. One or two moves for a whole pair is a good trade; four or five is not. If no pair comes cheaply, plan a plain cross and the first pair after it.",
       },
       { h: "Choosing the pair" },
       {
@@ -175,7 +175,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
         ],
       },
       {
-        p: "Six moves for the cross, seven for the cross with a pair. The x-cross is not the cross with a move added: it is another route.",
+        p: "Six moves for the cross, seven for the cross with a pair. The X-cross is not the cross with a move added: it is another route.",
       },
       { h: "How to practise" },
       {
@@ -191,7 +191,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
           {
             href: CUBEFREAK,
             title: "Cubefreak: Cross",
-            note: "Cross planning, looking ahead and the extended cross.",
+            note: "Cross planning, looking ahead and the X-cross.",
           },
         ],
       },
@@ -210,7 +210,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
       },
       { h: "Free slots" },
       {
-        p: "One case with other slots still open. An open slot can be borrowed: the pair goes in through it, or a piece waits there. The answer is the base's best with those slots open, and how much it saves over the plain insertion.",
+        p: "One case with other slots still open. An open slot can be borrowed: the pair goes in through it, or a piece waits there. The answer is the fastest way with those slots open, and how much it saves over the plain insertion.",
       },
       { h: "Keyhole" },
       {
@@ -252,7 +252,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
       {
         steps: [
           "One piece: answer the place, then add the orientation.",
-          "Pair: both pieces, with the solver's cross or your own.",
+          "Pair: both pieces, after the shortest cross or your own.",
           "Best pair: decide which pair is quickest after the cross.",
           "After the cross: one short look at the cube, then choose. This is the habit for solves where the pair was not planned.",
         ],
@@ -360,7 +360,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
     title: "More sets on the cube",
     blocks: [
       {
-        p: "Every other set is practised the same way: F2L in each slot, last slot, CMLL, one-handed PLL and OLL, the 2×2's sets, and the last steps of the 4×4 and the 5×5. Choose the set with the plate at the foot. On the 2×2, EG-2 and Anti-CLL have the same cases: learn EG-2's algorithms, or play the CLL ones you know and R2 F2 R2 after them. Anti-CLL is about two turns and 0.2 s longer on average; on S 4 and O 1 it is more than half a second.",
+        p: "Every other set is practised the same way: F2L in each slot, last slot, CMLL, one-handed PLL and OLL, the 2×2's sets, and the last steps of the 4×4 and the 5×5. Choose the set at the foot of the screen. On the 2×2, EG-2 and Anti-CLL have the same cases: learn EG-2's algorithms, or play the CLL ones you know and R2 F2 R2 after them. Anti-CLL is about two turns and 0.2 s longer on average; on S 4 and O 1 it is more than half a second.",
       },
       ...enCube,
     ],
@@ -373,7 +373,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
       },
       {
         steps: [
-          "Scramble your cube by the scramble.",
+          "Scramble your cube.",
           "Inspect as on the timer, then hold and let go: the beat starts on the release, and its first tick is your first turn.",
           "[[Any key or a touch|A touch]] ends the run. The next scramble is already there.",
         ],
@@ -396,7 +396,7 @@ const ruCube: readonly Block[] = [
   },
   {
     steps: [
-      "Запутайте куб по скрамблу, глядя на экран.",
+      "Перемешайте куб, глядя на экран.",
       "Зажмите [[пробел или экран|экран]] и отпустите: время пошло с первого взгляда на куб.",
       "Узнайте случай, соберите его с последним поворотом U и [[нажмите любую клавишу или коснитесь экрана|коснитесь экрана]].",
       "Появятся случай, его картинка, ваш алгоритм и ваше обычное время на нём. [[M отмечает неверный алгоритм или срыв|Неверный алгоритм или срыв можно отметить]]: такая попытка не засчитывается как удачная.",
@@ -446,7 +446,7 @@ const ru: typeof en = {
           {
             href: CUBEFREAK,
             title: "Cubefreak: Cross",
-            note: "Планирование креста, lookahead и расширенный крест (на английском).",
+            note: "Планирование креста, look-ahead и X-кросс (на английском).",
           },
         ],
       },
@@ -460,7 +460,7 @@ const ru: typeof en = {
       },
       { h: "Когда он выгоден" },
       {
-        p: "Кратчайший x-кросс не бывает короче кратчайшего креста. На большинстве скрамблов он длиннее на один-два хода. Один-два хода за целую пару — выгодно, четыре-пять — нет. Если дешёвой пары нет, планируйте обычный крест и первую пару после него.",
+        p: "Кратчайший X-кросс не бывает короче кратчайшего креста. На большинстве скрамблов он длиннее на один-два хода. Один-два хода за целую пару — выгодно, четыре-пять — нет. Если дешёвой пары нет, планируйте обычный крест и первую пару после него.",
       },
       { h: "Выбор пары" },
       {
@@ -479,7 +479,7 @@ const ru: typeof en = {
       {
         example: "free",
         lines: [
-          ["Держите цвет креста внизу и заскрамбльте", ex.free.held],
+          ["Держите цвет креста внизу и перемешайте", ex.free.held],
           ["Крест и задняя правая пара", ex.free.xcross.moves],
         ],
       },
@@ -512,7 +512,7 @@ const ru: typeof en = {
           {
             href: CUBEFREAK,
             title: "Cubefreak: Cross",
-            note: "Планирование креста, lookahead и расширенный крест (на английском).",
+            note: "Планирование креста, look-ahead и X-кросс (на английском).",
           },
         ],
       },
@@ -531,7 +531,7 @@ const ru: typeof en = {
       },
       { h: "Свободные слоты" },
       {
-        p: "Один случай, другие слоты ещё открыты. Открытый слот можно занять: пара входит через него или деталь ждёт там. Ответ — лучший вариант базы с этими слотами и сколько он экономит по сравнению с обычной вставкой.",
+        p: "Один случай, другие слоты ещё открыты. Открытый слот можно занять: пара входит через него или деталь ждёт там. Ответ — самый быстрый способ с этими слотами и сколько он экономит по сравнению с обычной вставкой.",
       },
       { h: "Кейхол" },
       {
@@ -573,7 +573,7 @@ const ru: typeof en = {
       {
         steps: [
           "Одна деталь: назовите место, затем добавьте ориентацию.",
-          "Пара: обе детали, с крестом решателя или со своим.",
+          "Пара: обе детали, после кратчайшего креста или своего.",
           "Лучшая пара: решите, какую пару собрать быстрее всего после креста.",
           "После креста: один короткий взгляд на куб, затем выбор. Это привычка для сборок, где пару не планировали.",
         ],
@@ -681,7 +681,7 @@ const ru: typeof en = {
     title: "Другие наборы на кубе",
     blocks: [
       {
-        p: "Все остальные наборы отрабатываются так же: F2L в каждом слоте, последний слот, CMLL, PLL и OLL одной рукой, наборы 2×2 и последние шаги 4×4 и 5×5. Набор выбирается пластиной внизу. На 2×2 у EG-2 и Anti-CLL одни и те же случаи: можно выучить алгоритмы EG-2 или сыграть знакомый CLL и после него R2 F2 R2. Anti-CLL в среднем длиннее на два хода и на 0,2 с, а на S 4 и O 1 больше чем на полсекунды.",
+        p: "Все остальные наборы отрабатываются так же: F2L в каждом слоте, последний слот, CMLL, PLL и OLL одной рукой, наборы 2×2 и последние шаги 4×4 и 5×5. Набор выбирается внизу экрана. На 2×2 у EG-2 и Anti-CLL одни и те же случаи: можно выучить алгоритмы EG-2 или сыграть знакомый CLL и после него R2 F2 R2. Anti-CLL в среднем длиннее на два хода и на 0,2 с, а на S 4 и O 1 больше чем на полсекунды.",
       },
       ...ruCube,
     ],
@@ -694,7 +694,7 @@ const ru: typeof en = {
       },
       {
         steps: [
-          "Запутайте куб по скрамблу.",
+          "Перемешайте куб.",
           "Проведите инспекцию, как на таймере, потом зажмите и отпустите: метроном начинает с отпускания, его первый щелчок — ваш первый поворот.",
           "[[Любая клавиша или касание заканчивают|Касание заканчивает]] попытку. Следующий скрамбл уже на экране.",
         ],

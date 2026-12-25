@@ -84,6 +84,12 @@ export function Help({
       ref={sheet}
       data-part="keys-help"
       data-no-timer
+      data-level=""
+      // The browser's Back, by input/window-levels.ts.
+      onCancel={(cancel) => {
+        cancel.preventDefault();
+        onClose();
+      }}
       data-kind={gestures ? "gestures" : "keys"}
       open
       aria-labelledby={heading}

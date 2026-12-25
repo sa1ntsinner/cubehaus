@@ -233,7 +233,7 @@ test("the cross and xcross solutions follow the scramble, back and forth", async
   await pickDrill(page, "easy-xcross");
   await choose(sheet(page).locator('[data-action="training-length"]'), "3");
   await closeSheet(page);
-  await expect(line(page)).toContainText("Practice: yellow x-cross in 3 moves");
+  await expect(line(page)).toContainText("Practice: yellow X-cross in 3 moves");
   const xcross = await readyScramble(page);
   expect(solveXCross(xcross, "D")?.length).toBe(3);
   await page.keyboard.press("KeyV");
@@ -244,10 +244,10 @@ test("the cross and xcross solutions follow the scramble, back and forth", async
   await expect(line(page)).toHaveCount(0);
   await readyScramble(page);
   await switchSession(page, "3×3");
-  await expect(line(page)).toContainText("Practice: yellow x-cross in 3 moves");
+  await expect(line(page)).toContainText("Practice: yellow X-cross in 3 moves");
   await expect(scramble(page)).toHaveText(xcross);
   await page.reload();
-  await expect(line(page)).toContainText("Practice: yellow x-cross in 3 moves");
+  await expect(line(page)).toContainText("Practice: yellow X-cross in 3 moves");
 });
 
 test("a search that runs too long ends and leaves the timer working", async ({

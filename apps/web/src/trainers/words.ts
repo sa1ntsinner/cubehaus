@@ -35,6 +35,11 @@ const ruPlural = (n: number, one: string, few: string, many: string) => {
   if (units === 1) return one;
   return units >= 2 && units <= 4 ? few : many;
 };
+/** `3 поворота`, `9 поворотов`, `4.5 поворота`: a rate as it is said. */
+const ruTurns = (rate: string) =>
+  /\D/.test(rate)
+    ? "поворота"
+    : ruPlural(Number(rate), "поворот", "поворота", "поворотов");
 const ruMoves = (n: number) => `${n} ${ruPlural(n, "ход", "хода", "ходов")}`;
 const enMoves = (n: number) => `${n} ${n === 1 ? "move" : "moves"}`;
 
@@ -287,8 +292,6 @@ const en = {
   stop: "Stop",
   scramble: "Scramble",
   loading: "Preparing a scramble…",
-  failed: "The solver did not start. Reload the page.",
-  noStore: "Storage unavailable. Results won’t be saved.",
   cube: (colour: string) =>
     `The cube after the scramble, the ${colour} cross side at the bottom. Drag to turn it.`,
   cubeHidden: "The cube is hidden.",
@@ -417,24 +420,24 @@ const en = {
       worth: "Worth it?",
     } as Record<XLevel, string>,
     levelNames: {
-      free: "Free pair: the best x-cross is as short as the cross",
-      plus1: "The best x-cross takes one move more than the cross",
-      five: "The best x-cross takes five moves or fewer",
-      six: "The best x-cross takes six moves",
-      seven: "The best x-cross takes seven moves",
+      free: "Free pair: the best X-cross is as short as the cross",
+      plus1: "The best X-cross takes one move more than the cross",
+      five: "The best X-cross takes five moves or fewer",
+      six: "The best X-cross takes six moves",
+      seven: "The best X-cross takes seven moves",
       any: "Any scramble",
       worth:
-        "Worth it? Decide in 8 seconds whether an x-cross pays: it does when it is at most two moves longer than the cross",
+        "Worth it? Decide in 8 seconds whether an X-cross pays: it does when it is at most two moves longer than the cross",
     } as Record<XLevel, string>,
     worth: {
       ask: "X-cross or cross first?",
       xcross: "X-cross",
       plus: "Cross + 1",
-      keys: "X x-cross · C cross + 1",
+      keys: "X for the X-cross, C for cross + 1",
       right: (x: number, cross: number) =>
-        `Right. The shortest x-cross takes ${enMoves(x)}, the cross ${enMoves(cross)}.`,
+        `Right. The shortest X-cross takes ${enMoves(x)}, the cross ${enMoves(cross)}.`,
       wrong: (x: number, cross: number) =>
-        `Not this one. The shortest x-cross takes ${enMoves(x)}, the cross ${enMoves(cross)}.`,
+        `Not this one. The shortest X-cross takes ${enMoves(x)}, the cross ${enMoves(cross)}.`,
     },
     /** The level on its plate: a length says what it counts. */
     levelWord: (id: XLevel) =>
@@ -472,10 +475,10 @@ const en = {
         ? `The cross is not solved: its four edges are together, and ${turn === 2 ? "D2" : turn === 1 ? "D" : "D'"} lines them up with the centres.`
         : `The cross is not solved: ${edges} of 4 cross edges are in place.`,
     crossOnly: (n: number, best: number) =>
-      `The cross is solved in ${enMoves(n)}, without a pair. The shortest x-cross takes ${best}.`,
+      `The cross is solved in ${enMoves(n)}, without a pair. The shortest X-cross takes ${best}.`,
     solved: (pair: string, n: number, own: number, best: number) =>
       n <= best
-        ? `Cross and the ${pair} in ${enMoves(n)}: the shortest x-cross.`
+        ? `Cross and the ${pair} in ${enMoves(n)}: the shortest X-cross.`
         : n <= own
           ? `Cross and the ${pair} in ${enMoves(n)}: the shortest for this pair. Another pair takes ${best}.`
           : `Cross and the ${pair} in ${enMoves(n)}. The shortest for this pair takes ${own}${best < own ? `, for another pair ${best}` : ""}.`,
@@ -488,7 +491,7 @@ const en = {
     anyFront: "Any",
     xcrossRow: (slot: string) => `X-cross ${slot}`,
     rowName: (kind: string, count: number) => `${kind}, ${enMoves(count)}`,
-    best: (n: number) => `Shortest x-cross: ${enMoves(n)}`,
+    best: (n: number) => `Shortest X-cross: ${enMoves(n)}`,
   },
   p: {
     level: "Level",
@@ -635,7 +638,7 @@ const ru: TrainerWords = {
   tabShort: { slow: "Темп" } as Partial<Record<TrainerId, string>>,
   names: {
     cross: "Планирование креста и сборка не глядя",
-    xcross: "Планирование x-кросса",
+    xcross: "Планирование X-кросса",
     pair: "Слежение за первой парой",
     f2l: "F2L: порядок пар, свободные слоты, кейхол и случаи",
     pll: "Узнавание PLL, тренировка на кубе и тайм-атака",
@@ -649,7 +652,7 @@ const ru: TrainerWords = {
     recognise: "Назвать случай",
     cube: "Из скрамбла",
     attack: "Тайм-атака",
-    predict: "Угадать PLL",
+    predict: "Предсказать PLL",
   },
   predict: {
     ask: "Углы после него?",
@@ -838,8 +841,6 @@ const ru: TrainerWords = {
   stop: "Стоп",
   scramble: "Скрамбл",
   loading: "Готовим скрамбл…",
-  failed: "Решатель не запустился. Перезагрузите страницу.",
-  noStore: "Хранилище недоступно. Результаты не сохраняются.",
   cube: (colour: string) =>
     `Куб после скрамбла, сторона креста (${colour}) внизу. Чтобы повернуть, потяните.`,
   cubeHidden: "Куб скрыт.",
@@ -938,7 +939,7 @@ const ru: TrainerWords = {
     atRate: (rate: string, median: number, best: number) =>
       `${rate} TPS · медиана ${median} · лучшее ${best}`,
     heard: (ticks: number, rate: string, time: string) =>
-      `${ticks} ${ruPlural(ticks, "щелчок", "щелчка", "щелчков")} на ${rate} поворота в секунду, ${time} с`,
+      `${ticks} ${ruPlural(ticks, "щелчок", "щелчка", "щелчков")} на ${rate} ${ruTurns(rate)} в секунду, ${time} с`,
     press: "Нажмите пробел",
     hold: "Зажмите пробел и отпустите",
     letGo: "Отпустите",
@@ -955,24 +956,24 @@ const ru: TrainerWords = {
       worth: "Стоит ли?",
     },
     levelNames: {
-      free: "Пара даром: лучший x-кросс не длиннее креста",
-      plus1: "Лучший x-кросс на один ход длиннее креста",
-      five: "Лучший x-кросс — не больше пяти ходов",
-      six: "Лучший x-кросс — шесть ходов",
-      seven: "Лучший x-кросс — семь ходов",
+      free: "Пара даром: лучший X-кросс не длиннее креста",
+      plus1: "Лучший X-кросс на один ход длиннее креста",
+      five: "Лучший X-кросс — не больше пяти ходов",
+      six: "Лучший X-кросс — шесть ходов",
+      seven: "Лучший X-кросс — семь ходов",
       any: "Любой скрамбл",
       worth:
-        "Стоит ли? За 8 секунд решить, окупается ли x-кросс: да, если он не больше чем на два хода длиннее креста",
+        "Стоит ли? За 8 секунд решить, окупается ли X-кросс: да, если он не больше чем на два хода длиннее креста",
     },
     worth: {
       ask: "X-кросс или крест и пара отдельно?",
       xcross: "X-кросс",
       plus: "Крест + 1",
-      keys: "X — x-кросс · C — крест + 1",
+      keys: "Клавиша X: X-кросс, клавиша C: крест + 1",
       right: (x: number, cross: number) =>
-        `Верно. Кратчайший x-кросс — ${ruMoves(x)}, крест — ${ruMoves(cross)}.`,
+        `Верно. Кратчайший X-кросс — ${ruMoves(x)}, крест — ${ruMoves(cross)}.`,
       wrong: (x: number, cross: number) =>
-        `Не в этот раз. Кратчайший x-кросс — ${ruMoves(x)}, крест — ${ruMoves(cross)}.`,
+        `Не в этот раз. Кратчайший X-кросс — ${ruMoves(x)}, крест — ${ruMoves(cross)}.`,
     },
     levelWord: (id: XLevel) =>
       ({
@@ -1009,10 +1010,10 @@ const ru: TrainerWords = {
         ? `Крест не собран: все четыре ребра стоят вместе, и ${turn === 2 ? "D2" : turn === 1 ? "D" : "D'"} совместит их с центрами.`
         : `Крест не собран: на месте ${edges} из 4 рёбер креста.`,
     crossOnly: (n: number, best: number) =>
-      `Крест собран за ${ruMoves(n)}, пары нет. Кратчайший x-кросс — ${best}.`,
+      `Крест собран за ${ruMoves(n)}, пары нет. Кратчайший X-кросс — ${best}.`,
     solved: (pair: string, n: number, own: number, best: number) =>
       n <= best
-        ? `Крест и ${pair} за ${ruMoves(n)}: это кратчайший x-кросс.`
+        ? `Крест и ${pair} за ${ruMoves(n)}: это кратчайший X-кросс.`
         : n <= own
           ? `Крест и ${pair} за ${ruMoves(n)}: для этой пары короче нельзя. С другой парой — ${best}.`
           : `Крест и ${pair} за ${ruMoves(n)}. Кратчайшее решение для этой пары — ${own}${best < own ? `, для другой — ${best}` : ""}.`,
@@ -1024,7 +1025,7 @@ const ru: TrainerWords = {
     anyFront: "Любой",
     xcrossRow: (slot: string) => `X-кросс ${slot}`,
     rowName: (kind: string, count: number) => `${kind}, ${ruMoves(count)}`,
-    best: (n: number) => `Кратчайший x-кросс: ${ruMoves(n)}`,
+    best: (n: number) => `Кратчайший X-кросс: ${ruMoves(n)}`,
   },
   p: {
     level: "Уровень",

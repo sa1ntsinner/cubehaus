@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { AppState } from "../app-state";
 import { backupFileName, exportFileName, handOff } from "../backup-file";
+import { desktopEnd } from "../desktop-end";
 import type { ImportPreview } from "../import";
 import type { Text } from "../text";
 
@@ -44,7 +45,10 @@ export function useDataFiles(
     try {
       // The phone's share sheet shows where the file went; Downloads is said.
       const writing = handOff(backupFileName(), await app.exportBackup());
-      if ((await writing) === "downloads") say("backup", t.savedToDownloads);
+      if ((await writing) === "downloads") {
+        desktopEnd.saved();
+        say("backup", t.savedToDownloads);
+      }
     } catch {
       say("backup", t.backupFailed);
     } finally {

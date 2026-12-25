@@ -14,10 +14,15 @@ import {
 } from "react";
 import type { GanOptions } from "../hardware/gan-cube";
 import { type CubeReading, connectCube } from "../hardware/smart-cube";
+import { quietAfterStop, REST_MS } from "../input/attempt";
 import { strayControl } from "../input/focus-intent";
+import { leaves } from "../input/keyboard";
 import { timerCube } from "../input/smart-cube";
+import { ScreenKeys } from "../keys/KeyLines";
+import { actionKey, type Keymap, keysFor } from "../keys/keymap";
 import { inPhoneApp } from "../phone-app";
 import { Moves } from "../screens/Timer";
+import type { Text } from "../text";
 import "./behavior.css";
 import { Breakdown } from "./Breakdown";
 import type { Draft, roomMemory } from "./recovery";
@@ -72,7 +77,9 @@ export function useReadings(
 ) {
   const gone = useRef(lost);
   gone.current = lost;
-  useEffect(() => {
+  // With the screen's commit: a press right after the scramble came would otherwise start a
+  // link that the leaving of the empty scramble then lets go, and "Connecting…" would stay.
+  useLayoutEffect(() => {
     const current = link.current;
     if (current?.device && !idle) {
       current.receive = receive;
@@ -97,7 +104,10 @@ export function useReadings(
   }, [scramble, link, receive, idle]);
 }
 
-/** The clock by hand: Space, or a press on what it is given to (`input`). */
+/**
+ * The clock by hand: Space, or a press on what it is given to (`input`), starts it. As on
+ * the timer, any key and a touch anywhere stop it.
+ */
 export function useHandClock(
   manual: boolean,
   holdMs: number,
@@ -145,16 +155,23 @@ export function useHandClock(
   useLayoutEffect(() => {
     if (!manual) return;
     function press(event: KeyboardEvent) {
+      // Any key stops, as on the timer, a palm's Ctrl or Cmd and whatever is held with it
+      // too. Quit and Close Window stop it and go on; Escape leaves no running clock.
+      if (machine.current.phase === "running") {
+        if (event.key === "Escape") return;
+        if (!leaves(event)) event.preventDefault();
+        if (!event.repeat) input({ type: "press", at: event.timeStamp });
+        return;
+      }
       if (
-        event.code !== "Space" ||
         event.altKey ||
         event.metaKey ||
         event.ctrlKey ||
-        event.defaultPrevented
+        event.defaultPrevented ||
+        event.code !== "Space"
       )
         return;
       if (
-        machine.current.phase !== "running" &&
         event.target instanceof HTMLElement &&
         event.target.closest("button:not([data-clock]),a,input,select") &&
         !strayControl(event.target)
@@ -171,10 +188,26 @@ export function useHandClock(
       input({ type: "release", at: e.timeStamp });
     };
     const cancel = (e: Event) => input({ type: "blur", at: e.timeStamp });
+    const touch = (e: PointerEvent) => {
+      if (machine.current.phase !== "running") return;
+      e.preventDefault();
+      e.stopPropagation();
+      quietAfterStop(e);
+      input({ type: "press", at: e.timeStamp });
+    };
+    // Android sends a menu half a second into a hold, and would end the hold with it.
+    const menu = (e: Event) => {
+      if ((e.target as Element | null)?.closest?.("[data-clock]"))
+        e.preventDefault();
+    };
+    window.addEventListener("contextmenu", menu);
+    window.addEventListener("pointerdown", touch, true);
     window.addEventListener("keydown", press);
     window.addEventListener("keyup", release);
     window.addEventListener("blur", cancel);
     return () => {
+      window.removeEventListener("contextmenu", menu);
+      window.removeEventListener("pointerdown", touch, true);
       window.removeEventListener("keydown", press);
       window.removeEventListener("keyup", release);
       window.removeEventListener("blur", cancel);
@@ -196,7 +229,11 @@ export function Attempt({
   submit,
   busy,
   holdMs,
+  words,
+  keymap,
 }: {
+  words: Text;
+  keymap: Keymap;
   link: ReturnType<typeof useRoomCube>;
   expiresAt: number;
   memory: ReturnType<typeof roomMemory>;
@@ -212,8 +249,10 @@ export function Attempt({
 }) {
   const [restored] = useState(() => memory.read(id, seat, round));
   const [result, setResult] = useState<Draft | undefined>(restored);
+  const stoppedAt = useRef(Number.NEGATIVE_INFINITY);
   const stop = useCallback(
     (value: Draft) => {
+      stoppedAt.current = performance.now();
       memory.save(id, seat, round, value, expiresAt);
       setResult(value);
     },
@@ -246,6 +285,66 @@ export function Attempt({
     holdMs,
     useCallback((ms: number) => stop({ ms }), [stop]),
   );
+  const toggle = () => {
+    if (!result) return;
+    memory.save(id, seat, round, { ...result, penalty: !penalty }, expiresAt);
+    setPenalty(!penalty);
+  };
+  const send = () => {
+    if (!result) return;
+    submit({
+      ...(result.moves ? { moves: result.moves } : {}),
+      rawMs: result.ms,
+      penalty,
+      ms: result.ms + (penalty ? 2000 : 0),
+    });
+  };
+  const dnf = () => {
+    if (confirm(ru ? "Записать DNF?" : "Record DNF?")) submit({ ms: 0 });
+  };
+  // The result by the keys, as on the timer: 2, D, and Enter for the one main button.
+  const keys = useRef<(event: KeyboardEvent) => void>(() => {});
+  keys.current = (event) => {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+    if (event.defaultPrevented || busy || running !== undefined) return;
+    // The cube is being turned: a key brushed then must not stop it with a question.
+    if (phase === "running") return;
+    const on = event.target instanceof HTMLElement ? event.target : null;
+    if (on?.closest("input, select, dialog")) return;
+    const control = on?.closest("button, a, summary") && !strayControl(on);
+    if (performance.now() - stoppedAt.current < REST_MS) {
+      if (!control) event.preventDefault();
+      return;
+    }
+    if (actionKey(keymap, "solve.dnf", event)) dnf();
+    else if (!result || control) return;
+    else if (actionKey(keymap, "solve.plus2", event)) toggle();
+    else if (event.key === "Enter") send();
+    // Nothing for Space to do: least of all to scroll the page.
+    else if (event.code !== "Space") return;
+    event.preventDefault();
+  };
+  useLayoutEffect(() => {
+    const down = (event: KeyboardEvent) => keys.current(event);
+    window.addEventListener("keydown", down);
+    return () => window.removeEventListener("keydown", down);
+  }, []);
+  const lines = [
+    ...(smart
+      ? []
+      : [
+          {
+            id: "room.time",
+            title: ru
+              ? "Зажмите и отпустите, чтобы начать. Остановит любая клавиша"
+              : "Hold and let go to start, any key to stop",
+            keys: ["Space"],
+          },
+        ]),
+    { id: "room.plus2", title: "+2", keys: keysFor(keymap, "solve.plus2") },
+    { id: "room.dnf", title: "DNF", keys: keysFor(keymap, "solve.dnf") },
+    { id: "room.send", title: ru ? "Отправить" : "Submit", keys: ["Enter"] },
+  ];
   const labels = {
     asking: ru ? "Подключение…" : "Connecting…",
     invalid: ru ? "Проверьте подключение куба" : "Check cube connection",
@@ -256,12 +355,17 @@ export function Attempt({
         ? "Следующий ход"
         : "Next turn"
       : ru
-        ? "Вне скрамбла. Вернитесь к предыдущей позиции или соберите куб."
+        ? "Не по скрамблу. Верните последний ход или соберите куб."
         : "Off track. Undo the last turn or solve the cube.",
     done: "",
   };
   return (
     <section data-part="room-attempt" data-phase={phase ?? clock.phase}>
+      <ScreenKeys
+        lines={lines}
+        words={words}
+        closeLabel={ru ? "Собирать вместе" : "Solve together"}
+      />
       <p data-scramble="">
         <Moves line={scramble} event="333" upto={null} />
       </p>
@@ -284,32 +388,11 @@ export function Attempt({
             disabled={busy}
             aria-pressed={penalty}
             data-look="toggle"
-            onClick={() => {
-              memory.save(
-                id,
-                seat,
-                round,
-                { ...result, penalty: !penalty },
-                expiresAt,
-              );
-              setPenalty(!penalty);
-            }}
+            onClick={toggle}
           >
             +2
           </button>
-          <button
-            type="button"
-            data-primary=""
-            disabled={busy}
-            onClick={() =>
-              submit({
-                ...(result.moves ? { moves: result.moves } : {}),
-                rawMs: result.ms,
-                penalty,
-                ms: result.ms + (penalty ? 2000 : 0),
-              })
-            }
-          >
+          <button type="button" data-primary="" disabled={busy} onClick={send}>
             {ru ? "Отправить" : "Submit"}
           </button>
           {result.moves && result.offsets && (
@@ -337,6 +420,11 @@ export function Attempt({
                 if (e.isPrimary) input({ type: "release", at: e.timeStamp });
               }}
               onPointerCancel={(e) => input({ type: "blur", at: e.timeStamp })}
+              onClick={(e) => {
+                // A press with no pointer: Enter, or a screen reader's own.
+                if (e.detail === 0)
+                  input({ type: "activate", at: e.timeStamp });
+              }}
             >
               {running !== undefined ? (
                 <Ticking since={running} shows="hundredths" />
@@ -401,21 +489,14 @@ export function Attempt({
             ) : smart ? (
               <p>
                 {ru
-                  ? "Нужен браузер с Web Bluetooth"
-                  : "Web Bluetooth required"}
+                  ? "В этом браузере нет Bluetooth"
+                  : "This browser has no Bluetooth"}
               </p>
             ) : null)}
         </>
       )}
       {running === undefined && (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => {
-            if (confirm(ru ? "Записать DNF?" : "Record DNF?"))
-              submit({ ms: 0 });
-          }}
-        >
+        <button type="button" disabled={busy} onClick={dnf}>
           DNF
         </button>
       )}

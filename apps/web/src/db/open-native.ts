@@ -8,12 +8,7 @@ import {
   mergeLegacy,
   readLegacyCopy,
 } from "./desktop-handoff";
-import {
-  createNativeBackups,
-  createNativeDb,
-  createNativeUpdates,
-  LAST_CHANGE_SQL,
-} from "./native";
+import { createNativeBackups, createNativeDb, LAST_CHANGE_SQL } from "./native";
 import { nativeSync } from "./native-sync";
 import type { SettledDbState } from "./open";
 import type { PendingJournal } from "./pending";
@@ -108,7 +103,6 @@ export async function openNative(
       sync,
       ...services,
       backups,
-      updates: createNativeUpdates(call),
       ...(handoff ? { handoff } : {}),
       ...(handoff === "needs-recovery"
         ? { mergeEarlier: () => mergeLegacy(webviewHistory, native) }

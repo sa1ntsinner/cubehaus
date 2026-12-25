@@ -295,8 +295,8 @@ export function findSettings(
   add(
     "data",
     "activity",
-    words.language === "ru" ? "Учитывать активность" : "Track activity",
-    "история активности history tracking privacy",
+    words.language === "ru" ? "Записывать занятия" : "Record practice",
+    "история активности учитывать активность activity history tracking privacy",
   );
   add(
     "data",

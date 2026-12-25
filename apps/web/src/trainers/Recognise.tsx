@@ -30,12 +30,15 @@ import {
 } from "react";
 import { groupName } from "../catalogue";
 import { strayControl } from "../input/focus-intent";
+import { ScreenKeys } from "../keys/KeyLines";
 import { openRoute } from "../navigation";
 import { CaseDiagram } from "../scramble/TrainingDiagrams";
 import { Choice } from "../screens/Choice";
 import { Segmented } from "../screens/Segmented";
+import { texts } from "../text";
 import { exercisePair } from "./exercise";
 import { ollGroupMarks } from "./group-pictures";
+import { exerciseKeys } from "./keys";
 import { LookBoard } from "./LookBoard";
 import { groupFigures, LOG, lookAttempt, lookGroup, lookPick } from "./log";
 import {
@@ -608,6 +611,7 @@ export function Recognise({
     />
   );
   const path = inGroup && result && !result.right ? pathOf(shown.view) : null;
+  const language = view.settings.language === "ru" ? "ru" : "en";
   return (
     <section
       data-part="tr-task"
@@ -617,6 +621,15 @@ export function Recognise({
       data-phase={result ? (result.right ? "right" : "wrong") : "ask"}
       data-test-answer={TEST ? shown.c.label : undefined}
     >
+      <ScreenKeys
+        lines={exerciseKeys(
+          near ? "near" : set === "pll" ? "pllAll" : "ollAll",
+          language,
+          shown.options.length,
+        )}
+        words={texts[language]}
+        closeLabel={t.title}
+      />
       <div data-part="tr-look" data-path={path ? "" : undefined}>
         <SideView view={shown.view} faces={faces} label={t.look.view} />
         {near && result && !result.right ? (

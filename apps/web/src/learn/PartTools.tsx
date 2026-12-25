@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState } from "react";
+import { asksForKeys } from "../keys/KeyLines";
 import { goBack } from "../navigation";
 import type { Text } from "../text";
 import { Glyph } from "./Glyph";
@@ -49,7 +50,7 @@ export function usePartKeys(words: Text, t: LearnWords) {
   useLayoutEffect(() => {
     function key(event: KeyboardEvent) {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey) return;
-      if (event.key === "?") {
+      if (asksForKeys(event)) {
         event.preventDefault();
         setOpen((was) => !was);
         return;

@@ -27,7 +27,10 @@ function field(target: EventTarget | null): target is HTMLElement {
 function panel(target: EventTarget | null): HTMLElement | null {
   const element = target as Element | null;
   return typeof element?.closest === "function"
-    ? element.closest<HTMLElement>('[role="dialog"]:not(dialog)')
+    ? element.closest<HTMLElement>(
+        // One marked as a level is input/window-levels.ts's.
+        '[role="dialog"]:not(dialog):not([data-level])',
+      )
     : null;
 }
 

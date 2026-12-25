@@ -27,7 +27,12 @@ import type { AccountClient } from "../account/client";
 import { accountWords } from "../account/words";
 import { ActivityRows } from "../activity/ActivityRows";
 import type { AppState, AppView } from "../app-state";
-import type { BackupMeta, NativeBackups } from "../db/native";
+import { DesktopEndRow } from "../DesktopEnd";
+import {
+  type BackupMeta,
+  inDesktopApp,
+  type NativeBackups,
+} from "../db/native";
 import { HardwareRows } from "../hardware/HardwareRows";
 import { setTimerButton, useTimerButton } from "../input/activation";
 import {
@@ -42,6 +47,7 @@ import {
 import { goBack, replaceRoute } from "../navigation";
 import type { HostPad } from "../pad/host";
 import { PairingRows } from "../pad/PairingRows";
+import { readyLazy } from "../ready-lazy";
 import type { SocialClient } from "../social/client";
 import { socialWords } from "../social/words";
 import { PHONE_APP_BETA, PHONE_APP_URL, supportLinks } from "../support-config";
@@ -107,12 +113,12 @@ import { ThemeEditor } from "./ThemeEditor";
 import { WayBack } from "./WayBack";
 import { isWide, watchWide } from "./wide";
 
-const GestureHelp = lazy(() =>
-  import("../keys/Help").then(({ Help }) => ({ default: Help })),
-);
-const Welcome = lazy(() =>
-  import("./Welcome").then(({ Welcome }) => ({ default: Welcome })),
-);
+const GestureHelp = readyLazy(() =>
+  import("../keys/Help").then((m) => m.Help),
+).Component;
+const Welcome = readyLazy(() =>
+  import("./Welcome").then((m) => m.Welcome),
+).Component;
 // Every 0.10 s, and 0.55 s, the plan's third named hold.
 const holdChoices = [0, 100, 200, 300, 400, 500, 550, 600, 700, 800, 900, 1000];
 
@@ -953,19 +959,25 @@ export function Settings({
     view.dbState?.kind === "persistent" && !!view.dbState.mergeEarlier;
   // Which export row was pressed: both say what happened as `export`.
   const [exportedFrom, setExportedFrom] = useState<"cstimer" | "csv">("csv");
+  // The backup saved from About, beside the computer app's last words.
+  const [endSaved, setEndSaved] = useState(false);
   /**
    * What a row's file action came to, and the chosen file's preview, as a line of the
    * list directly under that row (`data-from`), not at the list's foot.
    */
   const under = (control: DataControl, own = true) => (
     <>
-      {own && files.message?.from === control && files.message.text && (
-        <li data-part="data-under">
-          <p data-part="data-result" data-from={control} role="status">
-            {files.message.text}
-          </p>
-        </li>
-      )}
+      {/* While a chosen file is written, its own button says so, where the finger is. */}
+      {own &&
+        files.message?.from === control &&
+        files.message.text &&
+        !(files.pending && busy) && (
+          <li data-part="data-under">
+            <p data-part="data-result" data-from={control} role="status">
+              {files.message.text}
+            </p>
+          </li>
+        )}
       {control === "import" && !files.pending && files.lastImport && (
         <li data-part="data-under">
           <UndoImport
@@ -1416,6 +1428,20 @@ export function Settings({
     <>
       <Group id="about" part="data">
         <AboutRows words={t} />
+        {inDesktopApp() && (
+          <DesktopEndRow
+            app={app}
+            words={words}
+            onSaved={() => setEndSaved(true)}
+          />
+        )}
+        {endSaved && (
+          <li data-part="data-under">
+            <p data-part="data-result" role="status">
+              {t.savedToDownloads}
+            </p>
+          </li>
+        )}
       </Group>
       <SupportRows words={t} />
     </>

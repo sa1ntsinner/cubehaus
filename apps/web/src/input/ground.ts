@@ -56,3 +56,20 @@ export function onGround(pointer: PointerEvent, ground: string): boolean {
   }
   return !besideControl(page, pointer.clientX, pointer.clientY);
 }
+
+/** This far over and under the time a finger still means the time. */
+const ROW_PX = 16;
+
+/**
+ * Whether a finger on the stage is on the time's row, by where the time stands at rest: one
+ * still springing back from a swipe is up to 80 px from there, and the next swipe begins
+ * where the time belongs, not where it is drawn. The stage is the time's offset parent.
+ */
+export function onTimeRow(
+  stage: Pick<HTMLElement, "getBoundingClientRect">,
+  time: Pick<HTMLElement, "offsetTop" | "offsetHeight">,
+  y: number,
+): boolean {
+  const top = stage.getBoundingClientRect().top + time.offsetTop;
+  return y >= top - ROW_PX && y <= top + time.offsetHeight + ROW_PX;
+}

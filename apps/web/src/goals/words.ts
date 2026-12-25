@@ -79,7 +79,7 @@ const en = {
       ? `All done · ${Math.floor(minutes / 60)} h ${minutes % 60} min of practice`
       : `All done · ${minutes} min of practice`,
   restToday: "Rest day",
-  nothingToday: "No tasks today",
+  nothingToday: "No goals today",
   start: "Start",
   startTip: (name: string) => `${name} · Enter`,
   // The goal that leads the day: what is left of it, and the plate that goes on with it.
@@ -96,7 +96,7 @@ const en = {
     puzzle ? `${puzzle} solving time` : "Solving time",
   inMinutes: "In minutes",
   inMinutesTip:
-    "Count the minutes spent on this screen, from the activity record",
+    "Count the minutes spent on this screen, from the practice record",
   /** What the plate names, where it is not the goal's own name. */
   goOnKinds: {} as Partial<Record<GoalKind, string>>,
   goOnDrill: (set: string) => `${set} practice`,
@@ -105,8 +105,8 @@ const en = {
   /** The way back to Today from the work a goal opened, with the goal's count. */
   goalBack: (name: string, done: number, target: number) =>
     `${name}: ${done} of ${target}. Back to Today`,
-  recordOff: "Activity tracking is off",
-  recordOffTip: "Settings › Data › Track activity",
+  recordOff: "Practice is not recorded",
+  recordOffTip: "Settings › Data › Record practice",
   // Adding and editing.
   add: "Add",
   addTitle: "Add a goal",
@@ -151,7 +151,7 @@ const en = {
   dayKept: "plan complete",
   dayRest: "rest day",
   dayPart: (done: number, all: number) => `${done} of ${all} done`,
-  dayNone: "no tasks completed",
+  dayNone: "no goals done",
   historyLabel: (kept: number, part: number, rest: number) =>
     `Last weeks: ${kept} days all done, ${part} partly, ${rest} rest days.`,
   starterNames: {
@@ -253,7 +253,7 @@ const ru: TodayWords = {
   solvingTime: (puzzle: string | null) =>
     puzzle ? `Время сборок ${puzzle}` : "Время сборок",
   inMinutes: "В минутах",
-  inMinutesTip: "Считать минуты на этом экране по записи активности",
+  inMinutesTip: "Считать минуты на этом экране по истории занятий",
   goOnKinds: {
     cross: "крест",
     "cross-pair": "крест + пару",
@@ -270,8 +270,8 @@ const ru: TodayWords = {
   chooseExercise: "Выбрать упражнение",
   goalBack: (name: string, done: number, target: number) =>
     `${name}: ${done} из ${target}. Назад к «Сегодня»`,
-  recordOff: "Учёт активности выключен",
-  recordOffTip: "Настройки › Данные › Учитывать активность",
+  recordOff: "Занятия не записываются",
+  recordOffTip: "Настройки › Данные › Записывать занятия",
   add: "Добавить",
   addTitle: "Новая задача",
   howMany: "Сколько",

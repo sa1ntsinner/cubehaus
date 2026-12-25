@@ -1,5 +1,11 @@
 import { expect, test } from "vitest";
-import { effectiveMs, inspectionPenalty, nextPlus2, penaltyOf } from "./index";
+import {
+  afterPenaltyKey,
+  effectiveMs,
+  inspectionPenalty,
+  nextPlus2,
+  penaltyOf,
+} from "./index";
 
 test.each([
   [null, 0, false],
@@ -33,4 +39,15 @@ test("A4e A6i: the hand +2 toggles on top of the inspection penalty", () => {
   expect(nextPlus2({ inspectionMs: 15800, plus2: 2 })).toBe(1);
   expect(nextPlus2({ inspectionMs: 15800, plus2: 0 })).toBe(2);
   expect(nextPlus2({ inspectionMs: 17000, plus2: 0 })).toBe(1);
+});
+
+test("a penalty key: DNF on and off over the +2 under it, and +2 on a DNF is a +2", () => {
+  const plain = { inspectionMs: null, plus2: 0, dnf: false };
+  expect(afterPenaltyKey(plain, "plus2")).toEqual({ plus2: 1, dnf: false });
+  const dnf = { ...plain, ...afterPenaltyKey(plain, "dnf") };
+  expect(dnf).toMatchObject({ plus2: 0, dnf: true });
+  expect(afterPenaltyKey(dnf, "plus2")).toEqual({ plus2: 1, dnf: false });
+  const both = { inspectionMs: 15800, plus2: 1, dnf: true };
+  expect(afterPenaltyKey(both, "plus2")).toEqual({ plus2: 1, dnf: false });
+  expect(afterPenaltyKey(both, "dnf")).toEqual({ plus2: 1, dnf: false });
 });

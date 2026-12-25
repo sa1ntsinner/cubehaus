@@ -259,6 +259,11 @@ test("a lesson taken up again shows what went right as done, and goes on with wh
   const skipped = part(page, "run-progress").locator("i[data-skipped]");
   await answer(page);
   await expect(bars.nth(1)).toHaveAttribute("data-now", "");
+  // The one in hand is seen, not only known to the page.
+  const [now, next] = await bars.evaluateAll((all) =>
+    all.slice(1, 3).map((bar) => getComputedStyle(bar).backgroundColor),
+  );
+  expect(now).not.toBe(next);
   await answer(page);
   await expect(bars.nth(2)).toHaveAttribute("data-now", "");
   await page.goBack();

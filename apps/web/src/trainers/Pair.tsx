@@ -15,6 +15,7 @@ import { strayControl } from "../input/focus-intent";
 import { Choice } from "../screens/Choice";
 import { readTyped } from "./fronts";
 import { LOG, pairAttempt } from "./log";
+import { NoPlan } from "./NoPlan";
 import { type Placed, PlacePicker } from "./PlacePicker";
 import { Player } from "./Player";
 import { Foot, giveKeysBack, Room, usePhone, useSideways } from "./Round";
@@ -275,7 +276,16 @@ export function Pair({ app, view, t }: TrainerProps) {
     [onScreen],
   );
 
-  if (failed) return <p data-part="tr-note">{t.failed}</p>;
+  if (failed)
+    return (
+      <NoPlan
+        language={view.settings.language}
+        again={() => {
+          setFailed(false);
+          setRound((n) => n + 1);
+        }}
+      />
+    );
   if (!onScreen || !tracked || level === null || look === null)
     return (
       <section data-part="tr-task" data-trainer="pair" data-phase="loading">
@@ -458,6 +468,7 @@ export function Pair({ app, view, t }: TrainerProps) {
       data-trainer="pair"
       data-phase={loading ? "loading" : done ? "revealed" : "plan"}
       data-level={level}
+      data-looking={seen === "showing" || undefined}
       aria-busy={loading || undefined}
       data-test-answer={
         TEST && !loading

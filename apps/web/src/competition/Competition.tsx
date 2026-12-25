@@ -16,6 +16,7 @@ import {
 } from "@cubehaus/timer";
 import {
   type CSSProperties,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -24,11 +25,13 @@ import {
 import type { AppView, createAppState } from "../app-state";
 import { browserCallOutputs, type CallOutputs, createCaller } from "../calls";
 import { haptic } from "../feel/haptics";
+import { REST_MS } from "../input/attempt";
 import { focusControl } from "../input/focus-intent";
 import { bindKeyboard } from "../input/keyboard";
 import { useOver } from "../input/over";
 import { bindTouch } from "../input/touch";
 import { isTouchPhone, isTouchScreen } from "../input/touch-screen";
+import { ScreenKeys } from "../keys/KeyLines";
 import { actionKey, keysFor } from "../keys/keymap";
 import { goBack } from "../navigation";
 import { wakeLockHost } from "../phone-app";
@@ -189,6 +192,9 @@ export function Competition({
   const current = useRef<Run | null>(null);
   current.current = run;
   const [asking, setAsking] = useState(false);
+  const askingRef = useCallback((button: HTMLButtonElement | null) => {
+    if (button) focusControl(button);
+  }, []);
   const [failed, setFailed] = useState(false);
   const unsaved = useRef(false);
   // The run as last written: the page says when what it shows is kept (data-kept).
@@ -333,6 +339,7 @@ export function Competition({
     holdMs: view.settings.holdMs,
   });
 
+  const stoppedAt = useRef(Number.NEGATIVE_INFINITY);
   const dispatch = (input: TimerInput) => {
     const now = current.current;
     const previous = machine.current;
@@ -385,8 +392,12 @@ export function Competition({
       if (effect.type === "inspectionStarted") {
         caller.inspect(effect.at);
         change(begin(now));
-      } else if (effect.type === "call") caller.call(effect.seconds);
-      else if (effect.type === "solve") {
+      } else if (effect.type === "call") {
+        // Back from another tab the calls that were due there are not made late.
+        const from = next.inspectionStartedAt;
+        if (from === null || input.at - from < effect.seconds * 1000 + 1000)
+          caller.call(effect.seconds);
+      } else if (effect.type === "solve") {
         const solve: RunSolve = {
           timeMs: effect.timeMs,
           plus2: effect.plus2,
@@ -396,6 +407,7 @@ export function Competition({
             Date.now() - (performance.now() - effect.startedAt),
           ),
         };
+        stoppedAt.current = performance.now();
         const after = record(current.current ?? now, solve);
         change(after);
         app.activity.solve({ input: "keyboard", timeMs: effect.timeMs });
@@ -425,14 +437,18 @@ export function Competition({
       if (!key.repeat) goOn();
       return true;
     }
-    if (penaltyOpen(now) && actionKey(view.keymap, "solve.plus2", key)) {
-      change(declare(now, "plus2"));
-      return true;
-    }
-    if (penaltyOpen(now) && actionKey(view.keymap, "solve.dnf", key)) {
-      change(declare(now, "dnf"));
-      return true;
-    }
+    for (const [id, penalty] of [
+      ["solve.plus2", "plus2"],
+      ["solve.dnf", "dnf"],
+    ] as const)
+      if (penaltyOpen(now) && actionKey(view.keymap, id, key)) {
+        const after = declare(now, penalty);
+        change(after);
+        // The buttons are not under the focus: what the solve is now is said.
+        const solve = after.solves.at(-1);
+        if (solve) setSaid(c.said(resultText(solve, precision)));
+        return true;
+      }
     return false;
   };
 
@@ -440,6 +456,9 @@ export function Competition({
   const goOn = (way?: "next" | "finish") => {
     const now = current.current;
     if (now?.stage !== "pause") return;
+    // The other hand coming down with the stop, on a key or on a plate, does not end the
+    // pause, and with it the chance to declare a penalty.
+    if (performance.now() - stoppedAt.current < REST_MS) return;
     const next = way ? way === "next" && moreRounds(now) : pauseLeadsOn(now);
     // The new round starts from an empty figure; the stopped time was the last round's.
     machine.current = createTimerState();
@@ -472,7 +491,9 @@ export function Competition({
         },
         inspecting: () => machine.current.inspectionStartedAt !== null,
         holding: () => machine.current.holdStartedAt !== null,
-        modal: () => readingNow.current,
+        modal: () =>
+          readingNow.current ||
+          document.querySelector('[data-part="keys-help"]') !== null,
         handle: (key, current) => latest.current.handle(key, current),
       },
     );
@@ -503,10 +524,17 @@ export function Competition({
     };
     window.addEventListener("keydown", keepEscape, true);
     const hidden = (event: Event) => {
-      if (!document.hidden) return;
+      if (!document.hidden) {
+        // The spoken calls still ahead are placed again; one gone by stays unsaid.
+        const from = machine.current.inspectionStartedAt;
+        if (from !== null) caller.inspect(from);
+        return;
+      }
       caller.quiet();
       unbindKeyboard.reset();
-      latest.current.dispatch({ type: "hidden", at: event.timeStamp });
+      // An inspection begun is an attempt begun: as at a table it goes on, looked at or
+      // not. Only the hold is let go.
+      latest.current.dispatch({ type: "blur", at: event.timeStamp });
     };
     document.addEventListener("visibilitychange", hidden);
     return () => {
@@ -602,6 +630,25 @@ export function Competition({
     return () => window.removeEventListener("keydown", key);
   }, [choosing, chosen, length]);
 
+  // The end: Space or Enter leaves, as Done does.
+  const done = run?.stage === "done";
+  useLayoutEffect(() => {
+    if (!done) return;
+    const from = performance.now();
+    function key(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.repeat) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.code !== "Space" && event.key !== "Enter") return;
+      if ((event.target as Element | null)?.closest?.("button, a")) return;
+      event.preventDefault();
+      // The press that brought the results, twice: they are to be seen first.
+      if (event.timeStamp - from < REST_MS) return;
+      goBack();
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [done]);
+
   // The new round's figure and the start's: the focus is the page's, so Space times.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the stage changes.
   useLayoutEffect(() => {
@@ -613,10 +660,31 @@ export function Competition({
       active.blur();
   }, [run?.stage]);
 
+  const line = (id: string, title: string, keys: readonly string[]) => ({
+    id: `competition.${id}`,
+    title,
+    keys,
+  });
+  const startKeys =
+    startMode === "two-hand" ? [leftCode, rightCode] : [startCode ?? "Space"];
+  const lines = [
+    ...(choosing ? [line("start", c.start, ["Space", "Enter"])] : []),
+    ...(live
+      ? [
+          line("time", c.keyTimes, startKeys),
+          line("plus2", c.keyPlus2, keysFor(view.keymap, "solve.plus2")),
+          line("dnf", c.keyDnf, keysFor(view.keymap, "solve.dnf")),
+          line("on", c.keyOn, ["Space", "Enter"]),
+        ]
+      : []),
+    ...(done ? [line("done", c.done, ["Space", "Enter"])] : []),
+    line("back", c.keyBack, ["Escape"]),
+  ];
   const header = (
     <header data-part="comp-head" data-no-timer="">
       <WayBack data-action="competition-close" />
       <h1>{c.title}</h1>
+      <ScreenKeys lines={lines} words={words} closeLabel={c.title} />
     </header>
   );
 
@@ -703,6 +771,7 @@ export function Competition({
           <button
             type="button"
             data-action="competition-done"
+            aria-keyshortcuts="Space Enter"
             data-look="plate"
             data-weight="primary"
             onClick={() => goBack()}
@@ -954,6 +1023,8 @@ export function Competition({
               data-action="competition-abandon-no"
               data-look="plate"
               data-size="compact"
+              // The button that asked is gone: the hand is on the answer that loses nothing.
+              ref={askingRef}
               onClick={() => setAsking(false)}
             >
               {c.cancel}
@@ -1013,7 +1084,9 @@ export function Competition({
       <p data-part="time-said" data-heard aria-live="polite">
         {pause
           ? c.roundSaid(place.round + 1, formatAverage(average, { precision }))
-          : said}
+          : failed && scramble === null
+            ? c.noScramble
+            : said}
       </p>
     </main>
   );
@@ -1051,12 +1124,15 @@ export function Results({
   const worstSolve = worst ? run.solves[worst.index] : undefined;
   return (
     <section data-part="comp-results" data-no-timer="">
-      <p data-part="comp-mean">
-        <data data-part="comp-mean-value" value={summary.mean}>
-          {formatAverage(summary.mean, { precision })}
-        </data>
-        <span data-part="comp-mean-name">{c.mean}</span>
-      </p>
+      {/* Finished before the fifth round there is no mean, and nothing stands for it. */}
+      {!Number.isNaN(summary.mean) && (
+        <p data-part="comp-mean">
+          <data data-part="comp-mean-value" value={summary.mean}>
+            {formatAverage(summary.mean, { precision })}
+          </data>
+          <span data-part="comp-mean-name">{c.mean}</span>
+        </p>
+      )}
       <ul data-look="group" data-part="comp-averages" aria-label={c.averages}>
         {rounds.map((round) => (
           <li

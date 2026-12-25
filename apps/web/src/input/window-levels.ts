@@ -13,10 +13,12 @@ import { noteWindows, WINDOWS } from "../navigation";
  * A window that took the place of the one it goes back to (an average, on a wide screen)
  * says so with `data-over`: it counts for both. A window with a page of its own turned up
  * (a solve's analysis) says so with `data-inner`: a level more, and the way back turns the
- * page before it closes the window. Windows with an address of their own (the
- * commands, help, the tour) are not marked: their address is their entry.
+ * page before it closes the window. A window opened by an address of its own (the tour;
+ * the commands and the drills from Settings) is not marked: its address is its entry.
  */
-const LEVEL = "dialog[data-level]:modal:not([data-leaving])";
+const LEVEL =
+  'dialog[data-level][open]:not([data-leaving]), [role="dialog"][data-level]';
+const WINDOW = 'dialog, [role="dialog"]';
 /** Entries follow the windows once a hand-off from one to the next has been drawn. */
 const SETTLE_MS = 60;
 /** A window asked to close is not counted while it goes; still there after this, it stays. */
@@ -44,7 +46,7 @@ export function installWindowLevels(
     return typeof count === "number" ? count : 0;
   };
   const open = () =>
-    [...doc.querySelectorAll<HTMLDialogElement>(LEVEL)].filter(
+    [...doc.querySelectorAll<HTMLElement>(LEVEL)].filter(
       (dialog) => performance.now() - (asked.get(dialog) ?? -1e9) > ASKED_MS,
     );
   const levels = () =>
@@ -120,7 +122,7 @@ export function installWindowLevels(
     [...nodes].some(
       (node) =>
         node instanceof win.Element &&
-        (node.matches("dialog") || node.querySelector("dialog") !== null),
+        (node.matches(WINDOW) || node.querySelector(WINDOW) !== null),
     );
   const watcher = new win.MutationObserver((records) => {
     if (

@@ -21,9 +21,9 @@ test("Order: a key picks an open pair, the base's order and a verdict follow", a
     '[data-part="f2l-slots-map"] > [data-open]:not(:disabled)',
   );
   await expect(open.first()).toBeVisible();
-  const slot = await open.first().getAttribute("data-slot");
-  const key = String(["FR", "FL", "BR", "BL"].indexOf(slot ?? "") + 1);
-  await page.keyboard.press(key);
+  // The key the button names itself: with a slot already solved its key does nothing.
+  const key = await open.first().getAttribute("aria-keyshortcuts");
+  await page.keyboard.press(key ?? "");
   await expect(page.locator('[data-part="f2l-verdict"]')).toHaveAttribute(
     "data-verdict",
     /best|near|worse/,

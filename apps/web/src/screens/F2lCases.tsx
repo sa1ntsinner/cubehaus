@@ -212,6 +212,12 @@ export function F2lCases({
       data-part="f2l-cases"
       tabIndex={-1}
       data-no-timer
+      data-level=""
+      // The browser's Back, by input/window-levels.ts.
+      onCancel={(cancel) => {
+        cancel.preventDefault();
+        onClose();
+      }}
       open
       aria-labelledby={titleId}
       onBlur={keepFocusInside}

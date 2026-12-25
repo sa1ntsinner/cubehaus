@@ -1,6 +1,8 @@
 import { holdingFaces } from "@cubehaus/cube/holding";
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AppView, createAppState } from "../app-state";
+import { ScreenKeys } from "../keys/KeyLines";
+import { keysFor } from "../keys/keymap";
 import { goBack, nameHere, replaceRoute } from "../navigation";
 import { Choice } from "../screens/Choice";
 import { setMarks } from "../screens/set-pictures";
@@ -13,6 +15,7 @@ import { isMoreSet, moreChoices, type Way, wayOf } from "./cube-sets";
 import { isExercise } from "./exercise";
 import { exerciseName, exercisesOf, stagesOf } from "./exercises";
 import { F2l } from "./F2l";
+import { exerciseKeys, type KeysOf } from "./keys";
 import { Pair } from "./Pair";
 import { Predict } from "./Predict";
 import { rememberPractice } from "./practice-start";
@@ -292,6 +295,21 @@ export function Trainers({
         ))}
       </Choice>
     ) : null;
+  // What `?` lists. The cross and the cases at one look know their own (Cross.tsx,
+  // Recognise.tsx), and a drill on the cube has its list in OnCube.tsx.
+  const keysOf: KeysOf | null =
+    mode === "guide"
+      ? null
+      : id === "xcross" || id === "pair" || id === "slow"
+        ? id
+        : id === "f2l" && !parsed.set
+          ? ({ first: "order", free: "slots", keyhole: "slots", cases: "f2l" }[
+              (parsed.group ?? "cases") as F2lPart
+            ] as KeysOf)
+          : (id === "pll" || id === "oll") &&
+              (way === "attack" || way === "predict")
+            ? way
+            : null;
   // Their code is here before anyone opens them: they come in drawn.
   useEffect(() => {
     guideScreen.warm();
@@ -427,6 +445,22 @@ export function Trainers({
             {...props}
             set={id as "pll" | "oll"}
             group={parsed.group}
+          />
+        )}
+        {keysOf && (
+          <ScreenKeys
+            key={keysOf}
+            lines={exerciseKeys(
+              keysOf,
+              language,
+              undefined,
+              (view.settings.startMode === "two-hand"
+                ? ["timer.handLeft", "timer.handRight"]
+                : ["timer.start"]
+              ).flatMap((id) => keysFor(view.keymap, id).slice(0, 1)),
+            )}
+            words={words}
+            closeLabel={t.title}
           />
         )}
       </main>

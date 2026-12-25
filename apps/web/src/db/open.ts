@@ -15,7 +15,7 @@ import type { SocialReader } from "../social/reader";
 import { createDbClient, type SyncDb } from "./client";
 import type { HandoffResult } from "./desktop-handoff";
 import { readTestHooks } from "./hooks";
-import { inDesktopApp, type NativeBackups, type NativeUpdates } from "./native";
+import { inDesktopApp, type NativeBackups } from "./native";
 import type { PendingJournal } from "./pending";
 import { checkIntegrity, type DbRecovery, readSchema } from "./recovery";
 import {
@@ -47,8 +47,6 @@ type WritableDb = {
   mergeEarlier?: () => Promise<boolean>;
   /** Desktop: the automatic copies of the file. */
   backups?: NativeBackups;
-  /** Desktop: signed updates, installed only when the timer is safe. */
-  updates?: NativeUpdates;
   /**
    * The history another tab holds, read and written through it (tabs.ts). Closed once
    * this tab holds the history itself.

@@ -55,6 +55,7 @@ export {
 } from "./results";
 export type { Folder, Session } from "./session";
 export {
+  afterPenaltyKey,
   effectiveMs,
   type InputKind,
   inspectionPenalty,

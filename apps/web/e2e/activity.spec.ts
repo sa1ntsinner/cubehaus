@@ -139,7 +139,7 @@ test("timer solves count with their time; the switch stops recording and deletes
   await page.evaluate(() => {
     location.hash = "#/settings/data";
   });
-  const record = page.getByRole("switch", { name: "Track activity" });
+  const record = page.getByRole("switch", { name: "Record practice" });
   await expect(record).toHaveAttribute("aria-checked", "true");
   await record.click();
   await expect(record).toHaveAttribute("aria-checked", "false");
@@ -154,7 +154,7 @@ test("timer solves count with their time; the switch stops recording and deletes
   await page.locator('[data-action="activity-delete"]').click();
   await page.locator('[data-action="activity-delete-confirm"]').click();
   await expect(page.locator('[data-from="activity"]')).toHaveText(
-    "Activity deleted.",
+    "Practice record deleted.",
   );
   expect(await activity(page, "timer", "#/settings/data")).toEqual([]);
 });

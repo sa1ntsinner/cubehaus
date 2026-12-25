@@ -1,7 +1,7 @@
 import { createElement, Suspense } from "react";
 import { renderToString } from "react-dom/server";
 import { expect, test } from "vitest";
-import { readyLazy } from "./ready-lazy";
+import { forgetRefused, NotLoaded, readyLazy } from "./ready-lazy";
 
 const Screen = () => createElement("h1", null, "Settings");
 const inSuspense = (component: () => ReturnType<typeof createElement>) =>
@@ -43,4 +43,19 @@ test("focus and pointer intent share a single load", async () => {
   warm();
   await preload();
   expect(calls).toBe(1);
+});
+
+test("a screen whose file did not come opens the next time, and says it was the network", async () => {
+  let there = false;
+  const { Component, preload } = readyLazy(async () => {
+    if (!there) throw new TypeError("Failed to fetch");
+    return Screen;
+  });
+  // React took the refusal with the component.
+  inSuspense(Component as never);
+  await expect(preload()).rejects.toBeInstanceOf(NotLoaded);
+  there = true;
+  forgetRefused();
+  await preload();
+  expect(inSuspense(Component as never)).toContain("<h1>Settings</h1>");
 });

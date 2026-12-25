@@ -44,7 +44,12 @@ export function PictureZoom({
   const zoomRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
-    zoomRef.current?.focus({ preventScroll: true });
+    const zoom = zoomRef.current;
+    zoom?.focus({ preventScroll: true });
+    // The browser's Back (input/window-levels.ts): out as by a click.
+    const back = () => closeRef.current?.click();
+    zoom?.addEventListener("cancel", back);
+    return () => zoom?.removeEventListener("cancel", back);
   }, []);
 
   const veilRef = useRef<HTMLDivElement>(null);
@@ -137,6 +142,7 @@ export function PictureZoom({
     <div
       ref={zoomRef}
       data-part="picture-zoom"
+      data-level={closing ? undefined : ""}
       // On its way back it holds nothing: the focus and the keys are the timer's again.
       data-no-timer={closing ? undefined : ""}
       role="dialog"

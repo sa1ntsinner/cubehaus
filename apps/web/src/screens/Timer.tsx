@@ -568,9 +568,9 @@ export function Timer({
   const [said, setSaid] = useState("");
   // The solve last on show (null: none, undefined: nothing seen yet, so the solve on
   // show when the timer appears is not read out as new).
-  const heard = useRef<{ id: string; penalty: string } | null | undefined>(
-    undefined,
-  );
+  const heard = useRef<
+    { id: string; penalty: string; no: number | undefined } | null | undefined
+  >(undefined);
   // A solve was timed since the last one heard: the next new result is its result.
   const timed = useRef(false);
   if (phase === "running") timed.current = true;
@@ -590,7 +590,7 @@ export function Timer({
       return;
     }
     const penalty = `${shown.plus2}:${shown.dnf}`;
-    heard.current = { id: shown.id, penalty };
+    heard.current = { id: shown.id, penalty, no: shownNo };
     if (before === undefined) return;
     // The first solve of an empty session is new like any other.
     const changed =
@@ -601,9 +601,18 @@ export function Timer({
     if (another) timed.current = false;
     // A new best is felt as well as seen (feel/haptics.ts).
     if (changed && another && isRecord.current) haptic("best");
-    // Another solve on show without a new one timed: the one read out went (deleted) or
-    // the person moved; the old words are not left to be read again.
-    else if (another && !changed) setSaid("");
+    // Another solve on show without a new one timed. Come to with ↑ ↓ it is read out; when
+    // the one read out went (deleted), the old words are not left to be read again.
+    else if (another && !changed) {
+      const result = spokenResult(shown, precision);
+      setSaid(
+        shownNo !== undefined
+          ? words.spokenNo(result, shownNo)
+          : before?.no !== undefined
+            ? result
+            : "",
+      );
+    }
     if (changed)
       setSaid(
         another && isRecord.current

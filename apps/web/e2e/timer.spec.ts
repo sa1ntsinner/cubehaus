@@ -60,7 +60,7 @@ test("the scramble line stays empty until the first scramble, which comes within
   const seen = await page.evaluate(
     () => (window as unknown as { seen: string[] }).seen,
   );
-  expect(seen.filter((text) => /No scramble|Retry/.test(text))).toEqual([]);
+  expect(seen.filter((text) => /No scramble|Try again/.test(text))).toEqual([]);
 });
 
 test("P4: the scramble line keeps its height from the first paint, so the first scramble moves nothing", async ({

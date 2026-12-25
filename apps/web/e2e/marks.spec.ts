@@ -61,10 +61,10 @@ test("the marks are in the key list", async ({ page }) => {
   const list = page.locator('dialog[data-part="keys-help"]');
   await expect(list).toBeVisible();
   for (const name of [
-    "Mark: cross",
-    "Mark: F2L",
-    "Mark: lockup",
-    "No mark",
+    "Mistake: cross",
+    "Mistake: F2L",
+    "Mistake: lockup",
+    "No mistake",
     "Choose an F2L case",
   ])
     await expect(list).toContainText(name);

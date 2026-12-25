@@ -76,8 +76,11 @@ export function Training({
   words,
   drilled,
   onChange,
+  byAddress = false,
   onClose,
 }: {
+  /** Opened by its own address: that entry is its Back. */
+  byAddress?: boolean;
   profile: TrainingProfile;
   /**
    * The names of the cases the trainer drills in a set: OLL or PLL chosen here with no
@@ -178,6 +181,12 @@ export function Training({
       data-part="training"
       tabIndex={-1}
       data-no-timer
+      data-level={byAddress ? undefined : ""}
+      // The browser's Back, by input/window-levels.ts.
+      onCancel={(cancel) => {
+        cancel.preventDefault();
+        onClose();
+      }}
       open
       aria-label={t.title}
       onBlur={keepFocusInside}

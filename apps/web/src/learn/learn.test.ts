@@ -8,6 +8,7 @@ import { loadGroupedSet, loadPlainSet } from "../screens/grouped-sets";
 import { texts } from "../text";
 import { practiceSet } from "../trainers/algorithms";
 import { F2L_SETS, MORE_SETS } from "../trainers/cube-sets";
+import { exercisesOf } from "../trainers/exercises";
 import {
   practicePlaces,
   recentPractice,
@@ -29,7 +30,7 @@ import {
 } from "./Acts";
 import { askFor, asScrambled, caseNote, caseView, lettersAfter } from "./algs";
 import { atLeast, crossAfter, drawStep } from "./cross-steps";
-import { everythingIn, findIn, withAlso } from "./exercise-list";
+import { everythingIn, exerciseOf, findIn, withAlso } from "./exercise-list";
 import { casesNamed, loadNamed, lookOf } from "./find-cases";
 import { KEY_PLACES } from "./KeysSheet";
 import {
@@ -1101,4 +1102,15 @@ test("a try says what the set comes to, for every set there is", () => {
   expect(kindOfSet("vls")).toBe("lastPair");
   expect(kindOfSet("sb")).toBe("block");
   expect(kindOfSet("four-parity")).toBe("pll");
+});
+
+test("an exercise named by its set is not named by it twice", () => {
+  const named = (language: "en" | "ru", id: string) => {
+    const t = trainerWords[language];
+    const route = exercisesOf("pll", t).find((each) => each.id === id)?.route;
+    return exerciseOf(route ?? "", t, texts[language]);
+  };
+  expect(named("en", "predict")).toBe("Predict PLL");
+  expect(named("ru", "predict")).toBe("Предсказать PLL");
+  expect(named("en", "attack")).toBe("PLL: time attack");
 });

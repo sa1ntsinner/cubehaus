@@ -79,12 +79,15 @@ for (const [width, height] of PHONES)
       page,
       browserName,
     }) => {
+      const main = [320, 390, 430].includes(width);
       test.setTimeout(240_000);
       for (const event of EVENTS) {
         await open(page, event);
         for (const size of width === 390 ? [70, 100, 150] : [100]) {
-          // WebKit draws them three times slower, and wraps them the same.
-          const count = browserName === "webkit" || size !== 100 ? 400 : MANY;
+          // WebKit draws them three times slower, and wraps them the same; thousands at
+          // the two ends and the middle find the rare long one.
+          const count =
+            browserName === "webkit" || size !== 100 || !main ? 400 : MANY;
           const { drawn, reserved, most, off, lone, smallest, worst } =
             await draw(page, event, { size, count });
           const where = `${event} at ${size} %: ${worst}`;
@@ -158,7 +161,8 @@ test.describe("at 390 px", () => {
   test("the lines hold with reduced motion", async ({ page }) => {
     test.setTimeout(120_000);
     await page.emulateMedia({ reducedMotion: "reduce" });
-    for (const event of EVENTS) {
+    // Two puzzles are enough: it changes how a scramble comes, not where its lines break.
+    for (const event of ["777", "sq1"]) {
       await open(page, event);
       const { reserved, most, off, worst } = await draw(page, event, {
         count: 400,

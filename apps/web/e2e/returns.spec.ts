@@ -122,9 +122,8 @@ test("the result's move to its place is not cut short by letting the key go", as
     "data-phase",
     "inspecting",
   );
-  await page.waitForTimeout(500);
   await page.keyboard.down("Space");
-  await page.waitForTimeout(700);
+  await expect(page.locator("main")).toHaveAttribute("data-phase", "ready");
   await page.keyboard.up("Space");
   await expect(page.locator("main")).toHaveAttribute("data-phase", "running");
   await page.waitForTimeout(400);

@@ -13,8 +13,31 @@ const failed = (page: Page) =>
 const solves = (page: Page) =>
   page.locator('[data-part="solves"] [data-solve-id]');
 
+// What the app was told when the browser refused it a place for the history: the line on
+// the page says only that the history is temporary.
+test.beforeEach(({ page }) =>
+  page.addInitScript(() => {
+    const Real = Worker;
+    window.Worker = class extends Real {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        this.addEventListener("message", ({ data }) => {
+          if (data?.result?.kind === "memory")
+            Object.assign(window, { temporary: data.result.reason });
+        });
+      }
+    };
+  }),
+);
+
 async function expectPersistent(page: Page) {
   await expect(sessionButton(page)).toBeEnabled({ timeout: 15_000 });
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { temporary?: string }).temporary ?? "kept",
+    ),
+    "why the history is only temporary",
+  ).toBe("kept");
   await expect(dbState(page)).toHaveCount(0, { timeout: 15_000 });
 }
 

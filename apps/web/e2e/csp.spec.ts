@@ -174,5 +174,8 @@ test("a solver that does not arrive in the worker says why", async ({
   await page.goto("/?state=empty");
   await expect.poll(() => cut).toBeGreaterThan(0);
   await page.waitForTimeout(1500);
-  expect(said.filter((text) => /window/.test(text))).toEqual([]);
+  // Chromium's words and WebKit's; a notice about the window's load is neither.
+  expect(
+    said.filter((text) => /window is not defined|variable: window/.test(text)),
+  ).toEqual([]);
 });

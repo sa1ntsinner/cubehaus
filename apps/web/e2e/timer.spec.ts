@@ -6,6 +6,7 @@ import {
   inspectionOff,
   keyboardSolve,
   sessionButton,
+  still,
 } from "./helpers";
 
 // The plain timer flow: inspection is switched off for the session.
@@ -129,7 +130,6 @@ test("holds, readies, runs and stops using Space", { tag: "@smoke" }, async ({
   const timer = page.locator("main");
   await page.keyboard.down("Space");
   await expect(timer).toHaveAttribute("data-phase", "holding");
-  await page.waitForTimeout(400);
   await expect(timer).toHaveAttribute("data-phase", "ready");
   await page.keyboard.up("Space");
   await expect(timer).toHaveAttribute("data-phase", "running");
@@ -193,7 +193,7 @@ test("the release after a stop does not arm another solve", async ({
   const timer = page.locator("main");
   await expect(timer).toHaveAttribute("data-phase", "idle");
   await page.keyboard.down("Space");
-  await page.waitForTimeout(400);
+  await expect(timer).toHaveAttribute("data-phase", "ready");
   await page.keyboard.up("Space");
   await expect(timer).toHaveAttribute("data-phase", "running");
   await page.waitForTimeout(500);
@@ -270,7 +270,7 @@ test.describe("touch", () => {
     }
     await touch("down");
     await expect(timer).toHaveAttribute("data-phase", "holding");
-    await page.waitForTimeout(400);
+    await expect(timer).toHaveAttribute("data-phase", "ready");
     await touch("up");
     await expect(timer).toHaveAttribute("data-phase", "running");
     await page.waitForTimeout(500);
@@ -404,7 +404,7 @@ test.describe("touch", () => {
     const clicks = () =>
       page.evaluate(() => (window as unknown as { clicks: string[] }).clicks);
     await touch("down");
-    await page.waitForTimeout(400);
+    await expect(timer).toHaveAttribute("data-phase", "ready");
     await touch("up");
     await expect(timer).toHaveAttribute("data-phase", "running");
     await page.waitForTimeout(300);
@@ -570,7 +570,7 @@ test.describe("a mouse press on the timer's empty ground", () => {
       const after = await recordPhases(page);
       await show();
       await expect(page.locator(over).first()).toBeVisible();
-      await page.waitForTimeout(300);
+      await still(page);
       await hold(page, 60, 250);
       await expect(page.locator(over)).toHaveCount(0);
       // The sheet has left and the page answers again.

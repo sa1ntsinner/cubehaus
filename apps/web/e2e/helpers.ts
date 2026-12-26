@@ -20,6 +20,24 @@ export async function tourSeen(context: BrowserContext) {
   });
 }
 
+/** What moves and ends has ended: a thing measured next stands where it stays. */
+export const still = (page: Page) =>
+  page.evaluate(async () => {
+    for (;;) {
+      for (let i = 0; i < 2; i++)
+        await new Promise((done) => requestAnimationFrame(done));
+      const moving = document
+        .getAnimations()
+        .filter(
+          ({ playState, effect }) =>
+            playState === "running" &&
+            Number.isFinite(Number(effect?.getComputedTiming().endTime)),
+        );
+      if (moving.length === 0) return;
+      await Promise.all(moving.map((each) => each.finished.catch(() => {})));
+    }
+  });
+
 /** Copy stays in the test document, even when a sweep tries every control. */
 export async function stubClipboard(context: BrowserContext) {
   await context.addInitScript(() => {

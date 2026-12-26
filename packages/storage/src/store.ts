@@ -372,6 +372,8 @@ export interface Store {
     set(key: string, value: string): Promise<void>;
     /** Several keys in one transaction. */
     setAll(values: Readonly<Record<string, string>>): Promise<void>;
+    /** Writes a setting only where there is none; what stands is left as it is. */
+    add(key: string, value: string): Promise<void>;
     /** Every key that starts with `prefix`, in key order, with its value. */
     entries(prefix: string): Promise<{ key: string; value: string }[]>;
   };
@@ -2508,6 +2510,16 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
             })),
           );
         }),
+      add: (key, value) =>
+        run(() =>
+          db.batch([
+            {
+              sql: `INSERT INTO setting (key, value, updated_at) VALUES (?, ?, ?)
+          ON CONFLICT(key) DO NOTHING`,
+              params: [key, value, now()],
+            },
+          ]),
+        ),
     },
     undoImport: (token) => run(() => undoImport(db, token, now())),
     importBatch: (plan) => run(() => importBatch(db, plan, now())),

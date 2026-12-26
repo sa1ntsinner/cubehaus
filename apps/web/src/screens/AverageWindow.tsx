@@ -73,7 +73,10 @@ export function daysOf(from: number, to: number, language: "en" | "ru") {
       day: "numeric",
       month: "short",
       year: plain ? undefined : "numeric",
-    }).formatRange(new Date(from), new Date(to)),
+    })
+      .formatRange(new Date(from), new Date(to))
+      // Newer browsers join a Russian range with a long dash: one form everywhere.
+      .replaceAll("—", "–"),
   );
 }
 

@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { dateFormat, dayAndTime, numberFormat } from "./intl";
 import { monthSpan } from "./progress-chart";
 import { daysOf } from "./screens/AverageWindow";
@@ -20,6 +20,18 @@ test("a formatter is built once per locale and options, and formats as its own w
   expect(numberFormat("en", { useGrouping: false }).format(100000)).toBe(
     "100000",
   );
+});
+
+test("a range of days keeps its short dash where the browser would write a long one", () => {
+  const real = Intl.DateTimeFormat.prototype.formatRange;
+  const spy = vi
+    .spyOn(Intl.DateTimeFormat.prototype, "formatRange")
+    .mockImplementation(function (this: Intl.DateTimeFormat, from, to) {
+      return real.call(this, from, to).replaceAll("–", "—");
+    });
+  const at = (day: number) => new Date(2025, 10, day, 15).getTime();
+  expect(daysOf(at(3), at(5), "ru")).toBe("3–5 нояб. 2025");
+  spy.mockRestore();
 });
 
 test("a Russian date has one form: a short month with its point, the year bare", () => {

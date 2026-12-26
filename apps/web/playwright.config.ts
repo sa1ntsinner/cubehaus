@@ -1,10 +1,24 @@
 import { defineConfig } from "@playwright/test";
+import { base, origin } from "./e2e/ports";
+
+const env = { PW_RUN: String(process.pid) };
 
 // The performance spec measures budgets under a CPU throttle and checks that the throttle
 // took effect; a second browser beside it skews both. It has a project of its own that
-// waits for every other project, so a full run gives it the machine alone. To run it by
-// itself: `playwright test --project=perf --no-deps`.
+// waits for every other project, and is skipped when one of them fails: `pnpm e2e` runs it
+// afterwards by itself instead (scripts/e2e.mjs), with `--project=perf --no-deps`.
 const perfSpec = /perf\.spec\.ts$/;
+// The walks through everything run only when asked for by their variable; left in, they
+// were some sixty "skipped" lines in every run, where one that matters is not seen.
+const asked: [RegExp, string | undefined][] = [
+  [/sweep(-touch)?\.spec\.ts$/, process.env.PW_SWEEP],
+  [/monkey\.spec\.ts$/, process.env.PW_MONKEY_STEPS],
+  [/soak\.spec\.ts$/, process.env.PW_SOAK_MINUTES],
+];
+const left = [
+  perfSpec,
+  ...asked.filter(([, value]) => !value).map(([spec]) => spec),
+];
 const mac = process.platform === "darwin";
 const gpu = { args: ["--use-angle=metal", ...(mac ? ["--enable-gpu"] : [])] };
 const chromium = {
@@ -12,13 +26,10 @@ const chromium = {
   ...(mac ? { channel: "chromium" } : {}),
   launchOptions: gpu,
 };
-// 4173 unless PW_PORT names another, for a run beside a preview that holds it.
-const port = Number(process.env.PW_PORT ?? 4173);
-const origin = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   testDir: "./e2e",
-  // Two at most on the dev Mac: Chromium's tests beside WebKit's one.
+  // Two at most on the dev Mac; `--workers` takes up to eight (e2e/ports.ts).
   workers: 2,
   // A hosted runner has two slow cores: a step that takes 5 s there is retried, never here.
   retries: process.env.CI ? 2 : 0,
@@ -32,7 +43,7 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
-      testIgnore: perfSpec,
+      testIgnore: left,
       // The full Chromium on macOS uses ANGLE Metal in headless mode.
       use: chromium,
     },
@@ -43,7 +54,7 @@ export default defineConfig({
       ? [
           {
             name: "firefox",
-            testIgnore: perfSpec,
+            testIgnore: left,
             use: { browserName: "firefox" as const },
           },
         ]
@@ -51,25 +62,19 @@ export default defineConfig({
     {
       name: "webkit",
       // Only what depends on the engine: touch and gestures, the timer's input, layout,
-      // a scramble's lines, the first-run tour, storage, offline, the theme's first paint, the app's own menu of choices, the reconstruction's field, the sign-in invitation's place and where the keys go in the solve window. The rest is the same code in both,
+      // a scramble's lines, the first-run tour, storage, the theme's first paint, the app's own menu of choices, the reconstruction's field, the sign-in invitation's place and where the keys go in the solve window. The rest is the same code in both,
       // and Chromium runs it (axe and the keyboard walks too: one engine is enough).
       testMatch:
-        /(ios|gestures|timer|tour|voice|layout|landscape|storage|offline|theme|csp|choice|recon|sweep|sweep-touch|monkey|average|trainers|mastery|guide|solve-window-edits|scramble-lines|learn|learn-walk|practice-back|practice-case|practice-exercises|practice-hands|practice-lesson|practice-sets|invite|setups)\.spec\.ts$/,
+        /(ios|gestures|timer|tour|voice|layout|landscape|storage|theme|csp|choice|recon|sweep|sweep-touch|monkey|average|trainers|mastery|guide|solve-window-edits|scramble-lines|learn|learn-walk|practice-back|practice-case|practice-exercises|practice-hands|practice-lesson|practice-sets|invite|setups)\.spec\.ts$/,
+      testIgnore: left,
       use: { browserName: "webkit" },
-      // WebKit keeps an origin's file system outside the profile, shared by every WebKit
-      // process on the machine (e2e/fixtures.ts): two workers' tests would open, and clear,
-      // one database. Chromium's tests still run in parallel.
-      workers: 1,
     },
-    // The sign-in screen in WebKit. Every account spec talks to the one local Worker behind
-    // the preview's /api, so this runs after Chromium's (which holds it), one at a time.
-    // The full account (account-rich) is answered in the page and needs no Worker.
+    // The sign-in screen in WebKit, each check with a local Worker of its own.
+    // The full account (account-rich) is answered in the page and needs none.
     {
       name: "webkit-account",
       testMatch: /account-(sign-in|rich)\.spec\.ts$/,
       use: { browserName: "webkit" },
-      dependencies: ["chromium"],
-      workers: 1,
     },
     {
       name: "perf",
@@ -84,14 +89,16 @@ export default defineConfig({
     ? []
     : [
         {
-          command: `VITE_TEST_HOOKS=1 pnpm build && PW_SYNC_API=http://127.0.0.1:${port + 2} pnpm exec vite preview --host 127.0.0.1 --port ${port} --strictPort`,
+          command: `${process.env.PW_BUILT ? "" : "VITE_TEST_HOOKS=1 pnpm build && "}node e2e/serve.ts`,
           url: origin,
+          env,
           reuseExistingServer: false,
           timeout: 60_000,
         },
         {
-          command: `until curl -fsS ${origin}/ -o /dev/null; do sleep 1; done; PW_PORT=${port + 1} sh ../../scripts/deploy-web.sh --local-dev`,
-          url: `http://127.0.0.1:${port + 1}/pad`,
+          command: "node e2e/serve-pad.ts",
+          url: `http://127.0.0.1:${base + 1}/pad`,
+          env,
           reuseExistingServer: false,
           timeout: 60_000,
         },

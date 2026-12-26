@@ -8,6 +8,7 @@ import {
   inspectionOff,
   keyboardSolve,
   sessionButton,
+  still,
   tapNewestSolve,
 } from "./helpers";
 
@@ -22,8 +23,8 @@ interface Stroke {
   ms?: number;
   /** How long it rests before moving. */
   rest?: number;
-  /** It moves as soon as the hold has armed. */
-  armed?: boolean;
+  /** It moves as soon as a hold of this many ms has armed. */
+  armed?: number;
   /** Where on the part it starts, as a fraction of its box (default the centre). */
   at?: { x: number; y: number };
 }
@@ -50,27 +51,31 @@ async function swipe(page: Page, selector: string, stroke: Stroke) {
       const part = document.querySelector(selector);
       if (!part) throw new Error(selector);
       const target = document.elementFromPoint(x, y) ?? part;
-      const fire = (type: string, px: number, py: number) =>
-        target.dispatchEvent(
-          new PointerEvent(type, {
-            bubbles: true,
-            cancelable: true,
-            composed: true,
-            pointerId: 41,
-            pointerType: "touch",
-            isPrimary: true,
-            button: type === "pointermove" ? -1 : 0,
-            buttons: type === "pointerup" ? 0 : 1,
-            clientX: px,
-            clientY: py,
-          }),
-        );
+      const fire = (type: string, px: number, py: number, at?: number) => {
+        const event = new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          pointerId: 41,
+          pointerType: "touch",
+          isPrimary: true,
+          button: type === "pointermove" ? -1 : 0,
+          buttons: type === "pointerup" ? 0 : 1,
+          clientX: px,
+          clientY: py,
+        });
+        if (at !== undefined)
+          Object.defineProperty(event, "timeStamp", { value: at });
+        target.dispatchEvent(event);
+        return event.timeStamp;
+      };
       const wait = (time: number) =>
         new Promise((done) => setTimeout(done, time));
-      fire("pointerdown", x, y);
+      const pressed = fire("pointerdown", x, y);
       if (rest) await wait(rest);
       const main = document.querySelector<HTMLElement>("main[data-phase]");
-      while (armed && main?.dataset.phase !== "ready") await wait(4);
+      while (armed !== undefined && main?.dataset.phase !== "ready")
+        await wait(4);
       // The first move goes past the 12 px a swipe needs at once, in the same task: a
       // stroke's first steps waited on the page's own timers, and on a loaded runner they
       // came more than 250 ms after the press, which the app rightly reads as a hold
@@ -78,7 +83,14 @@ async function swipe(page: Page, selector: string, stroke: Stroke) {
       // the stroke means.
       const length = Math.hypot(dx, dy);
       if (length > 13)
-        fire("pointermove", x + (dx * 13) / length, y + (dy * 13) / length);
+        fire(
+          "pointermove",
+          x + (dx * 13) / length,
+          y + (dy * 13) / length,
+          // The finger's own time, a frame after the hold has armed: a busy page hears of
+          // it later, past the 250 ms in which a stroke is still a swipe.
+          armed === undefined ? undefined : pressed + armed + 16,
+        );
       const steps = 12;
       for (let step = 1; step <= steps; step++) {
         await wait(ms / steps);
@@ -96,7 +108,7 @@ async function swipe(page: Page, selector: string, stroke: Stroke) {
       dy: stroke.dy ?? 0,
       ms: stroke.ms ?? 240,
       rest: stroke.rest ?? 0,
-      armed: stroke.armed ?? false,
+      armed: stroke.armed,
     },
   );
 }
@@ -188,7 +200,7 @@ test.describe("touch gestures", () => {
       "",
     );
     await expect(status).toBeHidden();
-    await page.waitForTimeout(400);
+    await still(page);
     const box = await bar.boundingBox();
     const time = await page.locator('output[data-part="time"]').boundingBox();
     if (!box || !time)
@@ -294,7 +306,7 @@ test.describe("touch gestures", () => {
       await expect(main).toHaveAttribute("data-inspection", "off");
       await solve(page);
       const line = lines(page).first();
-      const armed = true;
+      const armed = hold;
       await swipe(page, TIME, { dx: 120, armed });
       await expect(line).toHaveAttribute("data-penalty", "plus2");
       await swipe(page, TIME, { dx: 0, dy: 120, armed });
@@ -328,7 +340,7 @@ test.describe("touch gestures", () => {
       // While one scramble travels out and the next one in, both are in the text.
       const paged = async () => {
         await expect(scramble.locator('[data-n="0"]')).toHaveCount(1);
-        await page.waitForTimeout(300);
+        await still(page);
       };
       for (let step = 0; step < 12 && (await beside()) === null; step++) {
         const shown = (await scramble.textContent()) ?? "";
@@ -537,7 +549,7 @@ test.describe("touch gestures", () => {
   }) => {
     await createSession(page, "Second", "333");
     await expect(sessionButton(page)).toHaveText("Second");
-    await page.waitForTimeout(300);
+    await still(page);
     await swipe(page, '[data-action="session-switch"]', { dx: 120 });
     await expect(sessionButton(page)).not.toHaveText("Second");
     await expect(page.locator('dialog[data-part="switch"]')).toHaveCount(0);
@@ -915,22 +927,29 @@ test.describe("the scramble under a finger", () => {
   }) => {
     const scramble = page.locator(SCRAMBLE);
     const second = await middle(page, 2);
-    const fifth = await middle(page, 5);
-    // The first move of the second line, whatever the line holds.
+    // The last move of the first line and the first of the second, whatever they hold.
     const count = await scramble.locator("[data-n]").count();
+    let last = 2;
+    let end = second;
     let below = second;
-    for (let n = 3; n <= count && below.y <= second.y + 10; n++)
+    for (let n = 3; n < count && below.y <= second.y + 10; n++) {
       below = await middle(page, n);
+      if (below.y <= second.y + 10) {
+        last = n;
+        end = below;
+      }
+    }
     expect(below.y).toBeGreaterThan(second.y + 10);
+    expect(last).toBeGreaterThan(2);
     const touch = finger(page);
     await touch.down(second.x, second.y);
     await expect(scramble).toHaveAttribute("data-upto", "2");
     // Down to just short of the second line's middle while sliding across.
     const drift = second.y + (below.y - second.y) * 0.8;
-    await touch.move((second.x + fifth.x) / 2, (second.y + drift) / 2);
-    await touch.move(fifth.x, drift);
-    await expect(scramble).toHaveAttribute("data-upto", "5");
-    await touch.up(fifth.x, drift);
+    await touch.move((second.x + end.x) / 2, (second.y + drift) / 2);
+    await touch.move(end.x, drift);
+    await expect(scramble).toHaveAttribute("data-upto", String(last));
+    await touch.up(end.x, drift);
   });
 
   test("a look ends as the finger lifts; a new touch on a move looks again, a touch elsewhere times", async ({

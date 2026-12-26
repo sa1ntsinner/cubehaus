@@ -29,17 +29,30 @@ const ids = (page: Page) =>
     items.map((item) => (item as HTMLElement).dataset.caseId ?? ""),
   );
 
-/** A finger drawn from one point to another, as real touch input. */
+/**
+ * A finger drawn from one point to another, as real touch input. The app reads its speed
+ * from the times of its touches: with `ms` they are a finger's, `ms` from first to last,
+ * and not as far apart as the machine is busy.
+ */
 async function draw(
   cdp: CDPSession,
   from: { x: number; y: number },
   to: { x: number; y: number },
-  { steps = 8, lift = true } = {},
+  {
+    steps = 8,
+    lift = true,
+    ms,
+  }: { steps?: number; lift?: boolean; ms?: number } = {},
 ) {
+  const start = Date.now() / 1000;
+  let sent = 0;
   const send = (type: string, points: { x: number; y: number }[]) =>
     cdp.send("Input.dispatchTouchEvent", {
       type: type as "touchStart",
       touchPoints: points,
+      ...(ms === undefined
+        ? {}
+        : { timestamp: start + (sent++ * ms) / 1000 / (steps + 1) }),
     });
   await send("touchStart", [from]);
   for (let i = 1; i <= steps; i += 1)
@@ -50,6 +63,8 @@ async function draw(
       },
     ]);
   if (lift) await send("touchEnd", []);
+  // The next finger comes after this one.
+  if (ms !== undefined) await new Promise((done) => setTimeout(done, ms));
 }
 const left = [
   { x: 330, y: 420 },
@@ -159,7 +174,7 @@ test("a second finger's swipe does not wait for the first to settle", async ({
   await list(page).nth(2).locator("button").first().tap();
   await isCase(page, order[2]);
   await arrived(page);
-  for (let i = 0; i < 4; i += 1) await draw(cdp, ...left, { steps: 3 });
+  for (let i = 0; i < 4; i += 1) await draw(cdp, ...left, { steps: 3, ms: 60 });
   await isCase(page, order[6]);
   await still(page);
   await context.close();

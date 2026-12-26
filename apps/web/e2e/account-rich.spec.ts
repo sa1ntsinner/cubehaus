@@ -356,12 +356,17 @@ test("the profile's own link goes on after a slash, never inside the name", asyn
 test("Copy link keeps its width and its line while it says it is done", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
+  await page.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
       value: { writeText: async () => {} },
-    }),
-  );
+    });
+    // Where the browser has a share sheet, Share stands in Copy's place.
+    Object.defineProperty(navigator, "share", {
+      configurable: true,
+      value: undefined,
+    });
+  });
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto("/?account-fixture=rich&lang=ru#/profile/edit");
   const copy = page.locator('[data-action="profile-copy"]');

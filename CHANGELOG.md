@@ -298,6 +298,7 @@
 - Clearer Russian: one thing has one word (hold is «Зажмите», a missed case «Не вышло», the shortest cross «Кратчайший»), numbers agree with their nouns, and a session thrown away says it was moved to the trash for 30 days.
 - Clearer Russian: undo is «Отменить» in the goals and the tour too, and before the first solve it says «Это первая сборка».
 - The Quick tour button draws itself in a third of a second, not two.
+- In Russian the days of an average are joined by the same short dash in every browser.
 
 ## 1.0.5
 

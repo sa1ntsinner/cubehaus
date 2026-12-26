@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { chooseDataFile } from "./helpers";
+import { arrived, chooseDataFile, still } from "./helpers";
 
 // On a touch phone, in Russian (the longer words), every screen of Settings, the session
 // switcher and Progress fit the screen, and a segmented value or a stepper's step is a
@@ -211,15 +211,22 @@ test("at 320 px in Russian, the plate that names the exercise is in sight and wh
     "slow/practice",
   ]) {
     await page.goto(`/?state=train-learn&lang=ru#/trainers/${route}`);
+    // Only the part after # differs, so each exercise slides in over the last one.
+    await arrived(page);
     const plate = page.locator('[data-action="tr-exercise"]');
     await expect(plate, route).toBeInViewport({ ratio: 1 });
-    const back = await page
-      .locator('[data-action="train-close"]:visible')
-      .boundingBox();
-    const box = await plate.boundingBox();
-    expect(box?.x ?? 0, route).toBeGreaterThanOrEqual(
-      (back?.x ?? 0) + (back?.width ?? 0),
-    );
+    const { back, box } = await plate.evaluate((element) => ({
+      back: [
+        ...document.querySelectorAll<HTMLElement>(
+          '[data-action="train-close"]',
+        ),
+      ]
+        .find((way) => way.checkVisibility({ visibilityProperty: true }))
+        ?.getBoundingClientRect().right,
+      box: element.getBoundingClientRect().left,
+    }));
+    expect(back, route).toBeDefined();
+    expect(box, route).toBeGreaterThanOrEqual(back as number);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -390,15 +397,24 @@ test("the line about where solves are kept follows the phone turned and back, an
   expect((time?.top ?? 0) - (box?.bottom ?? 0)).toBeCloseTo(16, 0);
 });
 
-test("on its side the line about where solves are kept covers neither words nor plates", async ({
-  page,
-}) => {
-  const line = page.locator('[data-part="db-state"][data-kind="copy"]');
-  for (const [width, height] of [
-    [568, 320],
-    [667, 331],
-    [844, 390],
-  ] as const)
+// A check for each size: the four addresses are four visits.
+for (const [width, height] of [
+  [568, 320],
+  [667, 331],
+  [844, 390],
+] as const)
+  test(`at ${width}×${height} the line about where solves are kept covers neither words nor plates`, async ({
+    page,
+  }) => {
+    const line = page.locator('[data-part="db-state"][data-kind="copy"]');
+    // It is offered once in 14 days: every address here is a first visit. And only where the
+    // browser does not promise to keep the solves, which Chromium does after a few visits.
+    await page.addInitScript(() => {
+      localStorage.removeItem("cubehaus.safety.offered");
+      const no = async () => false;
+      if (navigator.storage)
+        Object.assign(navigator.storage, { persisted: no, persist: no });
+    });
     for (const address of [
       "state=browsing&bulk=150",
       "state=browsing&bulk=150&type=1.35",
@@ -407,7 +423,19 @@ test("on its side the line about where solves are kept covers neither words nor 
     ]) {
       await page.setViewportSize({ width, height });
       await page.goto(`/?${address}&lang=ru`);
+      const where = `${width}×${height} ${address}`;
       await expect(line).toBeAttached({ timeout: 15_000 });
+      // All that takes ground from it has come.
+      await expect(
+        page.locator('main > [data-part="scramble"]'),
+      ).toHaveAttribute("data-ready", "true", { timeout: 15_000 });
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      // The widest of these has room for it at every address; on the others it may wait.
+      if (width === 844)
+        await expect(line, `the line, ${where}`).toHaveAttribute(
+          "data-stands",
+          "",
+        );
       await page.evaluate(
         () =>
           new Promise((done) =>
@@ -415,17 +443,12 @@ test("on its side the line about where solves are kept covers neither words nor 
           ),
       );
       const { line: box, time, under, plate } = await standing(page);
-      const where = `${width}×${height} ${address}`;
-      // Beside a 3×3 this phone has room for it.
-      if (width === 844 && address === "state=browsing&bulk=150")
-        expect(box, `the line, ${where}`).not.toBeNull();
       if (!box) continue;
       expect(apart(box, time), `the time, ${where}`).toBe(true);
       expect(apart(box, under), `the words under it, ${where}`).toBe(true);
       expect(apart(box, plate), `the session, ${where}`).toBe(true);
-      await page.evaluate(() => localStorage.clear());
     }
-});
+  });
 
 test("under a long scramble the line about where solves are kept stands under the time", async ({
   page,
@@ -502,7 +525,7 @@ test.describe("in Safari on an iPhone", () => {
         await page.setViewportSize({ width, height });
         await page.goto(`/?state=event-333&bulk=30&rows=12&lang=${lang}`);
         await expect(stands).toBeVisible({ timeout: 15_000 });
-        await page.waitForTimeout(400);
+        await still(page);
         expect(await clear(page, "home", "upright")).toBe(true);
         await expect.poll(said).toBe("1");
         const lines = await linesSeen(page);
@@ -526,12 +549,21 @@ test.describe("in Safari on an iPhone", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 568, height: 320 });
-    // Two lines of Russian words over a plate find room where the hint's seven do not.
+    // The hint is as tall as the screen, whatever this engine's letters measure.
+    await page.addInitScript(() => {
+      document.addEventListener("DOMContentLoaded", () => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(
+          '[data-part="message-place"] > [data-kind="home"] { min-height: 100vh }',
+        );
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+      });
+    });
     await page.goto("/?state=event-333&bulk=150&rows=12&lang=ru");
     await expect(page.locator('[data-kind="copy"][data-stands]')).toBeVisible({
       timeout: 15_000,
     });
-    await page.waitForTimeout(400);
+    await still(page);
     expect(await clear(page, "copy", "on its side")).toBe(true);
     const marks = await page.evaluate(() => [
       localStorage.getItem("cubehaus.safety.home"),

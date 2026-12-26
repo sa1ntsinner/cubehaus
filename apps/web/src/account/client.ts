@@ -180,6 +180,8 @@ function cached(): Account | null {
 export function createAccountClient(
   onRemoteChange: () => Promise<void>,
   flushActivity?: () => Promise<void>,
+  /** What waits outside the database: solves written, the rest dropped (db/waiting.ts). */
+  waiting?: { write(): Promise<void>; clear(): void },
 ) {
   let snapshot: Snapshot = {
     account: null,
@@ -296,6 +298,18 @@ export function createAccountClient(
         }
       }
       signal.throwIfAborted();
+      // Asked of the database too: the answer stands for the visit, and what this account
+      // itself has waiting in later rounds is its own.
+      if (
+        choice === "clean" &&
+        (await database.info()).account !== account.id
+      ) {
+        // The history here is about to go: nothing of it may come after it. Before, not
+        // after, as a page closed in between would leave it to the new account.
+        await waiting?.write();
+        signal.throwIfAborted();
+        waiting?.clear();
+      }
       const attached = await database.attach(account.id, choice);
       if (attached.ask) {
         publish({ question: true, status: "waiting" });

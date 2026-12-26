@@ -195,6 +195,15 @@ export function replaceRoute(hash: string, win: Window = window): void {
   win.dispatchEvent(new HashChangeEvent("hashchange"));
 }
 
+/** Told when the address changes under a screen that stays (feel/page-return.ts). */
+export const RENAMED = "cubehaus:address";
+
+/** The address of the screen in view changes, and nothing else: no screen hears of it. */
+export function renameAddress(to: string, win: Window = window): void {
+  win.history.replaceState(win.history.state, "", to);
+  win.dispatchEvent(new Event(RENAMED));
+}
+
 /** The timer in this entry's place: nothing of the screen's stays with it. */
 function becomeTimer(win: Window): void {
   win.history.replaceState(null, "", TIMER);

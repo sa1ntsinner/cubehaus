@@ -123,8 +123,11 @@ const WAYS = {
   Escape: (page: Page) => page.keyboard.press("Escape"),
   "the left edge": edgeSwipe,
 };
+// Every way from the timer, and every start by one way: the two do not meet in the app.
 for (const [name, back] of Object.entries(WAYS))
-  for (const start of ["the timer", "an older link to its drill", "Practice"])
+  for (const start of name === "the way back"
+    ? ["the timer", "an older link to its drill", "Practice"]
+    : ["the timer"])
     test(`each step back from a case being tried is one level: ${name}, from ${start}`, async ({
       browser,
       browserName,

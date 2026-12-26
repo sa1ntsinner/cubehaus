@@ -19,12 +19,17 @@ pnpm typecheck && pnpm lint && pnpm test
 
 For changes to the desktop app, also `cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml` (after `pnpm build`).
 
-For changes to a screen, also run the browser tests:
+For changes to a screen or to the timer, also run the quick browser tests: the timer's rules, saving a solve and the main screens, in Chromium and WebKit. Add the spec files of what you changed.
 
 ```sh
 pnpm --filter @cubehaus/web exec playwright install chromium webkit
-pnpm e2e
+pnpm e2e:quick
+pnpm --filter @cubehaus/web e2e e2e/rooms.spec.ts
 ```
+
+`pnpm e2e` runs everything: every width and language, accounts, rooms and competitions, then the speed budgets. It takes one worker for every two cores, six at most; `PW_WORKERS=2 pnpm e2e` takes two. The budgets are set for one Mac and may fail on another machine.
+
+A browser test waits for what it needs (`expect`, `expect.poll`), never for a number of milliseconds, unless the time itself is what it checks. Each Playwright worker has the app at an address of its own (`apps/web/e2e/ports.ts`): take `page` and `baseURL` from `e2e/fixtures.ts`.
 
 ## Where things are
 

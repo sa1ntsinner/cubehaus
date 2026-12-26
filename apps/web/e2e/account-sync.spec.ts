@@ -404,6 +404,26 @@ test("signing in to another account asks once, and starting clean leaves the oth
   if (!baseURL) throw new Error("Expected a local preview");
   test.setTimeout(120000);
   const worker = await localWorker(Number(new URL(baseURL).port) + 2);
+  // An algorithm and a word a page closed on, still waiting for their write.
+  const wait = (id: string) =>
+    page.evaluate((id) => {
+      localStorage.setItem(
+        `cubehaus.pending-own.trainer.personal.${id}`,
+        JSON.stringify({
+          set: "f2l",
+          caseId: "f2l-0210",
+          moves: "y U F U' F'",
+          addedAt: 1,
+        }),
+      );
+      localStorage.setItem("cubehaus.pending-know.f2l/f2l-0210", "learning 1");
+    }, id);
+  const waiting = () =>
+    page.evaluate(() =>
+      Object.keys(localStorage).filter((key) =>
+        key.startsWith("cubehaus.pending"),
+      ),
+    );
   try {
     const accounts = [
       "first-account@example.invalid",
@@ -434,11 +454,14 @@ test("signing in to another account asks once, and starting clean leaves the oth
     await expect(page.locator('[data-sync="synced"]')).toHaveCount(1, {
       timeout: 15000,
     });
+    // The history stays after a sign-out, and what waits for it too …
+    await wait("one");
     await page
       .getByRole("button", { name: "Sign out", exact: true })
       .last()
       .click();
     await page.getByLabel("Email", { exact: true }).fill(accounts[1] ?? "");
+    expect(await waiting()).toHaveLength(2);
     await page.getByLabel("Password", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(
@@ -446,6 +469,8 @@ test("signing in to another account asks once, and starting clean leaves the oth
         "This browser has solves from another account. What would you like to do with them?",
       ),
     ).toBeVisible({ timeout: 15000 });
+    // … until the next person has that history removed: nothing of it comes to theirs.
+    expect(await waiting()).toHaveLength(2);
     await page
       .getByRole("button", { name: "Remove from browser", exact: true })
       .click();
@@ -455,6 +480,27 @@ test("signing in to another account asks once, and starting clean leaves the oth
     await page.getByRole("link", { name: "Settings", exact: true }).click();
     await page.locator('[data-action="settings-close"]').click();
     await expect(solves(page)).toHaveCount(0);
+    expect(await waiting()).toEqual([]);
+    // What this account has waiting itself is left alone by its later rounds.
+    await wait("two");
+    const round = page.waitForResponse(/\/api\/.*pull/);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await round;
+    expect(await waiting()).toHaveLength(2);
+    await page.evaluate(() => {
+      for (const key of Object.keys(localStorage))
+        if (key.startsWith("cubehaus.pending")) localStorage.removeItem(key);
+    });
+    await page.goto("/?algorithms=1&lang=en#/train/f2l/learn/c/f2l-0210");
+    await expect(page.locator('[data-action="case-try"]')).toBeVisible({
+      timeout: 15000,
+    });
+    await expect(
+      page.locator('[data-action="train-alg"]').first(),
+    ).toBeVisible();
+    await expect(page.locator('[data-action="train-own-remove"]')).toHaveCount(
+      0,
+    );
   } finally {
     await worker.close();
   }

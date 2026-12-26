@@ -39,6 +39,7 @@ import {
 import { createNoteJournal, type NoteJournal } from "./db/notes";
 import type { DbState } from "./db/open";
 import { memoryStorage, type PendingJournal } from "./db/pending";
+import { writeWaitingOwn } from "./db/personal-algs";
 import { ownerSilent } from "./db/tabs";
 import type {
   ImportFileResult,
@@ -1192,6 +1193,8 @@ export function createAppState(
           return;
         }
         store = next.store;
+        // Not into a history that goes with the page: there they wait on.
+        if (next.kind === "persistent") await writeWaitingOwn(store.settings);
         keymap = parseKeymap(await store.settings.get(keymapKey));
         customTheme = await loadTheme(store.settings);
         ({

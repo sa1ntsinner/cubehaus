@@ -30,7 +30,7 @@ import { nativeAccount } from "./transport";
 import { accountWords } from "./words";
 import "../design/account.css";
 import { dateFormat, plainYear } from "../intl";
-import { openRoute } from "../navigation";
+import { openRoute, renameAddress } from "../navigation";
 import { Group } from "../screens/SettingsGroup";
 import { isWide, watchWide } from "../screens/wide";
 import type { SocialClient } from "../social/client";
@@ -237,7 +237,7 @@ export function AccountSettings({
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per return.
   useEffect(() => {
     if (!returned) return;
-    history.replaceState(history.state, "", "#/settings/account");
+    renameAddress("#/settings/account");
     void act(() => settled(returned));
   }, [returned]);
   // A browser the app opened for a passkey: sign in here, the app gets the session.
@@ -333,7 +333,7 @@ export function AccountSettings({
       if (mode === "verify" || mode === "reset") {
         setMode("login");
         setMessage(mode === "verify" ? words.verified : words.resetDone);
-        history.replaceState(history.state, "", "#/settings/account");
+        renameAddress("#/settings/account");
       } else {
         setMessage(words.sent);
       }
@@ -1020,12 +1020,7 @@ export function AccountSettings({
                   data-look="plate"
                   data-size="compact"
                   onClick={() => {
-                    if (link)
-                      history.replaceState(
-                        history.state,
-                        "",
-                        "#/settings/account",
-                      );
+                    if (link) renameAddress("#/settings/account");
                     choose("login");
                   }}
                   disabled={pending}

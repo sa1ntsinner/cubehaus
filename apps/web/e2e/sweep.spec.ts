@@ -247,6 +247,7 @@ for (const start of starts)
   for (let share = 0; share < SHARES; share++)
     test(`after any control and any way out, Space starts: ${start} ${share}`, async ({
       page,
+      baseURL,
     }, testInfo) => {
       test.setTimeout(120 * 60_000);
       const findings: { path: string; leave: Leave; problem: string }[] = [];
@@ -256,7 +257,7 @@ for (const start of starts)
       page.context().on("page", (other) => {
         if (other !== page) void other.close().catch(() => {});
       });
-      const origin = new URL(testInfo.project.use.baseURL ?? "").origin;
+      const origin = new URL(baseURL ?? "").origin;
       await page.context().route(
         (url) => !url.href.startsWith(origin),
         (route) => route.abort(),

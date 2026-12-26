@@ -317,6 +317,7 @@ test.describe("the beginner, on a phone", () => {
   test("a whole part is marked from its foot, by a button that says how many, and Undo stays", async ({
     page,
   }) => {
+    await page.clock.install();
     await page.goto(at("learn-pairs", "#/train/oll/learn"));
     const known = page.locator(
       '[data-part="train-case-list"] button[data-know="known"]',
@@ -329,8 +330,9 @@ test.describe("the beginner, on a phone", () => {
     await expect(action(page, "mark-go")).toHaveText("Mark 10 cases");
     await action(page, "mark-go").click();
     await expect(known).toHaveCount(10);
-    // Longer than any notice stands.
-    await page.waitForTimeout(9000);
+    await expect(action(page, "know-undo")).toBeVisible();
+    // Longer than any notice stands, in steps: a timer set on the way comes due as well.
+    for (let second = 0; second < 10; second++) await page.clock.runFor(1000);
     await action(page, "know-undo").click();
     await expect(known).toHaveCount(0);
   });

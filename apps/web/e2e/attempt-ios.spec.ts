@@ -126,6 +126,8 @@ interface Stroke {
   id?: number;
   /** How long the page is given to show what the touch may have opened. */
   after?: number;
+  /** Lifts once the hold has armed, however late a busy page gets to it. */
+  armed?: boolean;
 }
 
 const down = (page: Page, { x, y }: Point, id = 7) =>
@@ -142,19 +144,34 @@ const lose = (page: Page, id = 7) =>
   page.evaluate((id) => window.finger.lose(id), id);
 
 async function touch(page: Page, at: Point, stroke: Stroke = {}) {
-  const { dx = 0, dy = 0, rest = 30, id = 7, after = 400 } = stroke;
+  const {
+    dx = 0,
+    dy = 0,
+    rest = 30,
+    id = 7,
+    after = 400,
+    armed = false,
+  } = stroke;
   await page.evaluate(
-    async ({ x, y, dx, dy, rest, id }) => {
+    async ({ x, y, dx, dy, rest, id, armed }) => {
       const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
       window.finger.down(id, x, y);
       await wait(rest);
+      const main = document.querySelector<HTMLElement>("main[data-phase]");
+      const until = performance.now() + 5000;
+      while (
+        armed &&
+        main?.dataset.phase !== "ready" &&
+        performance.now() < until
+      )
+        await wait(10);
       for (let step = 1; step <= 6 && (dx || dy); step++) {
         window.finger.move(id, x + (dx * step) / 6, y + (dy * step) / 6);
         await wait(12);
       }
       window.finger.up(id);
     },
-    { ...at, dx, dy, rest, id },
+    { ...at, dx, dy, rest, id, armed },
   );
   // Long enough for a late opening, or a list pulled a little, to show itself.
   await page.waitForTimeout(after);
@@ -213,7 +230,19 @@ test.describe("an attempt takes every touch", () => {
       /idle|stopped/,
     );
     await expect(page.locator(LINES).first()).toBeVisible();
-    await page.waitForTimeout(300);
+    // No attempt begins without a scramble on the screen and an open session.
+    await expect(page.locator('main > [data-part="scramble"]')).toHaveAttribute(
+      "data-ready",
+      "true",
+      { timeout: 15_000 },
+    );
+    await expect(page.locator('[data-action="session-switch"]')).toBeEnabled();
+    await page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        ),
+    );
   });
 
   test("on the last times in inspection: a tap, a swipe any way and a hold are the timer's", async ({
@@ -503,6 +532,15 @@ test.describe("an attempt takes every touch", () => {
         ['[data-phone-nav] [data-action="progress"]', 600, 500],
         ['[data-action="picture-enlarge"]', 250, 500],
       );
+      // Without inspection one stroke of each length of stay: all of them are walked with it.
+      if (!inspection)
+        strokes.splice(
+          0,
+          strokes.length,
+          [LINES, 60, 500],
+          [STATS, 250, 800],
+          [SETTINGS, 600, 500],
+        );
       const places = new Map<string, Point>();
       for (const [part] of strokes)
         if (!places.has(part)) places.set(part, await centre(page, part));
@@ -512,7 +550,7 @@ test.describe("an attempt takes every touch", () => {
         const at = places.get(part) ?? GROUND;
         if (inspection) await inspect(page);
         const before = await seen(page);
-        await touch(page, GROUND, { rest: 400, after: 100 });
+        await touch(page, GROUND, { armed: true, after: 100 });
         await expect(main, what).toHaveAttribute("data-phase", "running");
         const { late, ...phases } = await stopAndBack(page, at, stay, pause);
         expect(late, `${what}: the machine was slow`).toBeLessThan(995);
@@ -545,7 +583,7 @@ test.describe("an attempt takes every touch", () => {
     await page.keyboard.press("KeyI");
     await expect(main).toHaveAttribute("data-inspection", "off");
     const begin = async () => {
-      await touch(page, GROUND, { rest: 400, after: 100 });
+      await touch(page, GROUND, { armed: true, after: 100 });
       await expect(main).toHaveAttribute("data-phase", "running");
     };
     const line = await centre(page, LINES);
@@ -585,7 +623,7 @@ test.describe("an attempt takes every touch", () => {
     const main = page.locator("main[data-phase]");
     await page.keyboard.press("KeyI");
     await expect(main).toHaveAttribute("data-inspection", "off");
-    await touch(page, GROUND, { rest: 400, after: 100 });
+    await touch(page, GROUND, { armed: true, after: 100 });
     await expect(main).toHaveAttribute("data-phase", "running");
     const time = await centre(page, 'main > output[data-part="time"]');
     await page.evaluate(

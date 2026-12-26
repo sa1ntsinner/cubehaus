@@ -359,7 +359,7 @@ test.describe("on a phone", () => {
     const touch = await finger(page);
     const time = await centreOf(page, 'main > output[data-part="time"]');
     await touch("down", time);
-    await page.waitForTimeout(400);
+    await expect(page.locator("main")).toHaveAttribute("data-phase", "ready");
     await touch("up");
     await expect(page.locator("main")).toHaveAttribute("data-phase", "running");
     await expect(solves).toHaveCSS("touch-action", "none");
@@ -380,7 +380,7 @@ test.describe("on a phone", () => {
     const touch = await finger(page);
     const time = await centreOf(page, 'main > output[data-part="time"]');
     await touch("down", time);
-    await page.waitForTimeout(400);
+    await expect(main).toHaveAttribute("data-phase", "ready");
     await touch("up");
     await expect(main).toHaveAttribute("data-phase", "running");
     await page.waitForTimeout(300);

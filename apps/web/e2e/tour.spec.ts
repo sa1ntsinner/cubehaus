@@ -242,7 +242,8 @@ test.describe("someone who used the app before the tour", () => {
 test.describe("the tour again", () => {
   test("from the command palette and the help sheet", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator('[data-part="time"]')).toBeVisible();
+    // The time is painted before the app hears a key; the sessions are there once it does.
+    await expect(sessionButton(page)).toBeEnabled();
     await expect(tour(page)).toHaveCount(0);
     await page.keyboard.press(
       process.platform === "darwin" ? "Meta+KeyK" : "Control+KeyK",

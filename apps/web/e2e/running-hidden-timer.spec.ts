@@ -30,7 +30,7 @@ test("with the running time hidden three dots stand in its place and the stop sh
   });
 
   await page.keyboard.down("Space");
-  await page.waitForTimeout(400);
+  await expect(main).toHaveAttribute("data-phase", "ready");
   await page.keyboard.up("Space");
   await expect(main).toHaveAttribute("data-phase", "running");
   const dots = time.locator('[data-part="running-dots"]');

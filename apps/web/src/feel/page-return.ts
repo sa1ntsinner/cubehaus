@@ -6,27 +6,43 @@
  * being drawn. A link to the same address, not a step back, starts at the top.
  */
 
+import { RENAMED } from "../navigation";
+
 /** For this long after a step back the page may still be growing to its height. */
 const GROWS_MS = 700;
 
 export function installPageReturn(win: Window = window): () => void {
   const left = new Map<string, number>();
-  /** The address the page stands on, as far as this has seen. */
+  /** The address of the screen the page still shows, as far as this has been told. */
   let at = win.location.hash;
   let frame = 0;
   const stop = () => {
     win.cancelAnimationFrame(frame);
     frame = 0;
   };
-  const scrolled = () => {
-    at = win.location.hash;
+  const keep = () => {
     if (frame === 0) left.set(at, win.scrollY);
+  };
+  const scrolled = () => {
+    // The browser changes the address before it says so, and may tell of a scroll in
+    // between: one of the screen that is left, or its own of the entry gone back to.
+    // Neither is a place on the new address.
+    if (win.location.hash === at) keep();
+  };
+  /** An address changed by the app itself, which no `popstate` tells of. */
+  const changed = () => {
+    const { hash } = win.location;
+    if (hash === at) return;
+    // Told before the next screen is drawn: the page still stands as it was left.
+    keep();
+    stop();
+    at = hash;
   };
   const popped = (event: PopStateEvent) => {
     const { hash } = win.location;
     // A scroll is told of a frame late. A link followed within that frame has changed the
     // address already, so the place is read here, while the page still stands as it was.
-    if (event.state === null && frame === 0) left.set(at, win.scrollY);
+    if (event.state === null) keep();
     at = hash;
     stop();
     // An entry a link has just made has no state yet; one that was stood on has.
@@ -58,10 +74,14 @@ export function installPageReturn(win: Window = window): () => void {
   for (const kind of hand) win.addEventListener(kind, stop, quiet);
   win.addEventListener("scroll", scrolled, { passive: true });
   win.addEventListener("popstate", popped);
+  win.addEventListener("hashchange", changed);
+  win.addEventListener(RENAMED, changed);
   return () => {
     stop();
     for (const kind of hand) win.removeEventListener(kind, stop, quiet);
     win.removeEventListener("scroll", scrolled);
     win.removeEventListener("popstate", popped);
+    win.removeEventListener("hashchange", changed);
+    win.removeEventListener(RENAMED, changed);
   };
 }

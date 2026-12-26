@@ -1,6 +1,6 @@
 import { expect, type Page, test, webkit } from "@playwright/test";
 import { test as stored } from "./fixtures";
-import { choose, sessionButton } from "./helpers";
+import { choose, sessionButton, still } from "./helpers";
 
 // Keep a single fresh WebKit process for this file. After a long run the
 // shared process can take seconds per keyboard event or layout measurement.
@@ -999,7 +999,7 @@ for (const { viewport, touch } of [
     await page.goto("/?state=solve-window");
     const time = page.locator('[data-part="solve-window-time"]');
     await expect(time).toBeVisible();
-    await page.waitForTimeout(600);
+    await still(page);
     const seen = await time.evaluate((element) => {
       const box = element.getBoundingClientRect();
       let clip = { top: 0, bottom: innerHeight };

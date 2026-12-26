@@ -1,6 +1,6 @@
 import type { CDPSession, Locator, Page } from "@playwright/test";
 import { expect, test, webkit } from "@playwright/test";
-import { sessionButton, tapNewestSolve } from "./helpers";
+import { sessionButton, still, tapNewestSolve } from "./helpers";
 
 // A long-lived WebKit process eventually stops delivering frames on time.
 // Give each phone a fresh process, keeping the same ephemeral mobile context.
@@ -476,7 +476,7 @@ for (const { width, height, insets } of phones) {
         await expect(
           page.locator('main > [data-part="scramble"]'),
         ).toHaveAttribute("data-ready", "true", { timeout: 15_000 });
-        await page.waitForTimeout(300);
+        await still(page);
       };
       // A tap on ao5 opens its average in the average window.
       await page.locator('[data-part="stats-now"] > [data-slot="ao5"]').tap();

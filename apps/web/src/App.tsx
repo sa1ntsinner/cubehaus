@@ -66,6 +66,7 @@ import {
 } from "./db/pending";
 import { SafetyLine, SaveCopy } from "./db/SafetyLine";
 import { watchChanges } from "./db/tabs";
+import { clearWaiting } from "./db/waiting";
 import { tellDesktopAppearance } from "./desktop-appearance";
 import { desktopEnd, endShown, endStands } from "./desktop-end";
 import { tellDesktopLanguage } from "./desktop-language";
@@ -453,6 +454,7 @@ export function App({
     createAccountClient(
       () => app.syncChanged(),
       () => app.activity.flush(true),
+      { write: () => app.flushPending(), clear: clearWaiting },
     ),
   );
   const syncDb = app.syncDb();

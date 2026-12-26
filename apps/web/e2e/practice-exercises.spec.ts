@@ -156,7 +156,13 @@ test("a cross colour chosen for F2L is that of its exercises and of the panel be
 
 test("a way to get faster reached by Tab stands clear of the button", async ({
   page,
+  browserName,
 }) => {
+  // On a Mac, WebKit's Tab goes past links unless the person asked for them.
+  const tab =
+    browserName === "webkit" && process.platform === "darwin"
+      ? "Alt+Tab"
+      : "Tab";
   await page.setViewportSize({ width: 1440, height: 900 });
   for (const set of ["f2l", "pll", "oll"]) {
     await page.goto(at(`#/train/${set}/learn`));
@@ -168,7 +174,7 @@ test("a way to get faster reached by Tab stands clear of the button", async ({
     const ways = page.locator('[data-part="faster"] a');
     await expect(ways.first()).toBeAttached();
     for (let i = 0; i < (await ways.count()); i++) {
-      await page.keyboard.press("Tab");
+      await page.keyboard.press(tab);
       const way = ways.nth(i);
       await expect(way, set).toBeFocused();
       const box = await way.boundingBox();

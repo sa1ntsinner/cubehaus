@@ -1256,3 +1256,41 @@ test("a comment the history refused is kept, and written when the history opens 
     await db.close();
   }
 });
+
+test("the history opens whatever waits for it, at every start, and a visit without one takes nothing", async () => {
+  const { db, app, store, open } = await setup();
+  const storage = memoryStorage();
+  vi.stubGlobal("localStorage", storage);
+  const waits = "cubehaus.pending-own.trainer.personal.";
+  const text = JSON.stringify({
+    set: "pll",
+    caseId: "T",
+    moves: "R U",
+    addedAt: 1,
+  });
+  try {
+    storage.setItem(`${waits}one`, text);
+    await app.open({ kind: "memory", reason: "test", store });
+    expect([...storage.map.keys()]).toEqual([`${waits}one`]);
+    storage.setItem(`${waits}broken`, "{");
+    const add = vi
+      .spyOn(store.settings, "add")
+      .mockRejectedValue(new Error("SQLITE_FULL"));
+    for (let start = 0; start < 2; start++) {
+      const again = createAppState(
+        createPendingJournal(memoryStorage()),
+        () => {},
+      );
+      await again.open({ kind: "persistent", store });
+      expect(again.view.dbState?.kind).toBe("persistent");
+      expect([...storage.map.keys()]).toEqual([`${waits}one`]);
+    }
+    add.mockRestore();
+    await open();
+    expect(await store.settings.get("trainer.personal.one")).toBe(text);
+    expect(storage.map.size).toBe(0);
+  } finally {
+    vi.unstubAllGlobals();
+    await db.close();
+  }
+});

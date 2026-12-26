@@ -1,6 +1,6 @@
 import type { Browser, CDPSession, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { action, tourSeen } from "./helpers";
+import { action, still, tourSeen } from "./helpers";
 
 // Every state of every exercise fits a phone's screen: nothing scrolls the page, and the
 // one next step is a full plate at the foot, in the same place all the way through
@@ -291,7 +291,7 @@ test("whatever is taller than its room scrolls under a finger on the surface", a
     if (hash.endsWith("/drill")) await page.touchscreen.tap(240, 100);
     const room = page.locator('[data-part="tr-room"], [data-part="run-room"]');
     await expect(room).toBeVisible();
-    await page.waitForTimeout(400);
+    await still(page);
     const over = await room.evaluate(
       (box) =>
         box.scrollHeight - box.clientHeight > 1 ||

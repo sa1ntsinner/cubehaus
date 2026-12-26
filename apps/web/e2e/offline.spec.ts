@@ -30,12 +30,44 @@ const contentTypes: Record<string, string> = {
 };
 const firstRelease = fileURLToPath(new URL("../dist/", import.meta.url));
 
-const test = base.extend<{
-  releases: { url: string; publish(): void };
-}>({
-  // biome-ignore lint/correctness/noEmptyPattern: Playwright requires a destructured fixture argument.
-  releases: async ({}, use) => {
-    const nextRelease = await mkdtemp(join(tmpdir(), "cubehaus-offline-"));
+const test = base.extend<
+  { releases: { url: string; publish(): void } },
+  { nextRelease: string }
+>({
+  // Built once for all the checks of a worker, in a time of its own: a build is no part of
+  // what they check, and took most of their half minute on a busy machine.
+  nextRelease: [
+    // biome-ignore lint/correctness/noEmptyPattern: Playwright requires a destructured fixture argument.
+    async ({}, use) => {
+      const directory = await mkdtemp(join(tmpdir(), "cubehaus-offline-"));
+      try {
+        await build({
+          root: fileURLToPath(new URL("../", import.meta.url)),
+          build: { outDir: directory },
+          define: { "import.meta.env.VITE_TEST_HOOKS": '"1"' },
+          plugins: [
+            {
+              name: "offline-test-release",
+              transformIndexHtml: {
+                order: "post",
+                handler: () => [
+                  {
+                    tag: "meta",
+                    attrs: { name: "offline-test-release", content: "2" },
+                  },
+                ],
+              },
+            },
+          ],
+        });
+        await use(directory);
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+      }
+    },
+    { scope: "worker", timeout: 120_000 },
+  ],
+  releases: async ({ nextRelease }, use) => {
     let current = firstRelease;
     const server = createServer(async (request, response) => {
       const { pathname } = new URL(request.url ?? "/", "http://localhost");
@@ -55,25 +87,6 @@ const test = base.extend<{
     });
 
     try {
-      await build({
-        root: fileURLToPath(new URL("../", import.meta.url)),
-        build: { outDir: nextRelease },
-        define: { "import.meta.env.VITE_TEST_HOOKS": '"1"' },
-        plugins: [
-          {
-            name: "offline-test-release",
-            transformIndexHtml: {
-              order: "post",
-              handler: () => [
-                {
-                  tag: "meta",
-                  attrs: { name: "offline-test-release", content: "2" },
-                },
-              ],
-            },
-          },
-        ],
-      });
       await new Promise<void>((resolve, reject) => {
         server.once("error", reject);
         server.listen(0, "127.0.0.1", resolve);
@@ -90,7 +103,6 @@ const test = base.extend<{
           server.close((error) => (error ? reject(error) : resolve()));
           server.closeAllConnections();
         });
-      await rm(nextRelease, { recursive: true, force: true });
     }
   },
 });

@@ -1,9 +1,20 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { mkdtemp, open, readFile, rm } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import {
+  cp,
+  mkdtemp,
+  open,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deriveClientKey } from "../../../packages/sync/src/credential";
+import { dropNote, noteServer, stopLeft } from "../e2e/servers";
 
 const config = fileURLToPath(new URL("./wrangler.json", import.meta.url));
 // biome-ignore lint/suspicious/noControlCharactersInRegex: strips terminal colour codes.
@@ -31,6 +42,78 @@ export async function fetchLocal(url: string, init: RequestInit = {}) {
   }
 }
 
+// Its own packages include one under the LGPL (sharp's libvips), so it is not a dependency
+// of the repository: its licence rule allows no LGPL code.
+const wranglerPackage = "wrangler@4.167.0";
+const migrations = new URL("./migrations/", import.meta.url);
+
+/**
+ * What every local Worker starts from, made by the first one and kept for the others: the
+ * place of wrangler's own command (asking pnpm for it each time costs seconds), and an
+ * empty database with every migration applied. Another set of migrations, or half a day,
+ * makes it anew.
+ */
+let ready: Promise<{ wrangler: string; database: string }> | undefined;
+async function prepare() {
+  const hash = createHash("sha256").update(wranglerPackage);
+  for (const name of (await readdir(migrations)).sort())
+    hash.update(name).update(await readFile(new URL(name, migrations)));
+  const key = hash.digest("hex").slice(0, 16);
+  const kept = join(
+    tmpdir(),
+    `cubehaus-local-worker-${key}-${Math.floor(Date.now() / 43_200_000)}`,
+  );
+  const read = async () => ({
+    wrangler: await readFile(join(kept, "wrangler"), "utf8"),
+    database: join(kept, "database"),
+  });
+  try {
+    return await read();
+  } catch {
+    // Not made yet.
+  }
+  const making = await mkdtemp(`${kept}-`);
+  const found = spawnSync(
+    "pnpm",
+    [
+      `--package=${wranglerPackage}`,
+      "dlx",
+      "node",
+      "-p",
+      'process.env.PATH.split(":").map((path) => path + "/wrangler").find(fs.existsSync)',
+    ],
+    { encoding: "utf8", timeout: 60_000 },
+  );
+  if (found.error) throw found.error;
+  const wrangler = found.stdout.trim().split("\n").at(-1) ?? "";
+  if (found.status !== 0 || !wrangler.startsWith("/"))
+    throw new Error(found.stderr || "No wrangler to run");
+  const migration = spawnSync(
+    wrangler,
+    [
+      "d1",
+      "migrations",
+      "apply",
+      "cubehaus-db",
+      "--local",
+      "--config",
+      config,
+      "--persist-to",
+      join(making, "database"),
+    ],
+    { encoding: "utf8", timeout: 60_000 },
+  );
+  if (migration.error) throw migration.error;
+  if (migration.status !== 0)
+    throw new Error(migration.stderr || "Local D1 migration failed");
+  await writeFile(join(making, "wrangler"), wrangler);
+  // In one step, so that nobody reads half of it. Another worker may have been first.
+  await rename(making, kept).catch(() =>
+    rm(making, { recursive: true, force: true }),
+  );
+  return read();
+}
+
 const keys = new Map<string, Promise<string>>();
 /** The client key a client sends for this password and email (kept: each costs 600 000 rounds). */
 export function clientKeyOf(password: string, email: string) {
@@ -41,9 +124,10 @@ export function clientKeyOf(password: string, email: string) {
 }
 
 /**
- * The preview sends /api to one fixed port, so one local Worker at a time may hold it:
- * specs in other Playwright workers wait their turn here instead of failing on "Address
- * already in use". A lock left by a process that is gone is taken over.
+ * A preview sends /api to one fixed port, so one local Worker at a time may hold it. Each
+ * Playwright worker has a preview of its own (e2e/ports.ts); two runs on one machine still
+ * wait their turn here instead of failing on "Address already in use". A lock left by a
+ * process that is gone is taken over.
  */
 async function takePort(port: number) {
   const path = join(tmpdir(), `cubehaus-local-worker-${port}.lock`);
@@ -52,7 +136,9 @@ async function takePort(port: number) {
       const file = await open(path, "wx");
       await file.writeFile(String(process.pid));
       await file.close();
+      stopLeft([port]);
       return async () => {
+        dropNote(port);
         await rm(path, { force: true });
       };
     } catch {
@@ -75,6 +161,8 @@ export async function localWorker(
   devEmail = true,
   vars: Record<string, string> = {},
 ) {
+  ready ??= prepare();
+  const { wrangler, database } = await ready;
   const release = port ? await takePort(port) : async () => {};
   const dir = await mkdtemp(join(tmpdir(), "cubehaus-d1-"));
   let child: ChildProcess | undefined;
@@ -89,7 +177,6 @@ export async function localWorker(
   };
   let log = "";
   const taken = new Set<string>();
-  const cli = ["dlx", "wrangler@4.167.0"];
   async function close() {
     if (child?.pid && child.exitCode === null && child.signalCode === null) {
       const stopped = new Promise<void>((resolve) =>
@@ -126,29 +213,10 @@ export async function localWorker(
     );
   }
   try {
-    const migration = spawnSync(
-      "pnpm",
-      [
-        ...cli,
-        "d1",
-        "migrations",
-        "apply",
-        "cubehaus-db",
-        "--local",
-        "--config",
-        config,
-        "--persist-to",
-        dir,
-      ],
-      { encoding: "utf8", timeout: 60_000 },
-    );
-    if (migration.error) throw migration.error;
-    if (migration.status !== 0)
-      throw new Error(migration.stderr || "Local D1 migration failed");
+    await cp(database, dir, { recursive: true });
     child = spawn(
-      "pnpm",
+      wrangler,
       [
-        ...cli,
         "dev",
         "--config",
         config,
@@ -174,6 +242,10 @@ export async function localWorker(
         env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" },
       },
     );
+    // Noted at once, and again below: its first command line is not its last.
+    const note = () =>
+      port && child?.pid && noteServer(port, child.pid, process.pid);
+    note();
     const append = (data: Buffer) => {
       log += String(data).replace(ansi, "");
     };
@@ -182,6 +254,7 @@ export async function localWorker(
     child.stdout?.on("data", append);
     child.stderr?.on("data", append);
     const origin = await until(/Ready on (http:\/\/127\.0\.0\.1:\d+)/, 1200);
+    note();
     // "Ready" is said before the port answers on a slow machine: wait for an answer.
     await (
       await fetchLocal(`${origin}/api/health-check-of-the-fixture`)
@@ -203,9 +276,8 @@ export async function localWorker(
       /** Rows of one read from the local database, for checks the API cannot show. */
       query(sql: string) {
         const result = spawnSync(
-          "pnpm",
+          wrangler,
           [
-            ...cli,
             "d1",
             "execute",
             "cubehaus-db",

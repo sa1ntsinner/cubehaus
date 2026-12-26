@@ -274,6 +274,7 @@ for (const start of starts)
   for (let share = 0; share < SHARES; share++)
     test(`after any tap and any way out, a finger starts: ${start} ${share}`, async ({
       page,
+      baseURL,
       browserName,
     }, testInfo) => {
       test.skip(browserName !== "chromium", "held touch uses CDP");
@@ -286,7 +287,7 @@ for (const start of starts)
       page.context().on("page", (other) => {
         if (other !== page) void other.close().catch(() => {});
       });
-      const origin = new URL(testInfo.project.use.baseURL ?? "").origin;
+      const origin = new URL(baseURL ?? "").origin;
       await page.context().route(
         (url) => !url.href.startsWith(origin),
         (route) => route.abort(),

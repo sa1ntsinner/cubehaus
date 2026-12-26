@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as base, type Page, type Route, webkit } from "@playwright/test";
+import { portOf } from "./ports";
 
 // WebKit keeps an origin's file system outside the profile directory, so it
 // outlives the profile. Empty it from a blank page of the same origin before
@@ -9,6 +10,9 @@ import { test as base, type Page, type Route, webkit } from "@playwright/test";
 // persistent context whose last page closes is closed with it, and under load
 // WebKit had not always reported its first page by then ("Target page, context
 // or browser has been closed" at the next call).
+// Then a file is written there the way the database does it: an address whose files the
+// browser is still putting away gives the app no place for its history, and a check of
+// the app would fail for the browser's sake.
 async function clearOriginStorage(page: Page, baseURL?: string) {
   const url = new URL("/__blank", baseURL).href;
   const blank = (route: Route) =>
@@ -23,6 +27,31 @@ async function clearOriginStorage(page: Page, baseURL?: string) {
       await root.removeEntry(name, { recursive: true });
     }
     localStorage.clear();
+    const code = `(async () => {
+      const root = await navigator.storage.getDirectory();
+      const file = await root.getFileHandle("probe", { create: true });
+      const open = await file.createSyncAccessHandle();
+      open.write(new Uint8Array(1));
+      open.flush();
+      open.close();
+      await root.removeEntry("probe");
+    })().then(() => postMessage(""), (error) => postMessage(String(error)))`;
+    const source = URL.createObjectURL(new Blob([code]));
+    for (let left = 20; ; left--) {
+      const refused = await new Promise((done) => {
+        const worker = new Worker(source);
+        worker.onmessage = ({ data }) => {
+          worker.terminate();
+          done(data);
+        };
+        worker.onerror = ({ message }) => done(message);
+      });
+      if (!refused) break;
+      if (left === 0)
+        throw new Error(`WebKit gives this address no storage: ${refused}`);
+      await new Promise((done) => setTimeout(done, 250));
+    }
+    URL.revokeObjectURL(source);
   });
   await page.unroute(url, blank);
 }
@@ -33,6 +62,10 @@ async function clearOriginStorage(page: Page, baseURL?: string) {
 export const test = base.extend<{ welcome: boolean }>({
   // The first-run tour covers the timer; a spec about it turns this on (e2e/tour.spec.ts).
   welcome: [false, { option: true }],
+  // The same build at an address no other worker opens (ports.ts).
+  // biome-ignore lint/correctness/noEmptyPattern: Playwright requires a destructured fixture argument.
+  baseURL: async ({}, use, testInfo) =>
+    use(`http://127.0.0.1:${portOf(testInfo.parallelIndex)}`),
   context: async (
     {
       browserName,

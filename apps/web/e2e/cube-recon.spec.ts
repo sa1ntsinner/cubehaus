@@ -238,9 +238,24 @@ test("a flick runs on a little, a press stops it at once, a double press goes ho
   await page.mouse.up();
   // Left alone it comes to rest by itself, soon.
   await flick();
-  const began = Date.now();
-  await settled(page);
-  expect(Date.now() - began).toBeLessThan(1500);
+  // In the cube's own time: it takes no frame for longer than 64 ms, however late a busy
+  // machine draws it (scramble/Cube3D.tsx).
+  const coasted = await page.evaluate(
+    () =>
+      new Promise<number>((done) => {
+        const { __cube3d: cube } = window as unknown as { __cube3d: Hooks };
+        let own = 0;
+        let last = performance.now();
+        const look = (now: number) => {
+          own += Math.min(64, Math.max(0, now - last));
+          last = now;
+          if (cube.busy() && own < 5000) requestAnimationFrame(look);
+          else done(own);
+        };
+        requestAnimationFrame(look);
+      }),
+  );
+  expect(coasted).toBeLessThan(1500);
   expect(between(home, await attitude(page)).angle).toBeGreaterThan(0.3);
   await page.mouse.click(centre.x, centre.y);
   await page.mouse.click(centre.x, centre.y);

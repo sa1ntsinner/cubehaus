@@ -20,9 +20,35 @@ const openPractice = async (page: Page, state: string) => {
 };
 /** Nothing moves: the screen has slid in and the copy under it has gone. */
 const still = (page: Page) =>
-  page.waitForFunction(() => !document.documentElement.dataset.nav);
+  page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        // A slide begins some frames after its press, when the next screen is there: a
+        // look before that finds nothing moving. So nothing moves for a while on end.
+        let quiet = performance.now();
+        const look = () => {
+          const now = performance.now();
+          const moving =
+            document.documentElement.dataset.nav !== undefined ||
+            document
+              .getAnimations()
+              .some(
+                (each) =>
+                  each.playState === "running" &&
+                  Number.isFinite(
+                    Number(each.effect?.getComputedTiming().endTime),
+                  ),
+              );
+          if (moving) quiet = now;
+          if (now - quiet > 250) done();
+          else requestAnimationFrame(look);
+        };
+        look();
+      }),
+  );
 /** Well down a list, and where that is. */
 async function down(page: Page, tile: string) {
+  await expect(page.locator(tile)).toBeVisible();
   await still(page);
   await page
     .locator(tile)
@@ -84,6 +110,7 @@ for (const [where, use] of [
         await expect(part(page, "train-case")).toHaveCount(0);
         await expect.poll(() => scrolled(page)).toBe(left);
         await still(page);
+        expect(await scrolled(page)).toBe(left);
       }
       // Beside the list a case is no screen of its own: Back leaves the page.
       await page.goBack();
@@ -92,6 +119,32 @@ for (const [where, use] of [
       await still(page);
       await page.goBack();
       await expect(part(page, "practice")).toHaveCount(0);
+    });
+
+    // A case gives the list its place back itself (learn/Part.tsx). Another screen opened
+    // from the list does not: this place is feel/page-return.ts's alone.
+    test("from a part's page to another screen: the list where it was, and it stays there", async ({
+      page,
+    }) => {
+      await openPractice(page, "learn-fast");
+      await page.locator('[data-solve-part="oll"]').click();
+      await expect(part(page, "part-title").locator("h1")).toHaveText("OLL");
+      const id = await part(page, "train-cases")
+        .locator("li[data-case-id]")
+        .nth(45)
+        .getAttribute("data-case-id");
+      const left = await down(page, `li[data-case-id="${id}"] button`);
+      await page
+        .locator('a[href="#/train/paste"]')
+        .first()
+        .evaluate((link: HTMLElement) => link.click());
+      await expect(page).toHaveURL(/#\/train\/paste/);
+      await still(page);
+      await page.goBack();
+      await expect(part(page, "part-title").locator("h1")).toHaveText("OLL");
+      await expect.poll(() => scrolled(page)).toBe(left);
+      await still(page);
+      expect(await scrolled(page)).toBe(left);
     });
 
     test("from Find: what was looked for is still there", async ({ page }) => {
@@ -142,6 +195,7 @@ for (const [where, use] of [
         await expect(part(page, "train-case")).toHaveCount(0);
         await expect.poll(() => scrolled(page)).toBe(left);
         await still(page);
+        expect(await scrolled(page)).toBe(left);
       }
       await page.goBack();
       await expect(page.locator('[data-group="pi"]')).toBeVisible();
@@ -149,6 +203,8 @@ for (const [where, use] of [
       await page.goBack();
       await expect(part(page, "everything-field")).toBeVisible();
       await expect.poll(() => scrolled(page)).toBe(find);
+      await still(page);
+      expect(await scrolled(page)).toBe(find);
     });
 
     test("from the timer's picture: a case looked up in a set goes back to the set as it stood", async ({
@@ -248,7 +304,36 @@ test("an address of an older build opens what it named, one step from where that
       expect(page.url(), `Back from ${old}`).toBe("about:blank");
       continue;
     }
+    // The steps under an address opened cold are laid after its first paint; what a Back
+    // before that does is the next check's.
+    await page.waitForFunction(
+      () => (history.state?.cubehausSteps?.length ?? 0) > 0,
+    );
     await page.goBack();
     await expect.poll(hash, { message: `Back from ${old}` }).toBe(over);
   }
+});
+
+test("Back pressed as soon as a page opened by its address is seen goes one step up, not out of the app", async ({
+  page,
+}) => {
+  await page.goto("about:blank");
+  // A slow device: what React leaves for after the first frame comes a second after it.
+  await page.addInitScript(() => {
+    const post = MessagePort.prototype.postMessage;
+    let seen = 0;
+    MessagePort.prototype.postMessage = function (...message: unknown[]) {
+      if (!seen && document.querySelector("main")) seen = performance.now();
+      const send = () => Reflect.apply(post, this, message);
+      const left = seen + 1000 - performance.now();
+      if (seen && left > 0) setTimeout(send, left);
+      else send();
+    };
+  });
+  await page.goto(at("learn-ten", "#/train/pll/learn"));
+  await expect(page.locator("main")).toBeVisible();
+  await page.goBack();
+  await expect
+    .poll(() => page.evaluate(() => location.hash || location.href))
+    .toBe("#/trainers");
 });

@@ -371,7 +371,10 @@ test("a finished solve and a penalty are heard once each, the running time never
   // Inspection off, so one hold and release starts the clock.
   await inspectionOff(page);
   await page.keyboard.down("Space");
-  await page.waitForTimeout(400);
+  await expect(page.locator("[data-timer-surface]")).toHaveAttribute(
+    "data-phase",
+    "ready",
+  );
   await page.keyboard.up("Space");
   await expect(page.locator("[data-timer-surface]")).toHaveAttribute(
     "data-phase",
@@ -441,7 +444,10 @@ test("A4: the first solve of an empty session is heard", async ({ page }) => {
   await inspectionOff(page);
   await page.locator("main").focus();
   await page.keyboard.down("Space");
-  await page.waitForTimeout(400);
+  await expect(page.locator("[data-timer-surface]")).toHaveAttribute(
+    "data-phase",
+    "ready",
+  );
   await page.keyboard.up("Space");
   await page.waitForTimeout(300);
   await page.keyboard.press("Space");
@@ -487,7 +493,10 @@ test("with reduced motion nothing moves, and only a short fade outlasts a frame"
   await inspectionOff(page);
   await page.keyboard.down("Space");
   found.push(...(await long()));
-  await page.waitForTimeout(400);
+  await expect(page.locator("[data-timer-surface]")).toHaveAttribute(
+    "data-phase",
+    "ready",
+  );
   await page.keyboard.up("Space");
   await page.waitForTimeout(300);
   await page.keyboard.press("Space");

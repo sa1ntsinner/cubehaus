@@ -14,6 +14,7 @@
     "test": "vitest run",
     "build": "pnpm -r --if-present run build",
     "e2e": "pnpm -r --if-present run e2e",
+    "e2e:quick": "pnpm --filter @cubehaus/web exec playwright test --config playwright.quick.config.ts",
     "check:licenses": "node scripts/check-licenses.mjs",
     "check:crates": "node scripts/check-crate-licenses.mjs"
   },

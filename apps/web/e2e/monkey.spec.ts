@@ -210,6 +210,7 @@ const look = (page: Page) =>
 
 test("random hands leave the app standing", async ({
   page,
+  baseURL,
   browserName,
 }, testInfo) => {
   const seed =
@@ -307,10 +308,7 @@ test("random hands leave the app standing", async ({
   page.on("dialog", (dialog) => void dialog.dismiss().catch(() => {}));
   // Nothing leaves the origin, and no second window stays open.
   await page.context().route(
-    (url) =>
-      !url.href.startsWith(
-        new URL(testInfo.project.use.baseURL ?? "http://127.0.0.1:4173").origin,
-      ),
+    (url) => !url.href.startsWith(new URL(baseURL ?? "").origin),
     (route) => route.abort(),
   );
   page.context().on("page", (other) => {

@@ -620,11 +620,18 @@ for (const width of [390, 1440])
     await page.goto("/?state=switch-archive&lang=en");
     const trash = page.locator('[data-action="switch-view"][data-id="trash"]');
     await expect(trash).toBeVisible();
-    const left = async (locator: Locator) => (await locator.boundingBox())?.x;
-    expect(await left(trash)).toBeCloseTo(
-      (await left(part(page, "switch-grid"))) as number,
-      0,
+    // It grows from its button as it opens.
+    await settledSheet(page);
+    const [way, grid] = await page.evaluate(() =>
+      [
+        '[data-action="switch-view"][data-id="trash"]',
+        '[data-part="switch-grid"]',
+      ].map(
+        (selector) =>
+          document.querySelector(selector)?.getBoundingClientRect().left,
+      ),
     );
+    expect(way).toBeCloseTo(grid as number, 0);
   });
 
 for (const width of [390, 1440])

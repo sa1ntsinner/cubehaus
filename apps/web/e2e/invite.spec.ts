@@ -5,6 +5,50 @@ import { chooseDataFile } from "./helpers";
 const KEY = "cubehaus.account.invite";
 const plate = '[data-kind="invite"]';
 
+// What must not come is waited for on the page's own clock, moved on by hand: its timers
+// are due whatever the machine is doing.
+test.beforeEach(async ({ page }) => {
+  await page.clock.install();
+  // How often the app, once it stands, has read whether the plate may come.
+  await page.addInitScript((key) => {
+    const asked = { times: 0 };
+    Object.assign(window, { asked });
+    const read = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (name) {
+      if (name === key && document.querySelector("main[data-phase]"))
+        asked.times++;
+      return read.call(this, name);
+    };
+  }, KEY);
+});
+
+/** The page's clock moved on in steps, so that a timer set on the way comes due as well. */
+async function pass(page: Page, ms: number) {
+  for (let gone = 0; gone < ms; gone += 250) await page.clock.runFor(250);
+  // What the last of them led to is drawn.
+  await page.evaluate(async () => {
+    for (let i = 0; i < 10; i++)
+      await new Promise((done) => requestAnimationFrame(done));
+  });
+}
+
+/**
+ * The plate has had its chance to come. The app sets its timer some time after the page has
+ * loaded, and a clock moved on before that proves nothing: it is moved until the app has
+ * decided about the plate, and then for as long again as a plate allowed would need.
+ */
+async function decided(page: Page) {
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(250);
+      return page.evaluate(
+        () => (window as unknown as { asked: { times: number } }).asked.times,
+      );
+    })
+    .toBeGreaterThan(0);
+  await pass(page, 2500);
+}
+
 /** The plate's marks as a first visit has them (the fixture keeps it closed elsewhere). */
 const open = (marks: { shown: number[]; closed: boolean }) =>
   `localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(JSON.stringify(marks))})`;
@@ -69,7 +113,7 @@ test("the plate's Sign in opens the account's sign-in, and its cross ends it for
     ),
   ).toBe(true);
   await page.reload();
-  await page.waitForTimeout(2500);
+  await decided(page);
   await expect(page.locator(plate)).toHaveCount(0);
 
   await page.evaluate(open({ shown: [], closed: false }));
@@ -81,7 +125,7 @@ test("the plate's Sign in opens the account's sign-in, and its cross ends it for
 test("the plate rests a day after a visit that showed it", async ({ page }) => {
   await page.addInitScript(open({ shown: [Date.now() - 1000], closed: false }));
   await page.goto("/");
-  await page.waitForTimeout(2500);
+  await decided(page);
   await expect(page.locator(plate)).toHaveCount(0);
 });
 
@@ -99,7 +143,7 @@ test("the plate never arrives over inspection or a running solve", async ({
   await expect(
     page.locator('[data-part="time"][data-phase="inspecting"]'),
   ).toBeVisible();
-  await page.waitForTimeout(3500);
+  await decided(page);
   await expect(page.locator(plate)).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.locator(plate)).toBeVisible();
@@ -185,7 +229,7 @@ test.describe("on a computer", () => {
     const offer = page.locator('[data-action="account-offer-no"]');
     // Both are due in the same moment: whichever is seen first is the visit's.
     await expect(invite.or(offer).first()).toBeVisible({ timeout: 10_000 });
-    await page.waitForTimeout(2500);
+    await decided(page);
     const first = await seen(page);
     expect(first.both).toBe(false);
     expect(first.invite).not.toBe(first.offer);
@@ -193,7 +237,7 @@ test.describe("on a computer", () => {
     const made = first.invite ? invite : offer;
     await made.click();
     await expect(made).toHaveCount(0);
-    await page.waitForTimeout(2500);
+    await pass(page, 2500);
     expect(await seen(page)).toEqual(first);
   });
 
@@ -230,7 +274,7 @@ test.describe("on a phone", () => {
       await bothDue(page, event);
       const close = page.locator('[data-action="invite-close"]');
       await expect(close).toBeVisible({ timeout: 10_000 });
-      await page.waitForTimeout(1500);
+      await pass(page, 2500);
       expect(await covered(page)).toEqual([]);
       expect(await seen(page)).toEqual({
         invite: true,
@@ -240,7 +284,7 @@ test.describe("on a phone", () => {
       // Closed, it is not followed by the other ask in the same visit.
       await close.click();
       await expect(close).toHaveCount(0);
-      await page.waitForTimeout(2500);
+      await pass(page, 2500);
       expect(await seen(page)).toEqual({
         invite: true,
         offer: false,
@@ -257,7 +301,7 @@ test.describe("on a phone", () => {
     const session = page.locator('[data-action="session-switch"]');
     await expect(session).toContainText(name);
     // The invitation is due 1.5 s after the timer; the lines about the solves come by then.
-    await page.waitForTimeout(4000);
+    await decided(page);
     const over = await page.evaluate(() => {
       const seen = (part: Element) =>
         getComputedStyle(part).visibility !== "hidden";

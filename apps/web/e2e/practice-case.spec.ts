@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { action } from "./helpers";
+import { action, still } from "./helpers";
 
 /**
  * What the fifth walk found on a case's own page, on the list beside it and on the page of
@@ -361,6 +361,38 @@ test.describe("on a wide window", () => {
     await page.keyboard.press("Space");
     await expect(action(page, "case-try")).toHaveCount(0);
     await expect(action(page, "train-own-remove")).toHaveCount(0);
+  });
+
+  test("one's own algorithm is with its case when the page was closed while it was still being saved", async ({
+    page,
+  }) => {
+    await page.goto(at("empty", "#/train/paste/f2l/f2l-0210"));
+    await page.getByRole("textbox").fill("y U F U' F'");
+    await action(page, "paste-read").click();
+    await expect(action(page, "paste-keep")).toBeVisible();
+    // Before it saves, Keep loads what checks the line. On a slow network that comes
+    // after the page has been closed; what the case's own page asks for comes at once.
+    let asked = 0;
+    let closed = false;
+    let letGo = () => {};
+    const arrived = new Promise<void>((done) => {
+      letGo = done;
+    });
+    await page.route("**/assets/*.js", async (route) => {
+      if (!closed) {
+        asked++;
+        await arrived;
+      }
+      await route.continue();
+    });
+    await action(page, "paste-keep").click();
+    await expect.poll(() => asked).toBeGreaterThan(0);
+    closed = true;
+    await action(page, "paste-close").click();
+    await expect(action(page, "case-try")).toBeVisible();
+    await still(page);
+    letGo();
+    await expect(action(page, "train-own-remove")).toHaveCount(1);
   });
 
   test("Escape stops the clock of a try, as every key does", async ({

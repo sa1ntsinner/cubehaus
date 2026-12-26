@@ -11,7 +11,7 @@
  * the page's inline scripts are not exactly these.
  */
 export const inlineScriptHashes = [
-  "sha256-tcF5g5wO07/TYt4+OfrIhLw3oUMtvxzjZF9QeZ21JHA=",
+  "sha256-Avg7+G+kOPdXWB85JbVmbMSQqqkoChtc8csYtTXNNEM=",
 ];
 
 /** Where a sign-in may send the page: each provider's own sign-in site. */

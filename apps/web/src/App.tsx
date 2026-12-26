@@ -862,13 +862,24 @@ export function App({
     if (!seed) writeTourEntry(deviceStorage(), "done");
     setTourEntry(false);
   };
+  /** Skipped at the start, or put off: it waits on the timer, on its plate. */
+  const keepTour = () => {
+    writeTourEntry(deviceStorage(), "waiting");
+    setTourEntry(true);
+  };
+  /** By its own controls: at its end, or skipped. */
   const closeTour = (finished = false) => {
+    if (finished || (tourEntry && !tourFirst)) endTourEntry();
+    else if (tourFirst) keepTour();
+    leaveTheTour();
+  };
+  /** Before anything of it was seen, by a press for the timer: its plate stays or comes. */
+  const putTourOff = () => {
+    if (tourFirst) keepTour();
+    leaveTheTour();
+  };
+  const leaveTheTour = () => {
     markTourSeen(deviceStorage());
-    if (finished) endTourEntry();
-    else if (tourFirst) {
-      writeTourEntry(deviceStorage(), "waiting");
-      setTourEntry(true);
-    }
     setTourFirst(false);
     // The address follows a moment later; the timer is awake at once.
     setTourLeft(true);
@@ -1096,7 +1107,6 @@ export function App({
               tourEntry && !touring
                 ? {
                     open: () => {
-                      endTourEntry();
                       location.hash = "#/tour";
                     },
                     hide: endTourEntry,
@@ -1105,10 +1115,13 @@ export function App({
             }
           />
           {over && <div data-part="under-dim" aria-hidden="true" />}
+          {touring && view.current === null && (
+            <TourOnItsWay onPress={putTourOff} />
+          )}
           {touring && view.current !== null && (
-            <Loaded at="tour" onFail={() => closeTour()}>
+            <Loaded at="tour" onFail={putTourOff}>
               {/* On its way it holds back nothing: the timer stands without it. */}
-              <Suspense fallback={<TourOnItsWay onPress={() => closeTour()} />}>
+              <Suspense fallback={<TourOnItsWay onPress={putTourOff} />}>
                 <Tour
                   words={tourWords[language]}
                   language={language}
@@ -1216,17 +1229,23 @@ export function App({
 }
 
 /**
- * The tour's code is still on its way: nothing of it is on the screen, so a press is meant
- * for the timer. It ends the tour before the timer hears the press.
+ * The tour's code, or the history under it, is still on its way: nothing of it is on the
+ * screen, so a press is meant for the timer. It puts the tour off before the timer hears
+ * the press.
  */
 function TourOnItsWay({ onPress }: { onPress: () => void }) {
   const press = useRef(onPress);
   press.current = onPress;
   useLayoutEffect(() => {
     const end = (event: Event) => {
+      // Neither a key of the browser's (Cmd+R) nor one held since before is for the timer.
       if (
         event instanceof KeyboardEvent &&
-        /^(?:Shift|Control|Alt|Meta|CapsLock|Tab)$/.test(event.key)
+        (event.repeat ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.altKey ||
+          /^(?:Shift|Control|Alt|Meta|CapsLock|Tab)$/.test(event.key))
       )
         return;
       stop();

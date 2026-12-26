@@ -384,9 +384,12 @@ function watch() {
     const { needs } = seen;
     const shown = needs && document.querySelector(needs.shows);
     if (needs && shown && drawn(shown)) {
-      // One the server refused is there with nothing in it.
+      // One the server refused is there with nothing in it, one for print is not on yet.
       const here = [...document.styleSheets]
-        .filter((sheet) => sheet.cssRules.length > 0)
+        .filter(
+          (sheet) =>
+            sheet.cssRules.length > 0 && sheet.media.mediaText !== "print",
+        )
         .map(({ href }) => href ?? "");
       for (const sheet of needs.sheets)
         if (!here.some((href) => href.endsWith(sheet)))
@@ -603,6 +606,10 @@ for (const [theme, system] of [
       page,
       browserName,
     }, info) => {
+      test.skip(
+        how === "silent" && browserName !== "webkit",
+        "Chromium runs no script of a page before its sheets have answered",
+      );
       await page.emulateMedia({ colorScheme: system });
       await page.addInitScript((chosen) => {
         try {
@@ -630,26 +637,72 @@ for (const [theme, system] of [
       await page.evaluate(
         () => new Promise((drawn) => requestAnimationFrame(() => drawn(0))),
       );
-      if (how === "lost" || browserName === "chromium")
+      if (how === "lost")
         await page.screenshot({ path: info.outputPath("said.png") });
     });
 
+/** The timer, in the styles of the first sheet: its ground, and no sheet left for print. */
+const styled = async (page: Page) => {
+  await expect(page.locator("main[data-phase]")).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  // Past the five seconds, and whatever still settles.
+  await page.waitForTimeout(1500);
+  expect(await bare(page)).toEqual([]);
+  expect(
+    await page.evaluate(() => ({
+      ground: getComputedStyle(document.body).backgroundColor,
+      print: [...document.styleSheets].filter(
+        ({ media }) => media.mediaText === "print",
+      ).length,
+      own: document.documentElement.style.background,
+    })),
+  ).toEqual({ ground: "rgb(0, 0, 0)", print: 0, own: "" });
+};
+
 test("a silent first sheet that answers at last opens the timer in its styles", async ({
   page,
+  browserName,
 }) => {
   net.only = "/web-";
   net.slow = 7500;
   await page.goto("/?state=session&lang=en&theme=dark", {
     waitUntil: "commit",
   });
-  await expect(page.getByRole("alert")).toBeVisible({ timeout: 7000 });
-  await expect(page.locator("main[data-phase]")).toBeVisible({
-    timeout: 12_000,
+  if (browserName === "webkit")
+    await expect(page.getByRole("alert")).toBeVisible({ timeout: 7000 });
+  await styled(page);
+});
+
+for (const slow of [2500, 4000, 6000])
+  test(`a lost first sheet asked for again counts once it comes, ${slow} ms later`, async ({
+    page,
+  }) => {
+    net.lost = "/web-";
+    net.only = "/web-";
+    net.slow = slow;
+    await page.goto("/?state=session&lang=en&theme=dark", {
+      waitUntil: "commit",
+    });
+    // Refused as the page came and as it was asked for at once; the next is slow, and on
+    // its way as the page's five seconds end.
+    await page.waitForTimeout(1500);
+    net.lost = "";
+    await styled(page);
   });
-  await expect(page.getByRole("alert")).toHaveCount(0);
-  expect(await bare(page)).toEqual([]);
+
+test("before any style the page has the ground of its theme", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  net.lost = "/web-";
+  await page.goto("/?lang=en", { waitUntil: "commit" });
+  await page.waitForFunction(() => document.body !== null);
   expect(
-    await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
+    await page.evaluate(
+      () => getComputedStyle(document.documentElement).backgroundColor,
+    ),
   ).toBe("rgb(0, 0, 0)");
 });
 
@@ -752,6 +805,74 @@ for (const how of ["a key", "a finger"] as const)
       .poll(() => page.evaluate(() => location.hash))
       .not.toBe("#/tour");
   });
+
+test("a new person's stray press while the tour is on its way costs neither the tour nor its plate", async ({
+  page,
+}) => {
+  net.silent = "/Tour-";
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem("new")) {
+      localStorage.removeItem("cubehaus.welcome");
+      sessionStorage.setItem("new", "1");
+    } else if (localStorage.getItem("cubehaus.tour-entry") === null)
+      localStorage.removeItem("cubehaus.welcome");
+  });
+  await page.goto("/?lang=en&theme=dark");
+  const plate = page.locator('[data-action="tour-entry"]');
+  const kept = () =>
+    page.evaluate(() => localStorage.getItem("cubehaus.tour-entry"));
+  await expect(page.locator("main[data-phase]")).toBeVisible();
+  await expect(
+    page.locator('[data-part="scramble"][data-ready="true"]'),
+  ).toBeVisible();
+  // Keys of the browser's, and one held since before the page, are no press.
+  await page.evaluate(() => {
+    for (const init of [
+      { key: "r", code: "KeyR", metaKey: true },
+      { key: "r", code: "KeyR", ctrlKey: true },
+      { key: "Enter", code: "Enter", repeat: true },
+      { key: "Shift", code: "ShiftLeft", shiftKey: true },
+    ])
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", { ...init, bubbles: true }),
+      );
+  });
+  await page.waitForTimeout(300);
+  await expect(plate).toHaveCount(0);
+  expect(await kept()).toBe(null);
+  // The timer takes the press: its inspection, let go again, gives the plate its place.
+  const press = async () => {
+    await expect(
+      page.locator('[data-part="scramble"][data-ready="true"]'),
+    ).toBeVisible();
+    await page.locator('main > output[data-part="time"]').tap();
+    await expect(page.locator("main[data-phase]")).toHaveAttribute(
+      "data-phase",
+      "inspecting",
+    );
+    await page.keyboard.press("Escape");
+  };
+  await press();
+  await expect(plate).toBeVisible();
+  // Taken from its plate, and pressed away while it loads once more.
+  await page.reload();
+  await expect(plate).toBeVisible();
+  await plate.tap();
+  await expect(plate).toHaveCount(0);
+  await press();
+  await expect(plate).toBeVisible();
+  expect(await kept()).toBe("waiting");
+  // Here at last, and closed by its own control, it is over.
+  net.silent = "";
+  await page.reload();
+  await plate.tap();
+  await expect(page.locator('[data-part="tour"]')).toBeVisible();
+  expect(await kept()).toBe("waiting");
+  await page.locator('[data-action="tour-skip"]').tap();
+  await expect(page.locator('[data-part="tour"]')).toHaveCount(0);
+  await expect(plate).toHaveCount(0);
+  expect(await kept()).toBe("done");
+});
 
 for (const back of ["before its file has come", "once its file has come"])
   test(`a slow screen left early opens afresh, ${back}`, async ({ page }) => {

@@ -41,27 +41,39 @@ function isMissing(link: HTMLLinkElement, own: string): boolean {
 /** How long a sheet may give no sign before it is asked for once more. */
 const ASK_AGAIN_MS = 2000;
 
-/** Resolves once `link`, or another asked for in its place, is here. */
-function comes(link: HTMLLinkElement): Promise<void> {
-  return new Promise((resolve) => {
+/** A sheet on its way: `here` once it, or another asked for in its place, has come. */
+interface Coming {
+  here: Promise<void>;
+  /** Where it is still on its way, it no longer holds back a frame. */
+  letPaint: () => void;
+}
+
+/**
+ * For print a sheet holds no frame back while it is on its way; here, it counts for all.
+ * By its own list of media: a change of the link's has WebKit fetch it anew.
+ */
+const forAll = (link: HTMLLinkElement) => {
+  if (link.sheet) link.sheet.media.mediaText = "";
+};
+
+function comes(link: HTMLLinkElement): Coming {
+  let here = false;
+  const coming = new Promise<void>((resolve) => {
     // A later sheet refines the one before it, so each new one stands in the same place,
     // whether the link itself is still there or not.
     const place = document.createComment("");
     link.after(place);
-    let here = false;
-    const arrived = () => {
-      here = true;
-      resolve();
-    };
+    const arrives = (each: HTMLLinkElement) =>
+      each.addEventListener("load", () => {
+        forAll(each);
+        here = true;
+        resolve();
+      });
     const askAgain = () => {
       if (here) return;
       const next = link.cloneNode() as HTMLLinkElement;
-      // For print it holds no frame back while it is on its way (index.html).
       next.media = "print";
-      next.addEventListener("load", () => {
-        if (next.sheet) next.sheet.media.mediaText = "";
-        arrived();
-      });
+      arrives(next);
       next.addEventListener("error", () => {
         next.remove();
         setTimeout(askAgain, ASK_AGAIN_MS);
@@ -70,23 +82,39 @@ function comes(link: HTMLLinkElement): Promise<void> {
       else document.head.append(next);
     };
     // It may be on its way still. One that failed, or was taken off the page, says nothing.
-    link.addEventListener("load", arrived);
+    arrives(link);
     if (link.sheet) askAgain();
     else setTimeout(askAgain, ASK_AGAIN_MS);
   });
+  return {
+    here: coming,
+    letPaint: () => {
+      if (!here && !link.sheet) link.media = "print";
+    },
+  };
 }
 
 /**
  * The first screen's own sheets come with the page, but Safari runs the app before they
  * are here, and one may be lost: that one is asked for again until it comes. Undefined:
- * all are here. Whoever waits for it says so in the meantime (main.tsx).
+ * all are here. Whoever waits for it says so in the meantime, and lets that be painted
+ * (main.tsx).
  */
-export function firstStyles(doc: Document): Promise<unknown> | undefined {
+export function firstStyles(
+  doc: Document,
+): { here: Promise<unknown>; letPaint: () => void } | undefined {
   const own = new URL("assets/", doc.baseURI).href;
   const missing = [
     ...doc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'),
   ].filter((link) => isMissing(link, own));
-  return missing.length === 0 ? undefined : Promise.all(missing.map(comes));
+  if (missing.length === 0) return undefined;
+  const coming = missing.map(comes);
+  return {
+    here: Promise.all(coming.map(({ here }) => here)),
+    letPaint: () => {
+      for (const { letPaint } of coming) letPaint();
+    },
+  };
 }
 
 /**

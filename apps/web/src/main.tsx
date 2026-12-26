@@ -163,6 +163,8 @@ const offline = offlineEnabled
     )
   : undefined;
 const render = (seed?: LoadedSeed) => {
+  // The styles are here, and the ground is theirs (index.html).
+  document.documentElement.style.removeProperty("background");
   renderApp = () => {
     const code = padRoute();
     renderedPad = code;
@@ -207,13 +209,17 @@ if (styles) {
   // It is asked for all the while, and the app opens as soon as it comes; but nobody is
   // left before an empty page.
   const late = setTimeout(
-    () => app.render(<PageUnloaded again={() => location.reload()} />),
-    // Counted from the page's start: a sheet may have held this script back for as long
-    // (index.html).
+    () => {
+      app.render(<PageUnloaded again={() => location.reload()} />);
+      styles.letPaint();
+    },
+    // Counted from the page's start: this script may have been long on its way itself.
     Math.max(300, Math.min(5000, loadMs()) - performance.now()),
   );
-  void styles.then(() => clearTimeout(late));
+  void styles.here.then(() => clearTimeout(late));
 }
 if (seed || fixture || styles)
-  void Promise.all([seed, fixture, styles]).then(([loaded]) => render(loaded));
+  void Promise.all([seed, fixture, styles?.here]).then(([loaded]) =>
+    render(loaded),
+  );
 else render();

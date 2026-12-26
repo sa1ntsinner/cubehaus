@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { byDay, histogram, pbHistory, practice, quantile } from "./index";
+import { pbHistory, practice, quantile } from "./index";
 
 test("personal bests exclude ties, DNFs and unavailable averages", () => {
   expect(pbHistory(Float64Array.of(12, 11, 11, 13, 9, NaN, 8))).toEqual([
@@ -72,49 +72,4 @@ test("practice counts February 29 in a consecutive run", () => {
     longestBreak: null,
     currentRun: null,
   });
-});
-
-test("daily statistics count DNFs and use only finite times for quantiles", () => {
-  const keys = ["2026-03-14", "2026-03-15", "2026-03-15", "2026-03-15"];
-  expect(
-    byDay(
-      Float64Array.of(0, 1, 2, 3),
-      Float64Array.of(Infinity, 3000, Infinity, 1000),
-      (i) => keys[i] as string,
-    ),
-  ).toEqual([
-    {
-      day: "2026-03-14",
-      count: 1,
-      dnfCount: 1,
-      best: NaN,
-      median: NaN,
-      p10: NaN,
-      p90: NaN,
-    },
-    {
-      day: "2026-03-15",
-      count: 3,
-      dnfCount: 1,
-      best: 1000,
-      median: 2000,
-      p10: 1200,
-      p90: 2800,
-    },
-  ]);
-});
-
-test("histogram fills gaps and ignores DNFs", () => {
-  const expected = [
-    { start: 1000, count: 2 },
-    { start: 2000, count: 0 },
-    { start: 3000, count: 0 },
-    { start: 4000, count: 1 },
-  ];
-  expect(histogram(Float64Array.of(1000, 1900, 4100), 1000)).toEqual(expected);
-  expect(histogram(Float64Array.of(1000, Infinity, 1900, 4100), 1000)).toEqual(
-    expected,
-  );
-  expect(histogram(Float64Array.of(Infinity, NaN), 1000)).toEqual([]);
-  expect(() => histogram(Float64Array.of(1000), 0)).toThrow(RangeError);
 });

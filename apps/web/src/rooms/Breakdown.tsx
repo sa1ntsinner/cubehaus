@@ -34,24 +34,30 @@ export function Breakdown({
   moves: readonly string[];
   offsets: readonly number[];
 }) {
+  const [open, setOpen] = useState(false);
   const [groups, set] = useState<ReturnType<typeof segments>>();
+  async function toggle() {
+    setOpen(!open);
+    if (groups || open) return;
+    try {
+      const { segments } = await import("@cubehaus/coach/segments");
+      set(segments(scramble, moves, offsets));
+    } catch {
+      set([]);
+    }
+  }
   return (
-    <details
-      data-part="room-review"
-      onToggle={async (e) => {
-        if (groups || !e.currentTarget.open) return;
-        try {
-          const { segments } = await import("@cubehaus/coach/segments");
-          set(segments(scramble, moves, offsets));
-        } catch {
-          set([]);
-        }
-      }}
-    >
-      <summary>
-        {ru ? "Разбор ходов" : "Review moves"} · {moves.length}
-      </summary>
-      {!groups ? (
+    <div data-part="room-review">
+      <button
+        type="button"
+        data-look="plate"
+        data-size="compact"
+        aria-expanded={open}
+        onClick={() => void toggle()}
+      >
+        {ru ? "Разбор ходов" : "Review moves"}
+      </button>
+      {!open ? null : !groups ? (
         <p>…</p>
       ) : groups.length === 0 ? (
         <code>{moves.join(" ")}</code>
@@ -66,6 +72,6 @@ export function Breakdown({
           </div>
         ))
       )}
-    </details>
+    </div>
   );
 }

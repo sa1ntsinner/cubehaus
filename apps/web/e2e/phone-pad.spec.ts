@@ -51,7 +51,7 @@ test("a paired phone times the solve and adds +2 after a delayed stop", async ({
     );
     await host.locator('[data-action="settings-close"]').click();
     const phoneTimer = pad.locator('[data-part="phone-pad"]');
-    const hostTimer = host.locator("main");
+    const hostTimer = host.locator("main[data-phase]");
     await expect(phoneTimer).toHaveAttribute("data-configured", "true");
 
     const cdp = await phone.newCDPSession(pad);
@@ -146,7 +146,7 @@ test("a code that has ended stays in the field with why", async ({
     const why = pad.locator('[data-part="pad-refused"]');
     await pad.goto(`${worker}/pad#ABCDEF`);
     await expect(why).toHaveText(
-      "This code has ended. The computer has a new one.",
+      "This code has expired. The computer has a new one.",
     );
     await expect(field).toHaveValue("ABCDEF");
     await field.fill("ABCDEG");
@@ -226,7 +226,12 @@ test("the pairing survives a desktop reload, says who refused, and ends cleanly"
     await expect(status).toHaveText("Connected");
     await host.locator('[data-action="settings-close"]').click();
     const line = host.locator('[data-device="phone-pad"]');
-    await expect(line).toHaveText("Phone as a button: Connected");
+    // Connected is how it should be: the timer says nothing about it.
+    await expect(host.locator("main[data-phase]")).toHaveAttribute(
+      "data-phase",
+      "idle",
+    );
+    await expect(line).toHaveCount(0);
     const message = pad.locator('[data-part="pad-message"]');
     await expect(message).toHaveText("Connected");
 
@@ -237,7 +242,7 @@ test("the pairing survives a desktop reload, says who refused, and ends cleanly"
         type,
         touchPoints: type === "touchEnd" ? [] : [{ x: 195, y: 422 }],
       });
-    const hostTimer = host.locator("main");
+    const hostTimer = host.locator("main[data-phase]");
     await touch("touchStart");
     await touch("touchEnd");
     await expect(hostTimer).toHaveAttribute("data-phase", "inspecting");
@@ -252,8 +257,13 @@ test("the pairing survives a desktop reload, says who refused, and ends cleanly"
 
     // A reload keeps the same code on both sides, with nothing to do.
     await host.reload();
-    await expect(line).toHaveText("Phone as a button: Connected");
-    await expect(message).toHaveText("Connected");
+    await expect(line).toHaveCount(0);
+    // After a solve the phone shows its time, not that it is connected.
+    await expect(pad.locator('[data-part="phone-pad"]')).toHaveAttribute(
+      "data-link",
+      "connected",
+    );
+    await expect(message).toHaveCount(0);
 
     // Another phone cannot take a code in use; a code nobody opened says so.
     const second = await other.newPage();

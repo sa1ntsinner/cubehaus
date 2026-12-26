@@ -14,6 +14,7 @@ import type { CrossCount } from "../advice/Moveless";
 import { Cells, type CoachContext, wordsOf } from "../advice/SolveAdvice";
 import { useAlgCells } from "../alg-cells";
 import type { AppState } from "../app-state";
+import { notRead } from "../own-recon";
 import { CellChevron } from "../screens/CellChevron";
 import { coarse } from "../screens/window-shell";
 import type { Text } from "../text";
@@ -321,17 +322,16 @@ export function Guide({
     if (text !== "") keep(withoutLast(text));
   };
   const field = useRef<HTMLInputElement>(null);
-  const [wrong, setWrong] = useState(false);
+  // Why the moves typed were not taken: which word is none.
+  const [wrong, setWrong] = useState<string | null>(null);
   /** The moves as typed where they make a step, else the way they are the beginning of. */
   const keepTyped = () => {
     const written = typed.trim();
     if (written === "") return;
     const recon = parseReconstruction(written, 3);
-    if (
-      recon.steps.length === 0 ||
-      recon.tokens.some((token) => token.kind === "invalid")
-    ) {
-      setWrong(true);
+    const unread = notRead(recon, words);
+    if (recon.steps.length === 0 || unread) {
+      setWrong(unread ?? w.unread);
       return;
     }
     const own =
@@ -650,10 +650,20 @@ export function Guide({
           </ul>
         </div>
       )}
-      {coach && !counting && (
-        <p data-part="guide-line" aria-live="polite">
-          {coach}
+      {wrong ? (
+        // Heard from the status at the foot.
+        <p data-part="guide-line" aria-hidden="true">
+          <span data-part="guide-said" data-verdict="" data-wrong="">
+            {wrong}
+          </span>
         </p>
+      ) : (
+        coach &&
+        !counting && (
+          <p data-part="guide-line" aria-live="polite">
+            {coach}
+          </p>
+        )
       )}
       <div data-part="guide-foot">
         {touch ? (
@@ -675,13 +685,13 @@ export function Guide({
             value={typed}
             placeholder={w.other}
             aria-label={w.other}
-            aria-invalid={wrong || undefined}
+            aria-invalid={wrong ? true : undefined}
             autoCapitalize="none"
             autoComplete="off"
             autoCorrect="off"
             spellCheck={false}
             onChange={(change) => {
-              setWrong(false);
+              setWrong(null);
               setRow(0);
               setTyped(change.currentTarget.value);
             }}
@@ -702,7 +712,7 @@ export function Guide({
         )}
       </div>
       <p data-heard role="status">
-        {wrong ? w.unread : ""}
+        {wrong}
       </p>
     </div>
   );

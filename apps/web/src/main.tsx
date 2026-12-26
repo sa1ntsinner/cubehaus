@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { inDesktopApp } from "./db/native";
@@ -19,6 +19,8 @@ import {
   followThemeColor,
   inPhoneApp,
 } from "./phone-app";
+import { firstStyles, loadMs, readyLazy } from "./ready-lazy";
+import { Loaded, PageUnloaded } from "./screens/Unloaded";
 import { type LoadedSeed, loadSeed } from "./testing/load";
 import "./design/index.css";
 // The base of every solve's window, before the sheets that refine it: as a file of its own,
@@ -95,8 +97,8 @@ if (inPhoneApp()) {
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing application root");
 const app = createRoot(root);
-const PadScreen = lazy(() =>
-  import("./pad/PadScreen").then(({ PadScreen }) => ({ default: PadScreen })),
+const { Component: PadScreen } = readyLazy(() =>
+  import("./pad/PadScreen").then(({ PadScreen }) => PadScreen),
 );
 const padRoute = () =>
   location.pathname === "/pad"
@@ -166,9 +168,11 @@ const render = (seed?: LoadedSeed) => {
     renderedPad = code;
     if (code !== null) {
       app.render(
-        <Suspense fallback={null}>
-          <PadScreen code={code} />
-        </Suspense>,
+        <Loaded at="pad" instead={(_, again) => <PageUnloaded again={again} />}>
+          <Suspense fallback={null}>
+            <PadScreen code={code} />
+          </Suspense>
+        </Loaded>,
       );
       return;
     }
@@ -198,6 +202,18 @@ const fixture =
       )
     : undefined;
 const seed = loadSeed(location.search);
-if (seed || fixture)
-  void Promise.all([seed, fixture]).then(([loaded]) => render(loaded));
+const styles = firstStyles(document);
+if (styles) {
+  // It is asked for all the while, and the app opens as soon as it comes; but nobody is
+  // left before an empty page.
+  const late = setTimeout(
+    () => app.render(<PageUnloaded again={() => location.reload()} />),
+    // Counted from the page's start: a sheet may have held this script back for as long
+    // (index.html).
+    Math.max(300, Math.min(5000, loadMs()) - performance.now()),
+  );
+  void styles.then(() => clearTimeout(late));
+}
+if (seed || fixture || styles)
+  void Promise.all([seed, fixture, styles]).then(([loaded]) => render(loaded));
 else render();

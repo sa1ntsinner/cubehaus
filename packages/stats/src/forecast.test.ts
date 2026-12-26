@@ -39,7 +39,6 @@ test("forecast distinguishes a falling trend from sparse flat or stale data", ()
     day: null,
     reason: "stale",
   });
-  expect(forecast(falling, 11000, today)).toMatchObject({ reason: "already" });
   expect(
     forecast(
       days([10000, 10100, 10200, 10300, 10400, 10500, 10600]),
@@ -72,4 +71,34 @@ test("forecast distinguishes a falling trend from sparse flat or stale data", ()
       today,
     ),
   ).toMatchObject({ reason: "sparse" });
+});
+
+test("a target is reached when the average on show is, not after one good day", () => {
+  // Twenty days at 9.60, then five solves today with a median of 8.95.
+  const practised = days([...Array(20).fill(9600), 8950]);
+  const today = "2026-03-21";
+  expect(forecast(practised, 9000, today, 9580).reason).not.toBe("already");
+  expect(forecast(practised, 9000, today, 9000).reason).toBe("already");
+  expect(forecast(practised, 9000, today, 8990).reason).toBe("already");
+  // Also with too few days, or none lately, for a date.
+  expect(forecast([], 9000, today, 8990).reason).toBe("already");
+});
+
+test("a forecast is never today or in the past: then nothing is said", () => {
+  // Falling 0.10 a day to 9.60 on 7 March; the line passes 9.50 on 9 March.
+  const falling = days([10200, 10100, 10000, 9900, 9800, 9700, 9600]);
+  expect(forecast(falling, 9500, "2026-03-08", 9700)).toMatchObject({
+    day: "2026-03-09",
+    reason: "estimate",
+  });
+  for (const today of ["2026-03-09", "2026-03-28"])
+    expect(forecast(falling, 9500, today, 9700)).toMatchObject({
+      day: null,
+      reason: null,
+    });
+  // The latest day already under the target, the average on show not yet.
+  expect(forecast(falling, 9650, "2026-03-07", 9900)).toMatchObject({
+    day: null,
+    reason: null,
+  });
 });

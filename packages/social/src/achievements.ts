@@ -180,7 +180,7 @@ export function achievementName(id: string, language: Language): string | null {
       return ru ? `${n} дней подряд` : `${n} days in a row`;
     case "days":
       return ru
-        ? `${grouped(n, language)} дней практики`
+        ? `${grouped(n, language)} дней тренировок`
         : `${grouped(n, language)} days of practice`;
     case "years":
       return ru

@@ -51,7 +51,7 @@ const ru: WeakWords = {
   f2l: (label: string, slot: string) => `${label} · ${slot}`,
   f2lFigure: (medianMs: number, usualMs: number) =>
     `${tenths(medianMs)} с, на ${tenths(medianMs - usualMs)} дольше обычного`,
-  f2lMissed: (misses: number, tries: number) => `промах ${misses} из ${tries}`,
+  f2lMissed: (misses: number, tries: number) => `ошибок: ${misses} из ${tries}`,
   look: (shown: string, chose: string) => `${shown} принят за ${chose}`,
   lookFigure: (times: number) =>
     `${times} ${ruForm(times, "раз", "раза", "раз")}`,

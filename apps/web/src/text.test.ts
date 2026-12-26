@@ -125,15 +125,9 @@ describe("text", () => {
     );
     expect(ru.imported(counts(1240))).toBe("Добавлено 1\u00a0240 сборок.");
     expect(ru.imported(counts(0, 1))).toBe("Ничего нового: сборка уже здесь.");
-    expect(ru.imported(counts(0, 2))).toBe(
-      "Ничего нового: все 2 сборки уже здесь.",
-    );
-    expect(ru.imported(counts(0, 21))).toBe(
-      "Ничего нового: все 21 сборка уже здесь.",
-    );
-    expect(ru.imported(counts(0, 45))).toBe(
-      "Ничего нового: все 45 сборок уже здесь.",
-    );
+    expect(ru.imported(counts(0, 2))).toBe("Ничего нового. Уже здесь: 2.");
+    expect(ru.imported(counts(0, 21))).toBe("Ничего нового. Уже здесь: 21.");
+    expect(ru.imported(counts(0, 45))).toBe("Ничего нового. Уже здесь: 45.");
     expect(en.imported(counts(45, 0, 3))).toBe(
       "Added 45 solves in 3 new sessions.",
     );
@@ -153,11 +147,20 @@ describe("text", () => {
       "Restored. Added 45 solves in 3 new sessions.",
     );
     expect(ru.restored({ ...counts(0, 52), updated: 2 })).toBe(
-      "Восстановлено. Ничего нового: все 52 сборки уже здесь. Обновлено: 2.",
+      "Восстановлено. Ничего нового. Уже здесь: 52. Обновлено: 2.",
     );
     expect(ru.importConfirm(21)).toBe("Импортировать 21 сборку");
     expect(ru.importConfirm(5)).toBe("Импортировать 5 сборок");
-    expect(ru.importAllHere(21)).toBe("Все 21 сборка уже здесь.");
+    expect(ru.importAllHere(21)).toBe("Все сборки уже здесь: 21.");
+    // One solve or many, what is left out is a list of its own.
+    expect(ru.exported({ solves: 21, fields: ["inspection_ms"] })).toBe(
+      "Сохранено. У 21 сборки в файл не попало: время инспекции. Резервная копия хранит всё.",
+    );
+    expect(textFor("ru").mbfHint(21)).toMatch(/^Сколько из 21 кубика собрано/);
+    expect(textFor("ru").mbfHint(22)).toMatch(/^Сколько из 22 кубиков собрано/);
+    expect(textFor("ru").progress.against("best", "сингл", "8.70")).toBe(
+      "Лучший сингл: 8.70",
+    );
     expect(ru.importUndated(2)).toBe(
       "Дат в файле нет: 2 сборки получат сегодняшнюю дату по порядку.",
     );

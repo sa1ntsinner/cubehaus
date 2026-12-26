@@ -47,8 +47,8 @@ test("a detected file imports once and retires the empty starter", async ({
     .setInputFiles(exportFile);
   const preview = page.locator('[data-part="import-preview"]');
   await expect(preview.locator('[data-part="import-sessions"] li')).toHaveText([
-    "Practice3×36 solvesbest 10.51 · +2 × 1 · DNF × 1",
-    "OH practiceOH1 solvebest 22.87 · +2 × 1",
+    "Practice3×36 solves",
+    "OH practiceOH1 solve",
     "Two2×20 solves",
   ]);
   await expect(page.locator('[data-action="import-confirm"]')).toBeFocused();

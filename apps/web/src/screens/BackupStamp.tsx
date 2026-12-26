@@ -66,17 +66,15 @@ export function BackupStamp({
       <p data-part="backup-stamp">
         {label}{" "}
         {valid && (
-          <>
-            ·{" "}
-            <time dateTime={new Date(valid).toISOString()}>
-              {dayAndTime(new Date(valid).getTime(), words.locale)}
-            </time>
-          </>
+          <time dateTime={new Date(valid).toISOString()}>
+            {dayAndTime(new Date(valid).getTime(), words.locale)}
+          </time>
         )}
-        {status?.recovery.map((file) => (
+        {status?.recovery.map((file, index) => (
           <span key={file}>
             <br />
-            {ru ? "Прежняя копия" : "Earlier backup"} · {file}{" "}
+            {ru ? "Прежняя копия" : "Earlier backup"}
+            {status.recovery.length > 1 ? ` ${index + 1}` : ""}{" "}
             <button
               type="button"
               data-look="plate"

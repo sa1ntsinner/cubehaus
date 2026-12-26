@@ -491,13 +491,17 @@ test("the habits follow the period, and the page is not put back to loading for 
   await expect(when).toHaveAttribute("data-value", "warm");
   await expect(page.locator('[data-chart="warm"]')).toBeVisible();
   await choose(when, "hours");
+  // Every evening at one hour: nothing to compare it with, so bars alone and no best.
+  await expect(
+    page.locator('[data-chart="hours"] rect[data-count]').first(),
+  ).toBeAttached();
   await expect(
     page.locator('[data-chart="hours"] [data-part="progress-ring"]'),
-  ).toBeAttached();
+  ).toHaveCount(0);
   await expect(page.locator('[data-chart="warm"]')).toHaveCount(0);
   await choose(when, "weekdays");
   await expect(
-    page.locator('[data-chart="weekdays"] [data-part="progress-ring"]'),
+    page.locator('[data-chart="weekdays"] rect[data-count]').first(),
   ).toBeAttached();
   await expect(when).toBeFocused();
 });

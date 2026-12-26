@@ -1,5 +1,5 @@
-import { eventInfo, formatTime } from "@cubehaus/core";
-import { useEffect, useRef, useState } from "react";
+import { eventInfo } from "@cubehaus/core";
+import { useEffect, useRef } from "react";
 import { csvIssueCodes, type ImportPreview } from "../import";
 import { otherPuzzleIn } from "../session-switch";
 import type { Text } from "../text";
@@ -126,39 +126,22 @@ export function ImportPreviewPanel({
       >
         {preview.backup && <p data-part="import-kind">{t.importIsBackup}</p>}
         <ul data-part="import-sessions">
-          {preview.sessions.map(
-            ({ key, name, event, solves, into, sample }) => (
-              <li key={key}>
-                <span>{name}</span>
-                {/* The puzzle only where the name does not already say it. */}
-                <span>
-                  {eventInfo(event).label === name
-                    ? ""
-                    : eventInfo(event).label}
+          {preview.sessions.map(({ key, name, event, solves, into }) => (
+            <li key={key}>
+              <span>{name}</span>
+              {/* The puzzle only where the name does not already say it. */}
+              <span>
+                {eventInfo(event).label === name ? "" : eventInfo(event).label}
+              </span>
+              <span>{words.progress.solveCount(solves)}</span>
+              {/* Where it goes when that is a session here; none: it makes its own. */}
+              {into && (
+                <span data-part="import-into">
+                  {t.importInto(into.name, solves > 0 && into.added === 0)}
                 </span>
-                <span>{words.progress.solveCount(solves)}</span>
-                {/* Where it goes when that is a session here; none: it makes its own. */}
-                {into && (
-                  <span data-part="import-into">
-                    {t.importInto(into.name, solves > 0 && into.added === 0)}
-                  </span>
-                )}
-                {/* What to check the file against: its best and its penalties. */}
-                {sample && (
-                  <p data-part="import-sample">
-                    {[
-                      sample.best &&
-                        `${words.best} ${formatTime(sample.best.ms)}`,
-                      sample.penalized > 0 && `+2 × ${sample.penalized}`,
-                      sample.dnf > 0 && `DNF × ${sample.dnf}`,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                )}
-              </li>
-            ),
-          )}
+              )}
+            </li>
+          ))}
         </ul>
         {preview.named !== undefined && (
           <p data-part="import-named">{t.importNamed(preview.named)}</p>
@@ -227,65 +210,27 @@ export function ImportPreviewPanel({
   );
 }
 
+/** Under the row of the import just made: one press takes it back, unasked. */
 export function UndoImport({
-  name,
   words,
   disabled,
   onUndo,
 }: {
-  name: string;
   words: Text;
   disabled: boolean;
   onUndo(): void;
 }) {
-  const [asking, setAsking] = useState(false);
-  const ru = words.language === "ru";
   return (
-    <>
-      <p data-part="import-undo-note" aria-live="polite">
-        <bdi>{name}</bdi> ·{" "}
-        {asking
-          ? ru
-            ? "Новые сборки и последующие правки сохранятся."
-            : "Later solves and edits will be kept."
-          : ru
-            ? "Можно отменить до закрытия приложения или следующего импорта."
-            : "Undo is available until you close the app or import another file."}
-      </p>
-      <p data-part="import-actions">
-        {asking ? (
-          <>
-            <button
-              type="button"
-              disabled={disabled}
-              data-action="import-cancel"
-              data-look="plate"
-              onClick={() => setAsking(false)}
-            >
-              {ru ? "Оставить" : "Keep import"}
-            </button>
-            <button
-              type="button"
-              disabled={disabled}
-              data-action="undo-import-confirm"
-              data-look="plate"
-              onClick={onUndo}
-            >
-              {ru ? "Подтвердить отмену" : "Confirm undo"}
-            </button>
-          </>
-        ) : (
-          <button
-            type="button"
-            disabled={disabled}
-            data-action="undo-import"
-            data-look="plate"
-            onClick={() => setAsking(true)}
-          >
-            {ru ? "Отменить импорт" : "Undo import"}
-          </button>
-        )}
-      </p>
-    </>
+    <p data-part="import-actions">
+      <button
+        type="button"
+        disabled={disabled}
+        data-action="undo-import"
+        data-look="plate"
+        onClick={onUndo}
+      >
+        {words.language === "ru" ? "Отменить импорт" : "Undo import"}
+      </button>
+    </p>
   );
 }

@@ -57,6 +57,19 @@
         for (const other of others) other.remove();
         meta.removeAttribute("media");
         meta.content = ground;
+        // A style sheet that gives no answer holds back the app's script and every frame.
+        // After five seconds it no longer does (main.tsx then says so); come later, it
+        // counts again.
+        setTimeout(() => {
+          for (const link of document.querySelectorAll('link[rel="stylesheet"]')) {
+            if (link.sheet) continue;
+            const { media } = link;
+            link.addEventListener("load", () => {
+              link.sheet.media.mediaText = media;
+            }, { once: true });
+            link.media = "print";
+          }
+        }, 5000);
       })();
     </script>
     <link rel="preload" href="/fonts/roboto-solid.woff2" as="font" type="font/woff2" crossorigin />

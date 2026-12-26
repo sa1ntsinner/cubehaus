@@ -60,9 +60,6 @@ main[data-part="room"] {
   gap: var(--s3);
   margin-block: var(--s5);
 }
-[data-part="room"] form > p {
-  margin: 0 0 var(--s3);
-}
 [data-part="room"] li {
   display: flex;
   align-items: center;
@@ -97,23 +94,8 @@ main[data-part="room"] {
 [data-part="room"] [data-part="room-solo"] {
   display: flex;
 }
-[data-part="room"] details > summary {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  list-style: none;
-}
-[data-part="room"] details > summary::-webkit-details-marker {
-  display: none;
-}
-[data-part="room"] details > summary::after {
-  content: "";
-  flex: none;
-  width: 8px;
-  height: 14px;
-  background: var(--gutter);
-  -webkit-mask: var(--chevron-menu) center / contain no-repeat;
-  mask: var(--chevron-menu) center / contain no-repeat;
+[data-part="link-code"] > svg {
+  margin-top: var(--s3);
 }
 [data-part="room"] ol {
   padding: 0;
@@ -138,6 +120,18 @@ main[data-part="room"] {
 }
 [data-part="room-attempt"] button {
   margin: 4px;
+}
+/* The start as this device has it: a phone has no Space. */
+[data-part="room-attempt"] [data-input="touch"] {
+  display: none;
+}
+@media (pointer: coarse) {
+  [data-part="room-attempt"] [data-input="touch"] {
+    display: inline;
+  }
+  [data-part="room-attempt"] [data-input="keys"] {
+    display: none;
+  }
 }
 [data-part="room-attempt"] [data-scramble] {
   font: 500 clamp(20px, 4vw, 27px) / 1.5 var(--font-mono);
@@ -223,6 +217,29 @@ main[data-part="room"]:has([data-part="room-attempt"][data-phase="running"])
   gap: var(--s2);
   margin-block: var(--s3);
 }
+/* A question in place, as leaving a competition asks (competition.css, comp-ask). */
+[data-part="room"] [data-part="room-ask"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  margin: var(--s3) 0;
+}
+[data-part="room-attempt"] [data-part="room-ask"] {
+  justify-content: center;
+}
+[data-part="room-ask"] > :first-child,
+[data-part="room-transfer"] > [data-part="room-ask"] {
+  flex: 1 1 100%;
+}
+[data-part="room-attempt"] [data-part="room-ask"] button {
+  margin: 0;
+}
+[data-part="room"] input[data-part="room-link"] {
+  display: block;
+  width: 100%;
+  margin-block: var(--s3);
+}
 [data-part="room-attempt"] [data-turn] {
   display: inline-block;
   min-width: 2ch;
@@ -240,11 +257,6 @@ main[data-part="room"]:has([data-part="room-attempt"][data-phase="running"])
 }
 [data-part="room"] [data-winner] [data-place] {
   color: var(--pb);
-}
-[data-part="room"] [data-part="room-review"] summary {
-  cursor: pointer;
-  line-height: 44px;
-  color: var(--dim);
 }
 main [data-part="room-review"] div {
   padding: 10px 0;

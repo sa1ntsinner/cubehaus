@@ -245,6 +245,9 @@ button[data-part="guide-way"]:focus-visible {
   grid-column: 1 / -1;
   color: var(--ink);
 }
+[data-part="guide-said"][data-wrong] {
+  color: var(--error);
+}
 [data-part="guide-line"] [data-part="advice-moves"] {
   color: var(--dim);
 }

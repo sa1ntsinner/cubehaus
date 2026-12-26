@@ -253,18 +253,6 @@ function ConnectSheet({
           {status}
           {live && link.device ? ` · ${link.device}` : ""}
         </p>
-        {kind === "stackmat" &&
-          live &&
-          link.health &&
-          link.health.packets > 0 && (
-            <p data-part="hardware-line">
-              {words.health(
-                link.health.packetsPerSecond,
-                link.health.failures,
-                link.health.polarity,
-              )}
-            </p>
-          )}
         {kind === "bluetooth" && failed && (
           <div data-part="hardware-microphone">
             <label htmlFor="hardware-mac">{words.mac}</label>

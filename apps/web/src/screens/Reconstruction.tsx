@@ -32,6 +32,7 @@ import {
 } from "react";
 import type { AppState } from "../app-state";
 import { haptic, readyHaptic } from "../feel/haptics";
+import { notRead } from "../own-recon";
 import {
   type Edit,
   eraseBack,
@@ -187,13 +188,25 @@ function useNumbers(
 /** A last layer left turned is eight pieces from solved: up to there the count is said. */
 const NEAR = 8;
 
+/**
+ * Whether the moves solve the scramble. With a word among them that is no move it is that
+ * word that is said: skipped, it leaves the cube wrong whatever the rest does.
+ */
 function Verdict({
   result,
+  unread,
   words,
 }: {
   result: { solved: boolean; off: number | null } | null;
+  unread: string | null;
   words: Text;
 }) {
+  if (unread)
+    return (
+      <span data-part="recon-verdict" data-unread="">
+        {unread}
+      </span>
+    );
   if (!result) return null;
   return (
     <span data-part="recon-verdict" data-solved={result.solved || undefined}>
@@ -256,7 +269,12 @@ export function ReconSummary({
           </span>
         ))}
       </span>
-      <Totals numbers={numbers} metric={metric} words={words} />
+      <Totals
+        numbers={numbers}
+        unread={notRead(recon, words)}
+        metric={metric}
+        words={words}
+      />
     </button>
   );
 }
@@ -264,18 +282,22 @@ export function ReconSummary({
 /** Whether it solves the scramble, the count and the turns per second: one line. */
 function Totals({
   numbers,
+  unread,
   metric,
   words,
   unfinished,
 }: {
   numbers: ReturnType<typeof useNumbers>;
+  unread: string | null;
   metric: Metric;
   words: Text;
   unfinished?: boolean | undefined;
 }) {
   return (
     <span data-part="recon-totals">
-      {!unfinished && <Verdict result={numbers.result} words={words} />}
+      {(!unfinished || unread) && (
+        <Verdict result={numbers.result} unread={unread} words={words} />
+      )}
       {numbers.moves > 0 && (
         <span>
           {numbers.moves} {METRIC_NAME[metric]}
@@ -318,6 +340,7 @@ export function ReconTotals({
     <Totals
       unfinished={unfinished}
       numbers={numbers}
+      unread={notRead(recon, words)}
       metric={metric}
       words={words}
     />
@@ -386,6 +409,10 @@ export function ReconEditor({
     [recon, solve.scramble, method],
   );
   const numbers = useNumbers(recon, solve, prefs.metric, precision);
+  // While the field is written in, the word at the caret is not said to be wrong, neither
+  // on the screen nor to a screen reader: it is not finished.
+  const [writing, setWriting] = useState(false);
+  const unread = notRead(recon, words, writing ? caret : null);
   const first = useMemo(() => firstSteps(recon), [recon]);
   const total = recon.steps.length;
   const atCaret = stepsAt(recon, caret);
@@ -960,6 +987,7 @@ export function ReconEditor({
               data-field="bare"
               name="solve-reconstruction"
               aria-label={words.recon.title}
+              aria-invalid={unread ? true : undefined}
               placeholder={`z2 ${words.commentPrefix}${stepName("inspection", language)}`}
               spellCheck={false}
               autoComplete="off"
@@ -971,6 +999,7 @@ export function ReconEditor({
               value={text}
               onChange={(change) => {
                 setPlaying(false);
+                setWriting(true);
                 apply(
                   {
                     text: change.currentTarget.value,
@@ -985,9 +1014,11 @@ export function ReconEditor({
                 if (at !== caret) {
                   setCaret(at);
                   setPlaying(false);
+                  setWriting(false);
                 }
               }}
               onBlur={() => {
+                setWriting(false);
                 // Left: every finished step takes its name, and the text is kept.
                 const named = nameSteps(text, caret, naming(-1));
                 if (named.text !== text) apply(named);
@@ -1060,7 +1091,7 @@ export function ReconEditor({
 
         <div data-part="recon-foot">
           <p data-part="recon-totals" role="status">
-            <Verdict result={numbers.result} words={words} />
+            <Verdict result={numbers.result} unread={unread} words={words} />
             {numbers.moves > 0 && (
               <button
                 type="button"

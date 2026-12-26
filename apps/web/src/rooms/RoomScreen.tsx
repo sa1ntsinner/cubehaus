@@ -13,12 +13,15 @@ import { useEscapeBack, WayBack } from "../screens/WayBack";
 import type { Settings } from "../settings";
 import type { SocialClient } from "../social/client";
 import type { Text } from "../text";
+import { Ask } from "./Ask";
 import { Attempt, connectAttempt, time, useRoomCube } from "./Attempt";
 import { outbox, type Submission } from "./outbox";
 import { Practice } from "./Practice";
 import { clearExpired, roomMemory } from "./recovery";
 import { type Format, type Room, standings } from "./score";
 import "./rooms.css";
+
+const pickLink = (field: HTMLInputElement | null) => field?.focus();
 
 let temporaryKey: string | undefined;
 function guestKey() {
@@ -109,6 +112,10 @@ function Lobby({
   );
   const [offline, setOffline] = useState(false);
   const [handing, setHanding] = useState(false);
+  /** Who would be the host, while that is asked. */
+  const [heir, setHeir] = useState<{ i: number; name: string }>();
+  /** The round whose closing is asked: the next one begins unasked. */
+  const [closing, setClosing] = useState<number>();
   const [busy, setBusy] = useState(false);
   const [memory] = useState(() => roomMemory(owner));
   const [last, refreshLast] = useState(() => memory.last());
@@ -140,6 +147,7 @@ function Lobby({
   );
   const [connection, change] = useState<"asking" | "invalid" | "connected">();
   const [copied, setCopied] = useState(false);
+  const [byHand, setByHand] = useState(false);
   useEffect(() => {
     if (!copied) return;
     const timeout = setTimeout(() => setCopied(false), 1800);
@@ -410,7 +418,7 @@ function Lobby({
       )}
       {room?.guestSeat && profile && !joined && (
         <button type="button" onClick={asGuest}>
-          {ru ? "Продолжить на месте гостя" : "Resume as guest"}
+          {ru ? "Продолжить гостем" : "Resume as guest"}
         </button>
       )}
       {!id && last && (
@@ -538,11 +546,6 @@ function Lobby({
               </>
             )}
           </ul>
-          <p>
-            {ru
-              ? "Участники увидят имя, время и способ замера."
-              : "Players see your name, times and timing method."}
-          </p>
           <button data-primary="" disabled={busy} type="submit">
             {busy
               ? ru
@@ -572,7 +575,7 @@ function Lobby({
                 location.hash = "#/settings/account";
               }}
             >
-              {ru ? "Войти или зарегистрироваться" : "Sign in or sign up"}
+              {ru ? "Войти" : "Sign in or sign up"}
             </button>
           )}
         </form>
@@ -601,8 +604,9 @@ function Lobby({
                   try {
                     await navigator.clipboard.writeText(link);
                     setCopied(true);
+                    setByHand(false);
                   } catch {
-                    prompt(ru ? "Ссылка" : "Invite link", link);
+                    setByHand(true);
                   }
                 }}
               >
@@ -614,6 +618,18 @@ function Lobby({
                     ? "Копировать ссылку"
                     : "Copy invite link"}
               </button>
+              {byHand && (
+                <input
+                  type="text"
+                  data-part="room-link"
+                  readOnly
+                  aria-label={ru ? "Ссылка" : "Invite link"}
+                  value={link}
+                  // The browser keeps its clipboard shut: the link stands picked, to copy.
+                  ref={pickLink}
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+              )}
               <p>
                 {room.players.length} / {room.limit}
               </p>
@@ -839,9 +855,12 @@ function Lobby({
               <button
                 type="button"
                 aria-expanded={handing}
-                onClick={() => setHanding(!handing)}
+                onClick={() => {
+                  setHeir(undefined);
+                  setHanding(!handing);
+                }}
               >
-                {ru ? "Передать роль ведущего" : "Transfer host"}
+                {ru ? "Сменить ведущего" : "Transfer host"}
               </button>
               {handing &&
                 ranked
@@ -851,39 +870,62 @@ function Lobby({
                       type="button"
                       disabled={busy}
                       key={p.i}
-                      onClick={() => {
-                        if (
-                          confirm(
-                            ru
-                              ? `Сделать ${p.name} ведущим?`
-                              : `Make ${p.name} the host?`,
-                          )
-                        )
-                          void request("handoff", { next: p.i });
-                      }}
+                      aria-expanded={heir?.i === p.i}
+                      onClick={() => setHeir({ i: p.i, name: p.name })}
                     >
                       <bdi>{p.name}</bdi>
                     </button>
                   ))}
+              {handing && heir && (
+                <Ask
+                  key={heir.i}
+                  question={
+                    ru
+                      ? `Сделать ${heir.name} ведущим?`
+                      : `Make ${heir.name} the host?`
+                  }
+                  yes={ru ? "Сделать ведущим" : "Make host"}
+                  ru={ru}
+                  disabled={busy}
+                  onYes={() => {
+                    setHeir(undefined);
+                    void request("handoff", { next: heir.i });
+                  }}
+                  onNo={() => setHeir(undefined)}
+                />
+              )}
             </div>
           )}
           {host && !waiting && !done && !pending && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                if (
-                  confirm(
+            <>
+              <button
+                type="button"
+                disabled={busy}
+                aria-expanded={closing === room.round}
+                onClick={() =>
+                  setClosing(closing === room.round ? undefined : room.round)
+                }
+              >
+                {ru ? "Закрыть раунд" : "Close round"}
+              </button>
+              {closing === room.round && (
+                <Ask
+                  question={
                     ru
                       ? `Участников без результата: ${missing}. Записать DNF?`
-                      : `Players without a result: ${missing}. Give them DNF?`,
-                  )
-                )
-                  request("advance", { round: room.round });
-              }}
-            >
-              {ru ? "Закрыть раунд" : "Close round"}
-            </button>
+                      : `Players without a result: ${missing}. Give them DNF?`
+                  }
+                  yes={ru ? "Закрыть раунд" : "Close round"}
+                  ru={ru}
+                  disabled={busy}
+                  onYes={() => {
+                    setClosing(undefined);
+                    void request("advance", { round: room.round });
+                  }}
+                  onNo={() => setClosing(undefined)}
+                />
+              )}
+            </>
           )}
         </>
       )}
@@ -924,7 +966,7 @@ function Personal({ value, ru }: { value: object; ru: boolean }) {
           }
         }}
       >
-        {ru ? "Сохранить свой результат · JSON" : "Save my result · JSON"}
+        {ru ? "Сохранить результат" : "Save my result"}
       </button>
       {failed && (
         <p role="alert">

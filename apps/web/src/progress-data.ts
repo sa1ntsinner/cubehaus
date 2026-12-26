@@ -28,6 +28,12 @@ export function progressEvents<
 
 const dayMs = 86_400_000;
 const comparisonDays = [30, 365] as const;
+/**
+ * How far back the average a difference is measured against may lie, as a multiple of the
+ * days it names: after a long break the last one before it is no "30 days ago". Under
+ * 365 / 30, so the two differences never rest on one solve.
+ */
+const comparisonReach = 2;
 
 function lastOnOrBefore(
   startedAt: Float64Array,
@@ -156,23 +162,29 @@ export function progressDetails(
     averaged.findLast(({ record }) => record !== undefined) ??
     averaged.at(-1);
   // The newest there is: the last solve's session may be too short for one of its own.
-  const upTo = (series: Float64Array, index: number) => {
-    for (let i = index; i >= 0; i--)
-      if (!Number.isNaN(series[i])) return series[i] as number;
-    return NaN;
+  const lastAt = (series: Float64Array, index: number) => {
+    let i = index;
+    while (i >= 0 && Number.isNaN(series[i])) i--;
+    return i;
   };
+  const upTo = (series: Float64Array, index: number) =>
+    series[lastAt(series, index)] ?? NaN;
   const value = main ? upTo(main.series, main.series.length - 1) : NaN;
   const comparisons: { key: 30 | 365 | "best"; delta: number }[] = [];
   if (main && Number.isFinite(value)) {
     const current = displayed(value);
+    const daysAgo = (days: number) =>
+      new Date(Date.parse(today) - days * dayMs).toISOString().slice(0, 10);
     for (const days of comparisonDays) {
-      const cutoff = new Date(Date.parse(today) - days * dayMs)
-        .toISOString()
-        .slice(0, 10);
-      const cutoffIndex = lastOnOrBefore(startedAt, cutoff, timeZone);
+      const cutoffIndex = lastOnOrBefore(startedAt, daysAgo(days), timeZone);
       if (cutoffIndex === main.series.length - 1) continue;
-      const previous = upTo(main.series, cutoffIndex);
-      if (Number.isFinite(previous))
+      const at = lastAt(main.series, cutoffIndex);
+      const previous = main.series[at] ?? NaN;
+      if (
+        Number.isFinite(previous) &&
+        localDayKey(startedAt[at] as number, timeZone) >=
+          daysAgo(days * comparisonReach)
+      )
         comparisons.push({
           key: days,
           delta: current - displayed(previous),

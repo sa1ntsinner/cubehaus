@@ -243,6 +243,12 @@ export async function localWorker(
         }
         throw new Error(`No ${purpose} link in the local Worker log`);
       },
+      /** The whole text of the letter that carried this link. */
+      letter(token: string) {
+        return until(
+          new RegExp(`([^\\n]+\\n\\n\\S+#token=${token}\\n\\n[^\\n]+)\\n`),
+        );
+      },
     };
   } catch (error) {
     await close();

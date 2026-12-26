@@ -188,7 +188,7 @@ test("a damaged web database rejects a newer backup, then restores the chosen fi
   await page.goto("/");
   await expect(banner).toHaveAttribute("data-kind", "failed");
   const saved = page.waitForEvent("download");
-  await banner.getByRole("button", { name: "Save recoverable data" }).click();
+  await banner.getByRole("button", { name: "Save what can be read" }).click();
   const download = await saved;
   expect(download.suggestedFilename()).toMatch(
     /cubehaus-recovered-.*\.sqlite3$/,
@@ -318,7 +318,7 @@ test("an integrity failure can save the tables still readable on desktop", async
     banner.getByRole("button", { name: "Restore the latest backup" }),
   ).toHaveCount(0);
   const saved = page.waitForEvent("download");
-  await banner.getByRole("button", { name: "Save recoverable data" }).click();
+  await banner.getByRole("button", { name: "Save what can be read" }).click();
   const download = await saved;
   const file = JSON.parse(
     await readFile((await download.path()) as string, "utf8"),

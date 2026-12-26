@@ -9,10 +9,14 @@ import {
 } from "@cubehaus/core";
 import { type Stat, statOf, trimCount } from "@cubehaus/stats";
 import { numberFormat } from "./intl";
+import { formatFileResult } from "./screens/file-result";
 
-/** A result as the copies write it: a DNF keeps its raw time, `DNF (11.28)`. */
+/**
+ * A result as the copies write it: a DNF keeps what is known of it, its raw time,
+ * `DNF (11.28)`, or in Multi-Blind its cubes and time, `DNF (1/5 40:30)`.
+ */
 function copiedResult(solve: Solve, precision: 2 | 3): string {
-  const result = formatSolve(solve, { precision });
+  const result = formatFileResult(solve, precision);
   const raw =
     result === "DNF"
       ? formatSolve({ ...solve, dnf: false, plus2: 0 }, { precision })
@@ -20,9 +24,13 @@ function copiedResult(solve: Solve, precision: 2 | 3): string {
   return raw && raw !== "DNF" ? `DNF (${raw})` : result;
 }
 
-/** One solve as one line of the average's copy: its result, two spaces, its scramble. */
+/**
+ * One solve as one line of the average's copy: its result, two spaces, its scramble. The
+ * several scrambles of a Multi-Blind attempt stand under the result, a line a cube.
+ */
 export function formatSolveLine(solve: Solve, precision: 2 | 3 = 2): string {
-  return `${copiedResult(solve, precision)}  ${solve.scramble}`;
+  const several = solve.event === "333mbf" && solve.scramble.includes("\n");
+  return `${copiedResult(solve, precision)}${several ? "\n" : "  "}${solve.scramble}`;
 }
 
 /** Which end of an average a solve was dropped at; a counted solve has none. */

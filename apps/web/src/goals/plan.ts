@@ -73,11 +73,10 @@ export const drillSets = [
 export function setName(set: string, language: "en" | "ru"): string {
   const [head, ...rest] = set.split("-");
   const tail = rest.join("-");
+  if (language === "ru" && set === "four-parity") return "Паритет 4×4";
   const word = (text: string) =>
     text === "parity"
-      ? language === "ru"
-        ? "паритет"
-        : "parity"
+      ? "parity"
       : text === "ls-right"
         ? "WV"
         : text === "ls-front"

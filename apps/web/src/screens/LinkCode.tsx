@@ -3,10 +3,18 @@ import { encode } from "uqr";
 export function LinkCode({ link, label }: { link: string; label: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <details onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>{label}</summary>
+    <div data-part="link-code">
+      <button
+        type="button"
+        data-look="plate"
+        data-size="compact"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {label}
+      </button>
       {open && <Code link={link} />}
-    </details>
+    </div>
   );
 }
 function Code({ link }: { link: string }) {

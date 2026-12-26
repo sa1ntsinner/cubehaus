@@ -3,9 +3,11 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
+  type RefObject,
   useId,
   useMemo,
 } from "react";
+import { usePressOutside } from "../input/press-outside";
 import { actionKey, type Keymap } from "../keys/keymap";
 import { Fade, finishPlot, PlotCursor, Spectrum } from "./Spectrum";
 import { useProgressSize } from "./useProgressSize";
@@ -87,10 +89,13 @@ export function Fact({
 
 function useScrub(
   { active, onActive, keymap }: Scrub,
+  figure: RefObject<HTMLElement | null>,
   count: number,
   width: number,
   pick: (x: number) => number,
 ) {
+  // A finger has no way to leave the chart: a tap beside it puts the pick away.
+  usePressOutside(figure, active !== null, () => onActive(null));
   function point(event: PointerEvent<SVGSVGElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
     if (rect.width > 0 && count > 0)
@@ -104,6 +109,8 @@ function useScrub(
         // A finger's pick stays to be read; the mouse's goes with the mouse.
         if (event.pointerType === "mouse") onActive(null);
       },
+      // The page took the finger for a scroll: it was never a pick.
+      onPointerCancel: () => onActive(null),
     },
     onKeyDown(event: KeyboardEvent<HTMLElement>) {
       const action = (["previous", "next", "first", "last"] as const).find(
@@ -273,12 +280,15 @@ export function Bars({
   const band = count > 0 ? (right - left) / count : 0;
   const most = Math.max(1, ...bars.map((bar) => bar.count));
   const x = (at: number) => left + at * band;
-  // On a narrow plot the median's line and the fast share would meet: the share takes a
-  // line of its own under it, over the bars.
-  const stacked = !!share && !!marker && x(marker.at) <= 200;
+  // Where the median's value would meet the fast share or what lies past the last bar,
+  // those two take a line of their own under it, over the bars: a cut plot always says so.
+  const stacked =
+    !!marker &&
+    ((!!share && x(marker.at) <= 200) ||
+      (!!beyond && right - x(marker.at) <= 180));
   const top = marker ? TOP + (stacked ? 20 : 4) : 2;
   const y = (value: number) => bottom - (value / most) * (bottom - top);
-  const handlers = useScrub(scrub, count, width, (px) =>
+  const handlers = useScrub(scrub, ref, count, width, (px) =>
     Math.max(0, Math.min(count - 1, Math.floor((px - left) / band))),
   );
   // Room between bars grows with them: a hairline between thin ones, a clear gap between
@@ -413,18 +423,16 @@ export function Bars({
             {share}
           </text>
         )}
-        {drawing &&
-          beyond &&
-          (!marker || stacked || right - x(marker.at) > 180) && (
-            <text
-              data-part="progress-axis"
-              x={right}
-              y={top - 9}
-              textAnchor="end"
-            >
-              {beyond}
-            </text>
-          )}
+        {drawing && beyond && (
+          <text
+            data-part="progress-axis"
+            x={right}
+            y={top - 9}
+            textAnchor="end"
+          >
+            {beyond}
+          </text>
+        )}
         {drawing && (
           <AxisX ticks={ticks} x={x} y={height - 6} left={left} right={right} />
         )}
@@ -472,6 +480,9 @@ function ruleSpot(
   return best;
 }
 
+/** The least a line of times spans, as a share of the time: a hair is no cliff. */
+export const LEAST_SPREAD = 0.04;
+
 export type LinePoint = { x: number; y: number | null };
 
 /**
@@ -489,6 +500,7 @@ export function Line({
   ringLabel,
   peak,
   peakLabel,
+  notes,
   rule,
   ruleLabel,
   flat,
@@ -512,6 +524,9 @@ export function Line({
   /** The slowest point, or another worth its value, written over it. */
   peak?: number;
   peakLabel?: string | undefined;
+  /** Further points with their value by them and nothing claimed of them; one that would
+      lie on another value is left to the pointer. */
+  notes?: readonly { at: number; label: string }[] | undefined;
   /** A level drawn across the plot (zero), and what it is. */
   rule?: number;
   ruleLabel?: string;
@@ -600,7 +615,7 @@ export function Line({
       slowest,
     };
   }, [points, domain, rule, flat, least, right, bottom]);
-  const handlers = useScrub(scrub, points.length, width, (px) => {
+  const handlers = useScrub(scrub, ref, points.length, width, (px) => {
     if (!plot) return 0;
     let nearest = 0;
     let distance = Infinity;
@@ -617,6 +632,30 @@ export function Line({
     if (!plot) return null;
     const best = ring === undefined ? undefined : points[ring];
     const slow = peak === undefined ? undefined : points[peak];
+    // Under its point where there is room and the line comes down to it, else over it.
+    const under = (y: number) => (bottom - y > 22 ? y + 19 : y - 10);
+    const over = (y: number) =>
+      y === plot.y(plot.slowest) ? y - 11 : TOP - 11;
+    const taken: { x: number; y: number }[] = [];
+    if (best && best.y !== null && ringLabel)
+      taken.push({ x: plot.x(best.x), y: under(plot.y(best.y)) });
+    if (slow && slow.y !== null && peakLabel)
+      taken.push({ x: plot.x(slow.x), y: over(plot.y(slow.y)) });
+    const placed = (notes ?? []).flatMap(({ at, label }) => {
+      const point = points[at];
+      if (!point || point.y === null) return [];
+      const x = plot.x(point.x);
+      const level = plot.y(point.y);
+      const y = point.y === plot.fastest ? under(level) : level - 11;
+      if (
+        taken.some(
+          (other) => Math.abs(other.x - x) < 56 && Math.abs(other.y - y) < 16,
+        )
+      )
+        return [];
+      taken.push({ x, y });
+      return [{ x, y, label }];
+    });
     const named =
       rule !== undefined && ruleLabel
         ? ruleSpot(
@@ -708,12 +747,7 @@ export function Line({
               <text
                 data-part="progress-ring-label"
                 x={plot.x(best.x)}
-                // Under the ring where there is room: the line comes down to its best.
-                y={
-                  bottom - plot.y(best.y) > 22
-                    ? plot.y(best.y) + 19
-                    : plot.y(best.y) - 10
-                }
+                y={under(plot.y(best.y))}
                 textAnchor={anchorAt(plot.x(best.x), left, right)}
               >
                 {ringLabel}
@@ -727,12 +761,23 @@ export function Line({
             x={plot.x(slow.x)}
             // Over its point where that is the line's top; else over the whole line,
             // which may rise beside it.
-            y={slow.y === plot.slowest ? plot.y(slow.y) - 11 : TOP - 11}
+            y={over(plot.y(slow.y))}
             textAnchor={anchorAt(plot.x(slow.x), left, right)}
           >
             {peakLabel}
           </text>
         )}
+        {placed.map(({ x, y, label }) => (
+          <text
+            data-part="progress-peak"
+            key={x}
+            x={x}
+            y={y}
+            textAnchor={anchorAt(x, left, right)}
+          >
+            {label}
+          </text>
+        ))}
         <AxisX
           ticks={ticks}
           x={plot.x}
@@ -758,6 +803,7 @@ export function Line({
     ringLabel,
     peak,
     peakLabel,
+    notes,
     ticks,
   ]);
   const picked = scrub.active === null ? undefined : points[scrub.active];

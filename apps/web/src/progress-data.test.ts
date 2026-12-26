@@ -189,9 +189,9 @@ test.each([
   },
   { daysAgo: 400, expected: [{ key: "best", delta: 500 }] },
   {
+    // The solves before are 500 days old: a year ago, not 30 days ago.
     daysAgo: 0,
     expected: [
-      { key: 30, delta: 500 },
       { key: 365, delta: 500 },
       { key: "best", delta: 500 },
     ],
@@ -239,7 +239,6 @@ test.each([
     );
     expect(details.current?.name).toBe("ao100");
     expect(details.current?.comparisons).toEqual([
-      { key: 30, delta },
       { key: 365, delta },
       { key: "best", delta },
     ]);
@@ -247,7 +246,7 @@ test.each([
       details.current?.comparisons.map(
         ({ delta }) => formatProgressDifference(delta).label,
       ),
-    ).toEqual([label, label, label]);
+    ).toEqual([label, label]);
   },
 );
 
@@ -317,6 +316,8 @@ test("folder scope interleaves ties and ignores deleted sessions", async () => {
     const point = await reader.point(first.key, 6);
     expect(point).toEqual({
       index: 6,
+      // The fifth of its own session, as its list says; B's two are not counted.
+      no: 5,
       startedAt: 5000,
       value: 14000,
     });
@@ -576,4 +577,50 @@ test("Single draws each solve as counted (a +2 with its two seconds, from counte
     progressDetails({ values, startedAt }, 180_000, { timeZone: "UTC" })
       .current,
   ).toBeNull();
+});
+
+test("after a long break no difference is said twice, nor against an average far older than it names", () => {
+  const now = Date.UTC(2026, 11, 26, 12);
+  const day = 86_400_000;
+  const made = (blocks: readonly [daysAgo: number, time: number][]) => {
+    const startedAt = blocks.flatMap(([ago]) =>
+      Array.from({ length: 200 }, (_, i) => now - ago * day + i * 1000),
+    );
+    const values = blocks.flatMap(([, time]) => Array(200).fill(time));
+    return progressDetails(
+      {
+        startedAt: Float64Array.from(startedAt),
+        values: Float64Array.from(values),
+      },
+      now,
+      { stat: "ao12", timeZone: "UTC" },
+    )
+      .current?.comparisons.filter(({ key }) => key !== "best")
+      .map(({ key, delta }) => [key, delta]);
+  };
+  // Practice 500 days ago and again this week: that is a year's difference alone.
+  expect(
+    made([
+      [500, 15_000],
+      [3, 10_000],
+    ]),
+  ).toEqual([[365, -5000]]);
+  // Three years ago is neither.
+  expect(
+    made([
+      [1100, 15_000],
+      [3, 10_000],
+    ]),
+  ).toEqual([]);
+  // A pause of some weeks keeps the month's difference.
+  expect(
+    made([
+      [400, 15_000],
+      [55, 12_000],
+      [3, 10_000],
+    ]),
+  ).toEqual([
+    [30, -2000],
+    [365, -5000],
+  ]);
 });

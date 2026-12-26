@@ -406,6 +406,13 @@ test("an average of a hundred has its facts and its strip, the dropped five at e
   expect(fills.every((fill) => fill.includes("--heat-"))).toBe(true);
   expect(fills).toContain("var(--heat-1)");
   expect(fills).toContain("var(--heat-5)");
+  // The bar under the pointer says its time, and the time goes with the pointer.
+  const said = part(page, "average-window-strip-time");
+  await expect(said).toHaveCount(0);
+  await part(page, "average-window-strip").locator("svg").hover();
+  await expect(said).toHaveText(/\d\.\d\d/);
+  await page.mouse.move(2, 2);
+  await expect(said).toHaveCount(0);
   await expect(
     part(page, "average-window-facts").locator("[data-fact]"),
   ).toHaveCount(4);

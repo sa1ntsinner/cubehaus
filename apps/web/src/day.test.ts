@@ -1,4 +1,3 @@
-import { distribution } from "@cubehaus/stats";
 import { expect, test } from "vitest";
 import { dailyMedians, dailyTotals, localDayKey, totalOn } from "./day";
 
@@ -51,22 +50,6 @@ test("today uses civil midnight and keeps DNF-only practice", () => {
       zone,
     ),
   ).toEqual([{ day: "2026-04-01", count: 1, dnf: 1, mean: null, best: null }]);
-
-  const spread = distribution(
-    Float64Array.from([10000, 10999, 12000, Infinity]),
-    1000,
-  );
-  expect(spread.dnf).toBe(1);
-  expect(spread.bins).toEqual([
-    { start: 10000, count: 2 },
-    { start: 11000, count: 0 },
-    { start: 12000, count: 1 },
-  ]);
-  expect(distribution(new Float64Array(), 1000)).toEqual({ bins: [], dnf: 0 });
-  // One long outlier widens the bins instead of allocating a bin per second.
-  const outlier = distribution(Float64Array.from([10000, 3_600_000]), 1000);
-  expect(outlier.bins.length).toBeLessThanOrEqual(40);
-  expect(outlier.bins.reduce((n, bin) => n + bin.count, 0)).toBe(2);
 });
 
 test("daily medians read only the last 90 civil days and skip DNFs", () => {

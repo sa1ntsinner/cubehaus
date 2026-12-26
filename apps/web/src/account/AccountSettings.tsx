@@ -314,6 +314,7 @@ export function AccountSettings({
             await accountRequest("register", {
               email,
               key: await passwordKey(password, email, "new"),
+              language,
             });
             count("account:signup");
           } catch {
@@ -328,7 +329,7 @@ export function AccountSettings({
       }
       if (mode === "verify" || mode === "reset")
         await linkRequest(mode, match?.[2] ?? "", password);
-      else await accountRequest(mode, { email });
+      else await accountRequest(mode, { email, language });
       if (mode === "verify" || mode === "reset") {
         setMode("login");
         setMessage(mode === "verify" ? words.verified : words.resetDone);

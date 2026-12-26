@@ -63,6 +63,19 @@ type Node =
     };
 
 const APOSTROPHES = /[’‘`´′ʼ‛]/g;
+/** Cyrillic letters that look the same as a move's: from a keyboard left in Russian. */
+const ALIKE: Record<string, string> = {
+  М: "M",
+  Е: "E",
+  В: "B",
+  х: "x",
+  у: "y",
+};
+/** A word as it would be typed in Latin letters, place for place. */
+const latin = (text: string) =>
+  text
+    .replace(APOSTROPHES, "'")
+    .replace(/[МЕВху]/g, (letter) => ALIKE[letter] ?? letter);
 const BREAK = /[\s()[\],:]/;
 /** The whole-cube turns some timers write in brackets. */
 const BRACKET_TURN: Record<string, string> = {
@@ -77,7 +90,7 @@ const MOST_STEPS = 4000;
 
 /** A move as written, in the engine's notation; nothing when it is not a move of this cube. */
 export function canonicalMove(raw: string, size: number): string | undefined {
-  const text = raw.replace(APOSTROPHES, "'");
+  const text = latin(raw);
   const match = /^(\d*)([A-Za-z])(w?)('?)(\d*)('?)$/.exec(text);
   if (!match) return;
   const [, prefix = "", letter = "", wide = "", early = "", amount = "", late] =
@@ -99,7 +112,8 @@ function inverseSteps(steps: readonly ReconStep[]): ReconStep[] {
 }
 
 /**
- * Reads a reconstruction. It takes what people paste: curly apostrophes, `R'2`, wide
+ * Reads a reconstruction. It takes what people paste: curly apostrophes, Cyrillic letters
+ * that look like a move's, `R'2`, wide
  * moves as `Rw` or `r`, slices, rotations (also `[r]`, `[u2]`), `(R U R' U')3`
  * or `(…)x3`,
  * `[R, U]` and `[R: U]`, a move count in brackets, and anything after `//`. What is not
@@ -153,10 +167,9 @@ export function parseReconstruction(
     /** `R'U'` and `LF'` without spaces: every part must be a move, or none is read. */
     const glued = (start: number, end: number) => {
       const parts =
-        text
-          .slice(start, end)
-          .replace(APOSTROPHES, "'")
-          .match(/[URFDLBMESurfdlbxyz]w?(?:2'|'2|2|')?/g) ?? [];
+        latin(text.slice(start, end)).match(
+          /[URFDLBMESurfdlbxyz]w?(?:2'|'2|2|')?/g,
+        ) ?? [];
       if (parts.length < 2 || parts.join("").length !== end - start) return [];
       // `Full` is a word, not four moves.
       if (/[a-vx-z]/.test(parts.join("")) && !/[2']/.test(parts.join("")))

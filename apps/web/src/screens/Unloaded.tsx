@@ -1,6 +1,7 @@
 import { Component, type ReactNode } from "react";
+import { browserLanguage } from "../browser-language";
 import { forgetRefused, NotLoaded } from "../ready-lazy";
-import type { Text } from "../text";
+import { type Text, textFor } from "../text";
 import { useEscapeBack, WayBack } from "./WayBack";
 import "../design/unloaded.css";
 
@@ -39,6 +40,16 @@ export class Loaded extends Component<Props, State> {
   override componentDidCatch(error: unknown) {
     forgetRefused();
     this.props.onFail?.(whyOf(error));
+    // Slow, not lost: come after all, it opens by itself if it is still what is asked for.
+    const { at } = this.state;
+    if (error instanceof NotLoaded)
+      error.coming?.then(
+        () => {
+          if (this.state.at === at && this.state.failed)
+            this.setState({ failed: null });
+        },
+        () => {},
+      );
   }
   /** Once more in place; if that does not help, the page as a whole (a newer build). */
   again = () => {
@@ -73,6 +84,62 @@ export function Unloaded({
         data-look="plate"
         data-action="unloaded-again"
         onClick={again}
+      >
+        {words.unloadedAgain}
+      </button>
+    </main>
+  );
+}
+
+/** The language the app was last in, read without the app. */
+function lastLanguage(): "en" | "ru" {
+  try {
+    const last = localStorage.getItem("cubehaus.language");
+    if (last === "ru" || last === "en") return last;
+  } catch {}
+  return browserLanguage();
+}
+
+/**
+ * In place of the whole page, when what it opens with did not come (main.tsx): nothing
+ * stands under it to go back to. The sheet that is missing may be the one with every
+ * style, so its few are its own.
+ */
+export function PageUnloaded({ again }: { again: () => void }) {
+  const words = textFor(lastLanguage());
+  // The theme the first paint chose, a person's own colours too (index.html).
+  const dark = document.documentElement.dataset.theme === "dark";
+  return (
+    <main
+      data-part="unloaded"
+      style={{
+        position: "fixed",
+        inset: 0,
+        boxSizing: "border-box",
+        margin: 0,
+        padding: "35vh 24px 0",
+        font: "17px/1.45 system-ui, sans-serif",
+        textAlign: "center",
+        colorScheme: dark ? "dark" : "light",
+        background: `var(--ground, ${dark ? "#000000" : "#ffffff"})`,
+        color: `var(--ink, ${dark ? "#ffffff" : "#000000"})`,
+      }}
+    >
+      <p role="alert">{words.unloaded}</p>
+      <button
+        type="button"
+        data-action="unloaded-again"
+        onClick={again}
+        style={{
+          minHeight: 44,
+          padding: "0 20px",
+          border: "1px solid currentColor",
+          borderRadius: 10,
+          background: "none",
+          color: "inherit",
+          font: "inherit",
+          textDecoration: "none",
+        }}
       >
         {words.unloadedAgain}
       </button>

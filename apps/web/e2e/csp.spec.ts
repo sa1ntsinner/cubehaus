@@ -24,6 +24,8 @@ async function session(page: Page, origin: string) {
   );
   // The spoken calls' clips are fetched and decoded once the voice is chosen.
   await page.evaluate(() => {
+    // The browser lists 250 fetched files and then stops: the clips must still be listed.
+    performance.setResourceTimingBufferSize(2000);
     location.hash = "#/settings/timer";
   });
   await choose(page.locator("#setting-calls"), "voice");

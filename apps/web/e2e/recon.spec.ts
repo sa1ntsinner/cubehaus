@@ -100,7 +100,13 @@ test("a cross that solved a pair is named so, and a mistyped move is marked, not
   await expect(lines(page).nth(3).locator('[data-token="invalid"]')).toHaveText(
     "Lq",
   );
-  await expect(part(page, "recon-verdict")).toHaveText("Not solved");
+  // It is not judged while it is being written.
+  await expect(part(page, "recon-verdict")).not.toContainText("Lq");
+  await page.keyboard.type(" ");
+  // The foot names the word: "Not solved" would blame the solution for it.
+  await expect(part(page, "recon-verdict")).toHaveText(
+    "“Lq” is not a move of a 3×3.",
+  );
 });
 
 test("the step menu writes a name, the cross in its forms, and takes one off", async ({

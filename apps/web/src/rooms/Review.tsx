@@ -124,7 +124,7 @@ export function Review({
         pause &&
           pause.ms > 0 && {
             key: "pause",
-            name: t("Longest pause", "Долгая пауза"),
+            name: t("Longest pause", "Самая долгая пауза"),
             about: at(pause.index),
             figure: seconds(pause.ms),
             more: mono(
@@ -133,7 +133,7 @@ export function Review({
           },
         burst && {
           key: "burst",
-          name: t("Fastest stretch", "Быстрый отрезок"),
+          name: t("Fastest stretch", "Самый быстрый отрезок"),
           about: turns(burst.count, ru),
           figure: seconds(burst.ms),
           more: mono(trace.moves.slice(burst.index, burst.index + burst.count)),

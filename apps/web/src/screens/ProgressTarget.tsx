@@ -68,12 +68,14 @@ export function useTarget(event: string | undefined, settings?: SettingStore) {
 /**
  * The target time, a field at the foot of the trend, which draws it as a level across
  * itself; beside it how far the average on show is from it, and the rough day the daily
- * medians may first beat it, or why there is none.
+ * medians may first beat it, or why there is none. It is reached when that average is at
+ * or under it, as the figure is written; one single under it is luck and reaches nothing.
  */
 export function ProgressTarget({
   target,
   onTarget,
   current,
+  single = false,
   recent,
   today,
   dates,
@@ -85,6 +87,8 @@ export function ProgressTarget({
   onTarget: (value: number | null) => void;
   /** The average on show, which the target is measured from. */
   current: number | null;
+  /** That is a single, not an average. */
+  single?: boolean;
   recent: readonly ForecastDay[];
   today: string;
   dates: Pick<Intl.DateTimeFormat, "format">;
@@ -102,9 +106,15 @@ export function ProgressTarget({
     setDraft(kept);
   }, [kept]);
 
+  // As the figure over the line is written, so the two never disagree by a hair.
+  const unit = precision === 3 ? 1 : 10;
+  const written = current === null ? null : Math.round(current / unit) * unit;
   const result = useMemo(
-    () => (target === null ? null : forecast(recent, target, today)),
-    [recent, target, today],
+    () =>
+      target === null
+        ? null
+        : forecast(recent, target, today, single ? null : written),
+    [recent, target, today, single, written],
   );
 
   function commit(typed: string) {
@@ -127,8 +137,8 @@ export function ProgressTarget({
   }
 
   const left =
-    target !== null && current !== null && result?.reason !== "already"
-      ? current - target
+    target !== null && written !== null && result?.reason !== "already"
+      ? written - target
       : 0;
   return (
     <div data-part="progress-target">
@@ -165,13 +175,18 @@ export function ProgressTarget({
               {labels.left(formatAverage(left, { precision }))}
             </span>
           )}{" "}
-          <span data-part="progress-target-answer" data-reason={result.reason}>
-            {result.reason === "estimate"
-              ? labels.about(
-                  dates.format(new Date(`${result.day ?? today}T12:00:00`)),
-                )
-              : labels.reasons[result.reason]}
-          </span>
+          {result.reason && (
+            <span
+              data-part="progress-target-answer"
+              data-reason={result.reason}
+            >
+              {result.reason === "estimate"
+                ? labels.about(
+                    dates.format(new Date(`${result.day ?? today}T12:00:00`)),
+                  )
+                : labels.reasons[result.reason]}
+            </span>
+          )}
         </p>
       )}
     </div>

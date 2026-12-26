@@ -184,7 +184,7 @@ export const ACTIONS: readonly ActionSpec[] = [
     id: "cross.lengths",
     title: {
       en: "Show or hide the shortest cross of each colour",
-      ru: "Показать или скрыть самый короткий крест каждого цвета",
+      ru: "Показать или скрыть кратчайший крест каждого цвета",
     },
     keys: ["KeyX"],
     when: atRest,

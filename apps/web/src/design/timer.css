@@ -226,7 +226,8 @@ main > [data-part="scramble"] > [data-action^="scramble-"]:focus-visible {
 }
 /* Square-1: a turn pair and its slash break as one. */
 [data-part="move-unit"],
-[data-part="scramble-moves"][data-pair] [data-part="move-pair"] {
+:is([data-part="scramble-moves"], [data-part="swipe-leaving"])[data-pair]
+  [data-part="move-pair"] {
   white-space: nowrap;
 }
 
@@ -3672,7 +3673,8 @@ main
 /* ---- the tour's way in (screens/TourEntry.tsx, DESIGN.md section 18d) ----
    A compact plate with a drawn mark, three steps on a path, and a small × beside it.
    As it first shows, the path draws itself and its steps light one after another, and a
-   soft ring goes out from the plate once; then it rests. */
+   soft ring goes out from the plate once, all within the plate's own arrival (320 ms);
+   then it rests. */
 [data-part="tour-entry"] {
   display: inline-flex;
   align-items: center;
@@ -3691,7 +3693,7 @@ main
   flex-direction: row;
   gap: var(--s2);
   padding-inline: var(--s3) var(--s4);
-  animation: tour-entry-call 1200ms var(--ease) 900ms 1 both;
+  animation: tour-entry-call 320ms var(--ease) 1 both;
 }
 @keyframes tour-entry-call {
   0% {
@@ -3716,16 +3718,13 @@ main
   stroke: none;
   transform-box: fill-box;
   transform-origin: center;
-  animation: tour-entry-step 360ms var(--ease) both;
-}
-[data-part="tour-entry-mark"] circle:nth-of-type(1) {
-  animation-delay: 400ms;
+  animation: tour-entry-step 160ms var(--ease) both;
 }
 [data-part="tour-entry-mark"] circle:nth-of-type(2) {
-  animation-delay: 620ms;
+  animation-delay: 80ms;
 }
 [data-part="tour-entry-mark"] circle:nth-of-type(3) {
-  animation-delay: 840ms;
+  animation-delay: 160ms;
 }
 @keyframes tour-entry-step {
   from {
@@ -3739,7 +3738,7 @@ main
   stroke-dasharray: 24;
   stroke-dashoffset: 0;
   opacity: 0.55;
-  animation: tour-entry-path 700ms var(--ease) 400ms both;
+  animation: tour-entry-path 320ms var(--ease) both;
 }
 @keyframes tour-entry-path {
   from {

@@ -12,7 +12,7 @@ test("the keys open the list, move, find a line by its letters, choose and leave
   await expect(control).toBeEnabled();
   await expect(control).toHaveAttribute("data-value", "D");
   // A screen reader hears a combobox named by its row, with the chosen word as its value.
-  await expect(page.getByRole("combobox", { name: "Cube top" })).toHaveText(
+  await expect(page.getByRole("combobox", { name: "Top colour" })).toHaveText(
     "Yellow",
   );
   await control.focus();
@@ -104,7 +104,7 @@ test("a press beside the list closes it and reaches nothing under it; the row's 
     "aria-expanded",
     "false",
   );
-  await page.getByText("Cube top", { exact: true }).click();
+  await page.getByText("Top colour", { exact: true }).click();
   await expect(page.locator(list)).toBeVisible();
   await page.locator(`${list} [role="option"][data-value="U"]`).click();
   await expect(control).toHaveAttribute("data-value", "U");

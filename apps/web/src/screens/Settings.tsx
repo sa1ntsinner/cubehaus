@@ -9,7 +9,6 @@ import {
   type CSSProperties,
   Fragment,
   type KeyboardEvent,
-  lazy,
   type ReactNode,
   type Ref,
   Suspense,
@@ -724,24 +723,29 @@ function ThemePicker({
 }) {
   const list = useRef<HTMLDivElement>(null);
   // A name too long for its column (a wide face: Linux, Verdana) draws smaller, down to
-  // 11 px, so it stands whole under its picture; measured again on every change of room.
+  // 11 px, so it stands whole under its picture, and the others with it: the row has one
+  // size. Measured again on every change of room.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the names are what is measured.
   useLayoutEffect(() => {
     const box = list.current;
     if (!box) return;
     const fit = () => {
-      for (const name of box.querySelectorAll<HTMLElement>(
-        '[data-part="theme-name"]',
-      )) {
-        name.style.removeProperty("font-size");
-        if (name.scrollWidth <= name.clientWidth + 1) continue;
+      const all = [
+        ...box.querySelectorAll<HTMLElement>('[data-part="theme-name"]'),
+      ];
+      for (const name of all) name.style.removeProperty("font-size");
+      const long = all.filter(
+        (name) => name.scrollWidth > name.clientWidth + 1,
+      );
+      if (long.length === 0) return;
+      const sizes = long.map((name) => {
         const size = Number.parseFloat(getComputedStyle(name).fontSize);
-        const next = Math.max(
-          11,
-          Math.floor(((size * name.clientWidth) / name.scrollWidth) * 2) / 2,
+        return (
+          Math.floor(((size * name.clientWidth) / name.scrollWidth) * 2) / 2
         );
-        name.style.fontSize = `${next}px`;
-      }
+      });
+      const next = Math.max(11, Math.min(...sizes));
+      for (const name of all) name.style.fontSize = `${next}px`;
     };
     fit();
     const observer = new ResizeObserver(fit);
@@ -981,8 +985,6 @@ export function Settings({
       {control === "import" && !files.pending && files.lastImport && (
         <li data-part="data-under">
           <UndoImport
-            key={files.lastImport.token}
-            name={files.lastImport.name}
             words={words}
             disabled={busy || !importEnabled}
             onUndo={() => void files.undoImport(files.lastImport?.token)}

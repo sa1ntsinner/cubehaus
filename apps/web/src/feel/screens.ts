@@ -123,6 +123,7 @@ function mount(to: Step, over: HTMLElement): Picture | null {
   picture.element.removeAttribute("style");
   picture.element.removeAttribute("front");
   over.after(picture.element);
+  picture.dress();
   picture.room.scrollTop = picture.scroll;
   for (const [each, top, left] of picture.inner) {
     each.scrollTop = top;

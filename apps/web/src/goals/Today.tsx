@@ -1033,7 +1033,6 @@ function EditRow({
               data-size="compact"
               data-label={t.inMinutes}
               aria-pressed={goal.unit === "minutes"}
-              title={t.inMinutesTip}
               onClick={() =>
                 onChange(
                   goal.unit === "minutes"

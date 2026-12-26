@@ -7,13 +7,19 @@
  */
 import {
   type EventId,
+  eventInfo,
   newId,
   parseTime,
   type Session,
   type Solve,
 } from "@cubehaus/core";
-import { guessCubeSize, readScramble } from "@cubehaus/cube";
+import {
+  guessCubeSize,
+  type Reconstruction,
+  readScramble,
+} from "@cubehaus/cube";
 import { reconSize } from "./recon";
+import type { Text } from "./text";
 
 export interface OwnDraft {
   /** The scramble as typed or pasted. */
@@ -92,6 +98,33 @@ export function eventFor(size: number, session: EventId | undefined): EventId {
   return sessionSize(session) === size && session
     ? session
     : (CUBES[size] ?? "333");
+}
+
+/** The most words one line names; the rest turn red in the text all the same. */
+const NAMED = 3;
+
+/**
+ * Which words of a reconstruction are no moves of its cube, in a sentence; null: none.
+ * The word being written, which `caret` stands in or at the end of, is not judged yet: `/`
+ * may become a comment and `3` a wide turn.
+ */
+export function notRead(
+  recon: Reconstruction,
+  words: Pick<Text, "own">,
+  caret: number | null = null,
+): string | null {
+  const unread = new Set(
+    recon.tokens.flatMap(({ kind, text, start, end }) =>
+      kind === "invalid" && !(caret !== null && start < caret && caret <= end)
+        ? text
+        : [],
+    ),
+  );
+  if (unread.size === 0) return null;
+  return words.own.notMoves(
+    [...unread].slice(0, NAMED),
+    eventInfo(CUBES[recon.size] ?? "333").label,
+  );
 }
 
 export type OwnTime =

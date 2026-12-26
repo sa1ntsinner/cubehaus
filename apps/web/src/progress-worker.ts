@@ -6,6 +6,7 @@ import type { ProgressScope, ProgressSeries, Store } from "@cubehaus/storage";
 import { type DailyTotal, dailyMedians, dailyTotals, localDayKey } from "./day";
 import {
   mainKind,
+  numbersOf,
   type PersonalBest,
   personalBests,
   type ResultSolves,
@@ -23,7 +24,10 @@ import {
 } from "./progress-views";
 
 export type ProgressPoint = {
+  /** Its place on the line. */
   index: number;
+  /** Its number in its own session, as the list has it. */
+  no: number;
   startedAt: number;
   value: number;
 };
@@ -113,6 +117,7 @@ type Frame = {
   model: ProgressModel;
   values: Float64Array;
   startedAt: Float64Array;
+  numbers: Float64Array;
   finite: number[];
   /** The solves of the average the line has at an index. */
   solves: (index: number) => ResultSolves | null;
@@ -125,10 +130,12 @@ type Frame = {
 function point(
   values: Float64Array,
   dates: Float64Array,
+  numbers: Float64Array,
   index: number,
 ): ProgressPoint {
   return {
     index,
+    no: numbers[index] as number,
     startedAt: dates[index] as number,
     value: values[index] as number,
   };
@@ -151,6 +158,7 @@ const SPREAD = 3;
 function sample(
   values: Float64Array,
   dates: Float64Array,
+  numbers: Float64Array,
   first: number,
   width: number,
   spread = false,
@@ -183,7 +191,7 @@ function sample(
         if (Number.isFinite(values[index])) kept.add(index);
       }
     for (const index of [...kept].sort((a, b) => a - b))
-      points.push(point(values, dates, index));
+      points.push(point(values, dates, numbers, index));
   }
   return { finite, points, dense: count > columns };
 }
@@ -357,9 +365,19 @@ export function createProgressReader(store: Store) {
       const range = chosenRange(options.range, ranges, data.values.length);
       const from = ranges[range];
       const single = selected?.name === "single";
-      const result = sample(values, data.startedAt, from, width, single);
+      const numbers = numbersOf(read, data.from);
+      const result = sample(
+        values,
+        data.startedAt,
+        numbers,
+        from,
+        width,
+        single,
+      );
       const at = (index: number | undefined) =>
-        index === undefined ? null : point(values, data.startedAt, index);
+        index === undefined
+          ? null
+          : point(values, data.startedAt, numbers, index);
       const kind = eventInfo(scope.event).kind;
       const zone =
         options.timeZone === Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -475,6 +493,7 @@ export function createProgressReader(store: Store) {
           model,
           values,
           startedAt: data.startedAt,
+          numbers,
           finite: result.finite,
           solves: (index) =>
             selected && Number.isFinite(values[index])
@@ -519,7 +538,7 @@ export function createProgressReader(store: Store) {
       const frame = frames.get(key);
       const nearest = frame && closest(frame.finite, index, direction);
       return frame && nearest !== undefined
-        ? point(frame.values, frame.startedAt, nearest)
+        ? point(frame.values, frame.startedAt, frame.numbers, nearest)
         : null;
     },
   };

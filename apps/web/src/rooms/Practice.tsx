@@ -665,14 +665,11 @@ export function Practice({
                 <span data-input="keys">
                   {t(
                     "Hold Space, release to start",
-                    "Зажмите пробел и отпустите для старта",
+                    "Зажмите пробел и отпустите",
                   )}
                 </span>
                 <span data-input="touch">
-                  {t(
-                    "Hold, then lift to start",
-                    "Удерживайте экран и отпустите для старта",
-                  )}
+                  {t("Hold, then lift to start", "Зажмите экран и отпустите")}
                 </span>
               </small>
             )}
@@ -895,7 +892,7 @@ function Ways({
           other,
           { off: waiting },
         )}
-      {row(t("Time by hand", "Таймер вручную"), hand)}
+      {row(t("Time by hand", "Ручной таймер"), hand)}
       {solves > 0 ? (
         row(t("Last solves", "Последние сборки"), review, { value: solves })
       ) : (

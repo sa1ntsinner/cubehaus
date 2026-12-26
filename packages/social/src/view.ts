@@ -44,7 +44,7 @@ export function viewWords(language: Language) {
     pending: ru ? "Сегодня сборки ещё не было" : "No solve yet today",
     /** The same state on a person's own profile: what keeps the streak. */
     keep: ru
-      ? "Соберите сегодня, чтобы сохранить серию"
+      ? "Соберите куб сегодня, чтобы сохранить серию"
       : "Solve today to keep it",
     photo: (name: string) => (ru ? `Фото: ${name}` : `Photo of ${name}`),
     wca: ru ? "Профиль WCA" : "WCA profile",

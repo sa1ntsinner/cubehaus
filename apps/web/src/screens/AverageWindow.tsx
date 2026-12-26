@@ -16,12 +16,12 @@ import {
   describeStatWindow,
   formatStatWindow,
 } from "../average-copy";
-import { heatOf } from "../heat";
 import { focusControl } from "../input/focus-intent";
 import { actionKey } from "../keys/keymap";
 import { windowOf } from "../list/window";
 import type { Text } from "../text";
 import { AverageLine, isFull } from "./AverageLine";
+import { AverageStrip } from "./AverageStrip";
 import { formatFileResult } from "./file-result";
 import { PossibleFacts } from "./PossibleFacts";
 import { useTarget } from "./ProgressTarget";
@@ -382,21 +382,6 @@ export function AverageWindow({
   const { facts } = detail;
   const showFacts = count >= FACTS_FROM;
   const showStrip = showFacts && count <= STRIP_UP_TO;
-  // The strip's bars stand on zero, so their heights compare as the times do.
-  const tallest = showStrip
-    ? detail.values.reduce(
-        (max, value) => (Number.isFinite(value) && value > max ? value : max),
-        0,
-      )
-    : 0;
-  // Each bar takes the colour of its time, the fastest green, the slowest coral
-  // (DESIGN.md section 14g).
-  const fastest = showStrip
-    ? detail.values.reduce(
-        (min, value) => (Number.isFinite(value) && value < min ? value : min),
-        Infinity,
-      )
-    : 0;
   const tab = cursor ?? 0;
 
   return (
@@ -566,47 +551,13 @@ export function AverageWindow({
                   part="average-window-next"
                 />
               )}
-              {showStrip && tallest > 0 && (
-                <svg
-                  data-part="average-window-strip"
-                  viewBox={`0 0 ${count} 40`}
-                  preserveAspectRatio="none"
-                  aria-hidden="true"
-                >
-                  {detail.values.map((value, index) => {
-                    const finite = Number.isFinite(value);
-                    const height = finite
-                      ? Math.max(1, (value / tallest) * 40)
-                      : 40;
-                    return (
-                      <rect
-                        key={(data.solves[index] as Solve).id}
-                        data-bar={
-                          finite
-                            ? detail.dropped[index]
-                              ? "dropped"
-                              : "counted"
-                            : "dnf"
-                        }
-                        x={index + 0.15}
-                        y={40 - height}
-                        width={0.7}
-                        height={height}
-                        style={
-                          finite
-                            ? {
-                                fill: heatOf(
-                                  tallest > fastest
-                                    ? (value - fastest) / (tallest - fastest)
-                                    : 0,
-                                ),
-                              }
-                            : undefined
-                        }
-                      />
-                    );
-                  })}
-                </svg>
+              {showStrip && (
+                <AverageStrip
+                  values={detail.values}
+                  dropped={detail.dropped}
+                  time={detail.time}
+                  ids={data.solves.map(({ id }) => id)}
+                />
               )}
             </div>
             {copy.kind === "fallback" ? (

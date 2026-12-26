@@ -305,7 +305,11 @@ export interface Store {
       scope: ProgressScope,
       signal?: AbortSignal,
     ): Promise<ProgressScrambles>;
-    /** The scope's solves that have a cross colour, oldest first; DNF is infinite. */
+    /**
+     * The scope's solves that have a cross colour, oldest first; DNF is infinite. Here and
+     * in `splitSeries` a drill's solves are left out as they are of the times (the full
+     * ones where most are drills): a cross that came solved is no time for a cross.
+     */
     colourSeries(scope: ProgressScope): Promise<ColourSeries>;
     splitSeries(sessionId: string): Promise<Array<readonly SplitPart[]>>;
     progressCounts(): Promise<Record<string, number>>;
@@ -825,6 +829,39 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
       if (out[i]) any = true;
     }
     return any ? out : undefined;
+  }
+
+  /** Every solve's numbers, a page at a time, one read for all who ask meanwhile. */
+  async function readAhead() {
+    reading ??= readTable(true).finally(() => {
+      reading = undefined;
+    });
+    await reading;
+  }
+
+  /**
+   * The rows of these sessions that Progress leaves out of their times: the drills among
+   * full solves, or the full solves where most are drills.
+   */
+  async function rowsLeftOut(sessions: readonly { no: number }[]) {
+    await readAhead();
+    const all = await run(async () => (await readTable(false)) as Numbers);
+    const wanted = new Set(sessions.map(({ no }) => no));
+    const places: number[] = [];
+    for (let i = 0; i < all.session.length; i++)
+      if (wanted.has(all.session[i] as number)) places.push(i);
+    const pick = (column: Float64Array) =>
+      Float64Array.from(places, (i) => column[i] as number);
+    const row = pick(all.row);
+    const drill = drillsAmong(row, pick(all.session));
+    const out = new Set<number>();
+    if (!drill) return out;
+    let drilled = 0;
+    for (const each of drill) drilled += each;
+    const shown = drilled * 2 > row.length ? 1 : 0;
+    for (const [i, each] of drill.entries())
+      if (each !== shown) out.add(row[i] as number);
+    return out;
   }
 
   /** The live sessions of a progress scope's puzzle. */
@@ -2013,28 +2050,37 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
             ).map(({ id, count }) => [id, count]),
           ),
         ),
-      splitSeries: (sessionId) =>
-        run(async () => {
-          const rows = await db.all<SplitRow>(
-            `SELECT time_ms AS timeMs, splits, ${legacySplits} AS legacySplits
+      splitSeries: async (sessionId) => {
+        const rows = await run(() =>
+          db.all<SplitRow & { at: number }>(
+            `SELECT time_ms AS timeMs, splits, ${legacySplits} AS legacySplits, rowid AS at
             FROM solve WHERE session_id = ? AND ${liveSplits} ORDER BY started_at, id`,
             [sessionId],
-          );
-          return rows.flatMap((row) => {
-            const parts = splitsOf(row);
-            return parts ? [parts] : [];
-          });
-        }),
-      colourSeries: (scope) =>
-        run(async () => {
-          const sessions = await scopeSessions(scope);
-          const rows = sessions.length
-            ? await db.all<{
+          ),
+        );
+        if (!rows.length) return [];
+        const sessions = await run(() =>
+          scopeSessions({ kind: "session", id: sessionId, event: "333" }),
+        );
+        const out = await (sessions.length
+          ? rowsLeftOut(sessions)
+          : new Set<number>());
+        return rows.flatMap((row) => {
+          const parts = out.has(row.at) ? undefined : splitsOf(row);
+          return parts ? [parts] : [];
+        });
+      },
+      colourSeries: async (scope) => {
+        const sessions = await run(() => scopeSessions(scope));
+        const all = sessions.length
+          ? await run(() =>
+              db.all<{
                 colour: CrossColour;
                 value: number;
                 startedAt: number;
+                at: number;
               }>(
-                `SELECT cross_colour AS colour,
+                `SELECT cross_colour AS colour, rowid AS at,
                   CASE WHEN dnf = 1 THEN 1e999 ELSE time_ms + 2000 * plus2 END AS value,
                   started_at AS startedAt
                 FROM solve INDEXED BY solve_cross_colour
@@ -2042,15 +2088,18 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
                   AND session_id IN (${sessions.map(() => "?").join(",")})
                 ORDER BY started_at, id`,
                 sessions.map(({ id }) => id),
-              )
-            : [];
-          return {
-            colours: rows.map((row) => row.colour),
-            // SQLite hands an infinite real back as null over some bridges.
-            values: Float64Array.from(rows, (row) => row.value ?? Infinity),
-            startedAt: Float64Array.from(rows, (row) => row.startedAt),
-          };
-        }),
+              ),
+            )
+          : [];
+        const out = all.length ? await rowsLeftOut(sessions) : null;
+        const rows = out ? all.filter(({ at }) => !out.has(at)) : all;
+        return {
+          colours: rows.map((row) => row.colour),
+          // SQLite hands an infinite real back as null over some bridges.
+          values: Float64Array.from(rows, (row) => row.value ?? Infinity),
+          startedAt: Float64Array.from(rows, (row) => row.startedAt),
+        };
+      },
       atRows: (rows) =>
         run(async () => {
           if (!rows.length) return [];
@@ -2068,12 +2117,7 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
         const timed = eventInfo(scope.event).kind === "time";
         // A page at a time first, one read for all who ask meanwhile: a solve saved then
         // waits for one page. The read below finds it kept, or starts over in one go.
-        if (timed) {
-          reading ??= readTable(true).finally(() => {
-            reading = undefined;
-          });
-          await reading;
-        }
+        if (timed) await readAhead();
         return run(async () => {
           const sessions = await scopeSessions(scope);
           if (!sessions.length)

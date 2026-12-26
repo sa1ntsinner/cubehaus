@@ -387,7 +387,8 @@ function ConnectedPad({
       ? words.waiting
       : status === "connected"
         ? configured || state.phase === "running"
-          ? resting
+          ? // Said once: from the first solve on the screen shows that it works.
+            resting && !result
             ? words.connected
             : null
           : words.waiting
@@ -566,11 +567,6 @@ export function PadScreen({ code }: { code: string }) {
       >
         {inPhoneApp() && <Back href="#/">{words.back}</Back>}
         <h1>{words.title}</h1>
-        <p>
-          {language === "ru"
-            ? "Телефон управляет таймером компьютера. Сборки сохраняются на компьютере."
-            : "Use your phone to control the computer timer. Solves are saved on the computer."}
-        </p>
         <label htmlFor="pad-code">
           {words.code}
           <input
@@ -590,7 +586,12 @@ export function PadScreen({ code }: { code: string }) {
             {why}
           </p>
         )}
-        <button type="submit" disabled={!validCode(entry)}>
+        <button
+          type="submit"
+          data-look="plate"
+          data-weight="primary"
+          disabled={!validCode(entry)}
+        >
           {words.connect}
         </button>
         <button

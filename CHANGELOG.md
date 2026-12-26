@@ -5,6 +5,7 @@
 - The computer app shows your solves again. Since 1.0.3 it opened with an empty history and kept new solves aside; nothing was lost, and they all come back with this version. The app could not update itself while this lasted, so this version has to be downloaded once by hand.
 - This is the last version of the computer app. The website cubehaus.app and the phone apps go on: save a backup in the computer app, then open it at cubehaus.app in Settings › Data.
 - A window or a screen that could not open because the network was gone opens on the next try, without loading the page again.
+- On an iPhone no screen shows for an instant without its look any more, a magnifier as wide as the screen and a blue underlined Cross, as another slides in over it. A screen whose look has not arrived waits for it, or says that it could not open.
 - Import warns again when a session's name speaks of another puzzle, such as "4x4 main", and the file does not say which it was.
 - In a competition the other hand coming down with the last stop of a round no longer skips the pause, where +2 and DNF are declared.
 - During inspection and a solve nothing opens under the hand: a finger anywhere on the screen, the last times included, arms, starts or stops the timer. A thumb that lands sliding during inspection arms it too.
@@ -37,6 +38,20 @@
 - The line that your solves are kept only in this browser leaves after three more solves instead of standing all day.
 - Gesture hints on a phone take turns, and each comes twice at most; only the drill's own, the one way on there, stays until used.
 - Escape leaves the first screen of rooms, as it leaves every other screen. A seat in a match is never left by a key.
+- On Progress a target reads "reached" only once the average on show is there, and its date is never in the past.
+- After a long break Progress no longer shows the same difference as "in 30 days" and "in a year".
+- The axis of the trend no longer names two levels alike for times over a minute: 1:29.5, 1:30, 1:30.5.
+- The median of the distribution is rounded as every other average is, and for Fewest Moves it keeps the half.
+- A copied Multi-Blind DNF says how many cubes and how long, as the list does, and each cube's scramble has a line of its own.
+- The splits and the cross colours on Progress leave out solves on practice scrambles, as the bests do.
+- In the window of a long average the bars show how the solves differed, and the one under your finger or pointer says its time.
+- One very slow solve no longer squeezes the distribution into two bars: the plot stops before it and says "1 over 20".
+- Progress names your fastest hour and weekday only when your solves show a real difference; a few lucky solves no longer do it.
+- The competition line on Progress says its slowest and its latest result and which puzzle it is of, and neither it nor the warm-up draws a hundredth of a second as a cliff.
+- In Russian the distribution says «медленнее 20», not «дольше», and for Fewest Moves «меньше 28» and «больше 35».
+- On a phone the charts of Progress let go: scrolling from one leaves nothing picked, a tap on the picked point or beside it puts its tip away, and over a long history the tip no longer goes out while the finger moves.
+- A reconstruction with a word that is no move says which one, where it only said "Not solved". М, Е, В, х and у typed on a Russian keyboard are read as M, E, B, x and y.
+- A point of the trend on Progress names the solve by the number it has in the list, also with practice scrambles in the session or a folder on show.
 - On a phone ao5 and ao12 are easier to hit: the free ground over and under them takes the finger too.
 - cubehaus has a new icon: a house built of cube stickers, and the one missing from the window sits on the roof as the chimney. It is the same on the phone, on the computer and in the browser's tab.
 - The invitation to sign in no longer lies on the scramble: it stands on free ground by the time, or waits when there is none. The timer asks you to sign in once a visit, never twice at the same time.
@@ -253,6 +268,21 @@
 - In a lesson the bar of the case in hand is lit.
 - With a mouse, Deleted and Undo in the list of solves stand under the search, off the solves.
 - An empty Target on Progress no longer looks like a target of 9.00.
+- “Let go” under the time is for your first five solves again. It had come back on every solve.
+- A room asks about a DNF, a new host and closing a round on its own page, not in a window of the browser's. Where the browser will not copy the invite link, the link stands there to be copied by hand.
+- In a room the review of the moves and the QR code open from plates of the app's own, where text with an arrow stood.
+- On a phone a room says how the phone starts the clock and no longer names Space. The lines about how a time was taken and what others see are gone.
+- In Settings the way you hold the cube reads Top colour and Front colour.
+- Undo import undoes at once. It asked for a second press between two grey sentences.
+- With a phone as a button the timer speaks of it only when the phone is gone. “Connected” no longer stands there all the time, and the phone says it only until its first solve.
+- On the page where the phone takes the code, Connect is a button in full.
+- The Stackmat's connection no longer shows packets a second, errors and polarity. They are on the signal page.
+- The names under the four themes are always of one size.
+- Before an import each session shows its name, puzzle and number of solves, without a line of bests and penalties under it.
+- The mails that confirm an address or set a new password come in the app's language and say how long their link works.
+- Clearer Russian: one thing has one word (hold is «Зажмите», a missed case «Не вышло», the shortest cross «Кратчайший»), numbers agree with their nouns, and a session thrown away says it was moved to the trash for 30 days.
+- Clearer Russian: undo is «Отменить» in the goals and the tour too, and before the first solve it says «Это первая сборка».
+- The Quick tour button draws itself in a third of a second, not two.
 
 ## 1.0.5
 

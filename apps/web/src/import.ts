@@ -305,7 +305,6 @@ export interface ImportPreview {
     name: string;
     event: EventId;
     solves: number;
-    sample?: ReturnType<typeof importSample>;
     /**
      * The session here it goes into (one an earlier import of the same source session
      * went into, or the one holding its solves), and how many of its solves are new
@@ -376,28 +375,6 @@ export type ImportFileResult =
   | { formatError: FileProblem };
 export type ImportPreviewResult = ImportPreview | { formatError: FileProblem };
 
-export function importSample(
-  rows: readonly {
-    timeMs: number;
-    plus2: number;
-    dnf: boolean;
-    scramble: string | null;
-  }[],
-) {
-  let dnf = 0,
-    penalized = 0;
-  let best: { ms: number; scramble: string | null } | null = null;
-  for (const row of rows) {
-    if (row.dnf) {
-      dnf++;
-      continue;
-    }
-    if (row.plus2 > 0) penalized++;
-    const ms = row.timeMs + 2000 * row.plus2;
-    if (!best || ms < best.ms) best = { ms, scramble: row.scramble };
-  }
-  return { best, dnf, penalized };
-}
 export function previewImport(
   result: TimerImport,
   review: ImportReview,
@@ -409,9 +386,6 @@ export function previewImport(
       name,
       event,
       solves: solves.length,
-      ...(solves.length && eventInfo(event).kind === "time"
-        ? { sample: importSample(solves) }
-        : {}),
       ...(goes?.targetName != null
         ? { into: { name: goes.targetName, added: goes.added } }
         : {}),

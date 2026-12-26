@@ -141,6 +141,8 @@ test("offline, the spoken calls' clips load from the offline copy", async ({
   await page.reload();
   await expect(sessionButton(page)).toBeEnabled();
   await page.evaluate(() => {
+    // The browser lists 250 fetched files and then stops: the clips must still be listed.
+    performance.setResourceTimingBufferSize(2000);
     location.hash = "#/settings/timer";
   });
   // Choosing the voice loads its clips; offline they come from the worker's cache.

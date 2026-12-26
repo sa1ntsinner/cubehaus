@@ -114,6 +114,11 @@ test.describe("on a phone", () => {
     page,
   }) => {
     const { attempt, sent } = await room(page);
+    // The start is said as a phone has it.
+    await expect(
+      attempt.getByText("Hold the timer, then lift to start"),
+    ).toBeVisible();
+    await expect(attempt.getByText("Space")).toBeHidden();
     const pad = await attempt.locator("button[data-clock]").boundingBox();
     if (!pad) throw new Error("no clock");
     await finger(page, pad.x + pad.width / 2, pad.y + pad.height / 2, () =>
@@ -224,6 +229,21 @@ for (const [width, height] of [
     });
     await context.close();
   });
+
+test("in a room Cancel clicked under DNF leaves Space to the clock", async ({
+  page,
+}) => {
+  const { attempt, sent } = await room(page);
+  await attempt.getByRole("button", { name: "DNF" }).click();
+  await attempt.getByRole("button", { name: "Cancel" }).click();
+  await expect(attempt.getByText("Record DNF?")).toBeHidden();
+  await page.keyboard.down("Space");
+  await expect(attempt).toHaveAttribute("data-phase", "ready");
+  await expect(attempt.getByText("Record DNF?")).toBeHidden();
+  await page.keyboard.up("Space");
+  await expect(attempt).toHaveAttribute("data-phase", "running");
+  expect(sent).toEqual([]);
+});
 
 test("a room's address cut short says the link is wrong, and asks nobody", async ({
   page,

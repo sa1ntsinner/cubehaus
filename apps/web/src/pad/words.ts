@@ -33,10 +33,10 @@ export function padWords(language: "en" | "ru") {
         connected: "Connected",
         connecting: "Connecting…",
         dropped: "Connection lost. Reconnecting…",
-        away: "The computer is away. Waiting for it…",
+        away: "The computer is not connected. Waiting for it…",
         phoneAway: "The phone disconnected",
         ended: "Disconnected",
-        codeEnded: "This code has ended. The computer has a new one.",
+        codeEnded: "This code has expired. The computer has a new one.",
         codeUnknown: "No computer has this code. Check it on the computer.",
         codeTaken: "This code is in use on another phone.",
         endedByComputer:

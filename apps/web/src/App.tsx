@@ -35,7 +35,6 @@ import {
   type ComponentType,
   type CSSProperties,
   createElement,
-  lazy,
   type ReactNode,
   Suspense,
   startTransition,
@@ -77,7 +76,12 @@ import { leavePopover } from "./feel/popover";
 import { leaveScreen, screenArrived, screenShown } from "./feel/screens";
 import { leaveSheet } from "./feel/sheet";
 import type { Start } from "./feel/unfold";
-import { LEARN_SOLVES, readLearned, writeLearned } from "./first-minute";
+import {
+  firstCue,
+  LEARN_SOLVES,
+  readLearned,
+  writeLearned,
+} from "./first-minute";
 import { type Box, freeGround } from "./free-ground";
 import { canFullscreen, toggleFullscreen } from "./fullscreen";
 import type { GestureId } from "./gesture-hints";
@@ -1103,23 +1107,26 @@ export function App({
           {over && <div data-part="under-dim" aria-hidden="true" />}
           {touring && view.current !== null && (
             <Loaded at="tour" onFail={() => closeTour()}>
-              <Tour
-                words={tourWords[language]}
-                language={language}
-                input={isTouchScreen() ? "touch" : "keys"}
-                phone={isTouchPhone()}
-                inspection={view.settings.inspection !== "off"}
-                keymap={view.keymap}
-                onTimerOnly={
-                  view.settings.minimalToolbar || !stored
-                    ? undefined
-                    : () => {
-                        void app.setSetting("minimalToolbar", true);
-                        closeTour(true);
-                      }
-                }
-                onClose={closeTour}
-              />
+              {/* On its way it holds back nothing: the timer stands without it. */}
+              <Suspense fallback={<TourOnItsWay onPress={() => closeTour()} />}>
+                <Tour
+                  words={tourWords[language]}
+                  language={language}
+                  input={isTouchScreen() ? "touch" : "keys"}
+                  phone={isTouchPhone()}
+                  inspection={view.settings.inspection !== "off"}
+                  keymap={view.keymap}
+                  onTimerOnly={
+                    view.settings.minimalToolbar || !stored
+                      ? undefined
+                      : () => {
+                          void app.setSetting("minimalToolbar", true);
+                          closeTour(true);
+                        }
+                  }
+                  onClose={closeTour}
+                />
+              </Suspense>
             </Loaded>
           )}
         </div>
@@ -1206,6 +1213,34 @@ export function App({
       />
     );
   }
+}
+
+/**
+ * The tour's code is still on its way: nothing of it is on the screen, so a press is meant
+ * for the timer. It ends the tour before the timer hears the press.
+ */
+function TourOnItsWay({ onPress }: { onPress: () => void }) {
+  const press = useRef(onPress);
+  press.current = onPress;
+  useLayoutEffect(() => {
+    const end = (event: Event) => {
+      if (
+        event instanceof KeyboardEvent &&
+        /^(?:Shift|Control|Alt|Meta|CapsLock|Tab)$/.test(event.key)
+      )
+        return;
+      stop();
+      flushSync(() => press.current());
+    };
+    const stop = () => {
+      window.removeEventListener("pointerdown", end, true);
+      window.removeEventListener("keydown", end, true);
+    };
+    window.addEventListener("pointerdown", end, true);
+    window.addEventListener("keydown", end, true);
+    return stop;
+  }, []);
+  return null;
 }
 
 /** Says when the screen over the timer is on the page, its code loaded (feel/screens.ts). */
@@ -3802,26 +3837,29 @@ function TimerPage({
   })();
   const cue = (() => {
     if (timer.buttonMode) return undefined;
-    if (state.phase === "ready" && timerEnabled && !modal)
-      return words.cue.letGo;
-    if (solvesTimed >= LEARN_SOLVES || entry || modal !== null || !timerEnabled)
-      return undefined;
-    if (inspecting) {
-      // Past 17 s a start still times the solve, and it is saved as DNF.
-      if (displayMs >= 17_000) return words.cue.overTime;
-      // The count says it is inspection; the line says only what to do (2026-12-02).
-      if (firstKeys) return capitalise(words.cue.hold(startKey));
-      return undefined;
+    switch (
+      firstCue({
+        solvesTimed,
+        free: !entry && modal === null && timerEnabled,
+        phase: state.phase,
+        inspecting,
+        displayMs,
+        keys: firstKeys,
+        hasSolves: hasRows,
+        inspectionOff:
+          sessionTimerConfig(event, timerSettings).inspectionMs === null,
+      })
+    ) {
+      case "letGo":
+        return words.cue.letGo;
+      case "overTime":
+        return words.cue.overTime;
+      case "hold":
+        return capitalise(words.cue.hold(startKey));
+      case "press":
+        return words.cue.press(startKey);
     }
-    if (!firstKeys || hasRows) return undefined;
-    if (
-      state.phase === "holding" ||
-      sessionTimerConfig(event, timerSettings).inspectionMs === null
-    )
-      return capitalise(words.cue.hold(startKey));
-    return state.phase === "idle" || state.phase === "stopped"
-      ? words.cue.press(startKey)
-      : undefined;
+    return undefined;
   })();
   const helpState = state.phase === "stopped" ? "stopped" : "idle";
   const timerActive =

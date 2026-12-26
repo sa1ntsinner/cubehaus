@@ -127,6 +127,41 @@ function preloadErrorAnywhere(): Plugin {
   };
 }
 
+/**
+ * The same helper has each screen wait for its style sheets, but asks for a sheet once a
+ * visit: one that did not come was then taken as here, by its name and by its link, and
+ * the next screen that shares it was drawn bare. A lost sheet is forgotten and its link
+ * leaves the page, so whatever needs it asks again and waits, or says it did not come.
+ */
+function lostStylesAskedAgain(): Plugin {
+  const changes = [
+    [
+      /\(err\) => \{\s*seen\[href\] = void 0;/,
+      "(err) => {\n\t\tdelete seen[href];",
+    ],
+    [
+      /if \(e\.type === "error"\) rej\(/,
+      'if (e.type === "error") link.remove();\n\t\t\t\t\t\tif (e.type === "error") rej(',
+    ],
+  ] as const;
+  return {
+    name: "cubehaus-lost-styles-asked-again",
+    apply: "build",
+    renderChunk(code, chunk) {
+      if (!chunk.name.startsWith("preload-helper")) return;
+      let mended = code;
+      for (const [from, to] of changes) {
+        if (!from.test(mended))
+          throw new Error(
+            `Vite's preload helper changed (${from}): see lostStylesAskedAgain in vite.config.ts`,
+          );
+        mended = mended.replace(from, to);
+      }
+      return { code: mended, map: null };
+    },
+  };
+}
+
 function previewHeaders(): Plugin {
   return {
     name: "cubehaus-preview-headers",
@@ -313,6 +348,7 @@ export default defineConfig({
     offlinePrecache(),
     cubingWorkerOneWay(),
     preloadErrorAnywhere(),
+    lostStylesAskedAgain(),
   ],
   optimizeDeps: { exclude: ["@sqlite.org/sqlite-wasm"] },
   worker: { format: "es", plugins: () => [catalogueModules()] },

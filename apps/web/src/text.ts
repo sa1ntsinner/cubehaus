@@ -30,7 +30,7 @@ const swapCost = (turns: number, seconds: number): string => {
 const swapCostRu = (turns: number, seconds: number): string => {
   const count = Math.abs(turns);
   const moves = `${count} ${plural(count, "ход", "хода", "ходов")}`;
-  const time = Math.abs(seconds).toFixed(1).replace(".", ",");
+  const time = Math.abs(seconds).toFixed(1);
   const more = turns > 0 ? `на ${moves} длиннее` : `на ${moves} короче`;
   if (Math.abs(seconds) < 0.05)
     return turns
@@ -612,9 +612,10 @@ const en = {
     mean: "mean",
     median: "median",
     best: "best",
-    /** The share of results under a round time, and the count over the last bar. */
-    under: (limit: string) => `under ${limit}`,
-    over: (limit: string) => `over ${limit}`,
+    /** The share of results under a round time or count of moves, and the count over the
+        last bar; a count of moves is not fast or slow in Russian. */
+    under: (limit: string, _moves = false) => `under ${limit}`,
+    over: (limit: string, _moves = false) => `over ${limit}`,
     /** A solve by its place in a sitting, and how many sittings reached that place. */
     place: (n: number) => `Solve ${n}`,
     sittings: (n: number) => `${n} ${n === 1 ? "sitting" : "sittings"}`,
@@ -740,7 +741,7 @@ const en = {
   dbNewer: "Update cubehaus to open your history.",
   dbRestoreLatest: "Restore the latest backup",
   dbRestoreFile: "Restore from backup",
-  dbSaveReadable: "Save recoverable data",
+  dbSaveReadable: "Save what can be read",
   dbRestoring: "Restoring…",
   dbRecoveryFeedback: {
     newer: "Update cubehaus to restore this backup.",
@@ -1347,8 +1348,8 @@ const en = {
       hidden: "Hidden",
     },
     precision: "Final time",
-    holdingTop: "Cube top",
-    holdingFront: "Cube front",
+    holdingTop: "Top colour",
+    holdingFront: "Front colour",
     holdingAny: "Any",
     cross: "Cross colour",
     thisSession: "This session",
@@ -1490,7 +1491,7 @@ function importedRu(r: ImportCounts): string {
           : r.skipped === 1
             ? "Ничего нового: сборка уже здесь."
             : r.skipped > 1
-              ? `Ничего нового: все ${groupedCount(r.skipped)} ${plural(r.skipped, "сборка", "сборки", "сборок")} уже здесь.`
+              ? `Ничего нового. Уже здесь: ${groupedCount(r.skipped)}.`
               : "Ничего нового.";
   if (penalized === 0) return solves;
   const penalties = `${plural(penalized, "Добавлен", "Добавлены", "Добавлено")} ${penalized} ${plural(penalized, "штраф", "штрафа", "штрафов")}.`;
@@ -1582,7 +1583,7 @@ const ru: Text = {
     working: "Считаю…",
     clean: "Чисто",
     back: "назад к сборке",
-    unreadShort: "не читается как CFOP",
+    unreadShort: "не похоже на CFOP",
     names: {
       cross: "крест",
       xcross: "X-кросс",
@@ -1608,8 +1609,8 @@ const ru: Text = {
   },
   guide: {
     first: "Какой крест?",
-    next: (step: string) => `Дальше ${step}`,
-    steps: "Шаги сборки",
+    next: (step: string) => `Дальше: ${step}`,
+    steps: "Этапы сборки",
     pair: (n: number) => `пара ${n}`,
     pairOf: (a: string, b: string, slot: string) => `${a} и ${b}, ${slot}`,
     best: "лучший",
@@ -1630,7 +1631,7 @@ const ru: Text = {
     other: "Другие ходы",
     unread: "Это не ходы",
     looking: "Считаю…",
-    nothing: "Впишите следующие ходы",
+    nothing: "Введите следующие ходы",
     undo: "На шаг назад",
     back: "Назад к сборке",
     train: {
@@ -1672,7 +1673,7 @@ const ru: Text = {
     also: (name: string) => `также ${name}`,
     keep: "Сохранить",
     main: "Сделать основным",
-    keepPicked: "Сохранить выбранные",
+    keepPicked: "Сохранить",
     nothing: "Ничего не отмечено.",
     kept: (n: number) =>
       `Сохранено: ${n}. ${n === 1 ? "Алгоритм — в списке своего случая." : "Каждый — в списке своего случая."}`,
@@ -1732,8 +1733,8 @@ const ru: Text = {
   spokenNo: (result, no) => `${result}, сборка ${no}`,
   spokenPicked: "выбрано",
   noSolve: "Сборок ещё нет",
-  noEarlier: "Раньше сборок нет",
-  noEarlierScramble: "Раньше скрамблов нет",
+  noEarlier: "Это первая сборка",
+  noEarlierScramble: "Это первый скрамбл",
   previousScramble: "Предыдущий скрамбл",
   reading: {
     open: "Читать скрамбл по частям",
@@ -1800,7 +1801,7 @@ const ru: Text = {
     `${n} ${plural(n, "ранняя сборка", "ранние сборки", "ранних сборок")} теперь в «${name}»`,
   notSplit: {
     missing: "Не разделено: этой сборки уже нет.",
-    first: "Раньше сборок нет",
+    first: "Это первая сборка",
     changed: "Не разделено: сборки успели измениться. Попробуйте ещё раз.",
     gone: "Не разделено.",
   },
@@ -1822,7 +1823,7 @@ const ru: Text = {
   count: "Сборок",
   best: "лучшее",
   sessionBest: (average?: string) =>
-    average ? `лучшее ${average} сессии` : "лучшее сессии",
+    average ? `лучшее ${average} сессии` : "лучшее в сессии",
   mean: "среднее",
   single: "сингл",
   ao5: "ao5",
@@ -1880,7 +1881,7 @@ const ru: Text = {
     drawn: "Какие",
     start: "Старт",
     stop: "Стоп",
-    recognised: "Узнал случай",
+    recognised: "Случай узнан",
     setUp: "Настроить",
     shownBy: "Показывать",
     picture: "Картинка",
@@ -1921,11 +1922,11 @@ const ru: Text = {
     noEdges: "Без рёбер",
     withoutEg2: (cll: string, turns: number, seconds: number) =>
       whole(
-        `Можно не учить EG-2: сыграйте CLL ${cll}, затем R2 F2 R2 (Anti-CLL). ${swapCostRu(turns, seconds)}`,
+        `Можно не учить EG-2: сделайте CLL ${cll}, затем R2 F2 R2 (Anti-CLL). ${swapCostRu(turns, seconds)}`,
       ),
     playedAsCll: (cll: string, turns: number, seconds: number) =>
       whole(
-        `Сыграйте CLL ${cll}, затем R2 F2 R2. EG-2 учить не нужно. ${swapCostRu(turns, seconds)}`,
+        `Сделайте CLL ${cll}, затем R2 F2 R2. EG-2 учить не нужно. ${swapCostRu(turns, seconds)}`,
       ),
     collNotes: {
       S: "Делайте Суне и PLL: COLL даёт мало. Если учить один случай, то S 5, остальные позже в ZBLL.",
@@ -1946,26 +1947,26 @@ const ru: Text = {
     ownRemoved: "Убран из ваших алгоритмов.",
     algorithm: "Алгоритм",
     setup: "Сетап",
-    defaultAlg: "Основной",
+    defaultAlg: "Обычный",
     preparing: "// готовлю скрамбл",
     noScramble: "Не удалось сделать скрамбл. Ещё раз",
     recognition: "узнавание",
     median: "медиана",
     usual: "медиана",
     next: "Дальше",
-    missed: "Ошибка",
+    missed: "Не вышло",
     repeatSlow: "Повторить медленные",
     repeating: (n: number) =>
       `ещё ${n} ${plural(n, "медленный", "медленных", "медленных")}`,
-    holdKey: "Зажмите пробел и отпустите для старта",
-    holdTouch: "Удерживайте экран и отпустите для старта",
+    holdKey: "Зажмите пробел и отпустите",
+    holdTouch: "Зажмите экран и отпустите",
     firstScramble:
       "Перемешайте собранный куб и соберите случай, который выйдет",
     splitHint: {
       pictureKey: "Пробел, когда узнали случай, ещё раз — стоп",
       pictureTouch: "Коснитесь, когда узнали случай, ещё раз — стоп",
-      scrambleKey: "Отпустите пробел для старта. Узнали случай — нажмите снова",
-      scrambleTouch: "Отпустите для старта. Узнали случай — коснитесь экрана",
+      scrambleKey: "Зажмите пробел и отпустите. Узнали случай — нажмите снова",
+      scrambleTouch: "Зажмите и отпустите. Узнали случай — коснитесь экрана",
     },
     keys: [
       ["Space", "Зажать и отпустить: старт"],
@@ -1987,7 +1988,7 @@ const ru: Text = {
     since: { 30: "за 30 дней", 365: "за год", best: "от лучшего" },
     against: (key: 30 | 365 | "best", name: string, value: string) =>
       key === "best"
-        ? `Лучшее ${name}: ${value}`
+        ? `${name === "сингл" ? "Лучший" : "Лучшее"} ${name}: ${value}`
         : `${name} ${key === 30 ? "30 дней" : "год"} назад: ${value}`,
     single: "сингл",
     official: { single: "WCA сингл", average: "WCA среднее" },
@@ -1998,7 +1999,7 @@ const ru: Text = {
     },
     colours: "По цвету креста",
     colourNeeds: (n: number) =>
-      `Для среднего нужно ${n} ${plural(n, "сборка", "сборки", "сборок")} этого цвета`,
+      `Для среднего ${plural(n, "нужна", "нужны", "нужно")} ${n} ${plural(n, "сборка", "сборки", "сборок")} этого цвета`,
     needs: (n: number) =>
       `Для среднего ${plural(n, "нужна", "нужны", "нужно")} ${n} ${plural(n, "сборка", "сборки", "сборок")}.`,
     drills: "Сборки на учебных скрамблах. В рекорды они не идут.",
@@ -2033,8 +2034,10 @@ const ru: Text = {
     mean: "среднее",
     median: "медиана",
     best: "лучшая",
-    under: (limit: string) => `быстрее ${limit}`,
-    over: (limit: string) => `дольше ${limit}`,
+    under: (limit: string, moves = false) =>
+      `${moves ? "меньше" : "быстрее"} ${limit}`,
+    over: (limit: string, moves = false) =>
+      `${moves ? "больше" : "медленнее"} ${limit}`,
     place: (n: number) => `Сборка ${n}`,
     sittings: (n: number) =>
       `${n} ${plural(n, "подход", "подхода", "подходов")}`,
@@ -2093,14 +2096,15 @@ const ru: Text = {
       puzzle: "Дисциплина",
       average: "Среднее",
       needs: (name: string, n: number, inOne = false) =>
-        `${name} · нужно ${n} ${plural(n, "сборка", "сборки", "сборок")}${inOne ? " в одной сессии" : ""}`,
+        `${name} · ${plural(n, "нужна", "нужны", "нужно")} ${n} ${plural(n, "сборка", "сборки", "сборок")}${inOne ? " в одной сессии" : ""}`,
       noneTicked: "Отметьте сессию, чтобы посчитать её сборки.",
       count: (n: number) =>
         `${n.toLocaleString("ru-RU")} ${plural(n, "сборка", "сборки", "сборок")}`,
     },
   },
   updateAction: "Обновить cubehaus",
-  updateFailed: "Не удалось обновить cubehaus. Текущая версия доступна.",
+  updateFailed:
+    "Не удалось обновить cubehaus. Можно пользоваться этой версией.",
   unloaded: "Не открылось. Проверьте сеть.",
   notOpened: "Не открылось.",
   unloadedAgain: "Ещё раз",
@@ -2149,7 +2153,7 @@ const ru: Text = {
   dbNewer: "Обновите cubehaus, чтобы открыть историю.",
   dbRestoreLatest: "Восстановить последнюю копию",
   dbRestoreFile: "Восстановить из копии",
-  dbSaveReadable: "Сохранить доступные данные",
+  dbSaveReadable: "Сохранить то, что читается",
   dbRestoring: "Восстановление…",
   dbRecoveryFeedback: {
     newer: "Обновите cubehaus, чтобы восстановить копию.",
@@ -2266,7 +2270,7 @@ const ru: Text = {
     },
     mark: (colour: string) => `${colour} крест`,
     line: "крест",
-    lineLabel: "Самый короткий крест по цветам",
+    lineLabel: "Кратчайший крест по цветам",
     alwaysShown: "Длины крестов видны, пока цвет креста задаёт приложение",
     solutionDrill: "Решение креста показывается в тренировке креста",
     nextBlock: (cross: string) => `Следующие 12: ${cross}`,
@@ -2274,8 +2278,8 @@ const ru: Text = {
     pickLabel: "Цвет, с которого начать",
     overTip: (n: number) =>
       n === 0
-        ? "Самый короткий крест"
-        : `На ${n} ${plural(n, "ход", "хода", "ходов")} длиннее самого короткого`,
+        ? "Кратчайший крест"
+        : `На ${n} ${plural(n, "ход", "хода", "ходов")} длиннее кратчайшего`,
   },
   waiting: (event: string) => `// готовлю скрамбл: ${event}`,
   toGo: (n: number) => `через ${n}`,
@@ -2322,7 +2326,7 @@ const ru: Text = {
       times: "Список сборок",
     },
     note: (part: string, percent: number) => `${part} ${percent} %`,
-    where: "Наведите на то, что изменить",
+    where: "Наведите на нужную часть",
     reset: "Сбросить размеры",
     resetDone: "Размеры сброшены",
   },
@@ -2360,7 +2364,7 @@ const ru: Text = {
   fmcHint: "Введите число ходов, Enter. D: DNF",
   fmcOver: "Больше 80 ходов: DNF",
   mbfHint: (cubes: number) =>
-    `Сколько из ${cubes} кубиков собрано? Enter. Esc удаляет попытку`,
+    `Сколько из ${cubes} ${plural(cubes, "кубика", "кубиков", "кубиков")} собрано? Enter. Esc удаляет попытку`,
   mbfPoints: (points: number) =>
     `${points} ${plural(points, "очко", "очка", "очков")}`,
   mbfDnf: "DNF: собрано меньше 2 или несобранных больше, чем собранных",
@@ -2427,7 +2431,7 @@ const ru: Text = {
       ["Смахните скрамбл ← →", "Следующий или предыдущий скрамбл"],
       ["Коснитесь хода в скрамбле, ведите по ходам", "Куб после этого хода"],
       ["Коснитесь времени в списке", "Открыть эту сборку"],
-      ["Зажмите время в списке", "Выбрать сборки"],
+      ["Зажмите время в списке", "Выделить сборки"],
       ["Смахните время в списке ←", "Удалить сборку"],
       ["Коснитесь названия сессии", "Все сессии"],
       ["Смахните название сессии ← →", "Следующая или предыдущая сессия"],
@@ -2447,8 +2451,8 @@ const ru: Text = {
         "Три худших случая или следующий шаг",
       ],
       ["Смахните открытый случай ← →", "Следующий случай или предыдущий"],
-      ["Из скрамбла: смахните ← после случая", "Следующий случай"],
-      ["Из скрамбла: смахните → после случая", "Ошибка"],
+      ["В режиме «Скрамбл»: смахните ← после случая", "Следующий случай"],
+      ["В режиме «Скрамбл»: смахните → после случая", "Не вышло"],
     ],
   },
   switcher: {
@@ -2478,7 +2482,7 @@ const ru: Text = {
     archived: "В архиве.",
     unarchived: "Снова в списке.",
     archivedMark: "в архиве",
-    trashed: "В корзине 30 дней.",
+    trashed: "Перемещено в корзину на 30 дней.",
     archiveView: "Архив",
     trashView: "Корзина",
     competition: "Соревнование",
@@ -2608,7 +2612,7 @@ const ru: Text = {
     importAllHere: (n) =>
       n === 1
         ? "Эта сборка уже здесь."
-        : `Все ${groupedCount(n)} ${plural(n, "сборка", "сборки", "сборок")} уже здесь.`,
+        : `Все сборки уже здесь: ${groupedCount(n)}.`,
     importInto: (session, already) => `${already ? "уже в" : "в"} «${session}»`,
     importPenalized: (n) =>
       `${n} из них ${plural(n, "получит", "получат", "получат")} +2 или DNF, которых не было в CSV.`,
@@ -2621,7 +2625,7 @@ const ru: Text = {
         : `Дат в файле нет: ${groupedCount(n)} ${plural(n, "сборка получит", "сборки получат", "сборок получат")} сегодняшнюю дату по порядку.`,
     importCsvPenalties:
       "CSV из CubeTime не содержит +2 и DNF. Чтобы их сохранить, экспортируйте в формате csTimer.",
-    importCsvZone: (zone) => `Время без пояса читается как ${zone}.`,
+    importCsvZone: (zone) => `Время без часового пояса считается по ${zone}.`,
     importCsvRows: (name, rows, code, puzzle) =>
       `«${name}»${aside(puzzle)}: ${rowList(rows, "строка", "строки", "и", (n) => `ещё ${n}`)} не ${rows.length === 1 ? "войдёт" : "войдут"}. ${
         {
@@ -2651,7 +2655,7 @@ const ru: Text = {
     exported: (r, saved = "Сохранено.") =>
       r.solves === 0
         ? saved
-        : `${saved} У ${r.solves} ${plural(r.solves, "сборки", "сборок", "сборок")} в файл не вошли ${joinList(
+        : `${saved} У ${r.solves} ${plural(r.solves, "сборки", "сборок", "сборок")} в файл не попало: ${joinList(
             lost(r.fields, {
               started_at: "миллисекунды даты",
               inspection_ms: "время инспекции",
@@ -2696,7 +2700,7 @@ const ru: Text = {
     keysChange: "Изменить",
     keysRemove: "Убрать",
     keysReset: "Сбросить",
-    keysResetDone: "Назначения сброшены",
+    keysResetDone: "Клавиши сброшены",
     keysAll: "Все клавиши",
     keysOpen: "Открыть",
     keysDone: "Готово",
@@ -2705,7 +2709,7 @@ const ru: Text = {
     keysUnbound: "Не назначено",
     keysReserved: "Занято системой или браузером",
     keysInvalid: "Выберите другую клавишу",
-    keysFailed: "Не удалось сохранить назначение",
+    keysFailed: "Не удалось сохранить клавишу",
     keysConflict: (binding: string, names: string) =>
       `${binding} уже используется: ${names}`,
     startMode: "Клавиша старта",
@@ -2722,8 +2726,8 @@ const ru: Text = {
       hidden: "Скрыто",
     },
     precision: "Результат",
-    holdingTop: "Куб сверху",
-    holdingFront: "Куб спереди",
+    holdingTop: "Цвет сверху",
+    holdingFront: "Цвет спереди",
     holdingAny: "Любой",
     cross: "Цвет креста",
     thisSession: "Эта сессия",

@@ -95,8 +95,6 @@ const en = {
   solvingTime: (puzzle: string | null) =>
     puzzle ? `${puzzle} solving time` : "Solving time",
   inMinutes: "In minutes",
-  inMinutesTip:
-    "Count the minutes spent on this screen, from the practice record",
   /** What the plate names, where it is not the goal's own name. */
   goOnKinds: {} as Partial<Record<GoalKind, string>>,
   goOnDrill: (set: string) => `${set} practice`,
@@ -164,6 +162,9 @@ const en = {
 
 export type TodayWords = typeof en;
 
+/** A set after "practice of": only parity is a Russian noun and takes its case. */
+const ofSet = (set: string) => set.replace(/^Паритет/, "паритета");
+
 const ru: TodayWords = {
   title: "Сегодня",
   back: "Таймер",
@@ -196,14 +197,14 @@ const ru: TodayWords = {
     slow: "прогонов",
     "look-pll": "верно",
     "look-oll": "верно",
-    drill: "без промаха",
+    drill: "без ошибки",
     cases: "случаев",
     minutes: "мин",
     inspection: "с, медиана",
     "cross-plan": "планов не длиннее кратчайшего + 1",
     competition: "раундов",
   },
-  drillOf: (set: string) => `Тренировка ${set}`,
+  drillOf: (set: string) => `Тренировка ${ofSet(set)}`,
   solvesOf: (puzzle: string) => `Сборки ${puzzle}`,
   atMost: (puzzle: string | null) =>
     puzzle ? `Сборки ${puzzle}, не больше` : "Сборки, не больше",
@@ -253,7 +254,6 @@ const ru: TodayWords = {
   solvingTime: (puzzle: string | null) =>
     puzzle ? `Время сборок ${puzzle}` : "Время сборок",
   inMinutes: "В минутах",
-  inMinutesTip: "Считать минуты на этом экране по истории занятий",
   goOnKinds: {
     cross: "крест",
     "cross-pair": "крест + пару",
@@ -266,7 +266,7 @@ const ru: TodayWords = {
     "cross-plan": "крест",
     competition: "соревнование",
   },
-  goOnDrill: (set: string) => `тренировку ${set}`,
+  goOnDrill: (set: string) => `тренировку ${ofSet(set)}`,
   chooseExercise: "Выбрать упражнение",
   goalBack: (name: string, done: number, target: number) =>
     `${name}: ${done} из ${target}. Назад к «Сегодня»`,
@@ -283,14 +283,14 @@ const ru: TodayWords = {
   move: "Изменить порядок",
   moveTip: "Перетащите или нажмите ↑ ↓",
   remove: "Убрать",
-  removed: (name: string) => `«${name}» убрано`,
+  removed: (name: string) => `Убрано: ${name}`,
   added: (n: number) =>
     n % 10 === 1 && n % 100 !== 11
       ? `Добавлена ${n} задача`
       : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)
-        ? `Добавлено ${n} задачи`
+        ? `Добавлены ${n} задачи`
         : `Добавлено ${n} задач`,
-  undo: "Вернуть",
+  undo: "Отменить",
   pause: "Пауза",
   paused: "На паузе",
   days: "Дни",

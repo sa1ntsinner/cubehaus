@@ -83,6 +83,24 @@ function pickSolves(
   };
 }
 
+/**
+ * Every solve's number in its own session, as the list and its window say it: the solves
+ * left out of `EventSolves` are counted, those of other sessions are not.
+ */
+export function numbersOf(
+  { values, session }: ProgressSeries,
+  from: EventSolves["from"],
+): Float64Array {
+  const last = new Map<number, number>();
+  const all = Float64Array.from(values, (_, i) => {
+    const of = session?.[i] ?? 0;
+    const no = (last.get(of) ?? 0) + 1;
+    last.set(of, no);
+    return no;
+  });
+  return from ? Float64Array.from(from, (i) => all[i] as number) : all;
+}
+
 /** The kind most of a read's solves are of. */
 export function mainKind({ values, drill }: ProgressSeries): SolveKind {
   let drills = 0;

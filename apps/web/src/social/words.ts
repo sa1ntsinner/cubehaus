@@ -78,7 +78,7 @@ export function socialWords(language: "en" | "ru") {
       ? "Сделать профиль публичным?"
       : "Make your profile public?",
     publicBody: ru
-      ? "Все, у кого есть ссылка, увидят ваши имя, фото, ник, WCA ID, серию дней, дни практики и достижения. Почта и способы входа не показываются никогда."
+      ? "Все, у кого есть ссылка, увидят ваши имя, фото, ник, WCA ID, серию дней, дни тренировок и достижения. Почта и способы входа не показываются никогда."
       : "Anyone with the link will see your name, photo, handle, WCA ID, streak, practice days and achievements. Your email and sign-in methods are never shown.",
     publicRule: ru
       ? "Оскорбительные, непристойные и разжигающие ненависть имена и фото, а также попытки выдать себя за другого не допускаются: такой профиль скрывается."

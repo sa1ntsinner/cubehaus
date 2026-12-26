@@ -117,6 +117,9 @@ test("moves typed: from the person's own holding, narrowed to a way, and what is
   await page.keyboard.type(" hm");
   await page.keyboard.press("Enter");
   await expect(field).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator('[data-part="guide-line"]')).toHaveText(
+    "“hm” is not a move of a 3×3.",
+  );
   await page.keyboard.press("Escape");
   await expect(field).toHaveValue("");
   // An empty field: one step back, like everywhere on the plate.

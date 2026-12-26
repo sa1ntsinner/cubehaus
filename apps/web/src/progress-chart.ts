@@ -119,65 +119,20 @@ export function heatBounds(
   return [quantile(sorted, HEAT_SHARE), quantile(sorted, 1 - HEAT_SHARE)];
 }
 
-export function xTicks(
-  first: number,
-  last: number,
-  plotWidth: number,
-  figureWidth: number,
-) {
-  if (first === last) return [first];
-  const minimum = ((figureWidth < 500 ? 64 : 88) * (last - first)) / plotWidth;
-  const step = roundStep(
-    Math.max(0, Math.floor(Math.log10(minimum))),
-    [1, 2, 5],
-    (step) => step >= minimum,
-  );
-  return ticks(first, last, step);
-}
-
 export function formatAxisTime(ms: number): string {
   // Below the axis's zero: the real minus sign, as every signed figure on Progress.
   if (ms < 0) return `−${formatAxisTime(-ms)}`;
   const seconds = ms / 1000;
   if (seconds < 60) return String(Number(seconds.toPrecision(12)));
-  return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+  // A part of a second is kept past a minute too: 1:29.5, 1:30, 1:30.5, never one name
+  // for two levels.
+  const [whole = "", part] = String(Number((seconds % 60).toFixed(3))).split(
+    ".",
+  );
+  return `${Math.floor(seconds / 60)}:${whole.padStart(2, "0")}${part ? `.${part}` : ""}`;
 }
 
 type Point = { x: number; value: number };
-
-function decimate(
-  series: ArrayLike<number>,
-  first: number,
-  plotWidth: number,
-  x: (index: number) => number,
-): (Point | null)[] {
-  const count = series.length - first;
-  const columns = Math.floor(plotWidth);
-  if (count <= columns)
-    return Array.from({ length: count }, (_, offset) => {
-      const index = first + offset;
-      const value = series[index] as number;
-      return Number.isFinite(value) ? { x: x(index), value } : null;
-    });
-
-  return Array.from({ length: columns }, (_, column) => {
-    const from = first + Math.ceil((column * (count - 1)) / plotWidth);
-    const to =
-      column === columns - 1
-        ? series.length
-        : first + Math.ceil(((column + 1) * (count - 1)) / plotWidth);
-    let sum = 0;
-    let finite = 0;
-    for (let index = from; index < to; index++) {
-      const value = series[index] as number;
-      if (Number.isFinite(value)) {
-        sum += value;
-        finite++;
-      }
-    }
-    return finite ? { x: PLOT_LEFT + column + 0.5, value: sum / finite } : null;
-  });
-}
 
 /**
  * A run of points as one smooth line that passes through every one of them (2026-12-12):
@@ -268,89 +223,6 @@ function areaPath(
     commands.push(`L${last.x} ${floor}Z`);
   }
   return commands.join(" ");
-}
-
-export function trendGeometry(
-  series: ArrayLike<number>,
-  first: number,
-  width: number,
-  height: number,
-) {
-  const plotWidth = width - PLOT_LEFT - PLOT_RIGHT;
-  const plotHeight = height - PLOT_TOP - PLOT_BOTTOM;
-  if (plotWidth < 1 || plotHeight < 1) return null;
-
-  const finite: number[] = [];
-  let fastest = Infinity;
-  let slowest = -Infinity;
-  for (let index = first; index < series.length; index++) {
-    const value = series[index] as number;
-    if (Number.isFinite(value)) {
-      finite.push(index);
-      fastest = Math.min(fastest, value);
-      slowest = Math.max(slowest, value);
-    }
-  }
-  const firstFinite = finite[0];
-  const lastFinite = finite.at(-1);
-  if (firstFinite === undefined || lastFinite === undefined) return null;
-
-  const pad = (slowest - fastest) * 0.06 || 1000;
-  const domain = [fastest - pad, slowest + pad] as const;
-  const last = series.length - 1;
-  const columns = Math.floor(plotWidth);
-  const x = (index: number) =>
-    PLOT_LEFT +
-    (first === last
-      ? plotWidth / 2
-      : ((index - first) * plotWidth) / (last - first));
-  const y = (value: number) =>
-    PLOT_TOP + ((domain[1] - value) * plotHeight) / (domain[1] - domain[0]);
-
-  function pick(px: number) {
-    const index = Math.min(
-      last,
-      Math.max(
-        first,
-        first + Math.round(((px - PLOT_LEFT) * (last - first)) / plotWidth),
-      ),
-    );
-    if (Number.isFinite(series[index])) return index;
-    let low = 0;
-    let high = finite.length - 1;
-    while (low < high) {
-      const mid = Math.floor((low + high) / 2);
-      if ((finite[mid] as number) < index) low = mid + 1;
-      else high = mid;
-    }
-    const next = finite[low] as number;
-    const previous = finite[low - 1];
-    return previous !== undefined && index - previous <= Math.abs(next - index)
-      ? previous
-      : next;
-  }
-
-  const points = decimate(series, first, plotWidth, x);
-  return {
-    left: PLOT_LEFT,
-    right: width - PLOT_RIGHT,
-    top: PLOT_TOP,
-    bottom: height - PLOT_BOTTOM,
-    stepX:
-      series.length - first <= columns
-        ? plotWidth / Math.max(1, last - first)
-        : 1,
-    domain,
-    fastest,
-    slowest,
-    firstFinite,
-    lastFinite,
-    points,
-    path: linePath(points, y),
-    x,
-    y,
-    pick,
-  };
 }
 
 /** Geometry from the bucket extrema, with x in original solve indices. */

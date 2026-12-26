@@ -3,6 +3,9 @@ import { runInNewContext } from "node:vm";
 import { afterEach, expect, test, vi } from "vitest";
 import { applyTheme, resolveTheme, watchTheme } from "./theme";
 
+/** The page's script also sets a timer for a style sheet that gives no answer: here it never fires. */
+const later = () => 0;
+
 function browser(
   stored: string | null,
   systemDark = false,
@@ -79,7 +82,7 @@ test.each([
     );
     const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
     expect(script).toBeDefined();
-    runInNewContext(script ?? "", { window, document });
+    runInNewContext(script ?? "", { window, document, setTimeout: later });
     expect(root.dataset).toEqual({ theme: expected });
     expect(meta.media).toBeNull();
     expect(other.removed).toBe(true);
@@ -141,7 +144,11 @@ test("the first paint takes a custom theme from its mirror, and ignores a broken
     false,
     JSON.stringify({ base: "dark", tokens: { ground: "#101820" } }),
   );
-  runInNewContext(script, { window: good.window, document: good.document });
+  runInNewContext(script, {
+    window: good.window,
+    document: good.document,
+    setTimeout: later,
+  });
   expect(good.root.dataset).toEqual({ theme: "dark" });
   expect(good.root.style.props.get("--ground")).toBe("#101820");
   expect(good.meta.content).toBe("#101820");
@@ -150,13 +157,18 @@ test("the first paint takes a custom theme from its mirror, and ignores a broken
     true,
     JSON.stringify({ base: "dark", tokens: { ground: "url(x)" } }),
   );
-  runInNewContext(script, { window: broken.window, document: broken.document });
+  runInNewContext(script, {
+    window: broken.window,
+    document: broken.document,
+    setTimeout: later,
+  });
   expect(broken.root.dataset).toEqual({ theme: "dark" });
   expect(broken.root.style.props.size).toBe(0);
   const missing = browser("custom", false, null);
   runInNewContext(script, {
     window: missing.window,
     document: missing.document,
+    setTimeout: later,
   });
   expect(missing.root.dataset).toEqual({ theme: "light" });
 });

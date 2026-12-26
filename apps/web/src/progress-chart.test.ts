@@ -9,8 +9,6 @@ import {
   monthAbbreviation,
   roundTicks,
   trendDomain,
-  trendGeometry,
-  xTicks,
   yearLayout,
   yTicks,
 } from "./progress-chart";
@@ -29,52 +27,18 @@ test("axis labels express seconds without trailing zeros and minutes with padded
   ]);
 });
 
-test("x ticks use round solve numbers with room for labels at both widths", () => {
-  expect(xTicks(100, 1100, 948, 1000)).toEqual([
-    100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100,
-  ]);
-  expect(xTicks(100, 1100, 348, 400)).toEqual([200, 400, 600, 800, 1000]);
-});
-
-test("dense plots average the values per column and leave all-DNF columns empty", () => {
-  const series = [NaN, 1000, 3000, Infinity, Infinity, 5000, Infinity];
-  const plot = trendGeometry(series, 1, 47, 100);
-  expect(plot?.path).toMatch(/^M0\.5 [\d.]+ h0 M2\.5 [\d.]+ h0$/);
-  expect(plot?.domain).toEqual([760, 5240]);
-  expect(plot?.points).toEqual([
-    { x: 0.5, value: 2000 },
-    null,
-    { x: 2.5, value: 5000 },
-  ]);
-});
-
-test("dense buckets use the same x scale as the full-resolution points", () => {
-  const plot = trendGeometry([1000, 2000, 3000, 4000, 5000], 0, 47, 100);
-  expect(plot?.points.map((point) => point?.value)).toEqual([1500, 3000, 4500]);
-});
-
-test("sparse plots keep every solve, with gaps and a padded flat domain", () => {
-  const plot = trendGeometry([1000, Infinity, 1000], 0, 144, 100);
-  expect(plot?.path).toBe("M0 40 h0 M100 40 h0");
-  expect(plot?.domain).toEqual([0, 2000]);
-  expect(trendGeometry([Infinity], 0, 152, 100)).toBeNull();
-});
-
-test("picking uses full resolution and the nearest finite solve, preferring the earlier in a tie", () => {
-  const plot = trendGeometry(
-    [NaN, 1000, 2000, Infinity, Infinity, 5000, 6000],
-    1,
-    47,
-    100,
-  );
-  if (!plot) throw new Error("Missing trend");
-  expect(plot.pick(plot.x(2))).toBe(2);
-  expect(plot.pick(plot.x(3))).toBe(2);
-  expect(plot.pick(plot.x(4))).toBe(5);
-  expect(plot.pick(0)).toBe(1);
-  expect(plot.pick(100)).toBe(6);
-  const tie = trendGeometry([1000, Infinity, 3000], 0, 92, 100);
-  expect(tie?.pick(24)).toBe(0);
+test("every level of the trend's axis has a name of its own, past a minute too", () => {
+  const names = (low: number, high: number) =>
+    yTicks(
+      ...trendDomain(low, high, (low + high) / 2, 1000),
+      finestStep(2),
+    ).map(formatAxisTime);
+  expect(names(89_500, 91_200)).toEqual(["1:29.5", "1:30", "1:30.5", "1:31"]);
+  for (let level = 55_000; level < 700_000; level += 1370)
+    for (const span of [0, 300, 1100, 1700, 4000, 9000]) {
+      const each = names(level, level + span);
+      expect(new Set(each).size, each.join(" ")).toBe(each.length);
+    }
 });
 
 test("calendar levels use nearest rank quartiles of positive counts", () => {

@@ -2,9 +2,11 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { type DailyTotal, totalOn } from "../day";
+import { usePressOutside } from "../input/press-outside";
 import { dateFormat } from "../intl";
 import {
   CALENDAR_GUTTER,
@@ -29,7 +31,7 @@ function shiftDay(day: string, by: number) {
  * weeks where a year does not fit at a readable size), greener the more solves a day had.
  * The day under the pointer, under a finger drawn across, or reached with the arrow keys
  * is said in one line under the days: its date, solves, mean, best and DNFs. A click or a
- * tap keeps a day picked. Older pages are a step away with the arrows by the title.
+ * tap keeps a day picked; another on it, or one beside the days, puts it away. Older pages are a step away with the arrows by the title.
  */
 export function ProgressPractice({
   days,
@@ -58,6 +60,14 @@ export function ProgressPractice({
   const [picked, setPicked] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const [last, setLast] = useState<string | null>(null);
+  const calendar = useRef<SVGSVGElement>(null);
+  // The picked day a press began on: let go there, it is put away.
+  const again = useRef<string | null>(null);
+  const clear = () => {
+    setPicked(null);
+    setHover(null);
+  };
+  usePressOutside(calendar, picked !== null, clear);
   const grid = useMemo(
     () => yearLayout(days, today, width, last ?? today),
     [days, today, width, last],
@@ -91,14 +101,16 @@ export function ProgressPractice({
   }
   function point(input: PointerEvent<SVGSVGElement>) {
     const day = dayAt(input);
+    if (input.type === "pointerdown")
+      again.current = day && day === picked ? day : null;
+    else if (day !== again.current) again.current = null;
     if (input.pointerType === "mouse") setHover(day);
     else if (day) setPicked(day);
   }
   function step(input: KeyboardEvent<SVGSVGElement>) {
     if (input.key === "Escape" && (picked || hover)) {
       input.preventDefault();
-      setPicked(null);
-      setHover(null);
+      clear();
       return;
     }
     const by = (
@@ -114,8 +126,7 @@ export function ProgressPractice({
   }
   function page(by: -1 | 1) {
     setLast(calendarPage(grid.last, grid.weeks, by));
-    setPicked(null);
-    setHover(null);
+    clear();
   }
 
   const shown = hover ?? picked;
@@ -191,6 +202,7 @@ export function ProgressPractice({
       )}
       <div data-part="progress-days-body">
         <svg
+          ref={calendar}
           data-part="progress-calendar"
           data-shape="weeks"
           role="img"
@@ -203,9 +215,12 @@ export function ProgressPractice({
           onPointerMove={point}
           onPointerDown={point}
           onPointerLeave={() => setHover(null)}
+          // The page took the finger for a scroll: it was never a pick.
+          onPointerCancel={clear}
           onClick={(input) => {
             const day = (input.target as Element).getAttribute("data-day");
-            if (day) setPicked(day);
+            if (day) setPicked(day === again.current ? null : day);
+            again.current = null;
           }}
           onKeyDown={step}
         >

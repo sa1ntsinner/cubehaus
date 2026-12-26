@@ -108,4 +108,18 @@ test("one solve copies as its result and scramble, as a line of the average's co
   expect(formatSolveLine(solve({ plus2: 1 }))).toBe("13.28+  R U R' F2");
   expect(formatSolveLine(solve({ dnf: true }))).toBe("DNF (11.28)  R U R' F2");
   expect(formatSolveLine(solve({}), 3)).toBe("11.283  R U R' F2");
+  // Multi-Blind: a DNF says its cubes and time, and each cube's scramble has its line.
+  const blind = {
+    event: "333mbf",
+    timeMs: 2_430_000,
+    cubesSolved: 1,
+    cubesAttempted: 5,
+    scramble: "R U\nF2 D",
+  } as const;
+  expect(formatSolveLine(solve({ ...blind, dnf: true }))).toBe(
+    "DNF (1/5 40:30)\nR U\nF2 D",
+  );
+  expect(formatSolveLine(solve({ ...blind, scramble: "R U" }))).toBe(
+    "DNF (1/5 40:30)  R U",
+  );
 });

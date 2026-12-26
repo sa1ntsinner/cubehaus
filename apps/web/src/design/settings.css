@@ -430,7 +430,6 @@
   display: none;
 }
 [data-part="backup-stamp"],
-[data-part="import-undo-note"],
 [data-part="data-result"] {
   margin: 0;
   color: var(--dim);

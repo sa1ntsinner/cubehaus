@@ -1852,6 +1852,41 @@ test("a drill's solves are marked: by what they say, else by their scramble, a l
   expect(await marks()).toEqual([0, 0, 0, 1, 1, 1, 0, 0]);
 });
 
+test("the parts and the cross colours are of the solves the page counts: no drill among full solves", async () => {
+  const standard = "D2 B2 U' F2 L2 U R2 D' B2 U2 L' F D2 R B' U L2 D F' R2";
+  const parts = (cross: number) => ({
+    scramble: standard,
+    crossColour: "white" as const,
+    timeMs: 8000 + cross,
+    splits: [
+      { name: "Cross", durationMs: cross },
+      { name: "F2L", durationMs: 8000 },
+    ],
+  });
+  const scope = { kind: "session", id: sessionId, event: "333" } as const;
+  const read = async () => ({
+    crosses: (await store.solves.splitSeries(sessionId)).map(
+      (each) => each[0]?.durationMs,
+    ),
+    values: [...(await store.solves.colourSeries(scope)).values],
+  });
+  await store.solves.add(solve("1", 1, parts(2000)));
+  await store.solves.add(
+    solve("2", 2, { ...parts(300), drill: "cross-solved" }),
+  );
+  await store.solves.add(solve("3", 3, parts(2100)));
+  expect(await read()).toEqual({
+    crosses: [2000, 2100],
+    values: [10_000, 10_100],
+  });
+  // Mostly drills: the page is of them, and so are these.
+  for (const id of ["4", "5", "6"])
+    await store.solves.add(
+      solve(id, Number(id), { ...parts(400), drill: "cross-solved" }),
+    );
+  expect((await read()).crosses).toEqual([300, 400, 400, 400]);
+});
+
 test("a 3×3 progress series leaves the scrambles to a read of their own, in the same order", async () => {
   await store.solves.add(solve("1", 2, { scramble: "F", crossColour: "red" }));
   await store.solves.add(solve("2", 1, { scramble: "R U" }));

@@ -68,10 +68,20 @@ for (const size of [2, 6, 20]) {
       await expect(attempt).toBeVisible({ timeout: 30000 });
       const transfer = room.locator('[data-part="room-transfer"]');
       await transfer.getByRole("button", { name: "Transfer host" }).click();
-      page.once("dialog", (dialog) => dialog.accept());
-      await transfer
-        .getByRole("button", { name: "Player 1", exact: true })
-        .click();
+      const heir = transfer.getByRole("button", {
+        name: "Player 1",
+        exact: true,
+      });
+      // The room asks on its own page: no window of the browser's.
+      await heir.click();
+      const ask = transfer.locator('[data-part="room-ask"]');
+      await expect(ask).toContainText("Make Player 1 the host?");
+      await expect(ask.getByRole("button", { name: "Cancel" })).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(ask).toHaveCount(0);
+      await expect(heir).toBeFocused();
+      await heir.click();
+      await ask.getByRole("button", { name: "Make host" }).click();
       await expect(transfer).toHaveCount(0);
       const started = await peer(1, "read");
       expect(started.host).toBe(1);
@@ -92,7 +102,7 @@ for (const size of [2, 6, 20]) {
       await page.waitForTimeout(160);
       expect(Math.abs((await clockTop()) - waiting)).toBeLessThanOrEqual(1);
       await page.keyboard.press("Space");
-      await expect(attempt.getByText("Screen or Space")).toBeVisible();
+      await expect(attempt.locator("strong[data-clock]")).toBeVisible();
       expect(Math.abs((await clockTop()) - waiting)).toBeLessThanOrEqual(1);
       let sent = 0;
       let disconnected = false;

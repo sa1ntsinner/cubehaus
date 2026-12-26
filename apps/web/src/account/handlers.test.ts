@@ -317,6 +317,38 @@ it("turns away an account still on the old scheme until its password is reset", 
   ).toBe(200);
 });
 
+it("writes each mail in the language of the request, and in English when it makes no sense", async () => {
+  const { request, token, letter } = worker;
+  const link = async (purpose: "verify" | "reset") => {
+    const text = await letter(await token(purpose));
+    return text.replace(/\S+#token=\S+/, "LINK");
+  };
+  const russian =
+    "Откройте ссылку, чтобы подтвердить почту. Она действует 24 часа.\n\nLINK\n\nЕсли вы не создавали аккаунт, ничего делать не нужно.";
+  const english =
+    "Open the link to verify your email. It works for 24 hours.\n\nLINK\n\nIf you did not create an account, you can ignore this message.";
+  const address = "language@example.invalid";
+  const key = await clientKeyOf(password, address);
+  const mail = async (endpoint: string, more: object) =>
+    expect(
+      (await request(`auth/${endpoint}`, { email: address, ...more })).status,
+    ).toBe(202);
+  await mail("register", { key, language: "ru" });
+  expect(await link("verify")).toBe(russian);
+  await mail("resend", { language: "en" });
+  expect(await link("verify")).toBe(english);
+  await mail("resend", { language: "ru\r\nBcc: x@example.invalid" });
+  expect(await link("verify")).toBe(english);
+  await mail("resend", { language: { ru: true } });
+  const last = await token("verify");
+  expect(await letter(last)).toContain("Open the link to verify your email.");
+  expect((await request("auth/verify", { token: last, key })).status).toBe(200);
+  await mail("forgot", { language: "ru" });
+  expect(await link("reset")).toBe(
+    "Откройте ссылку, чтобы задать новый пароль. Она действует 30 минут.\n\nLINK\n\nЕсли вы этого не просили, пароль останется прежним.",
+  );
+}, 60_000);
+
 it("rejects cross-origin requests and rate limits repeated authentication attempts", async () => {
   const response = await fetch(`${worker.origin}/api/auth/register`, {
     method: "POST",

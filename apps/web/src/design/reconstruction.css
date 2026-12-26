@@ -114,6 +114,12 @@
 [data-part="recon-verdict"][data-solved] {
   color: var(--pb);
 }
+/* Which word is no move: a sentence, so it may take a second line. */
+[data-part="recon-verdict"][data-unread] {
+  color: var(--error);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 
 /* ---- the window as the editor ---- */
 [data-part="solve-window-box"][data-mode="recon"] {

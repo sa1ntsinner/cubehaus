@@ -23,6 +23,7 @@ import { actionKey, type Keymap, keysFor } from "../keys/keymap";
 import { inPhoneApp } from "../phone-app";
 import { Moves } from "../screens/Timer";
 import type { Text } from "../text";
+import { Ask } from "./Ask";
 import "./behavior.css";
 import { Breakdown } from "./Breakdown";
 import type { Draft, roomMemory } from "./recovery";
@@ -299,9 +300,16 @@ export function Attempt({
       ms: result.ms + (penalty ? 2000 : 0),
     });
   };
-  const dnf = () => {
-    if (confirm(ru ? "Записать DNF?" : "Record DNF?")) submit({ ms: 0 });
-  };
+  const [asking, setAsking] = useState(false);
+  // An attempt begun has answered it, by the clock or by the cube's first turn. While the
+  // cube is being turned DNF can still be asked for: that is how a solve is given up.
+  if (asking && running !== undefined) setAsking(false);
+  const turning = phase === "running";
+  const [turned, setTurned] = useState(turning);
+  if (turned !== turning) {
+    setTurned(turning);
+    if (turning) setAsking(false);
+  }
   // The result by the keys, as on the timer: 2, D, and Enter for the one main button.
   const keys = useRef<(event: KeyboardEvent) => void>(() => {});
   keys.current = (event) => {
@@ -311,13 +319,13 @@ export function Attempt({
     if (phase === "running") return;
     const on = event.target instanceof HTMLElement ? event.target : null;
     if (on?.closest("input, select, dialog")) return;
-    const control = on?.closest("button, a, summary") && !strayControl(on);
+    const control = on?.closest("button, a") && !strayControl(on);
     if (performance.now() - stoppedAt.current < REST_MS) {
       if (!control) event.preventDefault();
       return;
     }
-    if (actionKey(keymap, "solve.dnf", event)) dnf();
-    else if (!result || control) return;
+    if (actionKey(keymap, "solve.dnf", event)) setAsking(true);
+    else if (!result || control || asking) return;
     else if (actionKey(keymap, "solve.plus2", event)) toggle();
     else if (event.key === "Enter") send();
     // Nothing for Space to do: least of all to scroll the page.
@@ -374,15 +382,6 @@ export function Attempt({
           <strong data-clock="">
             {time(result.ms + (penalty ? 2000 : 0))}
           </strong>
-          <p>
-            {result.moves
-              ? ru
-                ? "Смарт-куб · от первого хода"
-                : "Smart cube · from first turn"
-              : ru
-                ? "Экран или пробел"
-                : "Screen or Space"}
-          </p>
           <button
             type="button"
             disabled={busy}
@@ -435,9 +434,16 @@ export function Attempt({
           )}
           {manual && running === undefined && (
             <p>
-              {ru
-                ? "Удерживайте таймер или пробел. Отпустите для старта."
-                : "Hold the timer or Space. Release to start."}
+              <span data-input="keys">
+                {ru
+                  ? "Зажмите таймер или пробел и отпустите"
+                  : "Hold the timer or Space. Release to start."}
+              </span>
+              <span data-input="touch">
+                {ru
+                  ? "Зажмите таймер и отпустите"
+                  : "Hold the timer, then lift to start"}
+              </span>
             </p>
           )}
           {phase && (
@@ -496,9 +502,24 @@ export function Attempt({
         </>
       )}
       {running === undefined && (
-        <button type="button" disabled={busy} onClick={dnf}>
+        <button
+          type="button"
+          disabled={busy}
+          aria-expanded={asking}
+          onClick={() => setAsking(!asking)}
+        >
           DNF
         </button>
+      )}
+      {running === undefined && asking && (
+        <Ask
+          question={ru ? "Записать DNF?" : "Record DNF?"}
+          yes="DNF"
+          ru={ru}
+          disabled={busy}
+          onYes={() => submit({ ms: 0 })}
+          onNo={() => setAsking(false)}
+        />
       )}
     </section>
   );

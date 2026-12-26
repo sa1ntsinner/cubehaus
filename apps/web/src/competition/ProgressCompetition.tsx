@@ -3,6 +3,8 @@ import { useMemo, useState } from "react";
 import type { Keymap } from "../keys/keymap";
 import {
   Chart,
+  Fact,
+  LEAST_SPREAD,
   Line,
   type LinePoint,
   TipLine,
@@ -86,14 +88,25 @@ export function ProgressCompetition({
   );
   const average = (value: number) => formatAverage(value, { precision });
   let best: number | undefined;
+  let worst: number | undefined;
   drawn.forEach((round, index) => {
-    if (
-      Number.isFinite(round.average) &&
-      (best === undefined ||
-        round.average < (drawn[best]?.average ?? Number.POSITIVE_INFINITY))
-    )
+    if (!Number.isFinite(round.average)) return;
+    if (best === undefined || round.average < (drawn[best]?.average ?? 0))
       best = index;
+    if (worst === undefined || round.average > (drawn[worst]?.average ?? 0))
+      worst = index;
   });
+  // The line has no axis: its best, its slowest and its latest say their values.
+  const latest = drawn.at(-1);
+  const latestLabel =
+    latest && best !== drawn.length - 1 && worst !== drawn.length - 1
+      ? formatAverage(latest.average, { precision })
+      : undefined;
+  const notes = useMemo(
+    () =>
+      latestLabel ? [{ at: drawn.length - 1, label: latestLabel }] : undefined,
+    [drawn, latestLabel],
+  );
   const ticks = useMemo(
     () =>
       roundTicks(
@@ -105,6 +118,8 @@ export function ProgressCompetition({
   );
   const picked = active === null ? undefined : drawn[active];
   const bestEntry = best === undefined ? undefined : drawn[best];
+  const worstEntry = worst === best ? undefined : drawn[worst ?? -1];
+  const charted = points.filter((point) => point.y !== null).length >= 2;
   // A run of more than one round names each round in its row.
   const several = new Set(
     done.filter((round) => round.round > 0).map((round) => round.run.id),
@@ -119,8 +134,16 @@ export function ProgressCompetition({
         said={
           picked ? `${average(picked.average)}, ${dates.format(picked.at)}` : ""
         }
+        // Rounds of several puzzles under it: whose the line is.
+        facts={
+          charted &&
+          latest &&
+          drawn.length < done.length && (
+            <Fact value={eventInfo(latest.run.event).label} />
+          )
+        }
       >
-        {points.filter((point) => point.y !== null).length >= 2 && (
+        {charted && (
           <Line
             part="progress-competition-chart"
             area
@@ -129,7 +152,11 @@ export function ProgressCompetition({
             domain={[0, Math.max(1, drawn.length - 1)]}
             {...(best === undefined ? {} : { ring: best })}
             ringLabel={bestEntry ? average(bestEntry.average) : undefined}
+            {...(worst === undefined ? {} : { peak: worst })}
+            peakLabel={worstEntry ? average(worstEntry.average) : undefined}
+            notes={notes}
             flat={1000}
+            least={(bestEntry?.average ?? 0) * LEAST_SPREAD}
             ticks={ticks}
             height={220}
             tip={

@@ -233,15 +233,9 @@ main[data-part="phone-pad"] > output[data-part="time"][data-wide-time] {
   display: grid;
   gap: var(--s2);
 }
-[data-part="pad-entry"] input,
-[data-part="pad-entry"] button {
+[data-part="pad-entry"] input {
   min-height: 44px;
   font: inherit;
-}
-
-[data-part="pad-entry"] button {
-  color: inherit;
-  background: transparent;
 }
 
 /* The code on a field's plate (field.css). */
@@ -253,12 +247,6 @@ main[data-part="phone-pad"] > output[data-part="time"][data-wide-time] {
   margin: 0;
   color: var(--dim);
   font-size: 15px;
-}
-
-[data-part="pad-entry"] button {
-  justify-self: start;
-  border: 0;
-  padding: 0;
 }
 
 main[data-part="phone-pad"]
@@ -307,7 +295,13 @@ main[data-part="phone-pad"][data-phase="running"] > output[data-part="time"] {
 }
 
 [data-part="pad-entry"] [data-action="pad-language"] {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--dim);
+  font: inherit;
   font-size: 15px;
 }
 

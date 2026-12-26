@@ -37,6 +37,9 @@ function reroot(rules: CSSRuleList): void {
 function sheetOf(text: string, like: CSSStyleSheet): CSSStyleSheet {
   const copy = new CSSStyleSheet({ media: like.media.mediaText });
   copy.replaceSync(text);
+  // An answer that is another file (a sign-in page of the network's) is no sheet.
+  if (copy.cssRules.length !== like.cssRules.length)
+    throw new Error("Not the page's sheet");
   reroot(copy.cssRules);
   return copy;
 }
@@ -53,7 +56,8 @@ export function warmStill(doc: Document): void {
     fetch(sheet.href)
       .then((answer) => (answer.ok ? answer.text() : Promise.reject()))
       .then((text) => copies.set(sheet, sheetOf(text, sheet)))
-      // Offline and not kept: asked for again with the next screen.
+      // Offline and not kept, or not the sheet: asked for again with the next screen, and
+      // until then the rules the page itself has are taken.
       .catch(() => asked.delete(sheet));
   }
 }
@@ -84,6 +88,8 @@ export interface Still {
   element: HTMLElement;
   room: HTMLElement;
   dim: HTMLElement;
+  /** Gives the copy its styles: said each time it has been put on the page. */
+  dress: () => void;
   /** What was scrolled inside the screen. */
   inner: [HTMLElement, number, number][];
   parts: number;
@@ -128,6 +134,9 @@ export function stillOf(screen: HTMLElement, doc: Document): Still | null {
       root.setAttribute(name, value);
   root.removeAttribute("data-nav");
   root.dataset.still = "root";
+  // Only the copy's own styles show it (`[data-still="root"]`, design/motion.css): in a
+  // frame without them there is the ground and never the bare parts.
+  root.setAttribute("hidden", "");
   const dim = doc.createElement("div");
   dim.dataset.still = "dim";
   root.append(room, dim);
@@ -135,7 +144,13 @@ export function stillOf(screen: HTMLElement, doc: Document): Still | null {
   element.setAttribute("aria-hidden", "true");
   element.inert = true;
   const shadow = element.attachShadow({ mode: "closed" });
-  shadow.adoptedStyleSheets = sheets;
   shadow.append(root);
-  return { element, room, dim, inner, parts: live.length };
+  // WebKit draws the first frame of a shadow root that was given its sheets off the page
+  // without them: a magnifier as wide as the screen, list points, underlined links. Given
+  // on the page, they hold from that frame on.
+  const dress = () => {
+    shadow.adoptedStyleSheets = [];
+    shadow.adoptedStyleSheets = sheets;
+  };
+  return { element, room, dim, dress, inner, parts: live.length };
 }

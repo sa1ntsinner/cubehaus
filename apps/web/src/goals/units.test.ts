@@ -125,6 +125,10 @@ describe("goals in their work's minutes", () => {
     expect(goalName(slow, en, "en", [slow, count])).toBe("Metronome time");
     expect(goalName(slow, ru, "ru", [slow, count])).toBe("Метроном: время");
     expect(goalName(count, en, "en", [slow, count])).toBe("Metronome");
+    // Parity is a Russian noun: it takes its case after the word before it.
+    const parity = goal({ id: "p", kind: "drill", set: "four-parity" });
+    expect(goalName(parity, ru, "ru")).toBe("Тренировка паритета 4×4");
+    expect(goalName(parity, en, "en")).toBe("4×4 parity practice");
     const solves = goal({ id: "s", kind: "solves", event: "333" });
     expect(goalName(cube, en, "en", [cube, solves])).toBe("3×3 solving time");
     // A ceiling of the same solves is no count beside it.

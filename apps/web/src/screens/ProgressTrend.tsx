@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { usePressOutside } from "../input/press-outside";
 import { actionKey, type Keymap } from "../keys/keymap";
 import {
   finestStep,
@@ -22,6 +23,9 @@ import type { ProgressModel, ProgressPoint } from "../progress-worker";
 import type { Text } from "../text";
 import { Fade, finishPlot, PlotCursor, Spectrum } from "./Spectrum";
 import { useProgressSize } from "./useProgressSize";
+
+/** A tap this near the picked point, in px, is a tap on it. */
+const ON_POINT = 8;
 
 export function ProgressTrend({
   name,
@@ -73,6 +77,10 @@ export function ProgressTrend({
     requested: typeof picked;
     point: ProgressPoint | null;
   } | null>(null);
+  // The solve last shown, for as long as the one asked for has not come.
+  const held = useRef<{ from: typeof getPoint; point: ProgressPoint }>(null);
+  // The press under way, and whether it stands on the picked point.
+  const press = useRef<{ x: number; on: boolean }>(null);
   const button = useRef<HTMLButtonElement>(null);
   const plate = useRef<HTMLElement>(null);
   // The readout stays whole inside the plot: on a narrow screen it is wider than the room
@@ -134,20 +142,24 @@ export function ProgressTrend({
     return points;
   }, [series, record, start, end]);
 
+  // What is asked for now: an answer to an earlier place of the finger is still shown
+  // while it moves, one to another chart or to a pick put away is not.
+  const asked = useRef({ getPoint, picked });
+  asked.current = { getPoint, picked };
   useEffect(() => {
     if (picked === null || visiblePoints.has(picked.index)) return;
-    let stale = false;
-    void getPoint(picked.index, picked.direction).then(
-      (point) => {
-        if (!stale) setResolved({ requested: picked, point });
-      },
-      () => {
-        if (!stale) setResolved({ requested: picked, point: null });
-      },
-    );
-    return () => {
-      stale = true;
+    const answer = (point: ProgressPoint | null) => {
+      const now = asked.current;
+      if (now.getPoint !== getPoint || now.picked === null) return;
+      if (now.picked !== picked) {
+        if (!point || visiblePoints.has(now.picked.index)) return;
+        held.current = { from: getPoint, point };
+      }
+      setResolved({ requested: picked, point });
     };
+    void getPoint(picked.index, picked.direction).then(answer, () =>
+      answer(null),
+    );
   }, [getPoint, picked, visiblePoints]);
 
   const description =
@@ -383,7 +395,9 @@ export function ProgressTrend({
   function clear() {
     setPicked(null);
     setPinned(false);
+    press.current = null;
   }
+  usePressOutside(ref, pinned, clear);
 
   function pick(x: number) {
     if (!plot) return;
@@ -403,10 +417,27 @@ export function ProgressTrend({
       event.buttons === 0
     )
       return;
-    if (event.type === "pointerdown") setPinned(true);
     const rect = event.currentTarget.getBoundingClientRect();
-    if (rect.width > 0)
-      pick(((event.clientX - rect.left) * width) / rect.width);
+    if (rect.width <= 0) return;
+    const x = ((event.clientX - rect.left) * width) / rect.width;
+    if (event.type === "pointerdown") {
+      setPinned(true);
+      press.current = {
+        x,
+        on: pinned && !!cursor && Math.abs(cursor.x - x) <= ON_POINT,
+      };
+    }
+    // Down on the picked point it waits: let go there, the point is put away.
+    if (press.current?.on) {
+      if (Math.abs(press.current.x - x) <= ON_POINT) return;
+      press.current.on = false;
+    }
+    pick(x);
+  }
+
+  function release() {
+    if (press.current?.on) clear();
+    press.current = null;
   }
 
   function keyPick(event: KeyboardEvent<HTMLElement>) {
@@ -437,7 +468,7 @@ export function ProgressTrend({
       // A pointer snaps to the nearest result. Keys cross a DNF in the requested
       // direction, starting from the displayed result even in a sampled series.
       const direction = action === "next" ? 1 : -1;
-      const base = selected?.index ?? picked.index;
+      const base = (arrived ?? picked).index;
       const step = plot
         ? Math.max(
             1,
@@ -454,11 +485,20 @@ export function ProgressTrend({
     }
   }
 
-  const selected =
+  const answered = resolved !== null && resolved.requested === picked;
+  const arrived =
     picked === null
       ? null
-      : (visiblePoints.get(picked.index) ??
-        (resolved?.requested === picked ? resolved.point : null));
+      : (visiblePoints.get(picked.index) ?? (answered ? resolved.point : null));
+  if (picked === null) held.current = null;
+  else if (arrived) held.current = { from: getPoint, point: arrived };
+  // Until the solve under the finger comes, the last one stays: the readout does not go
+  // out with every move over a long history.
+  const selected =
+    arrived ??
+    (picked && !answered && held.current?.from === getPoint
+      ? held.current.point
+      : null);
   const cursor =
     plot && selected
       ? {
@@ -470,7 +510,7 @@ export function ProgressTrend({
   const readout = cursor && {
     value: `${name} ${format(cursor.value)}`,
     solve: labels.solveAt(
-      numbers.format(cursor.index + 1),
+      numbers.format(cursor.no),
       dates.format(cursor.startedAt),
     ),
   };
@@ -505,6 +545,7 @@ export function ProgressTrend({
         viewBox={plot ? `0 0 ${width} ${height}` : undefined}
         onPointerMove={pointerPick}
         onPointerDown={pointerPick}
+        onPointerUp={release}
         onPointerLeave={(event) => {
           if (event.pointerType === "mouse" && !pinned) clear();
         }}

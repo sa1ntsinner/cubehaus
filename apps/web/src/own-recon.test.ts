@@ -1,3 +1,4 @@
+import { parseReconstruction } from "@cubehaus/cube";
 import { describe, expect, it } from "vitest";
 import {
   cubeFor,
@@ -5,12 +6,14 @@ import {
   EMPTY_DRAFT,
   eventFor,
   keepDraft,
+  notRead,
   type OwnDraft,
   ownSolve,
   ownState,
   readDraft,
   saveCheck,
 } from "./own-recon";
+import { textFor } from "./text";
 
 const THREE = "D2 L2 B2 U' F2 U R2 D' B2 U2 R' B U' L' D2 F' R' B' U2";
 const draft = (over: Partial<OwnDraft>): OwnDraft => ({
@@ -110,5 +113,22 @@ describe("saving", () => {
     const solve = draftSolve(draft({ scramble: THREE }), null, 0);
     expect(solve.timeMs).toBe(0);
     expect(solve.solution).toBeNull();
+  });
+});
+
+describe("a word that is no move", () => {
+  const named = (text: string, caret: number | null = text.length) =>
+    notRead(parseReconstruction(text, 3), textFor("en"), caret);
+
+  it("is not named while it is still being written", () => {
+    for (const text of ["R U /", "R U 3", "R U Lq"])
+      expect(named(text)).toBeNull();
+    // The one before it was finished.
+    expect(named("Ra U Lq")).toBe("“Ra” is not a move of a 3×3.");
+  });
+
+  it("is named once the caret is past it, or nobody writes", () => {
+    expect(named("R U Lq ")).toBe("“Lq” is not a move of a 3×3.");
+    expect(named("R U Lq", null)).toBe("“Lq” is not a move of a 3×3.");
   });
 });

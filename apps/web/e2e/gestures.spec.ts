@@ -471,6 +471,36 @@ test.describe("touch gestures", () => {
     );
   });
 
+  // The page that goes is a copy, and its lines break where the scramble's did.
+  test("a scramble swiped away keeps its last two moves on one line", async ({
+    page,
+  }) => {
+    await page.goto("/?state=event-sq1&lang=en");
+    const scramble = page.locator('main > [data-part="scramble"]');
+    await expect(scramble).toHaveAttribute("data-ready", "true");
+    await scramble
+      .locator('[data-part="scramble-moves"]')
+      .evaluate((moves) => moves.setAttribute("data-pair", ""));
+    await page.evaluate(() => {
+      const wraps: string[] = [];
+      Object.assign(window, { wraps });
+      new MutationObserver(() => {
+        const pair = document.querySelector(
+          '[data-part="swipe-leaving"] [data-part="move-pair"]',
+        );
+        if (pair) wraps.push(getComputedStyle(pair).whiteSpace);
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await swipe(page, 'main > [data-part="scramble"]', { dx: -140 });
+    await expect
+      .poll(() =>
+        page.evaluate(() => [
+          ...new Set((window as unknown as { wraps: string[] }).wraps),
+        ]),
+      )
+      .toEqual(["nowrap"]);
+  });
+
   test("the session grid on a phone leaves the timer in view and goes back down on a touch beside it", async ({
     page,
   }) => {

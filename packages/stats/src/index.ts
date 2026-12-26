@@ -35,10 +35,6 @@ export {
 } from "./forecast";
 export { OrderStatistics } from "./order-statistics";
 export {
-  byDay,
-  type DayStat,
-  distribution,
-  histogram,
   pbHistory,
   practice,
   quantile,

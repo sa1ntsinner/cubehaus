@@ -14,7 +14,6 @@ import { holdingFaces } from "@cubehaus/cube/holding";
 import { type SplitStanding, splitSummary } from "@cubehaus/stats";
 import type { ColourSeries, ProgressScope } from "@cubehaus/storage";
 import {
-  lazy,
   Suspense,
   useCallback,
   useEffect,
@@ -1332,6 +1331,7 @@ export function Progress({
                         target={target}
                         onTarget={setTarget}
                         current={current?.value ?? null}
+                        single={current?.name === "single"}
                         recent={details.recent}
                         today={details.today}
                         dates={dates}
@@ -1467,6 +1467,7 @@ export function Progress({
                     spread={views.spread}
                     moves={kind === "moves"}
                     format={kind === "moves" ? formatMoves : single}
+                    average={average}
                   />
                 )}
                 {when && (
@@ -1490,6 +1491,7 @@ export function Progress({
                         {...charts}
                         lead={!!whenChoice}
                         slots={views.hours}
+                        fastest={views.fastest.hour}
                         format={average}
                       />
                     )}
@@ -1498,6 +1500,7 @@ export function Progress({
                         {...charts}
                         lead={!!whenChoice}
                         slots={views.weekdays}
+                        fastest={views.fastest.weekday}
                         format={average}
                         locale={text.locale}
                       />
@@ -1629,8 +1632,8 @@ export function Progress({
                             >
                               {ru
                                 ? practice.name === "Cross"
-                                  ? "Повторить крест"
-                                  : `Повторить ${practice.name}`
+                                  ? "Тренировать крест"
+                                  : `Тренировать ${practice.name}`
                                 : `Practice ${practice.name}`}
                             </button>
                           </div>

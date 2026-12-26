@@ -3,6 +3,7 @@ import {
   normalizeEmail,
 } from "../../../packages/sync/src/credential";
 import { revokeAppleFor } from "./apple-token";
+import { letter, linkSeconds, type MailPurpose, mailLanguage } from "./mails";
 import { accountMethods, linkPending } from "./oauth";
 import { passwordScheme, storedHash } from "./password";
 import { ApiError, type Env, json, mailer, readBody } from "./platform";
@@ -193,19 +194,15 @@ async function sendLink(
   env: Env,
   request: Request,
   account: Account,
-  purpose: "verify" | "reset",
+  purpose: MailPurpose,
+  language: "en" | "ru",
 ) {
   const sender = mailer(env, request);
   const token = random(32);
   const digest = await hash(token);
   await env.DB.prepare(`INSERT INTO auth_link (token, account, purpose, expires) VALUES (?, ?, ?, ?)
     ON CONFLICT (account, purpose) DO UPDATE SET token = excluded.token, expires = excluded.expires`)
-    .bind(
-      digest,
-      account.id,
-      purpose,
-      nowSeconds() + (purpose === "verify" ? 86400 : 1800),
-    )
+    .bind(digest, account.id, purpose, nowSeconds() + linkSeconds[purpose])
     .run();
   const origin =
     env.DEV_EMAIL === "1" &&
@@ -213,16 +210,11 @@ async function sendLink(
       ? new URL(request.url).origin
       : "https://cubehaus.app";
   const link = `${origin}/?account=${purpose}#token=${token}`;
-  const subject =
-    purpose === "verify"
-      ? "Verify your cubehaus email"
-      : "Reset your cubehaus password";
   try {
     await sender.send({
       from: "no-reply@cubehaus.app",
       to: account.email,
-      subject,
-      text: `${subject}\n\n${link}`,
+      ...letter(purpose, language, link),
     });
   } catch {
     await env.DB.prepare("DELETE FROM auth_link WHERE token = ?")
@@ -323,6 +315,7 @@ async function mailFlow(
   endpoint: string,
   email: string,
   key: string | undefined,
+  language: "en" | "ru",
 ) {
   const account = await accountByEmail(env, email);
   if (endpoint === "register" && !account && key) {
@@ -349,7 +342,7 @@ async function mailFlow(
       .run();
     if (!created.meta.changes) return;
     try {
-      await sendLink(env, request, pending, "verify");
+      await sendLink(env, request, pending, "verify", language);
     } catch (error) {
       await env.DB.prepare("DELETE FROM account WHERE id = ? AND verified = 0")
         .bind(pending.id)
@@ -357,9 +350,9 @@ async function mailFlow(
       throw error;
     }
   } else if (endpoint !== "forgot" && account && !account.verified) {
-    await sendLink(env, request, account, "verify");
+    await sendLink(env, request, account, "verify", language);
   } else if (endpoint === "forgot" && account?.verified) {
-    await sendLink(env, request, account, "reset");
+    await sendLink(env, request, account, "reset", language);
   }
 }
 
@@ -420,7 +413,14 @@ export async function auth(
     await rate(env, ...authLimits(request, endpoint, email));
     if (endpoint !== "login") {
       // The work and the mail happen after the answer; its timing says nothing either.
-      const work = mailFlow(env, request, endpoint, email, key).catch((error) =>
+      const work = mailFlow(
+        env,
+        request,
+        endpoint,
+        email,
+        key,
+        mailLanguage(request, input.language),
+      ).catch((error) =>
         console.error(
           "Account email flow failed",
           error instanceof ApiError

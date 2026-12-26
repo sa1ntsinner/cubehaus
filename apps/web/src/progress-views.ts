@@ -1,7 +1,8 @@
+import { welch } from "@cubehaus/coach/stats";
 import type { ResultKind } from "@cubehaus/core";
 import { quantile } from "@cubehaus/stats";
 import { dateFormat } from "./intl";
-import { HEAT_SHARE } from "./progress-chart";
+import { HEAT_SHARE, LEAST_SPAN } from "./progress-chart";
 
 /**
  * The views of Progress that are counted over the whole scope in the worker: how the
@@ -23,7 +24,7 @@ export type ProgressSpread = {
   /** Finite results. */
   count: number;
   dnf: number;
-  /** Finite results slower than the last bar's end (the slowest 1 %, left of the plot). */
+  /** Finite results slower than the last bar's end: past the plot, said over its end. */
   over: number;
   median: number;
   mean: number;
@@ -42,6 +43,8 @@ export type ProgressViews = {
   hours: ProgressSlot[] | null;
   /** Seven days from Monday; times only. */
   weekdays: ProgressSlot[] | null;
+  /** The hour and the weekday the solves show to be the fastest; null for none. */
+  fastest: { hour: number | null; weekday: number | null };
   /**
    * A sitting's solves by their order in it, each against the sitting's median: the
    * mean difference at the first solve, the second and so on.
@@ -49,6 +52,8 @@ export type ProgressViews = {
   warm: {
     points: { delta: number; sittings: number }[];
     sittings: number;
+    /** What a solve takes, which the differences are small or large against. */
+    level: number;
   } | null;
   /** The standard deviation of the last `window` solves, over the solves. */
   steady: { window: number; points: { index: number; value: number }[] } | null;
@@ -60,7 +65,19 @@ const SITTING_GAP_MS = 20 * 60_000;
 const SITTING_LEAST = 10;
 const SITTING_SHOWN = 30;
 const SITTINGS_LEAST = 5;
-const SLOT_LEAST = 3;
+/** A mean of fewer solves than this moves more by chance than one hour from another. */
+const SLOT_LEAST = 20;
+/** A slot is called the fastest from this many days with solves in it. */
+const VISITS_LEAST = 5;
+/** ... when it is faster than the rest by this share of a solve, */
+const FASTER_LEAST = 0.015;
+/**
+ * ... and when the test leaves chance less than this, the choice among the slots counted
+ * in. Tried on made-up histories without any difference, one sitting a day or several, the
+ * form steady or swinging, with pops and without (progress-views.test.ts), an hour or a
+ * weekday is then named in 0 to 4 of 100, under the 5 that are allowed.
+ */
+const CHANCE = 0.03;
 const SPREAD_LEAST = 10;
 const STEADY_POINTS = 240;
 
@@ -82,9 +99,16 @@ function lowerBound(sorted: Float64Array, value: number) {
 }
 
 /**
+ * Past the upper quartile by this many times the middle half's own width a result is a
+ * mishap (Tukey's far fence), whatever the number of solves.
+ */
+const FAR = 3;
+
+/**
  * The spread of the finite results as bars of one round width: few bars for few solves
- * (twice the root of their number, 8 to 36), from the fastest to the 99th percentile, so
- * one slow solve does not push the rest into two bars.
+ * (twice the root of their number, 8 to 36), from the fastest to the 99th percentile and
+ * never past the far fence, so one slow solve does not push the rest into two bars. What
+ * is past the last bar is counted apart (`over`).
  */
 export function spreadOf(
   values: ArrayLike<number>,
@@ -102,8 +126,20 @@ export function spreadOf(
   const count = sorted.length;
   if (count < SPREAD_LEAST) return null;
   const low = sorted[0] as number;
+  const median = quantile(sorted, 0.5);
+  const upper = quantile(sorted, 0.75);
+  const half = Math.max(upper - quantile(sorted, 0.25), median * LEAST_SPAN);
+  // The slowest result this side of the fence, so the plot ends where the solves do. Never
+  // more than a twentieth lies past it (one solve among few): the slow months of somebody
+  // who got faster are no accident.
+  const slowest = sorted[
+    Math.max(
+      count - 1 - Math.max(1, Math.floor(count / 20)),
+      lowerBound(sorted, upper + FAR * half) - 1,
+    )
+  ] as number;
   const high =
-    count < 100 ? (sorted[count - 1] as number) : quantile(sorted, 0.99);
+    count < 100 ? slowest : Math.min(slowest, quantile(sorted, 0.99));
   const most = Math.max(8, Math.min(36, Math.round(Math.sqrt(count) * 2)));
   const steps = kind === "moves" ? moveSteps : timeSteps;
   const step =
@@ -120,7 +156,6 @@ export function spreadOf(
     if (bin < counts.length) counts[bin] = (counts[bin] as number) + 1;
     else over++;
   }
-  const median = quantile(sorted, 0.5);
   // The colours run between the same shares of the results as the trend's do.
   const heat = [
     quantile(sorted, HEAT_SHARE),
@@ -188,8 +223,7 @@ function slots(length: number) {
   };
 }
 
-/** A slot's mean needs a few solves, and at least a two-hundredth of all of them: an
- * hour practised twice in a year is not "the fastest hour". */
+/** A slot's mean needs `SLOT_LEAST` solves, and at least a two-hundredth of all. */
 function slotsOut(
   each: ReturnType<typeof slots>,
   total: number,
@@ -204,6 +238,78 @@ function slotsOut(
   });
 }
 
+/**
+ * The solves made in one slot on one day, as one: a good day is one good day, however many
+ * sittings it had.
+ */
+type Visit = { slot: number; until: number; values: number[] };
+
+/** Adds a solve to the day's visit to its slot, or begins another once `apart` has passed. */
+function visit(
+  all: Visit[],
+  slot: number,
+  at: number,
+  value: number,
+  apart: number,
+) {
+  const last = all.at(-1);
+  if (last && last.slot === slot && at - last.until < apart) {
+    last.until = at;
+    last.values.push(value);
+  } else all.push({ slot, until: at, values: [value] });
+}
+
+/** The line of least squares through the finite results, as a value for a moment. */
+function driftOf(values: ArrayLike<number>, startedAt: ArrayLike<number>) {
+  let n = 0;
+  let x = 0;
+  let y = 0;
+  for (let i = 0; i < values.length; i++) {
+    if (!Number.isFinite(values[i])) continue;
+    n++;
+    x += ((startedAt[i] as number) - x) / n;
+    y += ((values[i] as number) - y) / n;
+  }
+  let across = 0;
+  let along = 0;
+  for (let i = 0; i < values.length; i++) {
+    if (!Number.isFinite(values[i])) continue;
+    const off = (startedAt[i] as number) - x;
+    across += off * off;
+    along += off * ((values[i] as number) - y);
+  }
+  const slope = across > 0 ? along / across : 0;
+  return { level: y, at: (moment: number) => slope * (moment - x) };
+}
+
+/**
+ * The slot with the lowest mean, if the solves bear it out: its visits against those of
+ * the others (Welch), each with the period's own rise or fall taken out, so months of
+ * getting faster do not name the hour practised last.
+ */
+function fastestOf(
+  slots: readonly ProgressSlot[],
+  visits: readonly Visit[],
+  level: number,
+): number | null {
+  let best = -1;
+  let compared = 0;
+  for (const [index, slot] of slots.entries()) {
+    if (slot.mean === null) continue;
+    compared++;
+    if (best < 0 || slot.mean < (slots[best]?.mean ?? Infinity)) best = index;
+  }
+  if (compared < 2) return null;
+  const own: number[] = [];
+  const others: number[] = [];
+  // The middle of each: one popped solve does not make a slow evening.
+  for (const { slot, values } of visits)
+    (slot === best ? own : others).push(median(values));
+  if (own.length < VISITS_LEAST || others.length < VISITS_LEAST) return null;
+  const { effect, p } = welch(own, others);
+  return effect <= -FASTER_LEAST * level && p * compared < CHANCE ? best : null;
+}
+
 function median(list: number[]) {
   list.sort((a, b) => a - b);
   const middle = list.length >> 1;
@@ -216,6 +322,7 @@ function warmOf(values: ArrayLike<number>, startedAt: ArrayLike<number>) {
   const sum = new Array<number>(SITTING_SHOWN).fill(0);
   const seen = new Array<number>(SITTING_SHOWN).fill(0);
   let sittings = 0;
+  const middles: number[] = [];
   const close = (from: number, to: number) => {
     if (to - from < SITTING_LEAST) return;
     const finite: number[] = [];
@@ -223,6 +330,7 @@ function warmOf(values: ArrayLike<number>, startedAt: ArrayLike<number>) {
       if (Number.isFinite(values[i])) finite.push(values[i] as number);
     if (finite.length < SITTING_LEAST) return;
     const middle = median(finite);
+    middles.push(middle);
     sittings++;
     for (let i = from; i < Math.min(to, from + SITTING_SHOWN); i++) {
       const value = values[i] as number;
@@ -251,7 +359,9 @@ function warmOf(values: ArrayLike<number>, startedAt: ArrayLike<number>) {
       sittings: seen[i] as number,
     });
   }
-  return points.length >= SITTING_LEAST ? { points, sittings } : null;
+  return points.length >= SITTING_LEAST
+    ? { points, sittings, level: median(middles) }
+    : null;
 }
 
 /**
@@ -337,10 +447,14 @@ export function progressViews(
 
   let hours: ProgressSlot[] | null = null;
   let weekdays: ProgressSlot[] | null = null;
+  let fastest: ProgressViews["fastest"] = { hour: null, weekday: null };
   if (timed && recent.length > 0) {
     const clock = clockOf(opts.timeZone);
     const byHour = slots(24);
     const byWeekday = slots(7);
+    const drift = driftOf(recent, recentAt);
+    const hourVisits: Visit[] = [];
+    const dayVisits: Visit[] = [];
     let hour = 0;
     let weekday = 0;
     let nextHour = -Infinity;
@@ -359,9 +473,17 @@ export function progressViews(
       byHour.sum[hour] = (byHour.sum[hour] as number) + value;
       byWeekday.finite[weekday] = (byWeekday.finite[weekday] as number) + 1;
       byWeekday.sum[weekday] = (byWeekday.sum[weekday] as number) + value;
+      const level = value - drift.at(at);
+      // An hour comes again in a day at the soonest, a weekday in six.
+      visit(hourVisits, hour, at, level, DAY_MS / 2);
+      visit(dayVisits, weekday, at, level, DAY_MS * 2);
     }
     hours = slotsOut(byHour, recent.length);
     weekdays = slotsOut(byWeekday, recent.length);
+    fastest = {
+      hour: fastestOf(hours, hourVisits, drift.level),
+      weekday: fastestOf(weekdays, dayVisits, drift.level),
+    };
   }
 
   const spread = spreadOf(recent, opts.kind);
@@ -371,6 +493,7 @@ export function progressViews(
     spread,
     hours,
     weekdays,
+    fastest,
     warm: timed ? warmOf(recent, recentAt) : null,
     steady: timed ? steadyOf(values) : null,
   };

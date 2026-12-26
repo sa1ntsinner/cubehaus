@@ -7,9 +7,12 @@ import {
 
 /** A file of the app that did not come: the network, not a fault of the screen. */
 export class NotLoaded extends Error {
-  constructor(cause: unknown) {
+  /** Still on its way: resolves if it comes after all. */
+  readonly coming: Promise<unknown> | undefined;
+  constructor(cause: unknown, coming?: Promise<unknown>) {
     super(cause instanceof Error ? cause.message : String(cause), { cause });
     this.name = "NotLoaded";
+    this.coming = coming;
   }
 }
 
@@ -24,28 +27,79 @@ export function forgetRefused(): void {
   refused.clear();
 }
 
+/** One of the app's own sheets that is not here, or came with nothing in it. */
+function isMissing(link: HTMLLinkElement, own: string): boolean {
+  // An extension's or a proxy's sheet is none of ours: it never holds a screen back.
+  if (!link.href.startsWith(own)) return false;
+  try {
+    return !link.sheet?.cssRules.length;
+  } catch {
+    return false;
+  }
+}
+
+/** How long a sheet may give no sign before it is asked for once more. */
+const ASK_AGAIN_MS = 2000;
+
+/** Resolves once `link`, or another asked for in its place, is here. */
+function comes(link: HTMLLinkElement): Promise<void> {
+  return new Promise((resolve) => {
+    // A later sheet refines the one before it, so each new one stands in the same place,
+    // whether the link itself is still there or not.
+    const place = document.createComment("");
+    link.after(place);
+    let here = false;
+    const arrived = () => {
+      here = true;
+      resolve();
+    };
+    const askAgain = () => {
+      if (here) return;
+      const next = link.cloneNode() as HTMLLinkElement;
+      // For print it holds no frame back while it is on its way (index.html).
+      next.media = "print";
+      next.addEventListener("load", () => {
+        if (next.sheet) next.sheet.media.mediaText = "";
+        arrived();
+      });
+      next.addEventListener("error", () => {
+        next.remove();
+        setTimeout(askAgain, ASK_AGAIN_MS);
+      });
+      if (place.isConnected) place.after(next);
+      else document.head.append(next);
+    };
+    // It may be on its way still. One that failed, or was taken off the page, says nothing.
+    link.addEventListener("load", arrived);
+    if (link.sheet) askAgain();
+    else setTimeout(askAgain, ASK_AGAIN_MS);
+  });
+}
+
 /**
- * The style sheets that did not come are asked for again. The bundler's loader asks for
- * each once a visit, so without this the screen would open bare the next time.
+ * The first screen's own sheets come with the page, but Safari runs the app before they
+ * are here, and one may be lost: that one is asked for again until it comes. Undefined:
+ * all are here. Whoever waits for it says so in the meantime (main.tsx).
  */
-async function mendStyles(): Promise<void> {
-  if (typeof document === "undefined") return;
-  const lost = [
-    ...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'),
-  ].filter((link) => !link.sheet);
-  await Promise.all(
-    lost.map(
-      (link) =>
-        new Promise<void>((resolve, reject) => {
-          const again = link.cloneNode() as HTMLLinkElement;
-          again.addEventListener("load", () => resolve());
-          again.addEventListener("error", () =>
-            reject(new Error(`No style sheet: ${link.href}`)),
-          );
-          link.replaceWith(again);
-        }),
-    ),
-  );
+export function firstStyles(doc: Document): Promise<unknown> | undefined {
+  const own = new URL("assets/", doc.baseURI).href;
+  const missing = [
+    ...doc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'),
+  ].filter((link) => isMissing(link, own));
+  return missing.length === 0 ? undefined : Promise.all(missing.map(comes));
+}
+
+/**
+ * How long a screen asked for may be on its way before the page says it did not come. Its
+ * style sheets count: the bundler's loader hands it over only with them (vite.config.ts,
+ * `lostStylesAskedAgain`). A test build can shorten it with `?test-load=500`.
+ */
+export function loadMs(): number {
+  const given =
+    import.meta.env.VITE_TEST_HOOKS === "1"
+      ? new URLSearchParams(location.search).get("test-load")
+      : null;
+  return given ? Number(given) : 20_000;
 }
 
 /**
@@ -65,17 +119,17 @@ export function readyLazy<Props extends object>(
 } {
   let loaded: ComponentType<Props> | undefined;
   let pending: Promise<ComponentType<Props>> | undefined;
-  let failed = false;
   const preload = () => {
-    pending ??= (failed ? mendStyles().then(load) : load()).then(
+    pending ??= load().then(
       (component) => {
         loaded = component;
+        // Refused while it was slow: the next opening has it at once.
+        forget();
         return component;
       },
       (error: unknown) => {
         // A failed fetch (offline, a new build) may be tried again by the next intent.
         pending = undefined;
-        failed = true;
         refused.add(renew);
         throw new NotLoaded(error);
       },
@@ -91,12 +145,26 @@ export function readyLazy<Props extends object>(
           resolve: (value: Module) => void,
           reject: (error: unknown) => void,
         ) {
+          const refuse = (error: unknown) => {
+            refused.add(renew);
+            reject(error);
+            // Left before it was refused, nobody is told and nobody forgets it: opened
+            // again, it would fail at once with the old answer.
+            setTimeout(forget, 1000);
+          };
           if (loaded) resolve({ default: loaded });
-          else
-            preload().then(
-              (component) => resolve({ default: component }),
-              reject,
+          else {
+            const coming = preload();
+            // The wait is counted from here, where the screen is asked for: read ahead,
+            // it may take as long as it takes.
+            const late = setTimeout(
+              () => refuse(new NotLoaded("Too slow", coming)),
+              loadMs(),
             );
+            coming
+              .finally(() => clearTimeout(late))
+              .then((component) => resolve({ default: component }), refuse);
+          }
         },
       };
       return module as unknown as Promise<Module>;
@@ -104,6 +172,9 @@ export function readyLazy<Props extends object>(
   let Later = make();
   const renew = () => {
     Later = make();
+  };
+  const forget = () => {
+    if (refused.delete(renew)) renew();
   };
   // biome-ignore lint/correctness/noComponentHookFactories: called once per screen at module level, never during a render.
   const Component = (props: Props) =>

@@ -8,6 +8,7 @@ import {
   Bars,
   Chart,
   Fact,
+  LEAST_SPREAD,
   Line,
   type LinePoint,
   type Tick,
@@ -36,6 +37,7 @@ export function ProgressSpread({
   spread,
   moves,
   format,
+  average,
   keymap,
   numbers,
   labels,
@@ -43,23 +45,31 @@ export function ProgressSpread({
 }: Common & {
   spread: NonNullable<ProgressViews["spread"]>;
   moves: boolean;
-  /** A result in the scope's unit, at the precision on show. */
+  /** A result in the scope's unit, at the precision on show: the bars' edges. */
   format: (value: number) => string;
+  /** An average in it, rounded as every average is: the median and the mean. */
+  average: (value: number) => string;
 }) {
   const [active, setActive] = useState<number | null>(null);
   const { bins, step, count, dnf, over, median, mean, under, heat } = spread;
   const first = bins[0]?.start ?? 0;
+  // The middle of two results is no result: 12.34 and 12.35 meet at 12.35, 27 and 28
+  // moves at 27.50. A whole count of moves stays one.
+  const middle =
+    moves && Number.isInteger(median) ? format(median) : average(median);
   const axis = moves ? String : formatAxisTime;
   const hues = useMemo(
     () => [(heat[0] - first) / step, (heat[1] - first) / step] as const,
     [heat, first, step],
   );
   // A bar's range and how many solves it holds: `9.00–10.00: 11 solves`, never a bare
-  // `9.00 · 11`, which read as a time.
-  const range = (start: number) =>
-    format(start + step) !== format(start)
-      ? `${format(start)}–${format(start + step)}`
+  // `9.00 · 11`, which read as a time. Moves are whole: a bar of one count is that count.
+  const range = (start: number) => {
+    const to = moves ? start + step - 1 : start + step;
+    return format(to) !== format(start)
+      ? `${format(start)}–${format(to)}`
       : format(start);
+  };
   const ticks = useMemo(() => {
     // Round values a readable distance apart, on the bars' own edges: 12, 13, 14, never
     // 10.5, 12, 13.5.
@@ -110,16 +120,16 @@ export function ProgressSpread({
         ticks={ticks}
         share={
           under
-            ? `${percent(under.share)} ${labels.under(axis(under.limit))}`
+            ? `${percent(under.share)} ${labels.under(axis(under.limit), moves)}`
             : undefined
         }
         marker={{
           at: (median - first) / step,
-          label: `${format(median)} ${labels.median}`,
+          label: `${middle} ${labels.median}`,
         }}
         beyond={
           over > 0
-            ? `${numbers.format(over)} ${labels.over(axis(end))}`
+            ? `${numbers.format(over)} ${labels.over(axis(moves ? end - 1 : end), moves)}`
             : undefined
         }
         height={240}
@@ -137,8 +147,8 @@ export function ProgressSpread({
         }
         summary={labels.said.spread(
           labels.solveCount(count),
-          format(median),
-          format(mean),
+          middle,
+          average(mean),
         )}
         active={active}
         onActive={setActive}
@@ -160,13 +170,16 @@ const hourName = (hour: number) => `${String(hour).padStart(2, "0")}:00`;
 
 /**
  * When the solves are fastest: the mean of each hour of the day (or each weekday) as a
- * line of points, the fastest ringed, over how many solves each holds. A slot with too
- * few solves for a mean has a bar and no point.
+ * line of points over how many solves each holds. A slot with too few solves for a mean
+ * has a bar and no point. The fastest is named and ringed only where the solves bear it
+ * out (`fastest`, progress-views.ts); else the lowest and the highest have their values
+ * and nothing is said of them.
  */
 export function ProgressSlots({
   id,
   title,
   slots,
+  fastest,
   names,
   ticks,
   summary,
@@ -178,6 +191,8 @@ export function ProgressSlots({
   id: "hours" | "weekdays";
   title: string;
   slots: readonly ProgressSlot[];
+  /** The slot the solves show to be the fastest, or null. */
+  fastest: number | null;
   /** A slot's full name: `14:00–15:00`, `Tuesday`. */
   names: (index: number) => string;
   ticks: readonly Tick[];
@@ -193,29 +208,29 @@ export function ProgressSlots({
     () => slots.map((slot) => ({ count: slot.count })),
     [slots],
   );
-  const fastest = useMemo(() => {
-    let best = -1;
-    for (const [index, slot] of slots.entries())
-      if (
-        slot.mean !== null &&
-        (best === -1 || slot.mean < (slots[best]?.mean ?? Infinity))
-      )
-        best = index;
-    return best;
+  const [lowest, slowest] = useMemo(() => {
+    let low = -1;
+    let high = -1;
+    for (const [index, { mean }] of slots.entries()) {
+      if (mean === null) continue;
+      if (low < 0 || mean < (slots[low]?.mean ?? 0)) low = index;
+      if (high < 0 || mean > (slots[high]?.mean ?? 0)) high = index;
+    }
+    return [low, high];
   }, [slots]);
-  const slowest = useMemo(() => {
-    let worst = -1;
-    for (const [index, slot] of slots.entries())
-      if (
-        slot.mean !== null &&
-        (worst === -1 || slot.mean > (slots[worst]?.mean ?? 0))
-      )
-        worst = index;
-    return worst;
-  }, [slots]);
-  const worst = slots[slowest];
+  // One mean alone is compared with nothing.
+  const compared = slots.filter(({ mean }) => mean !== null).length > 1;
   const slot = active === null ? undefined : slots[active];
-  const best = slots[fastest];
+  const best = slots[lowest]?.mean ?? null;
+  const worst = slots[slowest]?.mean ?? null;
+  const bestLabel = best === null ? undefined : format(best);
+  const notes = useMemo(
+    () =>
+      fastest === null && bestLabel
+        ? [{ at: lowest, label: bestLabel }]
+        : undefined,
+    [fastest, bestLabel, lowest],
+  );
   const slotTip = slot && active !== null && (
     <>
       <TipLine value={names(active)} />
@@ -226,8 +241,8 @@ export function ProgressSlots({
     </>
   );
   const said =
-    best && best.mean !== null
-      ? summary(names(fastest), format(best.mean))
+    fastest !== null && best !== null
+      ? summary(names(fastest), format(best))
       : title;
   return (
     <Chart
@@ -240,7 +255,7 @@ export function ProgressSlots({
           : ""
       }
       facts={
-        fastest >= 0 && (
+        fastest !== null && (
           <Fact value={names(fastest)} label={labels.fastest} tone="faster" />
         )
       }
@@ -255,23 +270,19 @@ export function ProgressSlots({
           </li>
         ))}
       </ul>
-      {fastest >= 0 && (
+      {compared && (
         <Line
           tip={slotTip}
           points={points}
           domain={[0, slots.length]}
           shape="points"
-          ring={fastest}
-          ringLabel={best && best.mean !== null ? format(best.mean) : undefined}
-          {...(slowest >= 0 && slowest !== fastest
-            ? {
-                peak: slowest,
-                peakLabel:
-                  worst && worst.mean !== null ? format(worst.mean) : undefined,
-              }
+          {...(fastest !== null ? { ring: fastest, ringLabel: bestLabel } : {})}
+          {...(slowest !== lowest && worst !== null
+            ? { peak: slowest, peakLabel: format(worst) }
             : {})}
+          notes={notes}
           flat={1000}
-          least={best && best.mean !== null ? best.mean * 0.04 : 0}
+          least={(best ?? 0) * LEAST_SPREAD}
           ticks={[]}
           height={170}
           summary={said}
@@ -281,7 +292,7 @@ export function ProgressSlots({
         />
       )}
       <Bars
-        tip={fastest >= 0 ? undefined : slotTip}
+        tip={compared ? undefined : slotTip}
         bars={bars}
         ticks={ticks}
         height={64}
@@ -297,6 +308,7 @@ export function ProgressSlots({
 export function ProgressHours(
   props: Common & {
     slots: readonly ProgressSlot[];
+    fastest: number | null;
     format: (value: number) => string;
   },
 ) {
@@ -325,6 +337,7 @@ export function ProgressWeekdays({
   ...props
 }: Common & {
   slots: readonly ProgressSlot[];
+  fastest: number | null;
   format: (value: number) => string;
   locale: string;
 }) {
@@ -419,6 +432,7 @@ export function ProgressWarm({
         rule={0}
         ruleLabel={labels.median}
         flat={500}
+        least={warm.level * LEAST_SPREAD}
         ticks={ticks}
         height={240}
         summary={labels.said.warm(

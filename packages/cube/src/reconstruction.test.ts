@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cubeState } from "./cube";
+import { readScramble } from "./own-scramble";
 import {
   canonicalMove,
   caretAfter,
@@ -476,5 +477,31 @@ describe("CFOP boundaries per move", () => {
       to: 5,
       slots: ["FR", "FL"],
     });
+  });
+});
+
+it("Cyrillic letters that look like a move's are read as that move; other words are not", () => {
+  const typed = "М' U2 // М\nх R у' В2 Е\nR'ВU2";
+  const recon = parseReconstruction(typed, 3);
+  expect(recon.text).toBe(typed);
+  expect(recon.steps.map(({ move }) => move)).toEqual([
+    "M'",
+    "U2",
+    "x",
+    "R",
+    "y'",
+    "B2",
+    "E",
+    "R'",
+    "B",
+    "U2",
+  ]);
+  expect(recon.tokens.filter(({ kind }) => kind === "invalid")).toEqual([]);
+  expect(
+    parseReconstruction("Ф Вот Ра", 3).tokens.map(({ kind }) => kind),
+  ).toEqual(["invalid", "invalid", "invalid"]);
+  expect(readScramble("М' U2 х", 3)).toEqual({
+    scramble: "M' U2 x",
+    invalid: [],
   });
 });

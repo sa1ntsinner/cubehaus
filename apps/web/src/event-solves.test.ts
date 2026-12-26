@@ -177,6 +177,8 @@ test("drill solves are in no best and no barrier; the full solves around them fo
     expect(full.trend).toMatchObject({ value: 11_400, best: true });
     // The day counts all seven, its best among the full ones.
     expect(full.totals).toMatchObject([{ count: 7, best: 11_000 }]);
+    // The last of the five on the line is the session's seventh, as the list numbers it.
+    expect(full.trend?.end).toMatchObject({ index: 4, no: 7 });
     const window = await reader.solves(full.key, 4);
     expect(window?.unbroken).toBe(false);
     expect(

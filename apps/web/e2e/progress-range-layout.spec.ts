@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { choose } from "./helpers";
+import { choose, chooseDataFile, switchSession } from "./helpers";
 
 // The range of the trend on Progress, and a picked point's solves. Named to end in
 // `layout.spec.ts`, so WebKit runs it too (playwright.config.ts).
@@ -139,9 +139,45 @@ for (const width of [320, 360, 390])
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 });
-    await page.goto(
-      "/?state=progress-scopes&lang=ru&now=2026-11-22T12:00#/progress",
+    // Eight weeks of mornings and evenings, the evenings faster and Sundays too: a best
+    // hour and a best day are named only where the solves show them.
+    await page.goto("/?lang=ru#/settings/data");
+    const rows = await page.evaluate(() =>
+      Array.from({ length: 56 * 20 }, (_, i) => {
+        const evening = i % 20 >= 10;
+        const at = new Date(
+          2026,
+          8,
+          27 + Math.floor(i / 20),
+          evening ? 19 : 10,
+          i % 10,
+        );
+        const time =
+          13_000 +
+          ((i * 37) % 100) * 20 -
+          (evening ? 1000 : 0) -
+          (at.getDay() === 0 ? 1500 : 0);
+        return [[0, time], "R U", "", at.getTime() / 1000];
+      }),
     );
+    await chooseDataFile(page, {
+      name: "habits.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(
+        JSON.stringify({
+          session1: rows,
+          properties: {
+            sessionData: { 1: { name: "Habits", scrType: "333" } },
+          },
+        }),
+      ),
+    });
+    await expect(
+      page.locator('[data-part="data-result"][data-from="import"]'),
+    ).toBeVisible();
+    await page.goto("/?lang=ru#/");
+    await switchSession(page, "Habits");
+    await page.goto("/?lang=ru#/progress");
     const when = page.locator('button[data-action="progress-when"]');
     const fact = page.locator(
       '[data-part="progress-panel"][data-chosen] [data-fact]',

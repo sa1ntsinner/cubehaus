@@ -133,7 +133,8 @@ export function bindKeyboard(
     }
     if (!allowed) return;
     if (twoHand) {
-      if (!hand || heldCode !== null || getPhase() === "stopped") return;
+      // A time a cube or a Stackmat stopped has no key to lift: this press moves on from it.
+      if (!hand || heldCode !== null) return;
       key.preventDefault();
       if (!key.repeat && !(hands & hand) && !pair?.released) {
         showHands(hands | hand);
@@ -199,9 +200,13 @@ export function bindKeyboard(
       } else pair.released = true;
       return;
     }
-    if (heldCode === null || key.code !== heldCode) return;
+    if (heldCode === null) return;
+    // macOS never says that a key held with Cmd was let go: Cmd's own release is the last
+    // word on it, or the key that stopped the clock would hold the keyboard for good.
+    const command = key.code === "MetaLeft" || key.code === "MetaRight";
+    if (key.code !== heldCode && !command) return;
     heldCode = null;
-    key.preventDefault();
+    if (!command) key.preventDefault();
     dispatch({ type: "release", at: key.timeStamp });
   };
   const reset = () => {

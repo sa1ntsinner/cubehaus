@@ -1,12 +1,14 @@
 import { formatTime } from "@cubehaus/core";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { inPhoneApp, openPhoneSettings } from "../phone-app";
 import { Choice } from "../screens/Choice";
 import type { Settings } from "../settings";
 import { PHONE_APP_URL } from "../support-config";
 import { bluetoothReach } from "./bluetooth";
 import { connectHardware, disconnectHardware } from "./connect";
 import { type HardwareKind, linkState, watchLink } from "./link";
+import { rememberTimer } from "./nearby";
 import { hardwareWords, statusWord } from "./words";
 import "./hardware.css";
 import { Back } from "../screens/Back";
@@ -40,6 +42,7 @@ export function HardwareRows({
     link.kind === kind &&
     (link.status === "asking" ||
       link.status === "listening" ||
+      link.status === "returning" ||
       link.status === "connected");
   return (
     <>
@@ -178,7 +181,12 @@ function ConnectSheet({
       // Leaving before permission or pairing completes withdraws the request.
       // An established link, on the other hand, belongs to the timer.
       const current = linkState();
-      if (current.kind === kind && current.status === "asking")
+      if (
+        current.kind === kind &&
+        (current.status === "asking" ||
+          (kind === "bluetooth" && current.status === "listening") ||
+          (current.status === "returning" && current.device === null))
+      )
         disconnectHardware();
     };
   }, [kind]);
@@ -189,8 +197,8 @@ function ConnectSheet({
       : words.status.needsApp
     : link.kind !== kind
       ? words.status.off
-      : link.status === "listening" && kind === "bluetooth"
-        ? words.searching
+      : link.nearby
+        ? words.pick
         : statusWord(words, kind, link.status);
   const live = link.kind === kind && link.status !== "off";
   const failed =
@@ -198,10 +206,23 @@ function ConnectSheet({
     (link.status === "denied" ||
       link.status === "failed" ||
       link.status === "notChosen" ||
+      link.status === "notFound" ||
+      link.status === "radioOff" ||
       link.status === "noInput" ||
       link.status === "busy" ||
       link.status === "unsupported" ||
       link.status === "lost");
+
+  const connect = (another = false) => {
+    // Connect disappears during pairing. Keep keyboard focus inside
+    // this dialog so Escape cannot close Settings behind it.
+    modal.current?.querySelector<HTMLElement>("[data-back]")?.focus();
+    void connectHardware(kind, { deviceId, mac, another });
+  };
+  const connected = link.kind === kind && link.status === "connected";
+  // The iPhone asks once: after a refusal its own Settings are the only way.
+  const refused =
+    inPhoneApp() && link.kind === kind && link.status === "denied";
 
   return (
     <dialog
@@ -251,20 +272,53 @@ function ConnectSheet({
           data-status={blocked ? reach : live ? link.status : "off"}
         >
           {status}
-          {live && link.device ? ` · ${link.device}` : ""}
+          {live && !failed && link.device ? ` · ${link.device}` : ""}
         </p>
-        {kind === "bluetooth" && failed && (
-          <div data-part="hardware-microphone">
-            <label htmlFor="hardware-mac">{words.mac}</label>
-            <input
-              id="hardware-mac"
-              maxLength={17}
-              value={mac}
-              onChange={(event) => setMac(event.currentTarget.value)}
-            />
-          </div>
+        {link.kind === kind && link.nearby && (
+          <ul data-part="hardware-nearby">
+            {link.nearby.list.map((timer, index) => (
+              <li key={timer.id}>
+                <button
+                  type="button"
+                  data-look="plate"
+                  data-action="hardware-pick"
+                  onClick={() => link.nearby?.choose(timer.id)}
+                >
+                  {timer.name}
+                  {index === 0 && ` · ${words.nearest}`}
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
-        {link.kind === kind && link.status === "connected" && (
+        {/* A refusal or Bluetooth switched off is not the address's fault. */}
+        {kind === "bluetooth" &&
+          failed &&
+          link.status !== "denied" &&
+          link.status !== "radioOff" && (
+            <form
+              id="hardware-address"
+              data-part="hardware-microphone"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (macValid) connect();
+              }}
+            >
+              <label htmlFor="hardware-mac">{words.mac}</label>
+              <input
+                id="hardware-mac"
+                maxLength={17}
+                value={mac}
+                onChange={(event) => setMac(event.currentTarget.value)}
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                enterKeyHint="go"
+              />
+            </form>
+          )}
+        {connected && (
           <p data-part="hardware-test" role="status">
             {link.lastStop === null
               ? words.test
@@ -272,26 +326,51 @@ function ConnectSheet({
           </p>
         )}
         <nav>
+          {refused && (
+            <button
+              type="button"
+              data-action="phone-settings"
+              data-look="plate"
+              data-weight="primary"
+              onClick={() => void openPhoneSettings()}
+            >
+              {words.settings}
+            </button>
+          )}
           {!blocked && (!live || failed) && (
             <button
               type="button"
               data-action="hardware-start"
+              data-look="plate"
+              data-weight={refused ? undefined : "primary"}
               disabled={!macValid}
-              onClick={() => {
-                // Connect disappears during pairing. Keep keyboard focus inside
-                // this dialog so Escape cannot close Settings behind it.
-                modal.current
-                  ?.querySelector<HTMLElement>("[data-back]")
-                  ?.focus();
-                void connectHardware(kind, { deviceId, mac });
-              }}
+              onClick={() => connect()}
             >
               {words.connect}
             </button>
           )}
-          {link.kind === kind && link.status === "connected" && (
-            <button type="button" data-action="hardware-done" onClick={onClose}>
+          {connected && (
+            <button
+              type="button"
+              data-action="hardware-done"
+              data-look="plate"
+              onClick={onClose}
+            >
               {words.done}
+            </button>
+          )}
+          {/* A timer alone, or chosen before, connects by itself: the way to another. */}
+          {connected && reach === "app" && (
+            <button
+              type="button"
+              data-action="hardware-another"
+              data-look="plate"
+              onClick={() => {
+                rememberTimer(null);
+                connect(true);
+              }}
+            >
+              {words.another}
             </button>
           )}
         </nav>

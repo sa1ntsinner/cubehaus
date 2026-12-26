@@ -383,3 +383,29 @@ test("the button mode start key activates on the event timestamp in all phases",
   }
   expect(inputs).toEqual(Array(3).fill({ type: "activate", at: 123 }));
 });
+
+test("Mac: a stop by a key and Cmd together frees the keyboard, though the key's release never comes", () => {
+  const { inputs, emit, setPhase } = setup("running");
+  emit("keydown", { code: "KeyK", timeStamp: 10 });
+  setPhase("stopped");
+  emit("keydown", { code: "MetaRight", metaKey: true, timeStamp: 12 });
+  emit("keyup", { code: "MetaRight", timeStamp: 90 });
+  setPhase("idle");
+  emit("keydown", { code: "Space", timeStamp: 500 });
+  expect(inputs).toEqual([
+    { type: "press", at: 10 },
+    { type: "release", at: 90 },
+    { type: "press", at: 500 },
+  ]);
+});
+
+test("both keys start again after a stop no key made", () => {
+  const { inputs, emit } = setup("stopped", {
+    startMode: "two-hand",
+    handCodes: ["ControlLeft", "ControlRight"],
+    handle: () => false,
+  });
+  emit("keydown", { code: "ControlLeft", ctrlKey: true, timeStamp: 10 });
+  emit("keydown", { code: "ControlRight", ctrlKey: true, timeStamp: 20 });
+  expect(inputs).toEqual([{ type: "press", at: 20 }]);
+});

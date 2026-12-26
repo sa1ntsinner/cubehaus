@@ -42,7 +42,9 @@ import {
 } from "../drill-session";
 import { HINT_GAP } from "../gesture-hints";
 import { strayControl } from "../input/focus-intent";
+import { useAttemptScreen } from "../input/held-screen";
 import { learnGesture, nudge, takeHint } from "../input/hint-store";
+import { watchSleep } from "../input/slept";
 import { isTouchScreen } from "../input/touch-screen";
 import { DEFAULT_SWIPE, useSwipe } from "../input/use-swipe";
 import type { Action } from "../keys/engine";
@@ -309,6 +311,7 @@ export function Practice({
   const [saved, setSaved] = useState<Saved | null>(null);
   const [missed, setMissed] = useState(false);
   const counting = drill.phase === "running" || drill.phase === "recognising";
+  useAttemptScreen(counting || drill.phase === "holding");
   const [pictureScramble, setPictureScramble] = useState<{
     picture: Shown;
     text: string;
@@ -875,6 +878,14 @@ export function Practice({
       window.removeEventListener("blur", cancelHold);
     };
   }, [moveDrill, cancelHold]);
+
+  useEffect(
+    () =>
+      watchSleep((ms) =>
+        moveDrill(drillStep(drillNow.current, { type: "slept", ms })),
+      ),
+    [moveDrill],
+  );
 
   // The picture's first frame starts recognition. Keyed on the case shown only: a key
   // pressed before that frame must not cancel it.

@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { eventBests } from "./bests";
+import { shownAverage } from "./average";
+import { eventBests, sessionRolling } from "./bests";
 
 /** Solves as `[session, value]`, in the order they were made. */
 function bests(
@@ -70,4 +71,18 @@ test("Fewest Moves has a mean of three and Multi-Blind a single alone", () => {
     mo3: [2, 29],
   });
   expect(bests(of(1, 3, 2, 1), "multi")).toEqual({ single: [2, 1] });
+});
+
+test("an average better by digits nobody sees is no new best", () => {
+  const values = Float64Array.of(
+    ...[10_010, 10_000, 10_000, 9000, 12_000],
+    ...[10_000, 10_000, 10_000, 9000, 12_000],
+  );
+  const solves = { values, session: new Float64Array(10) };
+  const ao5 = eventBests(
+    solves,
+    "time",
+    sessionRolling(solves, (average) => shownAverage(average)),
+  ).find(({ name }) => name === "ao5");
+  expect(ao5?.records).toEqual([4]);
 });

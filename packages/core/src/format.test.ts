@@ -80,3 +80,10 @@ test("9f2 9f2+: a Multi-Blind solve is written as cubes and whole seconds", () =
     }),
   ).toBe("3/5 40:30");
 });
+
+test("an average that rounds up to ten minutes is written as ten minutes", () => {
+  expect(formatAverage(599996.67)).toBe("10:00");
+  expect(formatAverage(599999.6, { precision: 3 })).toBe("10:00");
+  expect(formatAverage(599994.9)).toBe("9:59.99");
+  expect(formatTime(599999)).toBe("9:59.99");
+});

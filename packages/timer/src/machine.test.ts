@@ -6,7 +6,10 @@ import {
   type TimerInput,
 } from "./index";
 
-type Step = [Exclude<TimerInput, { type: "deviceStop" }>["type"], number];
+type Step = [
+  Exclude<TimerInput, { type: "deviceStop" | "slept" }>["type"],
+  number,
+];
 function run(steps: Step[], holdMs = 300) {
   let result = { state: createTimerState(), effects: [] } as ReturnType<
     typeof reduceTimer
@@ -398,4 +401,66 @@ test("a quit stops a running clock as a press would, with the parts begun, and n
     reduceTimer(began, { type: "stop", at: 430 }, { ...config, minSolveMs: 60 })
       .effects,
   ).toEqual([{ type: "tooShort", timeMs: 30 }]);
+});
+
+test("a sleep in the middle of a solve counts: 7 s awake and 60 s asleep is 67.00", () => {
+  const config = { ...DEFAULT_TIMER_CONFIG, inspectionMs: null };
+  const running = run([
+    ["press", 0],
+    ["release", 400],
+  ]).state;
+  const woken = reduceTimer(running, { type: "slept", ms: 60_000 }, config);
+  expect(woken.effects).toEqual([]);
+  const stopped = reduceTimer(woken.state, { type: "press", at: 7400 }, config);
+  expect(stopped.effects).toMatchObject([
+    { type: "solve", timeMs: 67_000, startedAt: -59_600 },
+  ]);
+});
+test("a sleep belongs to the part of the solve it fell in", () => {
+  const config = {
+    ...DEFAULT_TIMER_CONFIG,
+    splitNames: ["Cross", "F2L", "LL"],
+  };
+  let state = createTimerState();
+  const send = (input: TimerInput) => {
+    const next = reduceTimer(state, input, config);
+    state = next.state;
+    return next.effects;
+  };
+  send({ type: "press", at: 0 });
+  send({ type: "release", at: 1000 });
+  send({ type: "press", at: 3000 });
+  send({ type: "slept", ms: 10_000 });
+  send({ type: "press", at: 7000 });
+  expect(send({ type: "press", at: 8000 })).toMatchObject([
+    {
+      timeMs: 17_000,
+      splits: [
+        { name: "Cross", durationMs: 2000 },
+        { name: "F2L", durationMs: 14_000 },
+        { name: "LL", durationMs: 1000 },
+      ],
+    },
+  ]);
+});
+test("a sleep uses up inspection and touches nothing at rest", () => {
+  const config = {
+    ...DEFAULT_TIMER_CONFIG,
+    holdMs: 0,
+    inspectionMs: 15_000,
+  };
+  const idle = createTimerState();
+  expect(reduceTimer(idle, { type: "slept", ms: 9000 }, config).state).toBe(
+    idle,
+  );
+  let state = idle;
+  for (const input of [
+    { type: "press", at: 0 },
+    { type: "release", at: 100 },
+    { type: "slept", ms: 16_000 },
+    { type: "press", at: 1100 },
+    { type: "release", at: 1200 },
+  ] satisfies TimerInput[])
+    state = reduceTimer(state, input, config).state;
+  expect(state).toMatchObject({ phase: "running", inspectionMs: 17_100 });
 });

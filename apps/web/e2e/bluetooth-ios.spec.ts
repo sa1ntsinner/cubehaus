@@ -84,7 +84,7 @@ test("leaving the Bluetooth chooser cancels the pending connection", async ({
   );
 });
 
-test("a dropped Bluetooth solve and its delayed stop are discarded, then one new time survives reload", async ({
+test("a dropped Bluetooth solve is said and not saved, the timer comes back by itself, then one new time survives reload", async ({
   page,
 }) => {
   await setup(page);
@@ -110,13 +110,18 @@ test("a dropped Bluetooth solve and its delayed stop are discarded, then one new
   }
   await leaveSettings();
   await start();
+  // Under 0.06 s there is no solve to lose.
+  await page.waitForTimeout(300);
   await page.evaluate(() => window.testRadio.drop());
   await expect(timer).toHaveAttribute("data-phase", "idle");
   await packet(GanState.Stopped, 5700);
   await expect(rows).toHaveCount(0);
-  await page.locator('[data-action="hardware-reconnect"]').click();
-  await page.locator('[data-action="hardware-start"]').click();
-  await leaveSettings();
+  // What became of it is said, with a way to keep it as it stood.
+  await expect(page.locator('[data-kind="undo-discard"]')).toContainText(
+    "Timer disconnected at",
+  );
+  // In reach again it connects by itself.
+  await expect(page.locator('[data-kind="hardware"]')).toHaveCount(0);
   await packet(GanState.Stopped, 5700);
   await expect(rows).toHaveCount(0);
   await start();

@@ -13,6 +13,7 @@ import { GanCapture } from "../hardware/gan-cube";
 import type { CubeReading } from "../hardware/smart-cube";
 import { REST_MS } from "../input/attempt";
 import { strayControl } from "../input/focus-intent";
+import { useAttemptScreen } from "../input/held-screen";
 import { ScreenKeys } from "../keys/KeyLines";
 import { closeLevel, levelHere, openLevel } from "../navigation";
 import { inPhoneApp } from "../phone-app";
@@ -372,6 +373,7 @@ export function Practice({
     }, []),
   );
   const solving = phase === "running" || hand.running !== undefined;
+  useAttemptScreen(solving || hand.clock.phase === "holding");
   const view = result
     ? "result"
     : reviewing

@@ -3,6 +3,7 @@ import {
   type ExternalEvent,
   type ExternalGuard,
 } from "@cubehaus/timer";
+import type { Nearby } from "./nearby";
 
 /**
  * The one connection to a timer outside the app. A transport (the microphone input for a
@@ -16,11 +17,17 @@ export type LinkStatus =
   | "listening"
   | "connected"
   | "lost"
+  /** The Bluetooth timer chosen is being connected, or one that dropped called back. */
+  | "returning"
   | "denied"
   | "unsupported"
   | "needsApp"
   /** The Bluetooth chooser closed with no timer picked (none found, or cancelled). */
   | "notChosen"
+  /** The phone app looked, and heard no timer. */
+  | "notFound"
+  /** Bluetooth is switched off on this phone. */
+  | "radioOff"
   /** No microphone input to listen on (none, or the chosen one is gone). */
   | "noInput"
   /** A microphone is there but cannot be opened (another app holds it, or it failed). */
@@ -46,6 +53,8 @@ export interface LinkState {
   } | null;
   /** The last result the timer reported, for the connect sheet's test. */
   lastStop: number | null;
+  /** Several timers answered: the names to choose from, nearest first. */
+  nearby: { list: readonly Nearby[]; choose: (id: string) => void } | null;
 }
 
 export interface Transport {
@@ -61,6 +70,7 @@ let state: LinkState = {
   health: null,
   audio: null,
   lastStop: null,
+  nearby: null,
 };
 let transport: Transport | null = null;
 let opening: AbortController | null = null;
@@ -143,6 +153,7 @@ export function startLink(
     health: null,
     audio: null,
     lastStop: null,
+    nearby: null,
   });
   return open(controller.signal).then(
     (opened) => {
@@ -155,10 +166,13 @@ export function startLink(
     },
     (error: unknown) => {
       if (controller.signal.aborted) return;
-      update({ status: failureStatus(kind, error) });
+      update({ status: failureStatus(kind, error), nearby: null });
     },
   );
 }
+
+/** The words of the phone app's own search that heard nothing. */
+export const NOT_HEARD = "No device found";
 
 /**
  * What a failed connection says. Chrome's Bluetooth chooser closed without a timer is a
@@ -171,8 +185,13 @@ export function failureStatus(kind: HardwareKind, error: unknown): LinkStatus {
   const message = error instanceof Error ? error.message : "";
   if (name === "NotAllowedError" || name === "SecurityError") return "denied";
   if (name === "NotSupportedError") return "unsupported";
+  if (kind === "bluetooth" && /turned off/i.test(message)) return "radioOff";
   if (name === "NotFoundError" && kind === "bluetooth")
-    return /adapter/i.test(message) ? "failed" : "notChosen";
+    return /adapter/i.test(message)
+      ? "failed"
+      : message === NOT_HEARD
+        ? "notFound"
+        : "notChosen";
   if (name === "NotFoundError" || name === "OverconstrainedError")
     return "noInput";
   if (
@@ -196,6 +215,7 @@ export function stopLink() {
       health: null,
       audio: null,
       lastStop: null,
+      nearby: null,
     });
   }
 }

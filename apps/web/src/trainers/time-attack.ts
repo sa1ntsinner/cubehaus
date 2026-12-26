@@ -1,3 +1,4 @@
+import { countedMs } from "@cubehaus/core";
 import type { TrainerAttempt } from "@cubehaus/storage";
 
 /**
@@ -144,10 +145,13 @@ export const runsOf = (
 ): AttackRun[] =>
   runs.filter((run) => run.pace === pace && run.order === order);
 
+/** Runs are ranked as they are read: two that show the same time are equal. */
+const read = (run: AttackRun) => countedMs(run.ms);
+
 /** The fastest of `runs` (the first of equals); null with none. */
 export function bestOf(runs: readonly AttackRun[]): AttackRun | null {
   let best: AttackRun | null = null;
-  for (const run of runs) if (!best || run.ms < best.ms) best = run;
+  for (const run of runs) if (!best || read(run) < read(best)) best = run;
   return best;
 }
 
@@ -159,7 +163,7 @@ export function isRecord(runs: readonly AttackRun[], run: AttackRun): boolean {
   const earlier = runsOf(runs, run.pace, run.order).filter(
     (each) => each.id !== run.id && each.at <= run.at,
   );
-  return earlier.length > 0 && earlier.every((each) => run.ms < each.ms);
+  return earlier.length > 0 && earlier.every((each) => read(run) < read(each));
 }
 
 /** The newest `count` runs of a pace and order, newest first, the fastest of all marked. */

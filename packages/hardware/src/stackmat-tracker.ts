@@ -70,6 +70,13 @@ export class StackmatTracker {
     return this.silence(at);
   }
 
+  /** Nothing comes in at all, and no time by which to measure for how long. */
+  lost(at: number): ExternalEvent[] {
+    if (this.silent) return [];
+    this.lastAt = -Infinity;
+    return this.silence(at);
+  }
+
   private silence(at: number): ExternalEvent[] {
     if (this.silent || at - this.lastAt < SILENCE_MS) return [];
     this.silent = true;

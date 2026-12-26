@@ -16,6 +16,7 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "feedbackPolicy", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "haptic", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "keepAwake", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "timing", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "appearance", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "reducedTransparency", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
@@ -131,6 +132,17 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
         let on = call.getBool("on") ?? false
         DispatchQueue.main.async {
             UIApplication.shared.isIdleTimerDisabled = on
+            call.resolve()
+        }
+    }
+
+    /// An attempt is under way, or over (`setTiming`).
+    @objc func timing(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false
+        DispatchQueue.main.async {
+            if let controller = self.bridge?.viewController as? CubehausViewController {
+                controller.setTiming(on)
+            }
             call.resolve()
         }
     }
@@ -256,6 +268,8 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
     /// history, write the copy and sync what waits before the app is suspended. It ends
     /// when the page says it is settled, or when iOS runs out of patience. Main thread only.
     private var leaving = UIBackgroundTaskIdentifier.invalid
+    /// The page keeps a copy of the history, and says when it is settled.
+    private var keepsCopy = false
 
     override public func load() {
         Self.live = self
@@ -283,7 +297,7 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc private func didEnterBackground() {
         patternID = UUID()
-        guard leaving == .invalid else { return }
+        guard keepsCopy, leaving == .invalid else { return }
         leaving = UIApplication.shared.beginBackgroundTask(withName: "cubehaus leaving") { [weak self] in
             self?.endLeaving()
         }
@@ -318,9 +332,11 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// The page has done what it does on leaving: the app may be suspended.
+    /// The page has done what it does on leaving: the app may be suspended. It says so
+    /// once at its start too: a page that keeps no copy asks for no time in the background.
     @objc func copySettled(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
+            self.keepsCopy = true
             self.endLeaving()
             call.resolve()
         }
@@ -533,7 +549,7 @@ extension UIColor {
 /// marker lives outside Documents and does not migrate with a device backup.
 enum HistoryCopy {
     private static let lock = NSLock()
-    private enum Failure: Error { case invalid, full, verification }
+    private enum Failure: Error { case invalid, verification }
     private static func slots(_ live: URL) -> [URL] {
         (1...3).map {
             live.deletingLastPathComponent().appendingPathComponent("cubehaus-recovery-\($0).json")
@@ -556,22 +572,36 @@ enum HistoryCopy {
         catch CocoaError.fileReadNoSuchFile { return nil }
     }
 
-    // Never evict an unresolved recovery file. A retry after interruption
-    // reuses the same bytes. New files are published only after verification.
+    // A retry after interruption reuses the same bytes. New files are published only
+    // after verification. The slots hold the copies in the order they were made (by place,
+    // not by file date, which would need a reason in the privacy manifest). With all taken
+    // the oldest gives way, but never the fullest: after a phone is restored that one may
+    // be the whole history.
     private static func protect(_ old: Data, live: URL) throws {
-        var free: URL?
-        for slot in slots(live) {
-            if let data = try read(slot) {
-                if data == old { return }
-            } else if free == nil { free = slot }
+        let all = slots(live)
+        var kept: [(slot: URL, size: Int)] = []
+        for slot in all {
+            guard let data = try read(slot) else { continue }
+            if data == old { return }
+            kept.append((slot, data.count))
         }
-        guard let free else { throw Failure.full }
-        let temp = free.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString)")
+        let temp = live.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: temp) }
         try old.write(to: temp, options: .withoutOverwriting)
         guard try read(temp) == old else { throw Failure.verification }
-        try FileManager.default.moveItem(at: temp, to: free)
-        guard try read(free) == old else { throw Failure.verification }
+        if kept.count == all.count {
+            let fullest = kept.map(\.size).max() ?? 0
+            let given = kept.firstIndex { $0.size < fullest } ?? 0
+            try FileManager.default.removeItem(at: kept[given].slot)
+            kept.remove(at: given)
+        }
+        // A copy deleted in Files leaves a gap: the later ones move up, and stay in order.
+        for (place, copy) in kept.enumerated() where copy.slot != all[place] {
+            try FileManager.default.moveItem(at: copy.slot, to: all[place])
+        }
+        let target = all[kept.count]
+        try FileManager.default.moveItem(at: temp, to: target)
+        guard try read(target) == old else { throw Failure.verification }
     }
 
     static func save(_ data: Data, to live: URL, marker: URL) throws {

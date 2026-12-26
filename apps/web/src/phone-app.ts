@@ -40,6 +40,8 @@ interface CubehausPlugin {
     options: { enabled: boolean } | { cancelPattern: true },
   ): Promise<void>;
   keepAwake(options: { on: boolean }): Promise<void>;
+  /** An attempt is under way: the edges' own gestures wait for a second swipe. */
+  timing(options: { on: boolean }): Promise<void>;
   appearance(options: { ground: string }): Promise<void>;
   reducedTransparency(options: Record<string, never>): Promise<{ on: boolean }>;
   /** `completed`: the sheet sent the file somewhere; false when it was closed. */
@@ -159,6 +161,35 @@ const nativeWakeLock: NonNullable<WakeLockHost["wakeLock"]> = {
     };
   },
 };
+
+/** The finger that stopped the clock may still slide after it: this long it is held. */
+const EDGES_MS = 1000;
+let edgeHolds = 0;
+/**
+ * While something is timed, a palm that slides up from the foot of an iPhone does not leave
+ * the app at once: iOS shows its line and waits for a second swipe. Returns what ends it.
+ */
+export function holdEdges(): () => void {
+  if (!inPhoneApp()) return () => {};
+  const tell = (on: boolean) =>
+    // An app from before has no such call, and goes on without it.
+    void callNative("timing", { on }).catch(() => {});
+  if (++edgeHolds === 1) tell(true);
+  let ended = false;
+  return () => {
+    if (ended) return;
+    ended = true;
+    setTimeout(() => {
+      if (--edgeHolds === 0) tell(false);
+    }, EDGES_MS);
+  };
+}
+
+/** The app's own page in the iPhone's Settings, where a refused permission is given back. */
+export async function openPhoneSettings(): Promise<void> {
+  const { BleClient } = await import("@capacitor-community/bluetooth-le");
+  await BleClient.openAppSettings().catch(() => {});
+}
 
 /** Where a screen wake lock comes from: the native idle timer in the app. */
 export function wakeLockHost(): WakeLockHost {

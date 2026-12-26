@@ -15,6 +15,7 @@ import {
 } from "react";
 import { browserLanguage } from "../browser-language";
 import { onTimeRow } from "../input/ground";
+import { watchSleep } from "../input/slept";
 import { bindTouch } from "../input/touch";
 import { DEFAULT_SWIPE, useSwipe } from "../input/use-swipe";
 import { inPhoneApp, wakeLockHost } from "../phone-app";
@@ -316,7 +317,11 @@ function ConnectedPad({
         dispatchRef.current({ type: "hidden", at: event.timeStamp });
     };
     document.addEventListener("visibilitychange", visibility);
+    const awake = watchSleep((ms) =>
+      dispatchRef.current({ type: "slept", ms }),
+    );
     return () => {
+      awake();
       unbind();
       document.removeEventListener("visibilitychange", visibility);
     };

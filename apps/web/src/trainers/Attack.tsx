@@ -24,17 +24,17 @@ import {
 } from "react";
 import { readAlgChoices } from "../db/alg-choices";
 import { haptic } from "../feel/haptics";
+import { useAttemptScreen } from "../input/held-screen";
 import { bindKeyboard } from "../input/keyboard";
+import { watchSleep } from "../input/slept";
 import { bindTouch } from "../input/touch";
 import { isTouchPhone } from "../input/touch-screen";
 import { keysFor } from "../keys/keymap";
-import { wakeLockHost } from "../phone-app";
 import { formatRunning } from "../running";
 import { CaseDiagram } from "../scramble/TrainingDiagrams";
 import { Segmented } from "../screens/Segmented";
 import { Switch } from "../screens/Switch";
 import { type AlgChoices, myAlg } from "../train-state";
-import { keepAwake } from "../wake-lock";
 import { practiceSet } from "./algorithms";
 import { Foot, StartPlate, usePhone, useSideways } from "./Round";
 import { SetupRow } from "./Setup";
@@ -312,7 +312,11 @@ export function Attack({
       latest.current.dispatch({ type: "hidden", at: event.timeStamp });
     };
     document.addEventListener("visibilitychange", hidden);
+    const awake = watchSleep((ms) =>
+      latest.current.dispatch({ type: "slept", ms }),
+    );
     return () => {
+      awake();
       unbindKeyboard();
       unbindTouch();
       window.removeEventListener("keydown", takeEscape, true);
@@ -338,13 +342,8 @@ export function Attack({
     return () => cancelAnimationFrame(frame);
   }, [phase]);
 
-  // The screen stays on through a run, unless the app's own setting keeps it on.
-  const awake = view.settings.awake;
   const attempt = phase !== "idle" && phase !== "stopped";
-  useEffect(() => {
-    if (!attempt || awake) return;
-    return keepAwake(wakeLockHost(), document);
-  }, [attempt, awake]);
+  useAttemptScreen(attempt);
 
   const phone = usePhone();
   // On its side too: a hold that starts it is seen nowhere.

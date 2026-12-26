@@ -24,18 +24,21 @@ export function HardwareLine({
     ? words.status.off
     : link.status === "lost"
       ? words.lost
-      : link.status === "listening" && input === "bluetooth"
-        ? words.searching
-        : statusWord(words, input, link.status);
+      : statusWord(words, input, link.status);
   return (
     <p data-part="notice" data-kind="hardware" role="status">
       {words.title[input]}: {status}
-      {(!mine || (link.status !== "listening" && link.status !== "asking")) && (
+      {(!mine ||
+        (link.status !== "listening" &&
+          link.status !== "asking" &&
+          link.status !== "returning")) && (
         <>
           {" "}
           <a
             href="#/settings/timer/connect"
             data-action="hardware-reconnect"
+            data-look="plate"
+            data-size="compact"
             data-no-timer
           >
             {words.connect}

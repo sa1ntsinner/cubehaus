@@ -43,6 +43,9 @@ function formatDuration(
   // On the decimal value, so an average of exactly x.xx5 rounds up whatever its binary
   // neighbour is.
   const units = round(Number((ms / (1000 / unitsPerSecond)).toPrecision(12)));
+  // An average that rounds up to ten minutes is written as one: whole seconds.
+  if (precision > 0 && units >= 600 * unitsPerSecond)
+    return formatDuration(600000, options, round);
   const seconds = Math.floor(units / unitsPerSecond);
   const fraction =
     precision === 0

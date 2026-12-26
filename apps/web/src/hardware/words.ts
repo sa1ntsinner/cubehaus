@@ -1,7 +1,8 @@
+import { inPhoneApp } from "../phone-app";
 import { plural } from "../text";
 import type { HardwareKind, LinkHealth, LinkStatus } from "./link";
 
-export function hardwareWords(language: "en" | "ru") {
+export function hardwareWords(language: "en" | "ru", app = inPhoneApp()) {
   return language === "ru"
     ? {
         input: "Устройство",
@@ -28,16 +29,29 @@ export function hardwareWords(language: "en" | "ru") {
           listening: "Сигнала пока нет…",
           connected: "Подключено",
           lost: "Сигнал пропал",
-          denied: "Нет доступа. Разрешите его в настройках",
-          unsupported: "Этот браузер не работает с этим устройством.",
+          returning: "Подключение…",
+          denied: app
+            ? "Нет доступа. Разрешите его для cubehaus в Настройках iPhone"
+            : "Нет доступа. Разрешите его в настройках браузера",
+          unsupported: app
+            ? "Это устройство здесь не работает."
+            : "Этот браузер не работает с этим устройством.",
           needsApp:
             "На iPhone и iPad Bluetooth-таймеру нужно приложение cubehaus.",
           notChosen: "Таймер не выбран. Попробуйте ещё раз",
+          notFound: "Таймер не найден. Включите его и держите рядом",
+          radioOff: "Bluetooth выключен. Включите его и попробуйте ещё раз",
           noInput: "Микрофон не найден. Подключите кабель",
           busy: "Микрофон занят другой программой или не работает",
           failed: "Не удалось подключить. Попробуйте ещё раз",
         } satisfies Record<LinkStatus, string>,
-        noMicrophoneApi: "Этот браузер не даёт доступа к микрофону.",
+        noMicrophoneApi: app
+          ? "Микрофон здесь недоступен."
+          : "Этот браузер не даёт доступа к микрофону.",
+        settings: "Открыть Настройки",
+        pick: "Какой таймер ваш?",
+        nearest: "ближайший",
+        another: "Другой таймер",
         searching: "Поиск таймера…",
         health: (
           packets: number,
@@ -99,16 +113,29 @@ export function hardwareWords(language: "en" | "ru") {
           listening: "No signal yet…",
           connected: "Connected",
           lost: "Signal lost",
-          denied: "No access. Allow it in settings",
-          unsupported: "This browser cannot use this device.",
+          returning: "Connecting…",
+          denied: app
+            ? "No access. Allow it for cubehaus in the iPhone’s Settings"
+            : "No access. Allow it in the browser’s settings",
+          unsupported: app
+            ? "This device does not work here."
+            : "This browser cannot use this device.",
           needsApp:
             "On iPhone and iPad a Bluetooth timer needs the cubehaus app.",
           notChosen: "No timer chosen. Try again",
+          notFound: "Timer not found. Switch it on and keep it close",
+          radioOff: "Bluetooth is off. Switch it on and try again",
           noInput: "No microphone found. Plug in the cable",
           busy: "The microphone is in use by another app or not working",
           failed: "Could not connect. Try again",
         } satisfies Record<LinkStatus, string>,
-        noMicrophoneApi: "This browser gives no access to a microphone.",
+        noMicrophoneApi: app
+          ? "There is no microphone to use here."
+          : "This browser gives no access to a microphone.",
+        settings: "Open Settings",
+        pick: "Which timer is yours?",
+        nearest: "nearest",
+        another: "Another timer",
         searching: "Looking for the timer…",
         health: (
           packets: number,
@@ -154,8 +181,10 @@ export function statusWord(
   kind: HardwareKind,
   status: LinkStatus,
 ): string {
-  return kind === "stackmat" && status === "unsupported"
-    ? words.noMicrophoneApi
-    : words.status[status];
+  if (kind === "stackmat" && status === "unsupported")
+    return words.noMicrophoneApi;
+  // A Bluetooth timer is looked for; a cable is listened to.
+  if (kind === "bluetooth" && status === "listening") return words.searching;
+  return words.status[status];
 }
 export type { HardwareKind };

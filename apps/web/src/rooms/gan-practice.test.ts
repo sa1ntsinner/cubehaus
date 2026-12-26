@@ -56,6 +56,13 @@ test("each failure has its own name", () => {
     "model",
   );
   expect(whyFailed(error("Error", "3×3 required"), false)).toBe("model");
+  // The app's own list of cubes closed, and Bluetooth switched off, are no fault of a cube.
+  expect(whyFailed(error("Error", "requestDevice cancelled."), false)).toBe(
+    "dismissed",
+  );
+  expect(
+    whyFailed(error("InvalidStateError", "Bluetooth is turned off"), false),
+  ).toBe("radio");
 });
 
 test("a number takes its form of the word", () => {

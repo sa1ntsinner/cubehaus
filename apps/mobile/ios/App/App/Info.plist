@@ -5,7 +5,7 @@
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Connect your timer or smart cube to record solves.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Take a photo for your profile.</string>
+	<string>Take a photo for your profile or a theme.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Read your wired speedcubing timer through the microphone input.</string>
   <key>CAPACITOR_DEBUG</key>

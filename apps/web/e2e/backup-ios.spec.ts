@@ -112,6 +112,8 @@ test("iOS restores 100 protected solves alongside a new solve exactly once", asy
   const id = await local.getAttribute("data-solve-id");
   expect(id).toBeTruthy();
   await page.evaluate(() => {
+    // Said at the start too, that a copy is kept here: what counts is the one on leaving.
+    sessionStorage.removeItem("settled");
     Object.defineProperty(document, "visibilityState", {
       configurable: true,
       value: "hidden",

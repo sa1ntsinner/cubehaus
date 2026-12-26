@@ -37,7 +37,7 @@ import { inspectionStates, namedStates, progressHistories } from "./states";
 import { seedWeak } from "./weak-seed";
 
 export interface TimerSeed {
-  steps: readonly TimerInput[];
+  steps: readonly Exclude<TimerInput, { type: "slept" }>[];
   elapsedMs: number;
 }
 
@@ -223,7 +223,7 @@ function timerFor(
       const elapsedMs =
         final ?? stoppedTimes[state] ?? (state === "running" ? 8_437 : 42);
       const inspection = stoppedInspection(state);
-      const steps: TimerInput[] = [];
+      const steps: Exclude<TimerInput, { type: "slept" }>[] = [];
       if (inspection !== null) {
         const begins = -elapsedMs - inspection;
         steps.push(

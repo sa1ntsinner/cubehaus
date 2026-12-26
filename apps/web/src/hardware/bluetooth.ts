@@ -21,7 +21,7 @@ import {
 } from "@cubehaus/hardware";
 import { inPhoneApp } from "../phone-app";
 import { advertAddress, prefixes, type ScanKind } from "./ble-scan";
-import { emit, logPacket, type Transport, update } from "./link";
+import { emit, linkState, logPacket, type Transport, update } from "./link";
 import { nativeBluetooth } from "./native-bluetooth";
 
 /**
@@ -221,28 +221,82 @@ export async function webDevice(
     disconnect() {
       closed = true;
       listeners.abort();
-      if (gatt.connected) gatt.disconnect();
+      // Not only when it is up: a connection still being called back would come up later
+      // and end the next one.
+      gatt.disconnect();
     },
   };
 }
 
-/** Starts the driver the device's name calls for. */
+/** How long a timer that dropped is called back before it is given up, as a cube is. */
+const CALL_BACK_MS = 20_000;
+
+/**
+ * Starts the driver the device's name calls for. A second of bad radio is no reason to go
+ * through Settings again between two solves: a timer that drops is called back by itself.
+ */
 export async function runDriver(
   device: BleDevice,
   signal: AbortSignal,
   macOverride?: string,
 ): Promise<void> {
   signal.throwIfAborted();
-  update({ device: device.name || null });
-  let disconnected = false;
+  update({ device: device.name || null, nearby: null });
+  /** The connection now up; what an earlier one still says is not listened to. */
+  let line = 0;
+  let up = false;
+  const subscribe = async () => {
+    const mine = line;
+    await drive(
+      device,
+      () => !signal.aborted && line === mine,
+      signal,
+      macOverride,
+    );
+    if (line !== mine) throw new Error("Disconnected");
+    up = true;
+  };
   device.onDisconnect(() => {
-    disconnected = true;
-    if (!signal.aborted) {
-      emit({ type: "disconnected", at: performance.now() });
-      update({ status: "lost" });
-    }
+    line++;
+    if (signal.aborted) return;
+    emit({ type: "disconnected", at: performance.now() });
+    if (up && device.reopen) {
+      up = false;
+      void callBack();
+    } else if (linkState().status !== "returning") update({ status: "lost" });
   });
-  const active = () => !signal.aborted && !disconnected;
+  async function callBack() {
+    update({ status: "returning" });
+    let over = false;
+    const giveUp = setTimeout(() => {
+      over = true;
+      if (signal.aborted) return;
+      line++;
+      device.disconnect();
+      update({ status: "lost" });
+    }, CALL_BACK_MS);
+    while (!over && !signal.aborted) {
+      try {
+        await device.reopen?.();
+        if (over || signal.aborted) break;
+        await subscribe();
+        break;
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+    }
+    clearTimeout(giveUp);
+  }
+  await subscribe();
+}
+
+/** One connection: subscribes, greets the timer and hands on what it says. */
+async function drive(
+  device: BleDevice,
+  active: () => boolean,
+  signal: AbortSignal,
+  macOverride?: string,
+): Promise<void> {
   if (device.name.startsWith("QY-")) {
     const mac =
       macOverride ||
@@ -292,7 +346,6 @@ export async function runDriver(
               if (active()) {
                 emit({ type: "disconnected", at: performance.now() });
                 update({ status: "lost" });
-                disconnected = true;
                 device.disconnect();
               }
             });
@@ -322,6 +375,7 @@ export async function runDriver(
 export async function openBluetooth(
   signal: AbortSignal,
   mac?: string,
+  another = false,
 ): Promise<Transport> {
   const reach = bluetoothReach();
   if (reach === "needsApp" || reach === "unsupported")
@@ -329,7 +383,24 @@ export async function openBluetooth(
       name: "NotSupportedError",
     });
   const device =
-    reach === "app" ? await nativeBluetooth(signal) : await webDevice(signal);
+    reach === "app"
+      ? await nativeBluetooth(signal, "timer", {
+          begun: () => update({ status: "listening" }),
+          another,
+          ask: (list, choose) => {
+            if (signal.aborted) return;
+            update({
+              nearby: {
+                list,
+                choose(id) {
+                  update({ nearby: null, status: "returning" });
+                  choose(id);
+                },
+              },
+            });
+          },
+        })
+      : await webDevice(signal);
   const disconnect = () => device.disconnect();
   signal.addEventListener("abort", disconnect, { once: true });
   try {

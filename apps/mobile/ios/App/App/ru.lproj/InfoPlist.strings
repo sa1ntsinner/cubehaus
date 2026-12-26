@@ -1,4 +1,4 @@
 /* Russian permission prompts. English is in Info.plist, the development language. */
 "NSBluetoothAlwaysUsageDescription" = "Подключение таймера или смарт-куба для записи сборок.";
 "NSMicrophoneUsageDescription" = "Проводной таймер подключается через вход микрофона.";
-"NSCameraUsageDescription" = "Снимок для фото профиля.";
+"NSCameraUsageDescription" = "Снимок для профиля или темы.";

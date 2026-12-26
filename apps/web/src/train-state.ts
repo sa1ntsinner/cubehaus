@@ -64,6 +64,8 @@ export type Drill = {
 
 export type DrillEvent =
   | { type: "cancel" }
+  /** The device slept while the clock ran (input/slept.ts): it ran on all the same. */
+  | { type: "slept"; ms: number }
   /** The start plate of a phone, let go: `down` is when the finger landed on it. */
   | { type: "start"; down: number; at: number }
   | { type: "shown"; at: number }
@@ -100,6 +102,17 @@ export function drillStep(state: Drill, event: DrillEvent): Drill {
             firstDownAt: null,
             measured: false,
           }
+        : state;
+    case "slept":
+      if (state.phase === "running" && state.recognisedAt !== null)
+        // What was recognised before the sleep keeps its time.
+        return {
+          ...state,
+          startAt: (state.startAt as number) - event.ms,
+          recognisedAt: state.recognisedAt - event.ms,
+        };
+      return state.phase === "running" || state.phase === "recognising"
+        ? { ...state, startAt: (state.startAt as number) - event.ms }
         : state;
     case "start":
       if (state.phase !== "shown" || (state.split && state.picture))

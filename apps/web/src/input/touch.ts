@@ -242,12 +242,17 @@ export function bindTouch(
     // must never start a solve. Only a finger or a pen with its main button.
     if (pointer.button !== 0) return;
     // A new primary pointer of the same type recovers a lost release.
+    const lostEnd = pointer.isPrimary && pointerId !== null;
     if (pointer.isPrimary) pointerId = null;
     if (!running && (pointerId !== null || (!onCancel && control))) return;
     pointerId = pointer.pointerId;
     pointerType = pointer.pointerType;
     // The button keeps its own press (its shrink); it takes no scroll or callout anyway.
     if (!onCancel) pointer.preventDefault();
+    // The finger that stopped the clock lifted unheard: its time is let go of first, or
+    // this press would only do that and start nothing.
+    if (lostEnd && getPhase() === "stopped")
+      dispatch({ type: "release", at: pointer.timeStamp });
     const phase = getPhase();
     if (running) quietUntil = pointer.timeStamp + SECOND_HAND_MS;
     // Inspection has no swipes: a thumb that lands sliding there is still arming.

@@ -59,7 +59,7 @@ function controller() {
   });
   const send = (
     source: "keyboard" | "touch",
-    type: Exclude<TimerInput, { type: "deviceStop" }>["type"],
+    type: Exclude<TimerInput, { type: "deviceStop" | "slept" }>["type"],
     at: number,
   ) => timer.dispatch({ type, at }, source);
   return { timer, solves, starts, send };
@@ -138,7 +138,7 @@ function officialAttempt({
     effects,
     noise,
     send: (
-      type: Exclude<TimerInput, { type: "deviceStop" }>["type"],
+      type: Exclude<TimerInput, { type: "deviceStop" | "slept" }>["type"],
       at: number,
     ) => timer.dispatch({ type, at }, "keyboard"),
     replace: () => {
@@ -297,4 +297,54 @@ test("the owner of a running solve decides which hardware events may finish it",
   expect(timer.state.phase).toBe("running");
   timer.dispatch({ type: "press", at: 3300 }, "touch");
   expect(solves[1]?.timeMs).toBe(1200);
+});
+
+test("the first press after a Stackmat's stop starts the next hold", () => {
+  const { timer } = controller();
+  timer.dispatch({ type: "deviceStart", at: 0 }, "stackmat");
+  timer.dispatch({ type: "deviceStop", at: 9000, timeMs: 8990 }, "stackmat");
+  expect(timer.state.phase).toBe("stopped");
+  timer.dispatch({ type: "press", at: 12_000 }, "keyboard");
+  expect(timer.state.phase).toBe("holding");
+});
+
+test("a solve cut off by a lost Stackmat is handed on as it stood, and said to be cut off", () => {
+  const cut: [number, boolean, boolean][] = [];
+  const timer = createTimerController({
+    clock: () => ({ wall: 1_700_000_000_000, perf: 6000 }),
+    scramble: () => "R U",
+    session: () => ({ id: "session", event: "333" }),
+    onChange: () => {},
+    onSolve: () => {},
+    onDiscarded: (solve, lost) => cut.push([solve.timeMs, solve.dnf, lost]),
+  });
+  timer.dispatch({ type: "deviceStart", at: 0 }, "stackmat");
+  timer.dispatch({ type: "deviceReset", at: 5230, lost: true }, "stackmat");
+  timer.dispatch({ type: "deviceStart", at: 6000 }, "stackmat");
+  timer.dispatch({ type: "cancel", at: 7000 });
+  expect(cut).toEqual([
+    // Its end is not known: it must never be a best.
+    [5230, true, true],
+    [1000, false, false],
+  ]);
+});
+
+test("7 s awake and a minute asleep is 67.00, dated by its true start", () => {
+  const solves: Solve[] = [];
+  const timer = createTimerController({
+    clock: () => ({ wall: 1_700_000_067_000, perf: 7000 }),
+    scramble: () => "R U",
+    session: () => ({ id: "session", event: "333" }),
+    onChange: () => {},
+    onSolve: (solve) => solves.push(solve),
+  });
+  timer.dispatch({ type: "press", at: -400 }, "touch");
+  timer.dispatch({ type: "release", at: 0 }, "touch");
+  timer.dispatch({ type: "hidden", at: 1000 });
+  timer.dispatch({ type: "slept", ms: 60_000 });
+  timer.dispatch({ type: "press", at: 7000 }, "touch");
+  expect(solves[0]).toMatchObject({
+    timeMs: 67_000,
+    startedAt: 1_700_000_000_000,
+  });
 });

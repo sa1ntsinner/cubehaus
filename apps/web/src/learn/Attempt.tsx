@@ -13,6 +13,8 @@ import {
   secondPress,
 } from "../input/double-press";
 import { strayControl } from "../input/focus-intent";
+import { useAttemptScreen } from "../input/held-screen";
+import { watchSleep } from "../input/slept";
 import { DrillDigits } from "../screens/DrillDigits";
 import type { Settings } from "../settings";
 import { type Drill, drillStep, showCase } from "../train-state";
@@ -140,6 +142,7 @@ export function useAttempt({
     },
     [put],
   );
+  useEffect(() => watchSleep((ms) => step({ type: "slept", ms })), [step]);
   const leave = useCallback(
     () => put({ act: "see", drill: showCase(false) }),
     [put],
@@ -176,6 +179,7 @@ export function useAttempt({
   const { act, drill } = now;
   const running = act === "try" && drill.phase === "running";
   const stopped = act === "try" && drill.phase === "stopped";
+  useAttemptScreen(running);
 
   // Anything stops the clock, and what it lands on is not pressed.
   useLayoutEffect(() => {

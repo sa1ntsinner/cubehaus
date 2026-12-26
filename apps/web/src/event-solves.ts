@@ -5,6 +5,7 @@ import {
   type SessionAverages,
   sessionRolling,
   sessionWindow,
+  shownAverage,
 } from "@cubehaus/stats";
 import type { ProgressSeries, Store } from "@cubehaus/storage";
 
@@ -72,7 +73,12 @@ function pickSolves(
   const session = pick(read.session ?? none());
   return {
     values,
-    averages: sessionRolling({ values, session }),
+    averages: sessionRolling(
+      { values, session },
+      eventInfo(event).kind === "time"
+        ? (average) => shownAverage(average, precision)
+        : undefined,
+    ),
     startedAt: pick(read.startedAt),
     session,
     sessionIds: read.sessionIds ?? {},

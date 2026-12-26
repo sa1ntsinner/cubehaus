@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- A solve that runs while the phone is locked keeps its whole time. The phone's clock stood still while it slept, so the time came out too short and could pass for a best. The same goes for a competition, rooms, the drills, the cross and the Fewest Moves hour.
+- The screen stays on during a solve, inspection, a drill, the cross and a room, also with Keep the screen on switched off: that setting is for a screen at rest.
+- On the iPhone a hand sliding up from the foot of the screen no longer leaves the app in the middle of a solve: it takes a second swipe.
+- Connecting a smart cube no longer cuts off a Bluetooth timer without a word, nor the other way round.
+- With several Bluetooth timers near, the iPhone app asks which one is yours, nearest first, and remembers it. It says at once when Bluetooth is off, and that it is looking for the timer while it is.
+- A Bluetooth timer that drops out for a moment comes back by itself.
+- When a Stackmat or a Bluetooth timer drops out in the middle of a solve, the timer says at what time, with Undo to keep the solve, as a DNF because nobody knows how it ended. It used to vanish.
+- A Stackmat connects after the metronome and keeps its signal with the inspection calls on. A busy page no longer loses its solve, and a phone call that takes the sound away is said.
+- A refused microphone or Bluetooth has a button that opens cubehaus in the iPhone's Settings.
+- The list of GiiKER cubes on the iPhone speaks your language, and Cancel there no longer blames the cube.
+- The copy of your solves in the iPhone's Files goes on after three kept copies: the oldest gives way, never the fullest.
+- With a smart cube the calls at 8 and 12 seconds are heard from the first inspection on, and they come back after a phone call.
+- On a Mac, Space starts the timer again after a stop by a key and Cmd together. With both keys as the start, they start again after a cube or a Stackmat stopped the clock.
+- An average is a new best only when it reads better: digits nobody sees no longer count. An average just under ten minutes reads 10:00, not 10:00.00, and among repeats at three decimals the fastest is marked.
 - The computer app shows your solves again. Since 1.0.3 it opened with an empty history and kept new solves aside; nothing was lost, and they all come back with this version. The app could not update itself while this lasted, so this version has to be downloaded once by hand.
 - This is the last version of the computer app. The website cubehaus.app and the phone apps go on: save a backup in the computer app, then open it at cubehaus.app in Settings › Data.
 - A window or a screen that could not open because the network was gone opens on the next try, without loading the page again.

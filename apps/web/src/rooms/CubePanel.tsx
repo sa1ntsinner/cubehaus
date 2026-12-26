@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { inPhoneApp } from "../phone-app";
+import { inPhoneApp, openPhoneSettings } from "../phone-app";
 import { addressIn } from "./cube-address";
 
 export type CubeKind = "i4" | "other";
@@ -8,6 +8,8 @@ export type Why =
   | "dismissed"
   | "missing"
   | "off"
+  /** Bluetooth itself is switched off on this phone. */
+  | "radio"
   | "address"
   | "silent"
   | "model"
@@ -19,6 +21,10 @@ export function whyFailed(error: unknown, entered: boolean): Why {
   const { name = "", message = "" } = (error ?? {}) as Partial<Error>;
   if (/Unsupported GiiKER packet|3×3 required|Wrong device/.test(message))
     return "model";
+  // The app's own list of cubes closed with none picked.
+  if (/cancelled/i.test(message)) return "dismissed";
+  if (name === "InvalidStateError" && /turned off/.test(message))
+    return "radio";
   if (
     /NotAllowed|Security/.test(name) ||
     /adapter|turned off|BLE unsupported/i.test(message)
@@ -162,13 +168,10 @@ export function CubePanel({
           )
         : t("Pick your cube in the list.", "Выберите куб в списке."),
     ],
-    // iOS scans on with Bluetooth off, and only finds nothing.
-    missing: [
-      t("Cube not found", "Куб не найден"),
-      t(
-        "Turn it once to wake it, and check that Bluetooth is on.",
-        "Поверните грань, чтобы разбудить куб. Bluetooth включён?",
-      ),
+    missing: [t("Cube not found", "Куб не найден"), wake],
+    radio: [
+      t("Bluetooth is off", "Bluetooth выключен"),
+      t("Turn it on and connect again.", "Включите его и подключите снова."),
     ],
     off: [
       t("Bluetooth is off or not allowed", "Bluetooth выключен или запрещён"),
@@ -229,6 +232,17 @@ export function CubePanel({
           Enter
         </span>
       </button>
+      {/* The iPhone asks once: after a refusal its own Settings are the only way. */}
+      {why === "off" && app && (
+        <button
+          type="button"
+          data-look="plate"
+          data-action="phone-settings"
+          onClick={() => void openPhoneSettings()}
+        >
+          {t("Open Settings", "Открыть Настройки")}
+        </button>
+      )}
     </Panel>
   );
 }

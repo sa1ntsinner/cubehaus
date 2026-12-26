@@ -42,13 +42,17 @@ export type TimerInput =
   | { type: "blur"; at: number }
   // The page was hidden (another app, a locked screen): inspection is cancelled too.
   | { type: "hidden"; at: number }
+  // The device slept for `ms` and the clock the inputs are stamped by stood still: what
+  // was running ran on, so it began that much earlier on that clock.
+  | { type: "slept"; ms: number }
   // A timer outside the app (external.ts): its green light, its start, and its stop
   // with the time it shows. The device's time is the result.
   | { type: "deviceReady"; at: number }
   | { type: "deviceUnready"; at: number }
   | { type: "deviceStart"; at: number; inspectionMs?: number }
   | { type: "deviceStop"; at: number; timeMs: number }
-  | { type: "deviceReset"; at: number };
+  // Set back to zero, or (`lost`) no longer heard: a solve it was timing has no end.
+  | { type: "deviceReset"; at: number; lost?: true };
 
 export type TimerEffect =
   | { type: "inspectionStarted"; at: number }
@@ -64,9 +68,14 @@ export type TimerEffect =
       splits?: readonly SplitPart[];
     }
   | { type: "tooShort"; timeMs: number }
-  // Escape during a solve. `kept` is the solve as it stood at that moment, for an undo;
+  // Escape during a solve, or a device that went away in it. `kept` is the solve as it stood at that moment, for an undo;
   // none under the shortest solve.
-  | { type: "discarded"; kept?: Omit<SolveEffectFields, "splits"> };
+  | {
+      type: "discarded";
+      kept?: Omit<SolveEffectFields, "splits">;
+      /** The device's connection ended it, not the person. */
+      lost?: true;
+    };
 
 type SolveEffectFields = Omit<Extract<TimerEffect, { type: "solve" }>, "type">;
 
@@ -142,6 +151,30 @@ export function reduceTimer(
   const unchanged = { state, effects: [] };
   const idle = { ...createTimerState(), resultMs: state.resultMs };
   const inspecting = state.inspectionStartedAt !== null;
+
+  if (input.type === "slept") {
+    const back = (at: number | null) => (at === null ? null : at - input.ms);
+    if (state.phase === "running")
+      return {
+        state: {
+          ...state,
+          startedAt: back(state.startedAt),
+          ...(state.lastSplitAt === undefined
+            ? {}
+            : { lastSplitAt: state.lastSplitAt - input.ms }),
+        },
+        effects: [],
+      };
+    return inspecting
+      ? {
+          state: {
+            ...state,
+            inspectionStartedAt: back(state.inspectionStartedAt),
+          },
+          effects: [],
+        }
+      : unchanged;
+  }
 
   // Standard button activation has one timestamp and no hold threshold.
   // Reuse the normal inspection, split and penalty rules.
@@ -227,8 +260,22 @@ export function reduceTimer(
       : { state: idle, effects: [] };
   }
   if (input.type === "deviceReset") {
-    if (state.phase === "running")
-      return { state: idle, effects: [{ type: "discarded" }] };
+    if (state.phase === "running") {
+      const [effect] = reduceTimer(
+        state,
+        { type: "cancel", at: input.at },
+        config,
+      ).effects;
+      return {
+        state: idle,
+        effects:
+          effect?.type === "discarded" && input.lost
+            ? [{ ...effect, lost: true }]
+            : effect
+              ? [effect]
+              : [],
+      };
+    }
     if (state.phase === "stopped") return { state: idle, effects: [] };
     if (state.phase === "ready")
       return reduceTimer(

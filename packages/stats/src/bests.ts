@@ -30,10 +30,14 @@ export type EventBest = {
  * and kept with the function.
  */
 export type SessionAverages = (stat: Stat) => Float64Array;
-export function sessionRolling({
-  values,
-  session,
-}: EventSolves): SessionAverages {
+export function sessionRolling(
+  { values, session }: EventSolves,
+  /**
+   * An average as it is shown (`shownAverage`). Bests are found among these: two that read
+   * the same are equal, and digits nobody sees make no new best.
+   */
+  shown: (average: number) => number = (average) => average,
+): SessionAverages {
   const members = new Map<number, number[]>();
   for (let i = 0; i < values.length; i++) {
     const of = session[i] as number;
@@ -57,7 +61,7 @@ export function sessionRolling({
   const kept = new Map<string, Float64Array>();
   return (stat) => {
     const key = `${stat.kind}${stat.n}`;
-    const series = kept.get(key) ?? work(stat);
+    const series = kept.get(key) ?? work(stat).map(shown);
     kept.set(key, series);
     return series;
   };

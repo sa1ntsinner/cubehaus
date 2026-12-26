@@ -126,6 +126,31 @@ test("CoreBluetooth retains the first matching peripheral across split advertise
   expect(ble.write).toHaveBeenCalled();
   d.disconnect();
 });
+test("two timers nearby: the app asks which one, and takes the one chosen", async () => {
+  vi.useFakeTimers();
+  ble.requestLEScan.mockImplementation(async (_, scan) => {
+    scan({ device: { deviceId: "far", name: "GAN-1" }, rssi: -90 });
+    scan({ device: { deviceId: "near", name: "GAN-2" }, rssi: -40 });
+  });
+  const begun = vi.fn();
+  let list: string[] = [];
+  let choose = (_: string) => {};
+  const found = nativeBluetooth(new AbortController().signal, "timer", {
+    begun,
+    ask: (nearby, pick) => {
+      list = nearby.map((each) => each.name);
+      choose = pick;
+    },
+  });
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(begun).toHaveBeenCalledOnce();
+  expect(list).toEqual(["GAN-2", "GAN-1"]);
+  // The search has ended; the person may take longer than it did.
+  await vi.advanceTimersByTimeAsync(60_000);
+  choose("far");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await found).toMatchObject({ id: "far", name: "GAN-1" });
+});
 test("the native timer scan skips nearby cubes", async () => {
   ble.requestLEScan.mockImplementation(async (_, scan) => {
     scan({ device: { deviceId: "cube", name } });

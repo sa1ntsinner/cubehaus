@@ -1,5 +1,5 @@
 import { countedSeries } from "@cubehaus/core";
-import { statOf } from "@cubehaus/stats";
+import { shownAverage, statOf } from "@cubehaus/stats";
 import { createStore, migrate } from "@cubehaus/storage";
 import { createNodeDb } from "@cubehaus/storage/node";
 import { expect, test, vi } from "vitest";
@@ -81,10 +81,12 @@ test("loads and computes progress for 100,000 stored solves", async () => {
     const point = await reader.point(chart.key, index);
     expect(point?.index).toBe(index);
     expect(point?.value).toBeCloseTo(
-      statOf(countedSeries(loaded.values).subarray(index - 99, index + 1), {
-        kind: "ao",
-        n: 100,
-      }),
+      shownAverage(
+        statOf(countedSeries(loaded.values).subarray(index - 99, index + 1), {
+          kind: "ao",
+          n: 100,
+        }),
+      ),
     );
     // Each best opens on its own solves, read from the store without the whole series.
     expect(chart.records.map(({ name }) => name)).toEqual([
@@ -104,7 +106,7 @@ test("loads and computes progress for 100,000 stored solves", async () => {
         ),
       );
       expect(
-        n === 1 ? values[0] : statOf(values, { kind: "ao", n }),
+        n === 1 ? values[0] : shownAverage(statOf(values, { kind: "ao", n })),
       ).toBeCloseTo(best.value);
     }
   } finally {
@@ -132,7 +134,7 @@ test("a best says the solves it is of: its session's, a drill's between them lef
     },
     {
       name: "ao5",
-      value: 24500 / 3,
+      value: 8170,
       at: 3,
       sessionId: "a",
       rows: [11, 12, 15, 16, 17],

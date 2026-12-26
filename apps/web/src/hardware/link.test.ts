@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { failureStatus } from "./link";
+import { failureStatus, NOT_HEARD } from "./link";
 
 const failure = (name: string, message = "") =>
   Object.assign(new Error(message), { name });
@@ -26,4 +26,13 @@ test("a failed connection always has something to say", () => {
       failure("NotFoundError", "Bluetooth adapter not available."),
     ),
   ).toBe("failed");
+  expect(failureStatus("bluetooth", failure("NotFoundError", NOT_HEARD))).toBe(
+    "notFound",
+  );
+  expect(
+    failureStatus(
+      "bluetooth",
+      failure("InvalidStateError", "Bluetooth is turned off"),
+    ),
+  ).toBe("radioOff");
 });

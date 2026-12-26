@@ -148,7 +148,8 @@ dialog:is(
   [data-part="switch"],
   [data-part="palette"],
   [data-part="keys-help"],
-  [data-part="training"]
+  [data-part="training"],
+  [data-part="hardware-sheet"]
 )[open] {
   bottom: var(--keyboard-inset, 0px);
 }

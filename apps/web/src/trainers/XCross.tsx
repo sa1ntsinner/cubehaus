@@ -22,6 +22,8 @@ import {
 } from "react";
 import { type FingerPress, hearPress } from "../input/double-press";
 import { strayControl } from "../input/focus-intent";
+import { useAttemptScreen } from "../input/held-screen";
+import { watchSleep } from "../input/slept";
 import { Choice } from "../screens/Choice";
 import { frontsFor, heldFrom, readTyped, slotIn } from "./fronts";
 import { inspectionClock, nextLimit } from "./inspection";
@@ -216,6 +218,16 @@ export function XCross({ app, view, t }: TrainerProps) {
     const timer = window.setInterval(tick, 200);
     return () => window.clearInterval(timer);
   }, [task, phase, clockLimit]);
+
+  useAttemptScreen(phase === "plan");
+  // A phone locked while planning slept, and the clock with it: the time went by.
+  useEffect(
+    () =>
+      watchSleep((ms) => {
+        startedAt.current -= ms;
+      }),
+    [],
+  );
 
   const rows = useMemo<Row[]>(() => {
     if (!task) return [];

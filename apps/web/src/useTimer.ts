@@ -29,7 +29,9 @@ import { linkState, listenLink, stopLink } from "./hardware/link";
 import { useTimerButton } from "./input/activation";
 import { attemptStage, setAttempt } from "./input/attempt";
 import { endHandBack } from "./input/focus-intent";
+import { useAttemptScreen } from "./input/held-screen";
 import { bindKeyboard } from "./input/keyboard";
+import { watchSleep } from "./input/slept";
 import { timerCube } from "./input/smart-cube";
 import { bindTouch } from "./input/touch";
 import { type Action, createKeyEngine, type KeyState } from "./keys/engine";
@@ -120,12 +122,15 @@ export function createTimerController(deps: {
   onChange: (state: TimerState, previous: TimerState) => void;
   onSolve: (solve: Solve) => void;
   onEffect?: (effect: Exclude<TimerEffect, SolveEffect>) => void;
-  /** Escape during a solve: the solve as it stood then, for an undo. */
-  onDiscarded?: (solve: Solve) => void;
+  /**
+   * Escape during a solve: the solve as it stood then, for an undo. `lost`: it was not the
+   * person, the timer outside went away.
+   */
+  onDiscarded?: (solve: Solve, lost: boolean) => void;
 }): TimerController {
   let state = createTimerState();
   let owner: Source | null = null;
-  let cubeStopped = false;
+  let deviceStopped = false;
   let active: Attempt | null = null;
   let config: TimerConfig | undefined;
   const controller: TimerController = {
@@ -150,10 +155,10 @@ export function createTimerController(deps: {
           input.type === "activate")
       )
         return;
-      // No matching keyup follows a stop sent by a cube.
+      // No matching keyup follows a stop sent by a cube or a timer outside.
       if (
         (input.type === "activate" ||
-          (cubeStopped && input.type === "press")) &&
+          (deviceStopped && input.type === "press")) &&
         state.phase === "stopped"
       )
         controller.dispatch({ type: "release", at: input.at }, source);
@@ -190,10 +195,8 @@ export function createTimerController(deps: {
       const result = reduceTimer(previous, input, config);
       state = result.state;
       if (previous.phase !== state.phase)
-        cubeStopped =
-          state.phase === "stopped" &&
-          current === "smart-cube" &&
-          input.type === "deviceStop";
+        deviceStopped =
+          state.phase === "stopped" && input.type === "deviceStop";
       if (!isHeld(state)) owner = null;
       else if (!isHeld(previous)) owner = source ?? null;
       if (active && previous.phase !== "running" && state.phase === "running")
@@ -204,9 +207,16 @@ export function createTimerController(deps: {
           const now = deps.clock();
           deps.onDiscarded?.(
             solveFromEffect(
-              { type: "solve", ...effect.kept },
+              // Nobody knows how a solve that lost its timer ended: kept, it is a DNF, so
+              // that the time up to the loss is never a best.
+              {
+                type: "solve",
+                ...effect.kept,
+                dnf: effect.kept.dnf || effect.lost === true,
+              },
               { ...active, wallNow: now.wall, perfNow: now.perf },
             ),
+            effect.lost === true,
           );
         }
         if (effect.type !== "solve") {
@@ -238,7 +248,7 @@ export function useTimer(options: {
   scramble: string | null;
   onSolve: (solve: Solve) => void;
   onEffect: (effect: Exclude<TimerEffect, SolveEffect>) => void;
-  onDiscarded?: (solve: Solve) => void;
+  onDiscarded?: (solve: Solve, lost: boolean) => void;
   session: Pick<Session, "id" | "event"> | null;
   settings: Settings;
   keymap: Keymap;
@@ -292,6 +302,17 @@ export function useTimer(options: {
   useEffect(() => {
     caller.prepare();
   }, [caller, calls, language]);
+  // A smart cube starts inspection with no press here, and a browser lets nothing sound
+  // before one: any tap or key in the app will do, the one that connects the cube too.
+  useEffect(() => {
+    if (calls === "off") return;
+    const kinds = ["touchend", "click", "keydown"] as const;
+    const wake = () => outputs.unlock();
+    for (const kind of kinds) window.addEventListener(kind, wake, true);
+    return () => {
+      for (const kind of kinds) window.removeEventListener(kind, wake, true);
+    };
+  }, [calls, outputs]);
   // Leaving the timer mid-inspection says nothing more.
   useEffect(() => () => caller.quiet(), [caller]);
 
@@ -340,8 +361,8 @@ export function useTimer(options: {
         // The fixture's stopped result is already in its seeded history.
         if (!replaying.current) latest.current.onSolve(timerCube.record(solve));
       },
-      onDiscarded: (solve) => {
-        if (!replaying.current) latest.current.onDiscarded?.(solve);
+      onDiscarded: (solve, lost) => {
+        if (!replaying.current) latest.current.onDiscarded?.(solve, lost);
       },
       onEffect: (effect) => {
         if (effect.type === "inspectionStarted") caller.inspect(effect.at);
@@ -351,6 +372,12 @@ export function useTimer(options: {
         latest.current.onEffect(effect);
       },
     }),
+  );
+
+  // The clock stands still while a locked phone sleeps; a solve that runs on does not.
+  useLayoutEffect(
+    () => watchSleep((ms) => timer.dispatch({ type: "slept", ms })),
+    [timer],
   );
 
   const routes = useRef<ReturnType<typeof guardAppRoutes> | null>(null);
@@ -396,6 +423,10 @@ export function useTimer(options: {
     if (link.kind !== timerInput || link.status !== "connected") return true;
     if (input.type !== "press" && input.type !== "release") return true;
     const { phase } = timer.state;
+    // A hold begun while the timer was away, let go after it came back. One the timer
+    // outside armed is not this hand's to let go (`owner` in the controller).
+    if (input.type === "release" && (phase === "holding" || phase === "ready"))
+      return true;
     if (phase === "stopped") return input.type === "release";
     if (phase !== "idle") return false;
     const config = sessionTimerConfig(
@@ -465,9 +496,10 @@ export function useTimer(options: {
           timer.dispatch({ type: "deviceReset", at }, hardware);
           return;
         case "disconnected":
-          // A solve the timer can no longer report has no time: it is not recorded.
+          // A solve the timer can no longer report has no time of its own: it is not
+          // recorded, and the person is told and may keep it as it stood.
           setHands(0);
-          timer.dispatch({ type: "deviceReset", at }, hardware);
+          timer.dispatch({ type: "deviceReset", at, lost: true }, hardware);
           return;
         case "hands":
           setHands((event.left ? 1 : 0) + (event.right ? 1 : 0));
@@ -624,6 +656,10 @@ export function useTimer(options: {
 
   const running = state.phase === "running";
   const inspecting = state.inspectionStartedAt !== null;
+  useAttemptScreen(
+    !frozen &&
+      (inspecting || (state.phase !== "idle" && state.phase !== "stopped")),
+  );
   useEffect(() => {
     if (frozen || (!running && !inspecting && state.phase !== "holding"))
       return;

@@ -1227,8 +1227,8 @@ function Attempts({
   let best: Solve | undefined;
   for (const attempt of view.attempts)
     if (
-      Number.isFinite(resultValue(attempt)) &&
-      (!best || resultValue(attempt) < resultValue(best))
+      Number.isFinite(resultValue(attempt, precision)) &&
+      (!best || resultValue(attempt, precision) < resultValue(best, precision))
     )
       best = attempt;
   return (

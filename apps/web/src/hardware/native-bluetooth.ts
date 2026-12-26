@@ -1,21 +1,28 @@
 import { QIYI_COMPANY_ID } from "@cubehaus/hardware";
 import { advertAddress, prefixes, type ScanKind } from "./ble-scan";
 import type { BleDevice } from "./bluetooth";
+import { NOT_HEARD } from "./link";
+import { openRadio } from "./native-radio";
+import { chooseNearby, type Nearby } from "./nearby";
+
+/** What the sheet says while the app looks: the search begun, and a choice to make. */
+export type Search = {
+  begun?(): void;
+  /** Not the one it would take by itself: the person chooses, however few answer. */
+  another?: boolean;
+  ask?(list: readonly Nearby[], choose: (id: string) => void): void;
+};
 
 /** CoreBluetooth in the Capacitor app, including QiYi manufacturer data. */
 export async function nativeBluetooth(
   signal: AbortSignal,
   kind: ScanKind = "timer",
+  search: Search = {},
 ): Promise<BleDevice> {
   const { BleClient } = await import("@capacitor-community/bluetooth-le");
-  try {
-    await BleClient.initialize();
-  } catch (error) {
-    if (/denied|unauthori[sz]ed/i.test(String(error)))
-      throw new DOMException("Bluetooth access denied", "NotAllowedError");
-    throw error;
-  }
+  await openRadio(BleClient);
   signal.throwIfAborted();
+  search.begun?.();
   type ScanResult = Parameters<
     Parameters<typeof BleClient.requestLEScan>[1]
   >[0];
@@ -28,10 +35,17 @@ export async function nativeBluetooth(
   const abort = () => reject(signal.reason);
   signal.addEventListener("abort", abort, { once: true });
   const timeout = setTimeout(
-    () => reject(new DOMException("No device found", "NotFoundError")),
+    () => reject(new DOMException(NOT_HEARD, "NotFoundError")),
     20_000,
   );
   const cube = kind === "i4";
+  const near = chooseNearby<Nearby & { rssi: number; result: ScanResult }>(
+    ({ result }) => resolve(result),
+    (list, choose) => {
+      search.ask?.(list, choose);
+    },
+    { always: search.another === true },
+  );
   let candidate: ScanResult | undefined;
   let ganMac: string | null = null;
   let fallback: ReturnType<typeof setTimeout> | undefined;
@@ -44,7 +58,14 @@ export async function nativeBluetooth(
         const name = result.localName ?? result.device.name ?? "";
         if (!prefixes[kind].some((prefix) => name.startsWith(prefix))) return;
         if (!cube) {
-          resolve(result);
+          // Heard: from here the others have their moment and the person takes their time.
+          clearTimeout(timeout);
+          near.hear({
+            id: result.device.deviceId,
+            name,
+            rssi: result.rssi ?? Number.NEGATIVE_INFINITY,
+            result,
+          });
           return;
         }
         candidate = result;
@@ -55,6 +76,7 @@ export async function nativeBluetooth(
     }).catch(reject);
     found = await promise;
   } finally {
+    near.stop();
     clearTimeout(fallback);
     clearTimeout(timeout);
     signal.removeEventListener("abort", abort);

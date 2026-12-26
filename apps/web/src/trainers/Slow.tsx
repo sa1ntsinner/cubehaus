@@ -19,17 +19,17 @@ import {
 import { browserCallOutputs, createCaller } from "../calls";
 import { haptic } from "../feel/haptics";
 import { reducedMotion } from "../feel/spring";
+import { useAttemptScreen } from "../input/held-screen";
 import { bindKeyboard } from "../input/keyboard";
+import { watchSleep } from "../input/slept";
 import { bindTouch } from "../input/touch";
 import { isTouchPhone, isTouchScreen } from "../input/touch-screen";
 import { keysFor } from "../keys/keymap";
-import { wakeLockHost } from "../phone-app";
 import { inspectionDisplay } from "../running";
 import { InspectionCancel } from "../screens/InspectionCancel";
 import { Segmented } from "../screens/Segmented";
 import { Switch } from "../screens/Switch";
 import { Moves } from "../screens/Timer";
-import { keepAwake } from "../wake-lock";
 import { LOG, slowAttempt } from "./log";
 import {
   createMetronome,
@@ -367,7 +367,11 @@ export function Slow({ app, view, t }: TrainerProps) {
       latest.current.dispatch({ type: "hidden", at: event.timeStamp });
     };
     document.addEventListener("visibilitychange", hidden);
+    const awake = watchSleep((ms) =>
+      latest.current.dispatch({ type: "slept", ms }),
+    );
     return () => {
+      awake();
       unbindKeyboard();
       unbindTouch();
       window.removeEventListener("keydown", takeEscape, true);
@@ -432,13 +436,8 @@ export function Slow({ app, view, t }: TrainerProps) {
     return () => cancelAnimationFrame(frame);
   }, [beating, phase, rate]);
 
-  // The screen stays on through an attempt, unless the app's own setting keeps it on.
-  const awake = view.settings.awake;
   const attempt = phase !== "idle" && phase !== "stopped";
-  useEffect(() => {
-    if (!attempt || awake) return;
-    return keepAwake(wakeLockHost(), document);
-  }, [attempt, awake]);
+  useAttemptScreen(attempt);
 
   const phone = usePhone();
   // On its side too: a press that starts it is seen nowhere.

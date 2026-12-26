@@ -12,6 +12,7 @@ import {
   ganOffsets,
 } from "@cubehaus/hardware";
 import type { KPattern } from "cubing/kpuzzle";
+import { sleepTotal } from "../input/slept";
 import { inPhoneApp } from "../phone-app";
 import type { GanOptions } from "./gan-cube";
 import { createGrip } from "./grip";
@@ -146,6 +147,8 @@ export type TurnPacket = {
   move: string;
   at: number;
   host: number;
+  /** How long the device had slept by then, which `host` does not know. */
+  asleep?: number;
   clock?: GanTime;
   recovered: boolean;
 };
@@ -167,11 +170,14 @@ export async function trackCube(device: Stream, signal: AbortSignal) {
   let consumer: Consumer | undefined;
   const grip = createGrip();
   const clock = clockRate();
+  // The clock turns arrive by stands still while a locked phone sleeps.
+  const slept = sleepTotal();
   const paused = () => !closed && consumer?.paused?.();
   const resumed = () => !closed && consumer?.resumed?.();
   function disconnect() {
     if (closed) return;
     closed = true;
+    slept.stop();
     signal.removeEventListener("abort", abort);
     device.removeEventListener("disconnect", lost);
     device.removeEventListener("paused", paused);
@@ -209,8 +215,10 @@ export async function trackCube(device: Stream, signal: AbortSignal) {
     device.addAlgLeafListener((event) => {
       if (closed) return;
       const move = event.latestAlgLeaf.toString().replace(/2'$/, "2"),
-        at = event.timeStamp;
-      const host = event.arrival ?? event.gan?.hostMs ?? at;
+        asleep = slept.read(),
+        // A cube's own clock went on.
+        at = event.timeStamp + (event.gan ? 0 : asleep);
+      const host = event.arrival ?? event.gan?.hostMs ?? event.timeStamp;
       if (
         !faceTurn.test(move) ||
         !Number.isFinite(at) ||
@@ -232,6 +240,7 @@ export async function trackCube(device: Stream, signal: AbortSignal) {
           move,
           at,
           host,
+          asleep,
           ...(event.gan ? { clock: event.gan } : {}),
           recovered: event.recovered ?? event.gan?.hostMs === null,
         },
@@ -286,7 +295,12 @@ export function recordTurns(
     const ms = offsets.at(-1) as number;
     if (!first.recovered && !last.recovered) return { ms, offsets };
     // Never less than the turns that did come with a time.
-    const late = Math.max(0, Math.round(last.host - first.host) - ms);
+    const late = Math.max(
+      0,
+      Math.round(
+        last.host + (last.asleep ?? 0) - first.host - (first.asleep ?? 0),
+      ) - ms,
+    );
     return {
       ms: ms + late,
       offsets: offsets.map((offset, i) =>

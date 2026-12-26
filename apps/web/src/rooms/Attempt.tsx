@@ -16,7 +16,9 @@ import type { GanOptions } from "../hardware/gan-cube";
 import { type CubeReading, connectCube } from "../hardware/smart-cube";
 import { quietAfterStop, REST_MS } from "../input/attempt";
 import { strayControl } from "../input/focus-intent";
+import { useAttemptScreen, useAwake } from "../input/held-screen";
 import { leaves } from "../input/keyboard";
+import { watchSleep } from "../input/slept";
 import { timerCube } from "../input/smart-cube";
 import { ScreenKeys } from "../keys/KeyLines";
 import { actionKey, type Keymap, keysFor } from "../keys/keymap";
@@ -153,6 +155,11 @@ export function useHandClock(
     frame = requestAnimationFrame(check);
     return () => cancelAnimationFrame(frame);
   }, [input, manual, clock.phase]);
+  useLayoutEffect(
+    () =>
+      manual ? watchSleep((ms) => input({ type: "slept", ms })) : undefined,
+    [input, manual],
+  );
   useLayoutEffect(() => {
     if (!manual) return;
     function press(event: KeyboardEvent) {
@@ -286,6 +293,9 @@ export function Attempt({
     holdMs,
     useCallback((ms: number) => stop({ ms }), [stop]),
   );
+  // A round goes on between the solves, where nobody touches the glass either.
+  useAwake(true);
+  useAttemptScreen(phase === "running" || (manual && clock.phase !== "idle"));
   const toggle = () => {
     if (!result) return;
     memory.save(id, seat, round, { ...result, penalty: !penalty }, expiresAt);

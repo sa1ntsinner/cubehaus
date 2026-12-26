@@ -1,10 +1,11 @@
 import { cube3x3x3 } from "cubing/puzzles";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import {
   attachCube,
   type CubeReading,
   cubeAttempt,
   type Stream,
+  trackCube,
 } from "./smart-cube";
 
 test("the position arms the clock, the next move starts it, and only the solved position stops it", async () => {
@@ -218,4 +219,45 @@ test("the stored turn stream is the practice trace even for a keyboard time", as
     recovered: 0,
   });
   expect(traceFor({ turnStream: partial, scramble: "R U" })).toBeNull();
+});
+
+test("a cube without a clock of its own has a locked phone's sleep in its times", async () => {
+  const doc = Object.assign(new EventTarget(), { hidden: false });
+  vi.stubGlobal("document", doc);
+  let wall = 1_700_000_000_000;
+  vi.spyOn(Date, "now").mockImplementation(() => wall);
+  const show = (hidden: boolean) => {
+    doc.hidden = hidden;
+    doc.dispatchEvent(new Event("visibilitychange"));
+  };
+  try {
+    type Listen = Parameters<Stream["addAlgLeafListener"]>[0];
+    let send: Listen = () => {};
+    const solved = (await cube3x3x3.kpuzzle()).defaultPattern();
+    const device = Object.assign(new EventTarget(), {
+      name: () => "GiC",
+      disconnect() {},
+      getPattern: async () => solved,
+      addAlgLeafListener(listener: Listen) {
+        send = listener;
+      },
+    });
+    const at: number[] = [];
+    const feed = await trackCube(device, new AbortController().signal);
+    feed.listen({
+      move: (turn) => at.push(turn.at),
+      rotate() {},
+      lost() {},
+    });
+    send({ latestAlgLeaf: "R", timeStamp: 1000 });
+    show(true);
+    wall += 60_000;
+    show(false);
+    send({ latestAlgLeaf: "U", timeStamp: 5000 });
+    expect((at[1] ?? 0) - (at[0] ?? 0)).toBeGreaterThan(63_000);
+    feed.disconnect();
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
 });

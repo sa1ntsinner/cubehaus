@@ -9,6 +9,7 @@
  */
 
 import { heardAt } from "../audio-clock";
+import { soundAs } from "../audio-session";
 
 /** Turns per second: the slowest and the fastest that can be chosen. */
 export const MIN_RATE = 0.5;
@@ -273,25 +274,14 @@ export function createMetronome({
     timer = setInterval(pump, WAKE_MS);
   };
 
-  /**
+  /*
    * iOS: a metronome the person started is heard with the silent switch on (decided
    * 2026-12-07: a phone is on silent most of the day, and a mute beat reads as broken), so
    * a run plays as `playback`. Between runs the page is `ambient` again, as the inspection
    * calls are (calls.ts): quiet under the switch, mixed with the person's music.
    */
-  const session = (kind: "playback" | "ambient") => {
-    try {
-      const found = (
-        navigator as Navigator & { audioSession?: { type: string } }
-      ).audioSession;
-      if (found && found.type !== kind) found.type = kind;
-    } catch {
-      // No say over it here: the sound plays as the system decides.
-    }
-  };
-
   const halt = (keepSession = false) => {
-    if (wanted && !keepSession) session("ambient");
+    if (wanted && !keepSession) soundAs("ambient");
     wanted = false;
     run++;
     clearInterval(timer);
@@ -348,7 +338,7 @@ export function createMetronome({
       // A run straight after its count-in keeps the playback session it already has.
       halt(true);
       wanted = true;
-      session("playback");
+      soundAs("playback");
       mode = null;
       rate = next;
       soft = options.soft === true;

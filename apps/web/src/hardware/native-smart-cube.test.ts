@@ -48,6 +48,22 @@ test("a native GiiKER delivers its position through cubing.js and drops a lost l
   abort.abort();
   expect(ble.disconnect).toHaveBeenCalledTimes(1);
 });
+test("the phone's own list of cubes speaks the app's language", async () => {
+  const { ble } = driver();
+  const setDisplayStrings = vi.fn(async () => {});
+  vi.stubGlobal("document", { documentElement: { lang: "ru" } });
+  try {
+    await nativeGiiKer(new AbortController().signal, {
+      ...ble,
+      setDisplayStrings,
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  expect(setDisplayStrings).toHaveBeenCalledWith(
+    expect.objectContaining({ cancel: "Отмена" }),
+  );
+});
 test("unsupported initial packets disconnect without arming", async () => {
   const { ble, data } = driver();
   data[18] = 167;

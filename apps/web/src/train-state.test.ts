@@ -494,3 +494,22 @@ test("every merged trainer spelling resolves to one live row in its own set", ()
         }
     }
 });
+
+test("a drill's clock that ran through a locked phone's sleep has the sleep in it", () => {
+  let drill = drillStep(showCase(false), { type: "start", down: 0, at: 100 });
+  drill = drillStep(drill, { type: "slept", ms: 60_000 });
+  drill = drillStep(drill, { type: "down", at: 5100 });
+  expect(drill.result).toEqual({ recogMs: null, execMs: 65_000, split: false });
+  // In a split the sleep is the part's it fell in.
+  let split = drillStep(showCase(false, true), {
+    type: "start",
+    down: 0,
+    at: 100,
+  });
+  split = drillStep(split, { type: "down", at: 1100 });
+  split = drillStep(split, { type: "slept", ms: 60_000 });
+  split = drillStep(split, { type: "down", at: 3100 });
+  expect(split.result).toEqual({ recogMs: 1000, execMs: 62_000, split: true });
+  const resting = showCase(true);
+  expect(drillStep(resting, { type: "slept", ms: 60_000 })).toBe(resting);
+});

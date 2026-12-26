@@ -1,5 +1,5 @@
 import { formatAverage } from "@cubehaus/core";
-import { best, parseStat, statOf } from "@cubehaus/stats";
+import { best, parseStat, shownAverage, statOf } from "@cubehaus/stats";
 import { expect, test } from "vitest";
 import { createSessionStats, solvesToGo } from "./session-stats";
 
@@ -72,4 +72,26 @@ test("an average with too few solves says how many are still to go", () => {
   expect(solvesToGo("ao100", 62)).toBe(38);
   expect(solvesToGo("best", 0)).toBeNull();
   expect(solvesToGo("mean", 0)).toBeNull();
+});
+
+test("two averages that read the same are one best, in either order", () => {
+  const worse = [10_010, 10_000, 10_000, 9000, 12_000];
+  const better = [10_000, 10_000, 10_000, 9000, 12_000];
+  const at = new Float64Array(5);
+  for (const [first, second] of [
+    [worse, better],
+    [better, worse],
+  ] as const) {
+    const session = createSessionStats(
+      Float64Array.from(first),
+      at,
+      ["ao5"],
+      shownAverage,
+    );
+    const before = session.stats()["ao5-best"];
+    for (const [i, value] of second.entries())
+      session.change(5 + i, false, { value, at: 5 + i });
+    expect(session.stats().ao5).toBe(10_000);
+    expect(session.stats()["ao5-best"]).toBe(before);
+  }
 });

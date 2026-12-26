@@ -12,6 +12,7 @@ import {
 import { checkFewestMoves } from "@cubehaus/scramble/cubing";
 import { useEffect, useId, useRef, useState } from "react";
 import { fmClock } from "../entry-clock";
+import { watchSleep } from "../input/slept";
 import { isTouchPhone } from "../input/touch-screen";
 import { actionKey, type Keymap } from "../keys/keymap";
 import type { Text } from "../text";
@@ -98,7 +99,12 @@ function FewestClock({ words }: { words: Text }) {
       if (fmClock(elapsed).over) clearInterval(interval);
     };
     const interval = setInterval(tick, 100);
-    return () => clearInterval(interval);
+    // The hour goes on while a locked phone sleeps, though its clock does not.
+    const awake = watchSleep((ms) => setStarted(started - ms));
+    return () => {
+      clearInterval(interval);
+      awake();
+    };
   }, [started]);
   const clock = fmClock(elapsed);
   return (

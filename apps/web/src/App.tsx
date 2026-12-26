@@ -18,6 +18,7 @@ import {
   eventInfo,
   faceOfCrossColour,
   formatSolve,
+  formatTime,
   hasTimePenalty,
   SOLVE_MARKS,
   type Solve,
@@ -139,6 +140,7 @@ import {
 } from "./own-recon";
 import {
   copyOffered,
+  copySettled,
   copySolves,
   inPhoneApp,
   keepBackupCopy,
@@ -614,6 +616,10 @@ export function App({
   // Phone app: the history's copy in Documents, which the phone's backups keep (the
   // webview's own storage they leave out).
   const phoneCopy = inPhoneApp() && view.dbState?.kind === "persistent";
+  // The app asks iOS for time in the background only once it has heard that a copy is kept.
+  useEffect(() => {
+    if (phoneCopy) void copySettled().catch(() => {});
+  }, [phoneCopy]);
   useEffect(
     () =>
       phoneCopy
@@ -2335,6 +2341,8 @@ function TimerPage({
     hostPad.state?.status === "dropped";
   // Escape during a solve: the solve as it stood then, with an undo for a few seconds.
   const [discarded, setDiscarded] = useState<Solve | null>(null);
+  /** It was not let go: the timer outside went away in the middle of it. */
+  const [cutOff, setCutOff] = useState(false);
   // The same solve past those seconds: until another is timed or something newer is edited,
   // it is what undo brings back.
   // One let go on a repeated scramble (`root`) comes back there alone: it is a repeat, and
@@ -2347,10 +2355,12 @@ function TimerPage({
   } | null>(null);
   const lost = letGo && letGo.root === repeated ? letGo : null;
   useEffect(() => {
-    if (!discarded) return;
+    // Lost with its timer, the hands may still be on the cube: it is said until the next
+    // attempt begins.
+    if (!discarded || cutOff) return;
     const timeout = setTimeout(() => setDiscarded(null), 6000);
     return () => clearTimeout(timeout);
-  }, [discarded]);
+  }, [discarded, cutOff]);
   const timer = useTimer({
     scramble: view.repeat?.root.scramble ?? scramble,
     onSolve: (solve) => {
@@ -2358,7 +2368,8 @@ function TimerPage({
       setLost(null);
       onTimedSolve(solve);
     },
-    onDiscarded: (solve) => {
+    onDiscarded: (solve, lost) => {
+      setCutOff(lost);
       setDiscarded(solve);
       setLost(solve && { solve, at: performance.now(), root: repeated });
     },
@@ -4107,6 +4118,10 @@ function TimerPage({
   }, [estimated, words.cubeEstimated]);
   // What just happened, or a gesture's hint. On a phone they stand apart from the status
   // row, in no one's place (MessagePlace); elsewhere in the row's message place.
+  const begun = state.phase === "running" || inspecting;
+  useEffect(() => {
+    if (begun && cutOff) setDiscarded(null);
+  }, [begun, cutOff]);
   const discardShown = discarded !== null && lost !== null && !undoDelete;
   // Stands for as long as the clock waits for the person's own stop.
   const cubeLost =
@@ -4222,7 +4237,13 @@ function TimerPage({
           data-no-timer
           role="status"
         >
-          {words.solveDiscarded}{" "}
+          {cutOff
+            ? words.solveCutOff(
+                formatTime(discarded.timeMs, {
+                  precision: view.settings.precision,
+                }),
+              )
+            : words.solveDiscarded}{" "}
           <button
             type="button"
             data-action="undo-discard"

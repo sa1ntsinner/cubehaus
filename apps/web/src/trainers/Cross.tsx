@@ -14,6 +14,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { browserCallOutputs, createCaller } from "../calls";
 import { listenLink } from "../hardware/link";
 import { strayControl } from "../input/focus-intent";
+import { useAttemptScreen } from "../input/held-screen";
+import { watchSleep } from "../input/slept";
 import { ScreenKeys } from "../keys/KeyLines";
 import { replaceRoute } from "../navigation";
 import { Segmented } from "../screens/Segmented";
@@ -310,6 +312,16 @@ export function Cross({
       caller.quiet();
     };
   }, [phase, caller, limit]);
+
+  useAttemptScreen(phase === "inspect" || phase === "execute");
+  // A phone locked in the attempt slept, and the clock with it: the time went by.
+  useEffect(() => {
+    if (phase !== "inspect" && phase !== "execute") return;
+    return watchSleep((ms) => {
+      marks.current.start -= ms;
+      if (phase === "execute") marks.current.ready -= ms;
+    });
+  }, [phase]);
 
   const rows = useMemo<Row[]>(() => {
     if (!task) return [];

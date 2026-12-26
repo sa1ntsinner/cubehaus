@@ -8,6 +8,7 @@
 // never worth an error.
 
 import { heardAt } from "./audio-clock";
+import { soundQuietly } from "./audio-session";
 import { cancelVibration, vibrate } from "./phone-app";
 import {
   browserVoiceClock,
@@ -157,13 +158,10 @@ export function browserCallOutputs(): CallOutputs & { unlock(): void } {
       try {
         // iOS: an ambient sound, as Web Audio is there by default: it mixes with music
         // the person plays and keeps quiet when the silent switch is on.
-        const session = (
-          navigator as Navigator & { audioSession?: { type: string } }
-        ).audioSession;
-        if (session && session.type === "auto") session.type = "ambient";
+        soundQuietly();
         context ??= new AudioContext();
-        if (context.state === "suspended")
-          void context.resume().catch(() => {});
+        // iOS leaves it "interrupted", not "suspended", after a phone call.
+        if (context.state !== "running") void context.resume().catch(() => {});
         if (!noiseBuffer) {
           noiseBuffer = context.createBuffer(
             1,

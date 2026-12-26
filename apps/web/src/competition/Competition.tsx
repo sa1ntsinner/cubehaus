@@ -27,14 +27,15 @@ import { browserCallOutputs, type CallOutputs, createCaller } from "../calls";
 import { haptic } from "../feel/haptics";
 import { REST_MS } from "../input/attempt";
 import { focusControl } from "../input/focus-intent";
+import { useAttemptScreen, useAwake } from "../input/held-screen";
 import { bindKeyboard } from "../input/keyboard";
 import { useOver } from "../input/over";
+import { watchSleep } from "../input/slept";
 import { bindTouch } from "../input/touch";
 import { isTouchPhone, isTouchScreen } from "../input/touch-screen";
 import { ScreenKeys } from "../keys/KeyLines";
 import { actionKey, keysFor } from "../keys/keymap";
 import { goBack } from "../navigation";
-import { wakeLockHost } from "../phone-app";
 import { formatRunning, inspectionDisplay } from "../running";
 import { useLongScramble } from "../scramble/use-long-scramble";
 import { Choice } from "../screens/Choice";
@@ -46,7 +47,6 @@ import { Segmented } from "../screens/Segmented";
 import { Moves } from "../screens/Timer";
 import type { Text } from "../text";
 import { useStored } from "../trainers/shared";
-import { keepAwake } from "../wake-lock";
 import { RoundTimes } from "./RoundTimes";
 import {
   abandon,
@@ -395,6 +395,7 @@ export function Competition({
       } else if (effect.type === "call") {
         // Back from another tab the calls that were due there are not made late.
         const from = next.inspectionStartedAt;
+        if (input.type === "slept") continue;
         if (from === null || input.at - from < effect.seconds * 1000 + 1000)
           caller.call(effect.seconds);
       } else if (effect.type === "solve") {
@@ -537,7 +538,11 @@ export function Competition({
       latest.current.dispatch({ type: "blur", at: event.timeStamp });
     };
     document.addEventListener("visibilitychange", hidden);
+    const awake = watchSleep((ms) =>
+      latest.current.dispatch({ type: "slept", ms }),
+    );
     return () => {
+      awake();
       unbindKeyboard();
       unbindTouch();
       window.removeEventListener("keydown", keepEscape, true);
@@ -569,12 +574,9 @@ export function Competition({
     return () => cancelAnimationFrame(frame);
   }, [inspecting, phase]);
 
-  // The screen stays on through the run, unless the app's own setting keeps it on.
-  const awake = view.settings.awake;
-  useEffect(() => {
-    if (!live || awake) return;
-    return keepAwake(wakeLockHost(), document);
-  }, [live, awake]);
+  // The screen stays on through the run, its pauses too.
+  useAwake(live);
+  useAttemptScreen(inspecting || (phase !== "idle" && phase !== "stopped"));
 
   // Escape at rest goes back to the timer, the run kept; with the question open, it
   // closes the question.

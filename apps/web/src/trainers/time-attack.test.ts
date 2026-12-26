@@ -80,6 +80,21 @@ test("a run is kept in the trainer table and read back whole, splits and all", (
   expect(attackRunOf({ ...all, execMs: 0 })).toBeNull();
 });
 
+test("two runs that read the same are equal, whatever the last digit was", () => {
+  const run = (id: string, at: number, ms: number): AttackRun => ({
+    id,
+    at,
+    ms,
+    pace: "all",
+    order: "order",
+    cases: [],
+    splits: null,
+  });
+  const runs = [run("a", 1, 45_678), run("b", 2, 45_671)];
+  expect(isRecord(runs, runs[1] as AttackRun)).toBe(false);
+  expect(bestOf(runs)?.id).toBe("a");
+});
+
 test("a record beats every earlier run of its pace and order; the first of a kind is none", () => {
   const run = (
     id: string,

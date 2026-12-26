@@ -76,12 +76,11 @@ try broken.write(to:live)
 try HistoryCopy.save(other,to:live,marker:marker)
 let third = try Data(contentsOf:dir.appendingPathComponent("cubehaus-recovery-3.json"))
 precondition(third == broken)
-do {
-    try HistoryCopy.save(old,to:live,marker:marker)
-    fatalError("full recovery slots allowed a destructive write")
-} catch {}
-let retained = try Data(contentsOf:live)
-precondition(retained == other)
+// Every slot is taken: the oldest but the fullest gives way, the others move up.
+try HistoryCopy.save(old,to:live,marker:marker)
+let rotated = try Data(contentsOf:live)
+let kept = try (1...3).map { try Data(contentsOf:dir.appendingPathComponent("cubehaus-recovery-\($0).json")) }
+precondition(rotated == old && kept == [old, broken, other])
 print("HistoryCopy passed")
 SWIFT
 } > "$tmp/main.swift"

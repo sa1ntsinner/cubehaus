@@ -131,6 +131,8 @@ export function createSessionStats(
   values: Float64Array = new Float64Array(0),
   startedAt: Float64Array = new Float64Array(0),
   requested: readonly StatId[] = statNames,
+  /** An average as it is shown: what reads the same is equal, and no new best. */
+  shown: (average: number) => number = (average) => average,
 ) {
   let count = values.length;
   const initial = summary(values);
@@ -150,7 +152,7 @@ export function createSessionStats(
       const existing = windows.find((window) => window.name === name);
       if (existing) next.push(existing);
       else {
-        const series = rolling(values.subarray(0, count), stat);
+        const series = rolling(values.subarray(0, count), stat).map(shown);
         next.push({
           name,
           stat,
@@ -212,7 +214,8 @@ export function createSessionStats(
       const newEnd = Math.min(count, boundary + delta);
       window.series = grow(window.series, count);
       if (delta !== 0) window.series.copyWithin(newEnd, oldEnd, oldCount);
-      function setAt(i: number, value: number) {
+      function setAt(i: number, average: number) {
+        const value = shown(average);
         window.series[i] = value;
         if (Number.isFinite(value))
           window.minimum = Math.min(window.minimum, value);

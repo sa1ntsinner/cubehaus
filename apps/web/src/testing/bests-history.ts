@@ -66,9 +66,9 @@ export const bestsOfHistory = {
 
 /** The bests of each session of `bestsHistory` alone; the open one by its given name. */
 export const bestsOfSessions = {
-  open: { single: 6_310, ao5: 8_450, ao12: 10_475, ao100: 10_860 },
+  open: { single: 6_310, ao5: 8_450, ao12: 10_480, ao100: 10_860 },
   Short: { single: 6_160 },
-  Older: { single: 8_900, ao5: 8_967, ao12: 9_000 },
+  Older: { single: 8_900, ao5: 8_970, ao12: 9_000 },
   Falling: { single: 14_000, ao5: 16_000 },
 };
 

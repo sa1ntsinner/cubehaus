@@ -1576,3 +1576,17 @@ test("a mouse has no other hand: right after its stop a control takes its press"
   emit("pointerup", 1140, true);
   expect(emit("click", 1141, true)).toBe(false);
 });
+
+test("a stop whose finger lifted unheard does not cost the next press", () => {
+  const { inputs, emit, setPhase } = setup();
+  setPhase("running");
+  emit("pointerdown", 1, 1000);
+  setPhase("stopped");
+  // Neither a pointerup nor a touchend came for it.
+  emit("pointerdown", 2, 5000);
+  expect(inputs).toEqual([
+    { type: "press", at: 1000 },
+    { type: "release", at: 5000 },
+    { type: "press", at: 5000 },
+  ]);
+});

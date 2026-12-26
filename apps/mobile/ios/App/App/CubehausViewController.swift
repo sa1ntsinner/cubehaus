@@ -16,6 +16,20 @@ class CubehausViewController: CAPBridgeViewController {
         webView?.scrollView.backgroundColor = ground
     }
 
+    private var timing = false
+
+    /// While an attempt is timed a hand that slides up from the bottom edge does not leave
+    /// the app at once: the system waits for a second swipe, and dims its indicator.
+    override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge {
+        timing ? .all : []
+    }
+
+    func setTiming(_ on: Bool) {
+        guard timing != on else { return }
+        timing = on
+        setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
+    }
+
     /// The theme's ground behind the page, and status-bar figures that read on it.
     func setGround(_ ground: UIColor) {
         view.backgroundColor = ground

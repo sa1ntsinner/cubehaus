@@ -14,7 +14,7 @@ import {
   type Solve,
   type SolveMark,
 } from "@cubehaus/core";
-import { parseStat, type StatId } from "@cubehaus/stats";
+import { parseStat, type StatId, shownAverage } from "@cubehaus/stats";
 import {
   type Layout,
   MergeError,
@@ -317,6 +317,14 @@ export function createAppState(
     };
   }
 
+  /** The averages of an event as they are shown, which is how they are compared too. */
+  function shownFor(event: EventId) {
+    const { precision } = settings;
+    return eventInfo(event).kind === "time"
+      ? (average: number) => shownAverage(average, precision)
+      : undefined;
+  }
+
   function markOpenStep(name: string) {
     if (
       import.meta.env.VITE_TEST_HOOKS === "1" &&
@@ -336,6 +344,9 @@ export function createAppState(
           Float64Array.from(fallback, (solve) =>
             resultValue(solve, settings.precision),
           ),
+          undefined,
+          undefined,
+          shownFor(current?.event ?? "333"),
         );
     const visible = store ? rows : fallback.slice(-pageSize).reverse();
     const summary = stats.stats();
@@ -523,6 +534,7 @@ export function createAppState(
         : loaded.values,
       loaded.startedAt,
       sessionWindows(session.event, settings.statSlots, settings.layout),
+      shownFor(session.event),
     );
     markOpenStep("statistics-ready");
     rows = page;

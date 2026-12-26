@@ -1,6 +1,6 @@
 import { ok } from "node:assert/strict";
 import type { Session, Solve } from "@cubehaus/core";
-import { statOf } from "@cubehaus/stats";
+import { shownAverage, statOf } from "@cubehaus/stats";
 import { createStore, migrate } from "@cubehaus/storage";
 import { createNodeDb } from "@cubehaus/storage/node";
 import { expect, test, vi } from "vitest";
@@ -84,7 +84,7 @@ test("busy recovery publishes the persistent store and flushes a pending solve o
   }
 });
 
-test("the fifth row and current ao5 match statOf, and penalty undo restores both exactly", async () => {
+test("the fifth row and current ao5 match statOf as shown, and penalty undo restores both exactly", async () => {
   const { db, app, open } = await setup();
   try {
     await open();
@@ -93,14 +93,16 @@ test("the fifth row and current ao5 match statOf, and penalty undo restores both
     const values = [1000, 2000, 3000, 8000, 4000];
     for (const [i, ms] of values.entries())
       await app.add(solve(session, i, ms));
-    const ao5 = statOf(values, { kind: "ao", n: 5 });
+    const ao5 = shownAverage(statOf(values, { kind: "ao", n: 5 }));
     expect(app.view.stats.ao5).toBe(ao5);
     expect(app.view.rows[0]).toMatchObject({ no: 5, ao5 });
     const latest = app.view.rows[0];
     ok(latest);
     await app.penalty(latest.solve, "plus2");
     expect(app.view.stats.ao5).toBe(
-      statOf([1000, 2000, 3000, 8000, 6000], { kind: "ao", n: 5 }),
+      shownAverage(
+        statOf([1000, 2000, 3000, 8000, 6000], { kind: "ao", n: 5 }),
+      ),
     );
     expect(app.view.stats["ao5-best"]).toBe(app.view.stats.ao5);
     await app.undo();

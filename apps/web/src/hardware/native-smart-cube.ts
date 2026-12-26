@@ -1,7 +1,13 @@
 import { GiiKERCube } from "cubing/bluetooth";
+import { type NativeRadio, openRadio } from "./native-radio";
 
-interface NativeBLE {
-  initialize(): Promise<void>;
+interface NativeBLE extends NativeRadio {
+  setDisplayStrings?(strings: {
+    scanning: string;
+    cancel: string;
+    availableDevices: string;
+    noDeviceFound: string;
+  }): Promise<void>;
   requestDevice(options: {
     namePrefix: string;
   }): Promise<{ deviceId: string; name?: string }>;
@@ -20,7 +26,24 @@ interface NativeBLE {
 // global Web Bluetooth shim: timers and other drivers own their own connections.
 export async function nativeGiiKer(signal: AbortSignal, ble: NativeBLE) {
   signal.throwIfAborted();
-  await ble.initialize();
+  await openRadio(ble);
+  signal.throwIfAborted();
+  // The plugin's own window of cubes speaks the app's language.
+  await ble.setDisplayStrings?.(
+    globalThis.document?.documentElement.lang === "ru"
+      ? {
+          scanning: "Поиск куба…",
+          cancel: "Отмена",
+          availableDevices: "Кубы рядом",
+          noDeviceFound: "Куб не найден",
+        }
+      : {
+          scanning: "Looking for the cube…",
+          cancel: "Cancel",
+          availableDevices: "Cubes nearby",
+          noDeviceFound: "Cube not found",
+        },
+  );
   signal.throwIfAborted();
   const { deviceId: id, name } = await ble.requestDevice({ namePrefix: "Gi" });
   signal.throwIfAborted();

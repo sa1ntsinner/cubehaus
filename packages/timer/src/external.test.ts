@@ -180,7 +180,18 @@ it("discards a run when the device resets before sending a time", () => {
   });
   const reset = reduceTimer(started.state, { type: "deviceReset", at: 100 });
   expect(reset.state.phase).toBe("idle");
-  expect(reset.effects).toEqual([{ type: "discarded" }]);
+  // As it stood, for an undo.
+  expect(reset.effects).toMatchObject([
+    { type: "discarded", kept: { timeMs: 100, startedAt: 0 } },
+  ]);
+  const lost = reduceTimer(started.state, {
+    type: "deviceReset",
+    at: 5230,
+    lost: true,
+  });
+  expect(lost.effects).toMatchObject([
+    { type: "discarded", lost: true, kept: { timeMs: 5230 } },
+  ]);
   expect(
     reduceTimer(reset.state, { type: "deviceStop", at: 1000, timeMs: 500 })
       .effects,

@@ -128,13 +128,29 @@ function preloadErrorAnywhere(): Plugin {
 }
 
 /**
- * The same helper has each screen wait for its style sheets, but asks for a sheet once a
- * visit: one that did not come was then taken as here, by its name and by its link, and
- * the next screen that shares it was drawn bare. A lost sheet is forgotten and its link
- * leaves the page, so whatever needs it asks again and waits, or says it did not come.
+ * The same helper has each screen wait for its style sheets. Two things are mended in it.
+ *
+ * WebKit puts no new sheet to use while any other of the page is still on its way: a
+ * screen whose own had all come was drawn bare because one read ahead for another had not.
+ * On its way a sheet is therefore for print, which holds nothing back, and it counts for
+ * all as it comes, before the screen is told. (By its own list of media: a change of the
+ * link's has WebKit fetch it anew.)
+ *
+ * And it asks for a sheet once a visit: one that did not come was then taken as here, by
+ * its name and by its link, and the next screen that shares it was drawn bare. A lost
+ * sheet is forgotten and its link leaves the page, so whatever needs it asks again and
+ * waits, or says it did not come.
  */
-function lostStylesAskedAgain(): Plugin {
+function stylesBeforeScreens(): Plugin {
   const changes = [
+    [
+      /link\.href = dep\.href;/,
+      'if (isCss) {\n\t\t\t\t\tlink.media = "print";\n\t\t\t\t\tlink.fetchPriority = "high";\n\t\t\t\t}\n\t\t\t\tlink.href = dep.href;',
+    ],
+    [
+      /else res\(e\);/,
+      'else {\n\t\t\t\t\t\t\tif (link.sheet) link.sheet.media.mediaText = "";\n\t\t\t\t\t\t\tres(e);\n\t\t\t\t\t\t}',
+    ],
     [
       /\(err\) => \{\s*seen\[href\] = void 0;/,
       "(err) => {\n\t\tdelete seen[href];",
@@ -145,7 +161,7 @@ function lostStylesAskedAgain(): Plugin {
     ],
   ] as const;
   return {
-    name: "cubehaus-lost-styles-asked-again",
+    name: "cubehaus-styles-before-screens",
     apply: "build",
     renderChunk(code, chunk) {
       if (!chunk.name.startsWith("preload-helper")) return;
@@ -153,7 +169,7 @@ function lostStylesAskedAgain(): Plugin {
       for (const [from, to] of changes) {
         if (!from.test(mended))
           throw new Error(
-            `Vite's preload helper changed (${from}): see lostStylesAskedAgain in vite.config.ts`,
+            `Vite's preload helper changed (${from}): see stylesBeforeScreens in vite.config.ts`,
           );
         mended = mended.replace(from, to);
       }
@@ -348,7 +364,7 @@ export default defineConfig({
     offlinePrecache(),
     cubingWorkerOneWay(),
     preloadErrorAnywhere(),
-    lostStylesAskedAgain(),
+    stylesBeforeScreens(),
   ],
   optimizeDeps: { exclude: ["@sqlite.org/sqlite-wasm"] },
   worker: { format: "es", plugins: () => [catalogueModules()] },

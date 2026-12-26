@@ -108,9 +108,14 @@ import {
   watchTouchPhone,
 } from "./input/touch-screen";
 import { DEFAULT_SWIPE, nearSystemEdge, useSwipe } from "./input/use-swipe";
-import { actionsForEvent, bindActions } from "./keys/actions";
+import { ACTIONS, actionsForEvent, bindActions } from "./keys/actions";
 import type { Action } from "./keys/engine";
-import { actionKey, keysFor, resolveBindings } from "./keys/keymap";
+import {
+  actionKey,
+  type Keymap,
+  keysFor,
+  resolveBindings,
+} from "./keys/keymap";
 import { isMacPlatform, keyLabel } from "./keys/label";
 import { learnRoute, WORST_ROUTE } from "./learn/routes";
 import { learnWords } from "./learn/words";
@@ -827,23 +832,29 @@ export function App({
   const [tourFirst, setTourFirst] = useState(
     () => !seed && !readTourSeen(deviceStorage()) && !readStarted(),
   );
-  const firstRun =
+  // An attempt begun before the history opened: the tour never comes over it. It waits on
+  // its plate, and the attempt may be over, and kept, by then.
+  const [beganFirst, setBeganFirst] = useState(false);
+  const newHere =
     tourFirst &&
     view.current !== null &&
     showTourAtStart({
       seen: false,
       started: false,
-      solves: view.rows.length,
+      // Those just timed are no history. A longer one was restored: nobody new.
+      solves:
+        beganFirst && view.rows.length < LEARN_SOLVES ? 0 : view.rows.length,
       sessions: view.sessions.length,
       // The tour points at the timer: over a typed entry it would only cover the field.
       typing: view.settings.entry === "typing",
       timed: eventInfo(view.current.event).kind === "time",
     });
-  // Solves already here (a restored history, someone from before the tour): no tour by
-  // itself, now or after they are gone.
-  useEffect(() => {
-    if (tourFirst && view.current !== null && !firstRun) setTourFirst(false);
-  }, [tourFirst, firstRun, view.current]);
+  const firstRun = newHere && !beganFirst;
+  const tourToCome = tourFirst && !firstRun;
+  useEffect(
+    () => (tourToCome ? onAttempt(() => setBeganFirst(true)) : undefined),
+    [tourToCome],
+  );
   const [tourLeft, setTourLeft] = useState(false);
   if (tourLeft && route !== "#/tour") setTourLeft(false);
   const touring =
@@ -867,6 +878,17 @@ export function App({
     writeTourEntry(deviceStorage(), "waiting");
     setTourEntry(true);
   };
+  // Solves already here (a restored history, someone from before the tour): no tour by
+  // itself, now or after they are gone.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: said once, as the history opens.
+  useEffect(() => {
+    if (!tourFirst || view.current === null || firstRun) return;
+    if (newHere) {
+      markTourSeen(deviceStorage());
+      keepTour();
+    }
+    setTourFirst(false);
+  }, [tourFirst, firstRun, newHere, view.current]);
   /** By its own controls: at its end, or skipped. */
   const closeTour = (finished = false) => {
     if (finished || (tourEntry && !tourFirst)) endTourEntry();
@@ -1116,12 +1138,16 @@ export function App({
           />
           {over && <div data-part="under-dim" aria-hidden="true" />}
           {touring && view.current === null && (
-            <TourOnItsWay onPress={putTourOff} />
+            <TourOnItsWay keymap={view.keymap} onPress={putTourOff} />
           )}
           {touring && view.current !== null && (
             <Loaded at="tour" onFail={putTourOff}>
               {/* On its way it holds back nothing: the timer stands without it. */}
-              <Suspense fallback={<TourOnItsWay onPress={putTourOff} />}>
+              <Suspense
+                fallback={
+                  <TourOnItsWay keymap={view.keymap} onPress={putTourOff} />
+                }
+              >
                 <Tour
                   words={tourWords[language]}
                   language={language}
@@ -1233,18 +1259,26 @@ export function App({
  * screen, so a press is meant for the timer. It puts the tour off before the timer hears
  * the press.
  */
-function TourOnItsWay({ onPress }: { onPress: () => void }) {
+function TourOnItsWay({
+  keymap,
+  onPress,
+}: {
+  keymap: Keymap;
+  onPress: () => void;
+}) {
   const press = useRef(onPress);
   press.current = onPress;
+  const keys = useRef(keymap);
+  keys.current = keymap;
   useLayoutEffect(() => {
     const end = (event: Event) => {
-      // Neither a key of the browser's (Cmd+R) nor one held since before is for the timer.
+      // Neither a key of the browser's (Cmd+R) nor one held since before is for the timer;
+      // the app's own (Cmd+K) are.
       if (
         event instanceof KeyboardEvent &&
         (event.repeat ||
-          event.metaKey ||
-          event.ctrlKey ||
-          event.altKey ||
+          ((event.metaKey || event.ctrlKey || event.altKey) &&
+            !ACTIONS.some(({ id }) => actionKey(keys.current, id, event))) ||
           /^(?:Shift|Control|Alt|Meta|CapsLock|Tab)$/.test(event.key))
       )
         return;

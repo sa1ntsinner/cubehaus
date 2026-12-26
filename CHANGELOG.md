@@ -6,6 +6,7 @@
 - This is the last version of the computer app. The website cubehaus.app and the phone apps go on: save a backup in the computer app, then open it at cubehaus.app in Settings › Data.
 - A window or a screen that could not open because the network was gone opens on the next try, without loading the page again.
 - On an iPhone no screen shows for an instant without its look any more, a magnifier as wide as the screen and a blue underlined Cross, as another slides in over it. A screen whose look has not arrived waits for it, or says that it could not open.
+- A first solve started before the page has opened its history is left alone: the tour no longer comes over the running timer, and waits on its Quick tour button.
 - Import warns again when a session's name speaks of another puzzle, such as "4x4 main", and the file does not say which it was.
 - In a competition the other hand coming down with the last stop of a round no longer skips the pause, where +2 and DNF are declared.
 - During inspection and a solve nothing opens under the hand: a finger anywhere on the screen, the last times included, arms, starts or stops the timer. A thumb that lands sliding during inspection arms it too.

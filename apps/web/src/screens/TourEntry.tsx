@@ -7,8 +7,9 @@ let drawn = false;
  * The tour's way in on the timer (DESIGN.md section 18d, 2026-12-07). Someone who skipped
  * the tour at the start finds it here: a compact plate with a drawn mark, three steps on
  * a path, that draws itself once as the plate first shows (no motion under reduced
- * motion), and a small × beside it that puts the offer away. Taking the tour, putting the
- * offer away or the first few solves end it on this device (tour.ts, TOUR_ENTRY_KEY).
+ * motion), and a small × beside it that puts the offer away. Opening the tour only hides
+ * it: the tour finished or closed by its own controls, the offer put away or the first few
+ * solves end it on this device (tour.ts, TOUR_ENTRY_KEY).
  */
 export function TourEntry({
   label,

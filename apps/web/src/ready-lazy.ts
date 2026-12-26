@@ -120,7 +120,7 @@ export function firstStyles(
 /**
  * How long a screen asked for may be on its way before the page says it did not come. Its
  * style sheets count: the bundler's loader hands it over only with them (vite.config.ts,
- * `lostStylesAskedAgain`). A test build can shorten it with `?test-load=500`.
+ * `stylesBeforeScreens`). A test build can shorten it with `?test-load=500`.
  */
 export function loadMs(): number {
   const given =

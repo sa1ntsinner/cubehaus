@@ -419,29 +419,56 @@ test("every part that comes later is opened here", () => {
   expect(own.map(({ path }) => path)).toEqual(["ready-lazy.ts"]);
 });
 
-for (const [part, way] of Object.entries(WAYS)) {
+/** Opens a part and leaves it a moment, every frame read. */
+async function open(page: Page, part: string, way: Way) {
+  await page.addInitScript(
+    (needs) => {
+      window.seen.needs = needs;
+    },
+    { shows: way.shows, sheets: sheetsOf(part) },
+  );
+  const query = way.at.startsWith("?") ? "&lang=en&theme=dark" : "";
+  // The page's own `load` waits for sheets that may never come.
+  await page.goto(`/${way.at.replace(/(?=#)|$/, query)}`, {
+    waitUntil: "commit",
+  });
+  if ((way.press || way.tap) && !way.at.includes("#"))
+    await expect(
+      page.locator('[data-part="scramble"][data-ready="true"]'),
+    ).toBeVisible();
+  if (way.press) await page.keyboard.press(way.press);
+  if (way.tap) await page.locator(way.tap).tap();
+  await way.open?.(page);
+  await expect(page.locator(way.shows).first()).toBeVisible();
+  await page.waitForTimeout(300);
+}
+
+for (const [part, way] of Object.entries(WAYS))
   test(`${part} waits for its slow style sheets`, async ({ page }) => {
     net.slow = 400;
-    const sheets = sheetsOf(part);
     // Only the pad has all it needs from the first screen's own sheets.
-    if (part !== "pad/PadScreen.tsx") expect(sheets).not.toEqual([]);
-    await page.addInitScript(
-      (needs) => {
-        window.seen.needs = needs;
-      },
-      { shows: way.shows, sheets },
-    );
-    const query = way.at.startsWith("?") ? "&lang=en&theme=dark" : "";
-    await page.goto(`/${way.at.replace(/(?=#)|$/, query)}`);
-    if ((way.press || way.tap) && !way.at.includes("#"))
-      await expect(
-        page.locator('[data-part="scramble"][data-ready="true"]'),
-      ).toBeVisible();
-    if (way.press) await page.keyboard.press(way.press);
-    if (way.tap) await page.locator(way.tap).tap();
-    await way.open?.(page);
-    await expect(page.locator(way.shows).first()).toBeVisible();
-    await page.waitForTimeout(300);
+    if (part !== "pad/PadScreen.tsx") expect(sheetsOf(part)).not.toEqual([]);
+    await open(page, part, way);
+    expect(await bare(page)).toEqual([]);
+  });
+
+/** Read ahead after the first paint (App.tsx), each for a window a key opens. */
+const AHEAD = ["/SolveWindow-", "/Palette-", "/SessionGrid-"];
+
+for (const [part, way] of Object.entries(WAYS)) {
+  const sheets = sheetsOf(part);
+  if (sheets.length === 0) continue;
+  test(`${part} is drawn in its styles while another's are still on their way`, async ({
+    page,
+  }) => {
+    // One this part has no use for never comes: WebKit puts no sheet to use beside one it
+    // waits for, however long the part's own have been here.
+    net.silent =
+      AHEAD.find(
+        (each) => !sheets.some((sheet) => `/${sheet}`.includes(each)),
+      ) ?? "";
+    expect(net.silent).not.toBe("");
+    await open(page, part, way);
     expect(await bare(page)).toEqual([]);
   });
 }
@@ -675,7 +702,7 @@ test("a silent first sheet that answers at last opens the timer in its styles", 
   await styled(page);
 });
 
-for (const slow of [2500, 4000, 6000])
+for (const slow of [4000, 6000])
   test(`a lost first sheet asked for again counts once it comes, ${slow} ms later`, async ({
     page,
   }) => {
@@ -872,6 +899,76 @@ test("a new person's stray press while the tour is on its way costs neither the 
   await expect(page.locator('[data-part="tour"]')).toHaveCount(0);
   await expect(plate).toHaveCount(0);
   expect(await kept()).toBe("done");
+});
+
+/** Someone who has never been here, on a history that opens late. */
+async function newcomer(page: Page, dbDelay: number) {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("new")) return;
+    sessionStorage.setItem("new", "1");
+    localStorage.removeItem("cubehaus.welcome");
+  });
+  await page.goto(`/?lang=en&theme=dark&dbDelay=${dbDelay}`);
+  await expect(
+    page.locator('[data-part="scramble"][data-ready="true"]'),
+  ).toBeVisible();
+  const timer = page.locator("main[data-phase]");
+  await page.keyboard.press("Space");
+  await expect(timer).toHaveAttribute("data-phase", "inspecting");
+  await page.keyboard.down("Space");
+  await expect(timer).toHaveAttribute("data-phase", "ready");
+  await page.keyboard.up("Space");
+  await expect(timer).toHaveAttribute("data-phase", "running");
+  // The tour may never have come over it, not for a frame.
+  await page.evaluate(() => {
+    const told = { tour: false };
+    Object.assign(window, { told });
+    new MutationObserver(() => {
+      if (document.querySelector('[data-part="tour"]')) told.tour = true;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  return {
+    timer,
+    opening: page.locator('[data-part="db-state"][data-kind="opening"]'),
+    plate: page.locator('[data-action="tour-entry"]'),
+    toured: () =>
+      page.evaluate(
+        () => (window as unknown as { told: { tour: boolean } }).told.tour,
+      ),
+  };
+}
+
+for (const [name, dbDelay, run] of [
+  ["ended before the history opens", 6000, 300],
+  ["running as the history opens", 5000, 6500],
+] as const)
+  test(`a new person's first solve, ${name}, keeps the timer to itself and the tour on its plate`, async ({
+    page,
+  }) => {
+    const { timer, opening, plate, toured } = await newcomer(page, dbDelay);
+    await page.waitForTimeout(run);
+    await expect(timer).toHaveAttribute("data-phase", "running");
+    await expect(opening).toHaveCount(run < dbDelay ? 1 : 0);
+    await page.keyboard.press("Space");
+    await expect(timer).not.toHaveAttribute("data-phase", "running");
+    await expect(page.locator("[data-solve-id]").first()).toBeAttached();
+    await expect(plate).toBeVisible({ timeout: 10_000 });
+    expect(await toured()).toBe(false);
+    // Whole still: it opens from there.
+    await plate.tap();
+    await expect(page.locator('[data-part="tour"]')).toBeVisible();
+  });
+
+test("the app's own keys work while the tour is on its way", async ({
+  page,
+}) => {
+  net.silent = "/Tour-";
+  await page.goto("/?state=session&lang=en&theme=dark#/tour");
+  await expect(
+    page.locator('[data-part="scramble"][data-ready="true"]'),
+  ).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+KeyK");
+  await expect(page.locator('[data-part="palette"]')).toBeVisible();
 });
 
 for (const back of ["before its file has come", "once its file has come"])

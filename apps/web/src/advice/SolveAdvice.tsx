@@ -657,7 +657,7 @@ export function Rows({ rows, words }: { rows: Row[]; words: Text }) {
     row.moves,
     ...row.ways.map((way) => way.moves),
   ]);
-  const cells = useAlgCells(list, {
+  const { style: cells } = useAlgCells(list, {
     signs: Math.max(2, ...all.flatMap(wordsOf).map((move) => move.length)),
     rows: rows.map((row) => wordsOf(row.moves).length).filter((n) => n > 0),
   });

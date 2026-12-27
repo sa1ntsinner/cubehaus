@@ -19,6 +19,7 @@ import type { AppState, AppView } from "../app-state";
 import { catalogueGroups } from "../catalogue";
 import { pairPreview } from "../f2l-cards";
 import { keepFocusInside } from "../input/tab-loop";
+import { digitOf } from "../keys/latin";
 import { mark } from "../learn/keep";
 import { readSets, type SetKnow } from "../learn/read";
 import { SlotDiagram } from "../scramble/TrainingDiagrams";
@@ -142,16 +143,15 @@ export function F2lCases({
     const button = (event.target as HTMLElement).closest<HTMLElement>(
       "[data-index]",
     );
-    if (/^\d$/.test(event.key)) {
+    const digit = digitOf(event);
+    if (digit) {
       const now = performance.now();
       const text =
-        now - typed.current.at < 800
-          ? typed.current.text + event.key
-          : event.key;
+        now - typed.current.at < 800 ? typed.current.text + digit : digit;
       typed.current = { text, at: now };
       const found =
         caseByNumber(text, order.map(nameOf)) ??
-        caseByNumber(event.key, order.map(nameOf));
+        caseByNumber(digit, order.map(nameOf));
       if (found !== null) {
         event.preventDefault();
         focusCase(found);
@@ -219,6 +219,7 @@ export function F2lCases({
         onClose();
       }}
       open
+      aria-modal="true"
       aria-labelledby={titleId}
       onBlur={keepFocusInside}
       onKeyDown={(event) => {

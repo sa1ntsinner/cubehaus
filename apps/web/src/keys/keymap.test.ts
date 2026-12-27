@@ -79,3 +79,36 @@ test("a clash names only the other holder of the key, not the action being chang
   expect(clash?.conflict.key).toBe("Space");
   expect(clash?.others).toEqual(["timer.start"]);
 });
+
+test("no default is a key the browser keeps for itself", () => {
+  // Tab steps the event of a new session, and nothing else.
+  const defaults = ACTIONS.flatMap(({ keys }) => keys).filter(
+    (key) => !/(^|\+)Tab$/.test(key),
+  );
+  // Asked of an action whose own default it is not: a default is never refused.
+  const refused = (["mac", "other"] as const).flatMap((platform) =>
+    defaults.filter((key) =>
+      validateBindings({ "theme.dark": [key] }, platform).some(
+        ({ reason }) => reason === "reserved",
+      ),
+    ),
+  );
+  expect(refused).toEqual([]);
+});
+
+test("a folder's own key stays; the old default gives way to the new one", () => {
+  expect(parseKeymap('{"sheet.group":["Alt+KeyF"]}')).toEqual({
+    "sheet.group": ["Alt+KeyF"],
+  });
+  expect(parseKeymap('{"sheet.group":["Mod+Shift+KeyN"]}')).toEqual({});
+  expect(parseKeymap('{"sheet.group":["Mod+Shift+KeyN","Alt+KeyF"]}')).toEqual({
+    "sheet.group": ["Alt+KeyF"],
+  });
+  // Taken off, it stays off.
+  expect(parseKeymap('{"sheet.group":[]}')).toEqual({ "sheet.group": [] });
+  // The new key given to something else before: that stays, the folder has none.
+  expect(parseKeymap('{"sheet.rename":["Alt+KeyG"]}')).toEqual({
+    "sheet.rename": ["Alt+KeyG"],
+    "sheet.group": [],
+  });
+});

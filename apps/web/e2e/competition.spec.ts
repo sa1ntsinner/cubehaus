@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { action, sessionButton } from "./helpers";
+import { action, arrived, sessionButton } from "./helpers";
 
 // The competition run (DESIGN.md section 14e): one round or five, inspection always on,
 // no re-solve, no deleting, each finished round a result apart from the sessions.
@@ -18,6 +18,9 @@ async function open(page: Page) {
   );
   // The address opens the start, and nothing runs until Start.
   await expect(screen(page)).toHaveAttribute("data-stage", "start");
+  // The stage mounts one frame before it appears. Until then the timer owns Enter.
+  await arrived(page);
+  await expect(action(page, "competition-start")).toBeVisible();
 }
 
 /**
@@ -488,8 +491,43 @@ test.describe("a long round scramble", () => {
     });
 });
 
+for (const penalty of ["dnf", "plus2"])
+  test(`Enter leaves a mouse penalty alone and acts once after Escape: ${penalty}`, async ({
+    page,
+  }) => {
+    await open(page);
+    await action(page, "competition-start").click();
+    await expect(screen(page)).toHaveAttribute("data-stage", "solving");
+    await attempt(page, 9_000);
+    const button = action(page, `competition-${penalty}`);
+    const result = part(page, "comp-times").locator("li[data-penalty]");
+    await expect(result).toHaveAttribute("data-penalty", "ok");
+    await button.click();
+    await expect(result).toHaveAttribute("data-penalty", penalty);
+    await page.keyboard.press("Enter");
+    await expect(result).toHaveAttribute("data-penalty", penalty);
+    await expect(button).not.toBeFocused();
+
+    await button.focus();
+    await page.keyboard.press("Shift+Slash");
+    const help = part(page, "keys-help");
+    await expect(help).toContainText("DNF on the last solve");
+    await page.keyboard.press("Escape");
+    await expect(help).toHaveCount(0);
+    await expect(button).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(result).toHaveAttribute("data-penalty", "ok");
+
+    // A click on an already focused button need not cause another focusin.
+    await button.click();
+    await expect(result).toHaveAttribute("data-penalty", penalty);
+    await page.keyboard.press("Enter");
+    await expect(result).toHaveAttribute("data-penalty", penalty);
+  });
+
 test("a round has its keys under ?, says a penalty given by a key, and asks before it is left with the hand on Cancel", async ({
   page,
+  browserName,
 }) => {
   await open(page);
   const list = page.locator('[data-part="keys-help"]');
@@ -522,12 +560,28 @@ test("a round has its keys under ?, says a penalty given by a key, and asks befo
   );
 
   // Abandon by the keyboard: the question has the focus, and Cancel loses nothing.
+  const askAndCancel = async () => {
+    await expect(action(page, "competition-abandon")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(action(page, "competition-abandon-no")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(part(page, "comp-ask")).toHaveCount(0);
+    await expect(screen(page)).toHaveAttribute("data-stage", "solving");
+  };
   await action(page, "competition-abandon").focus();
-  await page.keyboard.press("Enter");
-  await expect(action(page, "competition-abandon-no")).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(part(page, "comp-ask")).toHaveCount(0);
-  await expect(screen(page)).toHaveAttribute("data-stage", "solving");
+  await askAndCancel();
+
+  // Escape gives the focus back to the same button.
+  await action(page, "competition-abandon").focus();
+  await page.keyboard.press("Shift+Slash");
+  await expect(list).toContainText("DNF on the last solve");
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+  await askAndCancel();
+
+  await action(page, "competition-dnf").focus();
+  await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+  await askAndCancel();
 });
 
 test("another tab looked at in inspection does not stop it, as nothing does at a table", async ({

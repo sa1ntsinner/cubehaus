@@ -20,6 +20,11 @@ export const WINDOWS = "cubehausWindows";
 /** A level inside one screen that has no screen of its own to name it (Time by hand). */
 const LEVEL = "cubehausLevel";
 const IN_LIST = "cubehausInList";
+/**
+ * The entry of a screen given up shows the one under it once more (`undoOpening`): how many
+ * such entries stand here, one on another.
+ */
+const SPARE = "cubehausSpare";
 /** The tour's entry stands right over a timer entry (it was opened from the timer). */
 const TOUR = "cubehausTourOverTimer";
 export const TIMER = "#/";
@@ -56,9 +61,21 @@ function place(win: Window): number {
   };
   return navigation?.currentEntry?.index ?? win.history.length;
 }
+/** How many spare entries the one in view counts, itself with them (`passSpares`). */
+const spares = new WeakMap<Window, number>();
+/** The same of the entry the screen in view was opened from. */
+let sparesUnder = 0;
+/** One that stands for a window, a level or a field is never spare, nor under a spare. */
+function sparesHere(win: Window): number {
+  const { [SPARE]: count, ...marks } = state(win) ?? {};
+  if (marks[WINDOWS] || marks[LEVEL] !== undefined || marks.cubehausBack)
+    return Number.NaN;
+  return typeof count === "number" ? count : 0;
+}
 function remember(win: Window, trail: Trail): void {
   kept.set(win, trail);
   stood.set(win, place(win));
+  spares.set(win, sparesHere(win));
 }
 
 function read(win: Window): Trail {
@@ -98,6 +115,10 @@ function heal(win: Window): void {
   remember(win, read(win));
 }
 
+/** Whether the entry in view, and the one it was opened from, share a list's (`noteInList`). */
+let inList = false;
+let listUnder = false;
+
 /** The screen in view and the steps under it. */
 export function trailHere(win: Window = window): Trail {
   return kept.get(win) ?? read(win);
@@ -119,6 +140,7 @@ export function onLeave(hear: (from: Step) => void): () => void {
 function keep(win: Window, tell = false): Trail {
   const trail = read(win);
   remember(win, trail);
+  inList = isInList(win);
   if (tell) for (const hear of [...heard]) hear();
   return trail;
 }
@@ -157,8 +179,10 @@ export function noteRoute(
   }
   if (typeof current?.[AT] === "number") {
     const now = read(win);
-    if (from !== null && now.here.at > was.here.at)
+    if (from !== null && now.here.at > was.here.at) {
+      sparesUnder = spares.get(win) || 0;
       for (const hear of leaving) hear(was.here);
+    }
     keep(win);
     return "returned";
   }
@@ -175,7 +199,11 @@ export function noteRoute(
   }
   const tab =
     was.here.route !== TIMER && same(was.here.route, win.location.hash);
-  if (!tab) for (const hear of leaving) hear(was.here);
+  if (!tab) {
+    listUnder = inList;
+    sparesUnder = spares.get(win) || 0;
+    for (const hear of leaving) hear(was.here);
+  }
   win.history.replaceState(
     {
       ...(current ?? {}),
@@ -207,6 +235,52 @@ export function renameAddress(to: string, win: Window = window): void {
 /** The timer in this entry's place: nothing of the screen's stays with it. */
 function becomeTimer(win: Window): void {
   win.history.replaceState(null, "", TIMER);
+  win.dispatchEvent(new HashChangeEvent("hashchange"));
+}
+
+/**
+ * A spare entry is the screen under it once more, so Back from one goes past that screen
+ * too: where it led before anything was given up. Nothing else ever moves off it.
+ */
+function passSpares(win: Window): void {
+  const count = spares.get(win) || 0;
+  const { here } = trailHere(win);
+  const now = read(win).here;
+  const under =
+    here.route === TIMER
+      ? now === onTimer.here && /^(?:#\/)?$/.test(win.location.hash)
+      : now !== onTimer.here && now.at === here.at - 1;
+  if (count === 0 || !under || sparesHere(win) !== count - 1) return;
+  keep(win);
+  spares.set(win, 0);
+  win.history.go(-count);
+}
+
+/**
+ * The screen just opened is not wanted after all, before anything of it was seen: its
+ * entry becomes the screen it was opened from, at once. Going back in the history instead
+ * takes a moment, and what is pressed now would be lost to it or pass it. The entry is
+ * there from the press on, since the browser's own Back can be asked for in the wait: it
+ * has to lead to the screen in view, not past it or off the site.
+ */
+export function undoOpening(win: Window = window): void {
+  const { steps, here } = trailHere(win);
+  const under = steps.at(-1);
+  const spare = { [SPARE]: sparesUnder + 1 };
+  if (!under || under.route === TIMER)
+    win.history.replaceState(spare, "", TIMER);
+  else
+    win.history.replaceState(
+      {
+        ...spare,
+        [AT]: here.at,
+        [STEPS]: steps.slice(0, -1),
+        ...(under.name === undefined ? {} : { [NAME]: under.name }),
+        ...(listUnder ? { [IN_LIST]: true } : {}),
+      },
+      "",
+      under.route,
+    );
   win.dispatchEvent(new HashChangeEvent("hashchange"));
 }
 
@@ -313,6 +387,7 @@ export function noteInList(on: boolean, win: Window = window): void {
     return;
   const { [IN_LIST]: _, ...rest } = current;
   win.history.replaceState(on ? { ...rest, [IN_LIST]: true } : rest, "");
+  inList = on;
 }
 export const isInList = (win: Window = window): boolean =>
   state(win)?.[IN_LIST] === true;
@@ -379,7 +454,7 @@ export function openLevel(
   if (levelHere(win) === name) return;
   const { steps, here } = read(win);
   for (const hear of leaving) hear(here);
-  const { [NAME]: _, [IN_LIST]: __, ...rest } = state(win) ?? {};
+  const { [NAME]: _, [IN_LIST]: __, [SPARE]: ___, ...rest } = state(win) ?? {};
   win.history.pushState(
     {
       ...rest,
@@ -410,6 +485,7 @@ export function closeLevel(name: string, win: Window = window): boolean {
 export function followTrail(win: Window = window): () => void {
   const popped = () => {
     heal(win);
+    passSpares(win);
     // A new entry has no state yet: its change of address marks it.
     if (typeof state(win)?.[AT] !== "number") return;
     const { here } = trailHere(win);

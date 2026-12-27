@@ -10,6 +10,7 @@
 
 import { heardAt } from "../audio-clock";
 import { soundAs } from "../audio-session";
+import { beat, beatAudio } from "./beat-audio";
 
 /** Turns per second: the slowest and the fastest that can be chosen. */
 export const MIN_RATE = 0.5;
@@ -200,8 +201,8 @@ export type Metronome = {
 type Pending = { time: number; source: AudioBufferSourceNode };
 
 /**
- * The browser's metronome. The audio context is made at the first press (one made before
- * it starts suspended) and resumed at every start. The context going to `suspended` or
+ * The browser's metronome. The audio context is the page's one (beat-audio.ts), made at the
+ * first press (one made before it starts suspended) and resumed at every start. The context going to `suspended` or
  * `interrupted` while it runs (a call, another app taking the audio) and the page going
  * to the background stop the run, so no silent beat goes on; `onStop` says so.
  */
@@ -315,8 +316,9 @@ export function createMetronome({
 
   const audio = (): AudioContext | null => {
     if (context) return context;
+    context = beatAudio();
+    if (!context) return null;
     try {
-      context = new AudioContext({ latencyHint: "interactive" });
       output = context.createGain();
       output.gain.value = muted ? 0 : LOUD_GAIN;
       output.connect(context.destination);
@@ -338,6 +340,7 @@ export function createMetronome({
       // A run straight after its count-in keeps the playback session it already has.
       halt(true);
       wanted = true;
+      beat.busy = true;
       soundAs("playback");
       mode = null;
       rate = next;
@@ -367,6 +370,7 @@ export function createMetronome({
       waiting = setTimeout(() => settle(false), RESUME_WAIT_MS);
     },
     prime() {
+      beat.busy = true;
       const ctx = audio();
       if (!ctx || ctx.state === "running") return;
       // A sleep asked for after the last run must not undo this wake.
@@ -403,15 +407,19 @@ export function createMetronome({
       const ctx = context;
       const ours = run;
       setTimeout(() => {
-        if (run === ours && !wanted && ctx?.state === "running")
-          void ctx.suspend().catch(() => {});
+        if (run !== ours || wanted) return;
+        beat.busy = false;
+        if (ctx?.state === "running") void ctx.suspend().catch(() => {});
       }, 200);
     },
     close() {
       halt();
       document.removeEventListener("visibilitychange", onVisibility);
       context?.removeEventListener("statechange", onState);
-      void context?.close().catch(() => {});
+      output?.disconnect();
+      softOutput?.disconnect();
+      beat.busy = false;
+      if (context?.state === "running") void context.suspend().catch(() => {});
       context = null;
     },
     begun: () => wanted && mode !== null,

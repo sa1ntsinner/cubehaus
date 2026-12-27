@@ -1,20 +1,19 @@
 import { useState } from "react";
 import { KeyLines } from "../keys/KeyLines";
 import type { Text } from "../text";
-import { WORST_ROUTE } from "./routes";
 import type { LearnWords } from "./words";
 
-/** The screen whose keys are listed: `case` is a part's page with a case open. */
-export type KeyPlace = "home" | "list" | "case" | "cross" | "run";
+/**
+ * The screen whose keys are listed: `home` is Learn, `exercises` its neighbour, `case` a
+ * part's page with a case open.
+ */
+export type KeyPlace = "home" | "exercises" | "list" | "case" | "cross" | "run";
 /** Where each line of `words.ts` is true, in its order. */
 export const KEY_PLACES: readonly (readonly KeyPlace[])[] = [
-  ["home"],
-  ["home"],
-  ["home"],
-  ["home"],
-  ["home"],
+  ["home", "exercises"],
   ["home", "list", "case", "cross", "run"],
-  ["home", "list", "case", "cross"],
+  ["home", "exercises"],
+  ["home", "exercises", "list", "case", "cross"],
   ["case", "run"],
   ["case", "run"],
   ["case", "run"],
@@ -28,17 +27,11 @@ export const KEY_PLACES: readonly (readonly KeyPlace[])[] = [
   ["case"],
   ["case"],
   ["list"],
-  ["home", "list", "case", "cross", "run"],
+  ["home", "exercises", "list", "case", "cross", "run"],
 ];
 /** A key that does nothing yet is not promised: its lines by what they press. */
 const NEEDS: Partial<Record<KeyPlace, Record<number, string>>> = {
-  home: {
-    1: '[data-key="KeyQ"]',
-    2: `[data-part="part-foot"] > [href="${WORST_ROUTE}"]`,
-    3: '[data-key="KeyA"]',
-    4: '[data-key="KeyZ"]',
-  },
-  case: { 15: '[data-action="answer-undo"]' },
+  case: { 12: '[data-action="answer-undo"]' },
 };
 const CODES: Record<string, string> = {
   "/": "Slash",

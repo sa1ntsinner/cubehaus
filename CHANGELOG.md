@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The comment field fits above the phone keyboard and grows to ten lines when space allows. Hiding the page or starting the next solve with a smart cube saves the words on the original solve. A long comment takes two lines under the time. Open the solve to read it all.
+- On touch screens only text fields allow selection and callouts. A quick second touch can open a solve, scroll or start a pinch. Cube drawings leave taps and drags to their controls.
+- Pulling the time on a phone moves the time and its word alone. The averages used to slide down with it, over the bottom row and off the screen, and the last times faded. The time stops short of whatever stands next to it.
+- → pressed several times fast and a hold at once: the scramble on screen as the hold begins stays there and is the one saved with the solve. The one made meanwhile comes next.
+- A screen whose content is slow opens half a second after the press, not after nearly a whole one.
 - A solve that runs while the phone is locked keeps its whole time. The phone's clock stood still while it slept, so the time came out too short and could pass for a best. The same goes for a competition, rooms, the drills, the cross and the Fewest Moves hour.
 - The screen stays on during a solve, inspection, a drill, the cross and a room, also with Keep the screen on switched off: that setting is for a screen at rest.
 - On the iPhone a hand sliding up from the foot of the screen no longer leaves the app in the middle of a solve: it takes a second swipe.
@@ -73,21 +78,40 @@
 - On a phone on its side, the buttons of a line at the foot of the timer, such as Sign in and its cross, answer a tap.
 - The PBs on Progress are those of what is on show: one session shows its own bests, a folder or several sessions theirs. Your bests over all sessions are on your profile.
 - On Progress a WCA time stands clear of its name and in one column with your own bests.
-- Algorithms and Practice are one place, Practice. It opens on the solve itself: cross, F2L, OLL and PLL, each coloured in as far as you know it, with one button for the next step. The button stays in the part you are in until you know it: open F2L first and it leads you to F2L, not back to the cross. On a computer the part you choose stands open beside the cube.
+- Algorithms and Practice are one place, Practice, with Learn and Exercises. Learn has the solve's four parts, each coloured in as far as you know it, and a door to the sets of every puzzle; with a 2×2, 4×4 or other session open, that puzzle's sets stand first. One button goes on with the set you tried last; if you solve in under 25 seconds and have tried nothing here, it says Practise PLL. Exercises has the cross, F2L and the metronome, each with a picture.
 - F2L starts with three ideas: put a pair in, join it, take a stuck piece out. Each is a cube that moves, one sentence and a try on your own cube. The cross starts three moves away and grows to six, then with your eyes closed. OLL and PLL say what they are and begin with ten and six short cases.
-- Every case is New, Learning or Known, the same on every screen. Trying it moves it along, a miss brings it back to Learning, and you can tap the word yourself. The words over a set show only those cases, and the button then goes over just them. A whole set, or only the first ten of OLL and six of PLL, can be marked at once from its foot, and undone until you mark something else.
+- Every case is New, Learning or Known, the same on every screen. Trying it moves it along, a miss brings it back to Learning, and you can tap the word yourself. The words over a set show only those cases, and the button then goes over just them. A whole set, or only the first ten of OLL and six of PLL, can be marked at once from the foot of its page, and undone until you mark something else.
 - A case plays its moves on its own picture, with the letter being turned lit; press a letter to stop there. Try it gives you the set-up for the cube as you left it and asks whether it worked. The clock waits until you have done the case once.
-- The set-up for a case is always a real random scramble, a new one every time, that leaves exactly that case: in lessons, on a case's page, in the cross and in every exercise, 2x2, 4x4 and 5x5 included. It used to be, in places, an algorithm backwards, so you could read the answer off it.
+- In a try, a lesson, the cross and every exercise the set-up is a real random scramble, a new one every time, that leaves exactly that case, 2x2, 4x4 and 5x5 included. It used to be, in places, an algorithm backwards, so you could read the answer off it.
+- Each case page shows a short set-up that stays the same for the same view of the case. Longer sequences wrap as needed.
 - When a scramble cannot be made in Practice, every exercise says so and has a button to try again. On a phone the drill's Start becomes that button, and F2L no longer waits for ever when its cases did not load.
 - When a try does not work, the same case is shown again and you try it again. A wrong answer can be taken back.
 - The button runs a short set that ends by itself: what you are learning, then at most two new cases. It tells you what became of each and what comes next. Leave a lesson half done and it goes on where you were.
-- If you are already fast, Practice opens on your three worst cases, the set you are learning and the exercises you use most, each in its own place. Hold the Practice picture under the timer, or press Shift Q, and the three worst start at once. While you are still learning, Practice has a Weak cases button as soon as some of your cases are slow or go wrong.
+- A set's page can show the cases you are slow at and the ones you miss, with the numbers it goes by, and the button then drills just those. A case is slow only after five clean tries, against your own pace for an algorithm of that length, short or long; when all go alike there is nothing to show.
 - An F2L case picked on the timer after a bad solve is Learning from then on, so Practice asks for it again.
 - Find has one field for every set, exercise and case: Jb, J perm, OLL 27, Sune, F2L 12 BL, ZBLL T 1-1, xcross.
 - Every set can be practised from a scramble, from its own page.
+- OLL and PLL begin with ten and six cases only while you know none of the others and your solves are over 15 seconds, and say why. Everyone else has the whole set at once.
+- Drills on the page of PLL and of OLL opens the ways to drill the set. A drill has its name over it, its options at the top right, and its guide behind the book beside them; Back from the guide is the drill.
+- In a drill the cases you keep missing no longer shut the others out: every other question is another case.
+- The figures under an exercise wait for five attempts. In PLL and OLL by one look the list of your times has the cases you answered five times.
+- Your usual solve is counted right after an import whose solves all have one date, so the metronome's pace fits.
+- 4×4 OLL parity is drawn with grey corners, since they say nothing of the case.
+- The button at the end of a set takes a press made the moment it shows. A list of cases opened by an old link is again where you left it after Back.
+- Find in Practice lists nothing until you type, and puts what you named first.
+- PLL from two sides is a lesson of short screens: first compare the corners, then open the shape you see. Each screen shows its cases by what tells them apart and starts the exercise that asks only them.
+- The guides are rewritten, shorter and in plain words.
+- On an iPhone a screen that slides in is drawn from its first moment, and the icons keep their size.
+- With a smart cube the next scramble comes by itself after a case, a cross or a pair. The result stays beside it until the cube is scrambled.
+- In Practice the time, the cube and the buttons stay where they are from before a try to its answer, on every screen. On a phone the time of a case used to jump down from the second case on.
+- A swipe to the next case counts when the one before it is still sliding in.
+- The metronome counts every beat you miss with a smart cube, takes your usual time from all your 3x3 sessions, and says why another pace is lit only under the run that lit it.
+- With a smart cube the metronome is heard from the first run, a solve begun out of the cube's reach starts no clock, and the next exercise remembers how you hold the cube.
+- Two windows of cubehaus beside each other show the same pace and the same runs in Practice.
+- On the long pages of Practice the row with the way back makes room as you scroll down and returns the moment you scroll up.
 - F2L cases keep their first turn of the top written, and the picture stands the way your cube does before it.
 - What you had marked, chosen, added and timed is still there, and old links open what they named. A case that was in your drills is Learning.
-- Today's picture on the timer shows only when you have a plan. Start one from Everything, or with G.
+- Today's picture on the timer shows only when you have a plan. Start one from the top of Practice, or with G.
 - Back returns to the screen you came from. A case opened from the first screen of Practice goes back there, and one opened from its list goes back to the list.
 - On a phone every screen slides over the one it was opened from, and the swipe from the left edge shows that screen under your finger the whole way. There is no black screen between them any more.
 - Hold the way back at the top left, or right-click it, for a list of the screens above. The timer is the last one.
@@ -101,11 +125,12 @@
 - F2L for beginners never writes two turns of one side in a row.
 - What you do not know yet is drawn with brighter lines, and a case you have open has one frame.
 - A case you skip does not look answered in the bar, and a skip can be taken back.
-- A weak case has the same time on the first screen of Practice and on its own page, where it was missing once the case had gone back to Learning.
 - On an upright tablet, and on a phone on its side, the button of the next step stands in one place on every screen of Practice.
 - On a case's own page a right try can be taken back as well, and after the third one that day the case stays open instead of giving way to the next.
 - Choosing another algorithm for a case no longer moves the list of algorithms, nor New, Learning and Known on a small phone.
 - A case you marked in another F2L slot is found from the list: it shows the four slots from then on.
+- Practice opened the moment the app starts no longer takes a fast solver for a beginner.
+- An algorithm of your own is in the case's list even when you go back the moment you have kept it.
 - The page of your own algorithm is called by its case. Change the text after a preview and the old lines go, so only what stands in the field can be kept.
 - A double click on the button that marks many cases marks them and presses nothing else.
 - On a wide screen the case you open stays in sight in its list.
@@ -165,6 +190,17 @@
 - Follow a pair: Check pressed too early leaves the piece you are asked about in sight.
 - Find knows more names: OLL parity, Winter Variation, 2-look OLL, Roux, вслепую, первые два слоя.
 - With every case known, the cross on a computer shows what makes it faster, not that heading alone.
+- The metronome offers another pace when your runs ask for one: a faster one after five in a row that kept the beat, a slower one when the beat keeps getting away. The pace lights up in its place in the row, under the number stands what your runs were, one press or ↑ takes it, and if you go on without it the metronome leaves you alone for a while. It never asks for more than the pace you solve at.
+- Under the metronome's number is what it counted and in how long, in words. A small light under it shows the beat.
+- Practice reads a connected smart cube. It follows the scramble and leads you back from a wrong turn, starts on your first turn and stops when the case, the cross or the cube is solved. It tells the look from the turning, says at which move an algorithm went wrong, and counts your stops in the metronome. If the cube drops out in the middle of a solve, the clock waits for you to stop it. No exercise needs a cube.
+- A smart cube connected in its own room stays connected when you go on to Practice.
+- In Practice the scramble, the task and the buttons stand in the same places in every exercise, and on a computer they use the whole window.
+- In a drill from a scramble the time stays where it ran when you stop, and the answer comes under it.
+- A drill's time with the recognition measured apart is compared only with times measured the same way.
+- Order of the pairs asks a position you missed again also when you had once got it right before, and not straight after.
+- After a few cases a drill offers to repeat only what was missed or clearly slow, and not what you have done well since.
+- The tabs of Practice go Cross, F2L, OLL, PLL, as everywhere else, and the metronome has its full name there.
+- An exercise opened from a goal of Today shows the goal's count in the way back, in place of a second button to the same screen.
 - The metronome names its inspection while it counts, and on a phone on its side it has its buttons.
 - Escape closes a case to its list also after you looked at the page of your own algorithm, or reloaded.
 - Undo for an algorithm you removed comes into sight, with the keyboard on it.
@@ -177,7 +213,7 @@
 - 4×4 and 5×5: Rw, 3Rw, 2R and 3R are explained under the moves while you learn.
 - The 2×2's EG and PBL pictures have air round their stickers.
 - In the F2L exercises the question and the slots stay in place when the answer comes.
-- A set left half way goes on the same day where it was: the same cases, with what already went right in them. The weak cases too.
+- A set left half way goes on the same day where it was: the same cases, with what already went right in them.
 - A case you skip leaves its place in the bar empty, after a miss as well.
 - A second tap of a double tap no longer starts the next clock, stops the one just started or jumps over a try.
 - From a scramble, while you learn: it says how to hold the cube, and the answer begins with the turn of the top your cube needs, in the moves its lesson taught.
@@ -187,7 +223,7 @@
 - Try it beside a list leaves the list where it was.
 - Find: a set's name alone leads to the set, and «пара» no longer finds «Паритет».
 - An algorithm added from a case is ticked when it solves that case; one that solves another says so and is left unticked.
-- One answer no longer changes the whole first screen of Practice for somebody who knows every case, and the row of the set you are learning is called as on the set's own page.
+- One answer no longer changes the whole first screen of Practice for somebody who knows every case.
 - On a phone on its side the time attack has a Start and a Stop.
 - An idea of F2L you skipped cases in goes on with just those, and a lesson you come back to shows what went right as done.
 - Find draws a case as far as you know it, the way its list does, and finds a lesson or a heading by its name.
@@ -299,6 +335,34 @@
 - Clearer Russian: undo is «Отменить» in the goals and the tour too, and before the first solve it says «Это первая сборка».
 - The Quick tour button draws itself in a third of a second, not two.
 - In Russian the days of an average are joined by the same short dash in every browser.
+- A Multi-Blind time let go with Escape or Cancel in its form comes back with Undo, with its cubes and their scrambles, also after you asked for another number of cubes. Two Multi-Blind sessions each keep their own time, count and scrambles.
+- On a Russian keyboard layout you can type a PLL's name in Recognise, moves in the guide to a reconstruction and in Fewest Moves, and undo in the reconstruction editor. ? opens the key list on the timer wherever your layout has it, and on a French layout the digits answer in F2L and Recognise.
+- Space is the exercise's again in F2L after its options close or a button there is clicked, and in a competition after you choose the event or the rounds with the mouse.
+- Alt G puts a session in a folder. The key it had opens a private window in most browsers. A key you chose yourself stays.
+- Tab stays inside the tour, and all the solves of a session are one stop of Tab: the arrows walk them.
+- When you sign out another device, the question stands in the app itself with the keyboard on Cancel. It used to be the browser's own box.
+- +2 and DNF in a competition and +2 in Smart cube practice go by the keys you chose and show them.
+- On a case's page Cmd or Ctrl Z takes an answer back, as in a set.
+- With a larger text size on the iPhone the sessions' menus and messages, the choice of scrambles, the F2L cases, your own scramble and the words under a drill's results follow it too.
+- With reduced motion the tour's drawings stand at the moment they explain.
+- Escape from a set's page leaves the keyboard on the row of Practice that opened it, and the ring round Practice's tabs is whole.
+- A screen reader hears your time in a room, reads scrambles as moves when the app is in Russian, is told how many days of the year had solves on a profile, and stays in the window that is open.
+- The timer is ready sooner on a first visit: the lists of cases come with the screen that shows them.
+- At a stop the next scramble stands there with your time at once, instead of going blank for a moment first.
+- The list of all solves scrolls smoothly on a phone, however many there are.
+- Every screen answers faster on a phone: a change to one part no longer has the browser style the whole page again.
+- The timer opens sooner with a long history, and switching sessions no longer waits for a write.
+- Left open and untouched, the app is quiet: it no longer reads its database every ten seconds or asks for a new version every minute, only once an hour.
+- The tour's line comes in its own place on the timer and no longer pushes the links down.
+- Finding a solve in a long session answers at the first letter on a phone.
+- On a slow connection the first scramble and its picture come sooner, and averages and the list of all solves open without a wait the first time.
+- On a phone a solve's comment is written on the line above the keys, also after the list of all solves has been open.
+- A screen opened for the first time is there as soon as its code is: Competition, the profile, pasting algorithms and the tour no longer wait a third of a second first.
+- Going from one cross, x-cross or first pair exercise to the next, the scramble comes sooner.
+
+### Known limits
+
+- Pressing Space within 0.3 seconds of opening an exercise can cancel the opening.
 
 ## 1.0.5
 

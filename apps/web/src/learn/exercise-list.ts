@@ -56,6 +56,76 @@ export type Entry = {
 };
 export type Section = { id: string; name: string; entries: Entry[] };
 
+const metronome = (tr: TrainerWords): Entry => ({
+  id: "slow",
+  name: tr.tabs.slow,
+  route: "#/trainers/slow/practice",
+  set: null,
+});
+
+/**
+ * What is trained apart from any set (DESIGN.md section 14c, Exercises): by the part of the
+ * solve it is of, then turning itself.
+ */
+export function exerciseSections(
+  t: LearnWords,
+  tr: TrainerWords,
+  hidden: readonly MenuId[],
+): Section[] {
+  const of = (tab: "cross" | "f2l"): Entry[] =>
+    exercisesOf(tab, tr).map(({ id, route, name }) => ({
+      id: `${tab}-${id}`,
+      name,
+      route,
+      set: null,
+    }));
+  const all: Section[] = [
+    {
+      id: "cross",
+      name: t.part.cross,
+      entries: of("cross"),
+    },
+    {
+      id: "f2l",
+      name: t.part.f2l,
+      entries: hidden.includes("f2l") ? [] : of("f2l"),
+    },
+    {
+      id: "turning",
+      name: t.turning,
+      entries: hidden.includes("slow") ? [] : [metronome(tr)],
+    },
+  ];
+  return all.filter((section) => section.entries.length > 0);
+}
+
+/** The sets of every puzzle beside the path's own, the puzzle being timed first. */
+export function setSections(
+  words: Text,
+  hidden: readonly MenuId[],
+  timed?: string,
+): Section[] {
+  const own = new Set<string>(["pll", "oll", "f2l"]);
+  const all = PUZZLES.map((puzzle) => ({
+    id: puzzle as string,
+    name: words.train.puzzles[puzzle],
+    entries: visibleMenus(PUZZLE_SETS[puzzle], hidden)
+      .flatMap((tab): readonly TrainSet[] =>
+        tab === "f2l" ? [] : isFamily(tab) ? FAMILIES[tab].members : [tab],
+      )
+      .filter((set) => !own.has(set))
+      .map((set) => ({
+        id: set,
+        name: setNameOf(set, words),
+        route: listRoute(set),
+        set,
+      })),
+  })).filter((section) => section.entries.length > 0);
+  const first = (section: Section) =>
+    section.id === timed && section.id !== "333";
+  return [...all.filter(first), ...all.filter((each) => !first(each))];
+}
+
 /**
  * Everything there is to practise, by part of the solve and then by puzzle: the lists of
  * cases, then the exercises made of them. A person timing another puzzle has that
@@ -126,39 +196,22 @@ export function everythingIn(
         ],
       })),
   ];
-  const own = new Set<string>(["pll", "oll", "f2l"]);
-  const puzzles: Section[] = PUZZLES.map((puzzle) => ({
-    id: puzzle,
-    name: words.train.puzzles[puzzle],
-    entries: visibleMenus(PUZZLE_SETS[puzzle], hidden)
-      .flatMap((tab): readonly TrainSet[] =>
-        tab === "f2l" ? [] : isFamily(tab) ? FAMILIES[tab].members : [tab],
-      )
-      .filter((set) => !own.has(set))
-      .map(list),
-  }));
+  const others = setSections(words, hidden, timed);
   const first = (section: Section) =>
     section.id === timed && section.id !== "333";
-  const others = puzzles.filter((section) => section.entries.length > 0);
   return [
     ...others.filter(first),
     ...path,
     ...others.filter((section) => !first(section)),
     {
-      id: "also",
-      name: t.also,
+      id: "turning",
+      name: t.turning,
+      entries: hidden.includes("slow") ? [] : [metronome(tr)],
+    },
+    {
+      id: "practice",
+      name: t.title,
       entries: [
-        ...(hidden.includes("slow")
-          ? []
-          : [
-              {
-                id: "slow",
-                name: tr.tabs.slow,
-                route: "#/trainers/slow/practice",
-                set: null,
-              },
-            ]),
-        { id: "weak", name: t.weak, route: "#/weak", set: null },
         ...(hidden.includes("today")
           ? []
           : [{ id: "today", name: t.plan, route: "#/today", set: null }]),

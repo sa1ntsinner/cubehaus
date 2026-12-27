@@ -149,10 +149,6 @@ const EFFECTS: Record<string, Effect> = {
   },
   progress: { sees: "#/progress" },
   practice: { sees: "#/trainers", at: `${TWELVE}&algorithms=1` },
-  "practice.run": {
-    sees: "#/trainers/worst",
-    at: `${TWELVE}&algorithms=1`,
-  },
   today: { sees: "#/today" },
   competition: { sees: "#/competition" },
   help: { sees: 'main[data-modal="help"]' },

@@ -4,7 +4,7 @@ import { beginExercise } from "../trainers/exercise";
 import { type Exercise, F2L_SETS } from "./spots";
 
 /**
- * Opens an exercise (weak spots, a solve's mark): the training tools on, the trainer's
+ * Opens an exercise (of a solve's mark, or the one advised after it): the training tools on, the trainer's
  * choices set before it opens, its case pinned, then its address.
  */
 export async function openExercise(
@@ -12,12 +12,7 @@ export async function openExercise(
   exercise: Exercise,
 ): Promise<void> {
   if (!app.view.settings.algorithms) await app.setSetting("algorithms", true);
-  beginExercise(
-    exercise.route,
-    exercise.choices,
-    exercise.pair,
-    exercise.first,
-  );
+  beginExercise(exercise.route, exercise.choices, exercise.first);
   location.hash = exercise.route;
 }
 

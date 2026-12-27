@@ -15,8 +15,8 @@ import type { TrainerId } from "./words";
 export const trainerIds: readonly TrainerId[] = [
   "cross",
   "f2l",
-  "pll",
   "oll",
+  "pll",
   "more",
   "slow",
 ];
@@ -117,13 +117,13 @@ export function parseTrainersRoute(hash: string): TrainersRoute {
   const named = wayWord && isWay(wayWord) ? wayWord : null;
   if (item === "pll" || item === "oll") {
     const way = named && waysFor(item).includes(named) ? named : null;
+    // PLL's guide names a screen of its lesson (pll-lesson.ts) where a drill names its way.
     const group =
-      item === "pll" &&
-      mode === "practice" &&
-      (way === "recognise" || way === "cube") &&
-      groupWord
-        ? groupWord
-        : null;
+      item !== "pll"
+        ? null
+        : mode === "guide"
+          ? wayWord || null
+          : ((way === "recognise" || way === "cube") && groupWord) || null;
     return { id: item, mode, set: item, way, group };
   }
   const group = null;

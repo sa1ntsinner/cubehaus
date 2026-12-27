@@ -1,6 +1,8 @@
+import type { ImportedSolve } from "@cubehaus/storage";
 import { currentSessionKey } from "../db/flow";
 import { openDatabase } from "../db/open";
 import { sessionSettingsKey } from "../settings";
+import { heavyHistory, heavySessions } from "./heavy-history";
 import {
   performanceName,
   performanceSeedKey,
@@ -84,5 +86,43 @@ export async function provisionGroupedPerformanceSeed(
     JSON.stringify(performanceSettings),
   );
   if (db.kind === "persistent")
-    sessionStorage.setItem(performanceSeedKey(count, true), "ready");
+    sessionStorage.setItem(performanceSeedKey(count, "grouped"), "ready");
+}
+
+/** Twelve sessions of someone who practises a lot (heavy-history.ts), the main one open. */
+export async function provisionHeavySeed(
+  count: number,
+  now: number,
+): Promise<void> {
+  const db = await openDatabase().initial;
+  if (db.kind !== "persistent" && db.kind !== "memory")
+    throw new Error(`Cannot seed the database: ${db.kind}`);
+  const { store } = db;
+  const ids: string[] = [];
+  for (const { name, event } of heavySessions)
+    ids.push((await store.sessions.create({ name, event })).id);
+  const current = ids[0] as string;
+  let part: ImportedSolve[] = [];
+  const write = async () => {
+    await store.solves.addImported(part);
+    part = [];
+  };
+  for (const { session, ...solve } of heavyHistory(count, now)) {
+    part.push({
+      ...solve,
+      sessionId: ids[session] as string,
+      importSource: "cubehaus-test-heavy",
+      importHash: solve.id,
+    });
+    if (part.length === 5000) await write();
+  }
+  if (part.length) await write();
+  await store.settings.set(currentSessionKey, current);
+  for (const id of ids)
+    await store.settings.set(
+      sessionSettingsKey(id),
+      JSON.stringify(performanceSettings),
+    );
+  if (db.kind === "persistent")
+    sessionStorage.setItem(performanceSeedKey(count, "heavy"), "ready");
 }

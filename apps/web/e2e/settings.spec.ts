@@ -338,8 +338,7 @@ test.describe("small touch toolbar", () => {
     await expect(sessionButton(page)).toBeVisible();
     await expect(action(page, "trainers")).toBeVisible();
     await action(page, "trainers").tap();
-    await action(page, "practice-find").tap();
-    await page.locator('[data-entry="today"]').tap();
+    await action(page, "practice-plan").tap();
     await expect(page).toHaveURL(/#\/today$/);
   });
 });
@@ -376,7 +375,7 @@ test("hidden shortcuts and 3×3 sets stay hidden after reload and remain availab
   const parts = page.locator("[data-solve-part]");
   await expect(parts).toHaveCount(2);
   await expect(page.locator('[data-solve-part="pll"]')).toHaveCount(0);
-  await action(page, "practice-find").click();
+  await action(page, "practice-sets").click();
   await expect(page.locator('[data-entry="coll"]')).toBeVisible();
   for (const section of ["pll", "oll"])
     await expect(page.locator(`[data-section="${section}"]`)).toHaveCount(0);

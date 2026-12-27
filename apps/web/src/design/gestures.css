@@ -61,9 +61,6 @@
   [data-swipe-settling] {
     transition: none;
   }
-  main > [data-swipe-release][data-swipe-release] {
-    transition: none;
-  }
   main > [data-part="scramble"] > [data-action^="scramble-"]::before {
     transition: none;
   }
@@ -81,25 +78,6 @@
     min-width: 44px;
     min-height: 44px;
   }
-}
-
-/*
- * What stands in the way of a swipe goes with the finger (input/use-swipe.ts writes each
- * part's place and strength, one compositor write a frame) and comes back with it. Down,
- * the time takes its averages and notes along and the file steps back as it comes; let go,
- * they all return on one curve (owner on the iPhone, 2026-11-26: nothing under the time
- * vanishes at once).
- */
-/* Under the finger a part eases nothing; the stage's own fade (timer.css) leaves these
-   parts alone meanwhile. */
-main > [data-swipe-with][data-swipe-with] {
-  transition: none;
-  will-change: transform, opacity;
-}
-main > [data-swipe-release][data-swipe-release] {
-  transition:
-    transform var(--spring-snappy-ms) var(--spring-snappy),
-    opacity var(--spring-snappy-ms) var(--spring-snappy);
 }
 
 /*
@@ -161,12 +139,5 @@ main
   white-space: nowrap;
 }
 [data-swipe-committing] {
-  opacity: 0;
-}
-/* A note the change brings (a DNF's own time) waits for the figure it stands under. */
-main:has(
-    > output[data-part="time"][data-swipe-committing][data-swipe-direction="down"]
-  )
-  > [data-part="time-under"] {
   opacity: 0;
 }

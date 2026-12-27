@@ -24,14 +24,14 @@ import { type CrossTask, drawStep } from "./cross-steps";
 import { f2lCrossKey } from "./held-for";
 import {
   dayStart,
+  isTrouble,
   type Know,
   type Knowledge,
+  type Only,
   RESTS_AT,
   rightToday,
   shortSet,
   type Try,
-  type Worst,
-  worstOf,
 } from "./know";
 import {
   type LessonId,
@@ -40,6 +40,7 @@ import {
   readSet,
   type SetPlace,
 } from "./lesson-place";
+import { partOf } from "./part-place";
 import {
   CROSS_SET,
   CROSS_STEPS,
@@ -57,7 +58,8 @@ import {
   UNDERSTOOD,
 } from "./parts";
 import { type App, knowSet, readCross, readSets, type SetKnow } from "./read";
-import { ROUTE_SETS, wallGroups } from "./sets";
+import { wallGroups } from "./sets";
+import { type Slow, slowIn } from "./slow";
 import { learnWords } from "./words";
 
 /** A set's cases with everything a screen needs to show and try one. */
@@ -165,12 +167,12 @@ export type Plan = {
   /** What the set teaches: the part's word for the way back and the end. */
   part: PartId | null;
   set: TrainSet | null;
-  /** The worst cases, named on the button. */
-  worst?: boolean;
-  /** Only the cases of this word. */
-  only?: Know | null;
+  /** Only these cases of the set. */
+  only?: Only | null;
   /** The cases it was drawn from: the set's, or its group's. */
   listed?: readonly string[];
+  /** What of the set goes slowly or wrong once `done` is counted in. */
+  judge?(done: readonly TrainerAttempt[]): Slow;
   /** The person is learning how to hold the cube: it is said by the first set-up. */
   hold?: boolean;
   /** A lesson keeps its place (lesson-place.ts); `path` is the place's own word. */
@@ -227,9 +229,9 @@ function wentOn(
  * Whether a case of this word may still be in the set. A new one never rests, so an empty
  * set of new ones has none.
  */
-export function wordLeft(plan: Plan, set: string, only: Know): boolean {
+export function wordLeft(plan: Plan, set: string, only: Only): boolean {
   const read = plan.read.get(set);
-  if (!read || only === "new") return false;
+  if (!read || only === "new" || isTrouble(only)) return false;
   return (plan.listed ?? []).some((id) => read.know.of(id) === only);
 }
 
@@ -399,34 +401,23 @@ export async function ideaPlan(
   };
 }
 
-const partOf = (set: TrainSet): PartId | null =>
-  set.startsWith("f2l")
-    ? "f2l"
-    : set === "oll"
-      ? "oll"
-      : set === "pll"
-        ? "pll"
-        : null;
-
-/** A set's short set: what is being learnt and two new ones, or its worst cases. */
+/** A set's short set: what is being learnt and two new ones, or the cases asked for. */
 export async function setPlan(
   app: App,
   view: AppView,
   set: TrainSet,
   options: {
     group?: string | null;
-    worst?: boolean;
-    /** Only the cases of this word (the words over a part's cases). */
-    only?: Know | null;
+    /** Only these cases (the words over a part's cases). */
+    only?: Only | null;
     /** What OLL or PLL is, on its first case alone. */
     lesson?: boolean;
   } = {},
 ): Promise<Plan> {
-  const named = set === "pll" ? LOG.pll : set === "oll" ? LOG.oll : null;
-  const read = await readSets(app, view, named ? [set, named] : [set]);
+  const read = await readSets(app, view, [set]);
   const mine = read.get(set);
   if (!mine) throw new Error(`Nothing read of ${set}`);
-  if (set === "f2l" && !options.worst && !options.only) {
+  if (set === "f2l" && !options.only) {
     // The idea begun and not finished comes before the next one, though three of its
     // cases have met it; not one told to be known since.
     const next = IDEAS.find(
@@ -447,16 +438,40 @@ export async function setPlan(
         await loadPlainSet(set),
         language === "ru",
         learnWords[language],
+        // Whatever the page shows, new cases come in the order they are learnt.
+        true,
       ).flatMap((g) => g.cases);
   const today = rightToday(mine.tries, now);
-  const worst = options.worst
-    ? worstOf(mine.tries, named ? read.get(named)?.tries : []).slice(0, WORST)
-    : [];
+  // What goes slowly or wrong is asked of the cases themselves: by its word, and when
+  // there is nothing left to learn.
+  const trouble = isTrouble(options.only);
+  const judge =
+    trouble || listed.every((c) => mine.know.of(c.id) === "known")
+      ? await loadCases(
+          app,
+          set,
+          mine.tries,
+          options.group ?? null,
+          new Set(mine.tries.map((each) => each.caseId)),
+        ).then(
+          (all) =>
+            (more: readonly TrainerAttempt[] = []) =>
+              slowIn(all, [...mine.tries, ...more], mine.said),
+        )
+      : undefined;
+  const slow = judge?.();
+  const drawn = () =>
+    shortSet({
+      ids: listed.map((c) => c.id),
+      know: mine.know,
+      today,
+      now,
+      only: options.only ?? null,
+      ...(slow ? { slow } : {}),
+    });
   const keep = options.lesson
     ? null
-    : [set, options.group, options.only, worst.length > 0 && "worst"]
-        .filter(Boolean)
-        .join("/");
+    : [set, options.group, options.only].filter(Boolean).join("/");
   const was = keep ? placeOf(keep, new Map([[set, mine]])) : null;
   // What was left in it went right on its own pages since: there is nothing to go on with,
   // and a new set is drawn.
@@ -466,31 +481,20 @@ export async function setPlan(
     was.left.every(
       (key) => (today.get(key.slice(set.length + 1)) ?? 0) >= RESTS_AT,
     );
-  const place =
-    worst.length > 0
-      ? sameCases(
-          was,
-          worst.map(({ id }) => `${set}/${id}`),
-        )
-      : over
-        ? null
-        : was;
+  const place = trouble
+    ? // They go on only while they are the same ones.
+      sameCases(
+        was,
+        drawn().map((id) => `${set}/${id}`),
+      )
+    : over
+      ? null
+      : was;
   const ids = options.lesson
     ? listed.slice(0, 1).map((c) => c.id)
     : place
       ? place.items.map(({ key }) => key.slice(set.length + 1))
-      : worst.length > 0
-        ? worst.map(({ id }) => id)
-        : shortSet({
-            ids: listed.map((c) => c.id),
-            know: mine.know,
-            today,
-            now,
-            only: options.only ?? null,
-            worst: worstOf(mine.tries, named ? read.get(named)?.tries : []).map(
-              ({ id }) => id,
-            ),
-          });
+      : drawn();
   const of = await loadCases(
     app,
     set,
@@ -511,11 +515,9 @@ export async function setPlan(
     return c?.algs.length
       ? [
           item(of, c, {
-            // Asked for by its word or as one of the worst, a case that rests is asked anew.
+            // Asked for by its word, a case that rests is asked anew.
             right:
-              worst.length > 0 || (rested && options.only)
-                ? 0
-                : (today.get(id) ?? 0),
+              trouble || (rested && options.only) ? 0 : (today.get(id) ?? 0),
             see: unmet(mine.know, id) || (lesson !== null && i === 0),
             ...(options.lesson ? { need: 1, right: 0 } : {}),
             ...(lesson && i === 0 ? { lesson } : {}),
@@ -526,8 +528,8 @@ export async function setPlan(
   return {
     ...wentOn(items, place),
     ...(keep ? { keep } : {}),
-    worst: worst.length > 0,
     only: options.only ?? null,
+    ...(judge ? { judge } : {}),
     listed: listed.map((c) => c.id),
     ...(lesson ? { hold: true } : {}),
     part: partOf(set),
@@ -589,88 +591,6 @@ export async function reread(
   return {
     plan: { ...plan, read, items: plan.items.map(now) },
     left: left.map(now),
-  };
-}
-
-/** How many of the worst cases a set holds. */
-export const WORST = 3;
-/** Cases tried before a set can say which of them are the worst. */
-const JUDGED = 6;
-export type WorstCase = Worst & { set: TrainSet };
-
-/**
- * The worst cases over every set the person works on. A set still being learnt is left
- * out while another is through: its new cases are slow because they are new.
- */
-export function worstCases(
-  read: ReadonlyMap<
-    string,
-    { tries: readonly Try[]; know: { of(id: string): Know } }
-  >,
-  size: (set: TrainSet) => number,
-): WorstCase[] {
-  const sets = ROUTE_SETS.flatMap((set) => {
-    const tries = read.get(set)?.tries ?? [];
-    const tried = new Set(tries.map((each) => each.caseId)).size;
-    return tried >= JUDGED
-      ? [{ set, tries, through: tried >= 0.9 * size(set) }]
-      : [];
-  });
-  const through = sets.filter((each) => each.through);
-  return (through.length > 0 ? through : sets)
-    .flatMap(({ set, tries }) =>
-      worstOf(
-        tries,
-        set === "pll" || set === "oll" ? read.get(LOG[set])?.tries : [],
-      ).map((row) => ({ ...row, set })),
-    )
-    .sort((a, b) => b.score - a.score);
-}
-
-const WORST_KEEP = "worst";
-/** The set the first screen's button runs for a person past the path. */
-export async function worstPlan(
-  app: App,
-  view: AppView,
-  chosen: readonly { set: TrainSet; id: string }[],
-): Promise<Plan> {
-  const sets = [...new Set(chosen.map(({ set }) => set))];
-  const read = await readSets(app, view, sets);
-  const loaded = new Map(
-    await Promise.all(
-      sets.map(
-        async (set) =>
-          [
-            set,
-            await loadCases(
-              app,
-              set,
-              read.get(set)?.tries ?? [],
-              null,
-              new Set(chosen.filter((c) => c.set === set).map((c) => c.id)),
-            ),
-          ] as const,
-      ),
-    ),
-  );
-  const items = chosen.flatMap(({ set, id }) => {
-    const of = loaded.get(set);
-    const c = of?.cases.find((each) => each.id === id);
-    return of && c?.algs.length ? [item(of, c, {})] : [];
-  });
-  return {
-    ...wentOn(
-      items,
-      sameCases(
-        placeOf(WORST_KEEP, read),
-        items.map(({ key }) => key),
-      ),
-    ),
-    keep: WORST_KEEP,
-    worst: true,
-    part: null,
-    set: null,
-    read,
   };
 }
 

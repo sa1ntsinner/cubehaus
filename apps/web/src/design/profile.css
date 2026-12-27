@@ -782,8 +782,9 @@ dialog[data-part="photo-crop"]::backdrop {
 }
 [data-screen="account"]
   [data-part="picture-choice"]
-  > label:has(input:checked)
-  > :is(img, span) {
+  > label
+  > input:checked
+  ~ :is(img, span) {
   /* The picture in use is ringed as every chosen value is, in the accent (controls.css). */
   box-shadow:
     0 0 0 2px var(--line),

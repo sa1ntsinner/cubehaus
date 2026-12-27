@@ -5,11 +5,14 @@ import type { LookWords } from "./look-words";
 import { SideView } from "./SideView";
 import type { TrainerProps } from "./shared";
 
+/** Answers of a case before its time says anything. */
+const ANSWERS = 5;
 /** Cases shown before the rest are asked for. */
 const FIRST = 5;
 
 /**
- * What to work on (DESIGN.md section 14c): the cases that most want practice now, each
+ * The person's own times (DESIGN.md section 14c): the cases answered five times and more,
+ * the slowest first, each
  * with its usual time against the person's own, and each of its
  * angles (once for each look: H once, Z and E twice) with its time and its misses, so a
  * slow angle is seen at a glance. Read from the memory model, never stored.
@@ -28,7 +31,13 @@ export function LookBoard({
   t: TrainerProps["t"];
 }) {
   const [all, setAll] = useState(false);
-  const met = cases.filter((each) => each.need > 0);
+  const met = cases
+    .filter(
+      ({ looks, ms }) =>
+        ms !== null &&
+        looks.reduce((sum, { seen }) => sum + seen, 0) >= ANSWERS,
+    )
+    .sort((a, b) => (b.ms ?? 0) - (a.ms ?? 0));
   if (met.length === 0) return null;
   const shown = all ? cases : met.slice(0, FIRST);
   const name = (label: string) =>

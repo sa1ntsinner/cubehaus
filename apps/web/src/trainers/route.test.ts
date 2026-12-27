@@ -88,11 +88,14 @@ describe("the trainers' addresses", () => {
       "#/trainers/pll/practice/recognise/",
       "#/trainers/pll/practice/attack/epll",
       "#/trainers/oll/practice/cube/epll",
-      "#/trainers/pll/guide/recognise/epll",
+      "#/trainers/pll/guide",
+      "#/trainers/oll/guide/edges",
       "#/trainers/oll/practice/recognise/epll",
       "#/trainers/xcross/practice/recognise/epll",
     ])
       expect(group(none)).toBeNull();
+    // The guide names a screen of its lesson there.
+    expect(group("#/trainers/pll/guide/edges")).toBe("edges");
     // The way and the set are read as before with a group after them.
     expect(
       parseTrainersRoute("#/trainers/pll/practice/recognise/epll"),

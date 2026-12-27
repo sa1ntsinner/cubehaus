@@ -12,6 +12,7 @@ import {
   redirectsFile,
   siteHeaders,
 } from "./server/site";
+import { partClasses } from "./src/part-class/stylesheet";
 
 const testApi = process.env.PW_SYNC_API;
 
@@ -366,6 +367,17 @@ export default defineConfig({
     preloadErrorAnywhere(),
     stylesBeforeScreens(),
   ],
+  // `data-part` and `data-action` in the styles as classes, and the classes on the elements
+  // that carry them (src/part-class).
+  css: { postcss: { plugins: [partClasses] } },
+  oxc: { jsx: { runtime: "automatic", importSource: "@cubehaus/part-class" } },
+  resolve: {
+    alias: {
+      "@cubehaus/part-class": fileURLToPath(
+        new URL("src/part-class", import.meta.url),
+      ),
+    },
+  },
   optimizeDeps: { exclude: ["@sqlite.org/sqlite-wasm"] },
   worker: { format: "es", plugins: () => [catalogueModules()] },
   ...(testApi && {

@@ -1,5 +1,5 @@
 import type { Store } from "@cubehaus/storage";
-import { parseChoices } from "../train-state";
+import { changedNow, parseChoices } from "../train-state";
 
 type Settings = Store["settings"];
 const setting = "trainer.algs";
@@ -15,7 +15,8 @@ export function writeAlgChoice(
   key: string,
   moves: string | null,
 ): void {
-  const raw = JSON.stringify(moves);
+  // With the time of the change: it may reach the database only after a reload.
+  const raw = JSON.stringify([moves, Date.now()]);
   try {
     localStorage.setItem(prefix + key, raw);
   } catch {
@@ -31,7 +32,7 @@ export function readAlgChoices(
   edit?: [key: string, value: string],
 ): Promise<Record<string, string>> {
   const read = async () => {
-    const choices = parseChoices(await store.get(setting));
+    let choices = parseChoices(await store.get(setting));
     const pending = new Map(edit ? [edit] : []);
     try {
       for (let i = 0; i < localStorage.length; i++) {
@@ -46,14 +47,19 @@ export function readAlgChoices(
     }
 
     for (const [key, raw] of pending) {
-      let moves: unknown;
+      let kept: unknown;
       try {
-        moves = JSON.parse(raw);
+        kept = JSON.parse(raw);
       } catch {
         continue;
       }
-      if (moves === null) delete choices[key];
-      else if (typeof moves === "string") choices[key] = moves;
+      // An older build kept the moves alone.
+      const [moves, at] = Array.isArray(kept) ? kept : [kept];
+      const next = { ...choices };
+      if (moves === null) delete next[key];
+      else if (typeof moves === "string") next[key] = moves;
+      choices =
+        typeof at === "number" ? changedNow(choices, next, key, at) : next;
     }
     if (pending.size) {
       try {

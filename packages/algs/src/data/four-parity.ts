@@ -7,7 +7,7 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
     "id": "four-parity-flip",
     "label": "OLL",
     "group": "oll",
-    "state": "UUUUUUUUUUUUUxxUxUUxxxxxxxxxxxxx",
+    "state": "xUUxUUUUUUUUxxxxxUUxxxxxxxxxxxxx",
     "algs": [
       {
         "moves": "Rw U2 x Rw U2 Rw U2 Rw' U2 Lw U2 Rw' U2 Rw U2 Rw' U2 Rw'",

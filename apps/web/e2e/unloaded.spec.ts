@@ -18,7 +18,6 @@ test.use({ serviceWorkers: "block" });
 for (const [name, hash] of [
   ["Competition", "#/competition"],
   ["rooms", "#/rooms"],
-  ["Weak spots", "#/weak"],
 ] as const)
   test(`${name} that does not load says so, and the timer is still there`, async ({
     page,

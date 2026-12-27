@@ -31,6 +31,7 @@ import { accountWords } from "./words";
 import "../design/account.css";
 import { dateFormat, plainYear } from "../intl";
 import { openRoute, renameAddress } from "../navigation";
+import { AskFirst } from "../screens/AskFirst";
 import { Group } from "../screens/SettingsGroup";
 import { isWide, watchWide } from "../screens/wide";
 import type { SocialClient } from "../social/client";
@@ -826,27 +827,26 @@ export function AccountSettings({
                           {words.rename}
                         </button>
                         {!device.current && (
-                          <button
+                          <AskFirst
                             disabled={pending}
-                            type="button"
                             data-look="plate"
                             data-size="compact"
                             data-tone="quiet"
-                            onClick={() => {
-                              if (
-                                confirm(
-                                  language === "ru"
-                                    ? `Выйти на устройстве «${device.name}»? Сборки останутся на нём.`
-                                    : `Sign out on ${device.name}? Solves will stay on that device.`,
-                                )
+                            question={
+                              language === "ru"
+                                ? `Выйти на устройстве «${device.name}»? Сборки останутся на нём.`
+                                : `Sign out on ${device.name}? Solves will stay on that device.`
+                            }
+                            yes={words.logout}
+                            no={words.cancel}
+                            onYes={() =>
+                              void act(() =>
+                                client.devices("revoke", device.id),
                               )
-                                void act(() =>
-                                  client.devices("revoke", device.id),
-                                );
-                            }}
+                            }
                           >
                             {words.logout}
-                          </button>
+                          </AskFirst>
                         )}
                       </>
                     }

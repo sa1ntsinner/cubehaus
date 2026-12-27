@@ -20,6 +20,8 @@ async function finger(page: Page) {
 }
 
 async function centreOf(page: Page, selector: string) {
+  // The session's name comes with the history, which may open after the first solve.
+  await expect(page.locator(selector).first()).toBeVisible();
   const box = await page.locator(selector).first().boundingBox();
   if (!box) throw new Error(`${selector} has no box`);
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };

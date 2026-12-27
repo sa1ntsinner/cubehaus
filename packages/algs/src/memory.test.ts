@@ -227,6 +227,20 @@ describe("what comes next", () => {
     expect(again - at).toBeLessThanOrEqual(12);
   });
 
+  it("cases that never go right do not shut the others out", () => {
+    const cases = Array.from({ length: 57 }, (_, i) => `oll-${i}`);
+    const stuck = new Set(cases.slice(0, 4));
+    const shown = simulate(cases, 600, (item) => ({
+      ms: 1000,
+      wrong: stuck.has(item),
+    }));
+    expect(new Set(shown).size).toBe(57);
+    // They still come more often than any other.
+    const hard = shown.filter((item) => stuck.has(item)).length;
+    expect(hard).toBeGreaterThan(200);
+    expect(hard).toBeLessThanOrEqual(310);
+  });
+
   it("is the same draw for the same history and seed", () => {
     const a = simulate(views, 60, () => ({ ms: 1000, wrong: false }), 3);
     const b = simulate(views, 60, () => ({ ms: 1000, wrong: false }), 3);

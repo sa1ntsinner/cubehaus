@@ -8,7 +8,27 @@
   display: contents;
 }
 [data-part="tr-tools"] {
+  flex: none;
+}
+[data-part="tr-tools"]:empty {
   display: none;
+}
+/* Its plate comes with the first figures: until then its place is kept, so the name and
+   the guide's sign stay where they are. */
+@media (max-width: 699px) {
+  main:has(> [data-trainer="predict"]) [data-part="tr-tools"]:empty {
+    display: block;
+    width: 40px;
+  }
+  main:has(> [data-trainer="predict"])
+    > [data-part="trainers-head"]
+    > [data-part="trainers-tools"] {
+    margin-inline-end: 0;
+  }
+}
+[data-part="tr-tools"] > [data-action="tr-setup"] {
+  display: grid;
+  place-items: center;
 }
 @media (max-width: 699px) {
   main[data-part="train"]:is(
@@ -36,32 +56,18 @@
     > :is(header, [data-part="train-only"]) {
     flex: none;
   }
-  main [data-part="tr-tools"] {
-    display: block;
-    flex: none;
-  }
-  main [data-part="tr-tools"]:empty {
-    display: none;
-  }
-  main [data-part="tr-tools"] > [data-action="tr-setup"] {
-    display: grid;
-    place-items: center;
-  }
-  /* The exercise's own plate gives way before the ways out and in. */
   main [data-part="trainers-head"] {
     gap: var(--s2);
   }
-  main [data-part="trainers-head"] > [data-action="tr-exercise"] {
-    flex: 0 1 auto;
-    min-width: 0;
-    margin-inline-start: auto;
+  main[data-part="train"] > [data-part="trainers-head"] > h1 {
+    flex: 1 1 auto;
   }
   /* Where a long name leaves the way back too little room, its word goes whole (onto a
      second line, out of sight) and the chevron stays: two cut words are worse than one
      arrow. */
   main [data-part="trainers-head"] > [data-part="trainers-way"] {
     /* All of it: the least part of a pixel off the name beside it cuts its last letters. */
-    flex-shrink: 100000;
+    flex: 0 100000 96px;
     min-width: 32px;
     > [data-look="back"] {
       flex: 0 1 auto;
@@ -180,7 +186,7 @@
     min-height: clamp(96px, 17dvh, 148px);
     max-height: 330px;
   }
-  main [data-part="tr-room"] [data-part="tr-stage"] > [data-part="cube-3d"] {
+  main [data-part="tr-room"] [data-part="tr-stage"] > [data-part="cube-grip"] {
     flex: 1 1 0;
     width: auto;
     max-width: 100%;
@@ -250,6 +256,10 @@
     margin: 0;
     text-align: center;
   }
+  /* What is missing is said in the question's place, shorter: the boards stay. */
+  main [data-trainer="pair"] [data-part="tr-ask"] {
+    min-height: 2lh;
+  }
   main [data-part="tr-pickers"],
   main [data-part="tr-pairs"],
   main [data-part="tr-layers"],
@@ -296,6 +306,13 @@
   main [data-part="tr-room"] [data-part="f2l-picture"] [data-part="tr-stage"] {
     max-height: none;
     min-height: 0;
+  }
+  /* The cubes a set distance down, not in the middle: the answer moves nothing. */
+  main [data-f2l] [data-part="tr-room"] {
+    justify-content: flex-start;
+  }
+  main [data-f2l] [data-part="tr-room"] [data-part="f2l-picture"] {
+    margin-top: clamp(8px, (100dvh - 568px) * 0.34 + 8px, 120px);
   }
   main [data-part="f2l-ask"] {
     flex: none;
@@ -479,18 +496,32 @@
     [data-part="train-drill"]
     > [data-part="tr-room"]
     > [data-part="train-stage"] {
+    /* What the time, the answer and the plates under them leave of the height. */
+    --over: clamp(92px, 100dvh - 554px, 320px);
     flex: 1 0 auto;
-    justify-content: center;
-    gap: var(--s4);
     width: 100%;
-    padding: 0;
+    padding-top: 0;
+  }
+  /* A scramble of a 4x4 or 5x5 is twice as long: smaller letters, from edge to edge. */
+  main
+    [data-part="train-drill"][data-big]
+    > [data-part="tr-room"]
+    > [data-part="train-stage"] {
+    --over: clamp(120px, 100dvh - 554px, 320px);
+    > [data-part="train-scramble"] {
+      max-width: none;
+      font-size: clamp(16px, 4.6vw, 20px);
+      line-height: 1.35;
+    }
   }
   main
-    [data-part="train-drill"]
+    [data-show="picture"]
     > [data-part="tr-room"]
-    > [data-part="train-stage"]
-    > * {
-    margin-top: 0;
+    > [data-part="train-stage"] {
+    --over: calc(var(--picture) + var(--s4));
+  }
+  main [data-part="train-stage"] > [data-part="train-scramble"] {
+    max-width: 24ch;
   }
   main [data-part="tr-room"] [data-part="train-result"] {
     flex: none;
@@ -664,6 +695,42 @@
     }
   }
 }
+/* The shortest: how the cube is held stands beside it too, and the drawings stay whole. */
+@media (max-width: 699px) and (max-height: 600px) and (orientation: portrait) {
+  main
+    [data-trainer="pair"]:not([data-phase="revealed"])
+    [data-part="tr-room"]:has([data-part="tr-pickers"]):has(
+      [data-part="tr-how"]
+    ) {
+    grid-template-areas:
+      "scramble scramble"
+      "stage how"
+      "stage cross"
+      "aside aside"
+      "line line";
+    grid-template-columns: 72px minmax(0, 1fr);
+    row-gap: var(--s1);
+    [data-part="tr-stage"] {
+      width: 72px;
+      height: 72px;
+    }
+    [data-part="tr-how"] {
+      justify-self: start;
+      font-size: 13px;
+      line-height: 17px;
+      text-align: start;
+    }
+    [data-part="tr-cross"] {
+      column-gap: var(--s2);
+      > [data-part="tr-moves"] {
+        font-size: 14px;
+      }
+    }
+    [data-part="tr-ask"] {
+      line-height: 1.25;
+    }
+  }
+}
 @media (max-width: 699px) and (max-height: 700px) {
   /* A solution from another front: that is said, in the room of what is always said. */
   main
@@ -676,14 +743,59 @@
       display: none;
     }
   }
-  main[data-part="train"]
-    [data-part="train-drill"][data-phase="stopped"]
-    [data-part="train-picture"]
-    [data-part="case-diagram"] {
-    width: 96px;
+  /* At 320 px three lines share 92 px with the 24 px way back and its 8 px gap. */
+  main
+    [data-part="train-drill"]
+    [data-part="train-stage"]:has(> [data-part="tr-cube-says"])
+    > [data-part="train-scramble"] {
+    max-width: none;
+    font-size: 16px;
+    line-height: 20px;
   }
   main [data-part="train-drill"] [data-part="train-stage"][data-part] {
-    gap: var(--s2);
+    --picture: 120px;
+    > :is([data-part="train-hint"], [data-part="train-result"]) {
+      margin-top: var(--s3);
+    }
+  }
+}
+/* On its side, however narrow: the scramble in one line, the time close under it. */
+@media (max-width: 699px) and (max-height: 500px) {
+  main
+    [data-part="train-drill"]
+    > [data-part="tr-room"]
+    > [data-part="train-stage"][data-part] {
+    --picture: 96px;
+    --over: 52px;
+    > [data-part="train-scramble"] {
+      max-width: none;
+    }
+    > :is([data-part="train-hint"], [data-part="train-result"]) {
+      margin-top: var(--s2);
+    }
+  }
+  main
+    [data-show="picture"]
+    > [data-part="tr-room"]
+    > [data-part="train-stage"][data-part] {
+    --over: calc(var(--picture) + var(--s2));
+  }
+}
+@media (max-height: 500px) and (min-width: 560px) {
+  main [data-part="train-drill"] [data-part="train-stage"][data-part] {
+    &:has(> [data-part="tr-cube-says"]) > [data-part="train-scramble"] {
+      font-size: 15px;
+      line-height: 20px;
+    }
+  }
+  main
+    [data-part="train-drill"][data-big]
+    [data-part="train-stage"][data-part] {
+    --over: 64px;
+    > [data-part="train-scramble"] {
+      font-size: 14px;
+      line-height: 20px;
+    }
   }
 }
 /* On its side: what a letter turns stands close under the moves, clear of the buttons. */
@@ -719,6 +831,14 @@
 }
 /* The narrowest: the picture says the stage, the plate the exercise. */
 @media (max-width: 359px) {
+  /* Two plates with long words stay beside each other. */
+  main[data-part="train"]
+    [data-trainer="xcross"]
+    [data-part="tr-actions"][data-look="plates"]
+    > button {
+    padding-inline: var(--s1);
+    font-size: calc(14px * var(--ts, 1));
+  }
   main [data-part="tr-exercise-stage"] {
     display: none;
   }

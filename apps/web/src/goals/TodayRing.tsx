@@ -63,6 +63,7 @@ export function TodayRing({
       aria-hidden="true"
       data-part="nav-icon"
       data-today={all === 0 ? "none" : done ? "done" : "open"}
+      width="24"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

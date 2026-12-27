@@ -9,11 +9,9 @@ import { texts } from "../text";
 import { practiceSet } from "../trainers/algorithms";
 import { F2L_SETS, MORE_SETS } from "../trainers/cube-sets";
 import { exercisesOf } from "../trainers/exercises";
-import {
-  practicePlaces,
-  recentPractice,
-  rememberPractice,
-} from "../trainers/practice-start";
+import { PLL_BOOK } from "../trainers/pll-book";
+import { SECTIONS } from "../trainers/practice-stack";
+import { recentPractice, rememberPractice } from "../trainers/practice-start";
 import { trainerWords } from "../trainers/words";
 import {
   cubeAfter,
@@ -32,6 +30,7 @@ import { askFor, asScrambled, caseNote, caseView, lettersAfter } from "./algs";
 import { atLeast, crossAfter, drawStep } from "./cross-steps";
 import { everythingIn, exerciseOf, findIn, withAlso } from "./exercise-list";
 import { casesNamed, loadNamed, lookOf } from "./find-cases";
+import { goOnWith, type LastSet, lastSet } from "./go-on";
 import { KEY_PLACES } from "./KeysSheet";
 import {
   type Know,
@@ -41,7 +40,7 @@ import {
   type Said,
   shortSet,
   type Try,
-  worstOf,
+  wholeTime,
 } from "./know";
 import { readWords, writeWords } from "./know-store";
 import { keepSet, readSet } from "./lesson-place";
@@ -59,7 +58,7 @@ import {
   shareOf,
   understood,
 } from "./parts";
-import { after, type Item, worstCases } from "./plan";
+import { after, type Item } from "./plan";
 import { aliasOf, learnRoute, runRoute } from "./routes";
 import { topMade } from "./Stage";
 import { caseNameOf, groupNameOf, ROUTE_SETS } from "./sets";
@@ -320,36 +319,80 @@ test("the part in hand is the one opened, until something is tried or a lesson b
   }
 });
 
-test("the worst cases are slow or missed, and a set just begun is not among them", () => {
-  const many = (id: string, ms: number, missed = 0) =>
-    Array.from({ length: 8 }, (_, i) =>
-      tried(id, NOW - 9 * DAY + i, i < missed, ms),
-    );
-  const pll = [
-    ...many("p1", 1000),
-    ...many("p2", 1100),
-    ...many("p3", 2400),
-    ...many("p4", 1050, 3),
-    ...many("p5", 1000),
-    ...many("p6", 1020),
-  ];
+test("the button goes on with the set tried last, and teaches nobody who solves already", () => {
+  const standing = {
+    cross: ["known"],
+    made: true,
+    ideas: ["known"],
+    met: true,
+    pairs: ["known"],
+    oll: { first: ["new"], all: ["new"] },
+    pll: { first: ["new"], all: ["new"] },
+    hand: null,
+    at: NOW,
+    share: { cross: 1, f2l: 1, oll: 0, pll: 0 },
+    begun: { cross: true, f2l: true, oll: false, pll: false },
+  } as Parameters<typeof goOnWith>[0]["standing"];
+  const coll: LastSet = { set: "coll", id: "coll-1", at: NOW + 1 };
+  const go = (
+    expert: boolean,
+    last: LastSet | null,
+    more: Partial<Parameters<typeof goOnWith>[0]> = {},
+  ) => goOnWith({ standing, expert, last, hidden: [], ...more });
+  // A fast solver who has tried nothing here is not told to learn OLL.
+  expect(go(true, null)).toEqual({ kind: "practise", part: "pll" });
+  expect(go(true, null, { hidden: ["pll"] })).toEqual({
+    kind: "practise",
+    part: "oll",
+  });
+  // The last set, whichever it is, and of a big one the group.
+  expect(go(true, coll)).toEqual({ kind: "goOn", set: "coll", group: null });
   expect(
-    worstOf(pll)
-      .slice(0, 2)
-      .map((each) => each.id),
-  ).toEqual(["p3", "p4"]);
-  const coll = ["c1", "c2", "c3", "c4", "c5", "c6"].flatMap((id) =>
-    many(id, 6000 + Number(id[1]) * 900),
-  );
-  const know = knowledge([]);
-  const worst = worstCases(
-    new Map([
-      ["pll", { tries: pll, know }],
-      ["coll", { tries: coll, know }],
-    ]),
-    (set) => (set === "pll" ? 6 : 40),
-  );
-  expect(new Set(worst.map((each) => each.set))).toEqual(new Set(["pll"]));
+    go(true, { set: "zbll", id: "x", at: 1 }, { group: "t", through: true }),
+  ).toEqual({ kind: "goOn", set: "zbll", group: "t" });
+  expect(go(true, { set: "f2l", id: "x", at: 1 })).toEqual({
+    kind: "goOn",
+    part: "f2l",
+  });
+  // Another slot of F2L goes on with its own cases, not with the first slot's.
+  expect(go(true, { set: "f2l-back", id: "x", at: 1 })).toEqual({
+    kind: "goOn",
+    set: "f2l-back",
+    group: null,
+  });
+  // All of it right as often as the day asks: the button does not lead to an empty page.
+  expect(go(true, coll, { rested: true })).toEqual({
+    kind: "practise",
+    part: "pll",
+  });
+  expect(go(true, { set: "pll", id: "x", at: 1 }, { rested: true })).toEqual({
+    kind: "practise",
+    part: "oll",
+  });
+  // A learner is led along the path, but for a set of their own they are in.
+  expect(go(false, null)).toEqual({ kind: "learn", part: "oll" });
+  expect(go(false, coll)).toEqual({ kind: "goOn", set: "coll", group: null });
+  expect(go(false, coll, { through: true }).kind).toBe("learn");
+  expect(go(false, { ...coll, at: NOW - 1 }).kind).toBe("learn");
+});
+
+test("the set tried last is read from every set that is shown", () => {
+  const of = (at: number, as?: Know) => ({
+    tries: as ? [] : [{ ...tried("x", at, false, 1000) } as never],
+    said: new Map(as ? [["x", { as, at }]] : []),
+  });
+  const read = new Map([
+    ["pll", of(NOW)],
+    ["coll", of(NOW + 1)],
+    ["zbll", of(NOW + 9, "known")],
+    ["oll", of(NOW + 5, "learning")],
+    ["tr-pll", of(NOW + 7)],
+  ]);
+  // Known by a word is no work begun; doing PLL in another exercise is PLL.
+  expect(lastSet(read, [])?.set).toBe("pll");
+  expect(lastSet(read, ["pll"])?.set).toBe("oll");
+  expect(lastSet(read, ["pll", "oll"])?.set).toBe("coll");
+  expect(lastSet(new Map(), [])).toBeNull();
 });
 
 test("a set's place stands only while the day's results say the same", () => {
@@ -388,20 +431,6 @@ test("a set's place stands only while the day's results say the same", () => {
   expect(read({ "pll/a": 1 })).toBe(null);
 });
 
-test("a weak case is told with the time its own page tells", () => {
-  const split = Array.from({ length: 4 }, (_, i) => ({
-    ...tried("a", NOW + i, false, 1500),
-    recogMs: 900,
-  }));
-  // Seeing it late makes it weak; the time said is that of its turns, as everywhere.
-  const of = (tries: readonly Try[]) =>
-    worstOf(tries).map(({ id, ms, usual }) => ({ id, ms, usual }));
-  expect(of(split)).toEqual([{ id: "a", ms: 2400, usual: 1500 }]);
-  // Two right ones of four are no usual time yet.
-  const missed = split.map((each, i) => ({ ...each, missed: i < 2 }));
-  expect(of(missed)).toEqual([{ id: "a", ms: 2400, usual: null }]);
-});
-
 test("every address of an older build opens the thing it named", () => {
   const home = "#/trainers";
   expect(aliasOf("#/train")).toEqual({ to: home });
@@ -420,11 +449,11 @@ test("every address of an older build opens the thing it named", () => {
   expect(aliasOf("#/train/pll/drill")).toBeNull();
   expect(learnRoute("#/train/pll/drill")).toEqual({
     screen: "run",
-    of: { kind: "set", set: "pll", group: null, worst: false, only: null },
+    of: { kind: "set", set: "pll", group: null, only: null },
   });
   expect(learnRoute("#/train/oll/review")).toEqual({
     screen: "run",
-    of: { kind: "set", set: "oll", group: null, worst: true, only: null },
+    of: { kind: "set", set: "oll", group: null, only: null },
   });
   expect(learnRoute("#/train/ollcp/drill/12")).toMatchObject({
     of: { set: "ollcp", group: "12" },
@@ -436,6 +465,18 @@ test("every address of an older build opens the thing it named", () => {
   expect(learnRoute(runRoute("ollcp", "12", "new"))).toMatchObject({
     of: { set: "ollcp", group: "12", only: "new" },
   });
+  expect(learnRoute(runRoute("pll", null, "slow"))).toMatchObject({
+    of: { set: "pll", group: null, only: "slow" },
+  });
+  // The first screens there are no more: Practice itself.
+  for (const old of ["worst", "mistakes", "review", "review/coll"])
+    expect(aliasOf(`${home}/${old}`), old).toEqual({ to: home });
+  expect(aliasOf("#/weak")).toEqual({ to: home });
+  // PLL's book waits: until it is shown its addresses are PLL's list.
+  for (const book of ["guide", "guide/lights"])
+    expect(aliasOf(`${home}/pll/${book}`), book).toEqual(
+      PLL_BOOK ? null : { to: "#/train/pll/learn" },
+    );
   // Lists, cases, copied lessons and exercises keep their own addresses.
   for (const route of [
     "#/train/pll/learn",
@@ -447,12 +488,21 @@ test("every address of an older build opens the thing it named", () => {
     "#/train/paste/pll/pll-03210132",
     "#/trainers/f2l/practice/keyhole",
     "#/trainers/coll/practice",
-    "#/trainers/pll/guide",
+    "#/trainers/oll/guide",
   ]) {
     expect(aliasOf(route), route).toBeNull();
     expect(learnRoute(route), route).toBeNull();
   }
-  expect(learnRoute(home)).toEqual({ screen: "home" });
+  expect(learnRoute(home)).toEqual({ screen: "home", section: null });
+  for (const section of SECTIONS)
+    expect(learnRoute(`${home}/${section}`)).toEqual({
+      screen: "home",
+      section,
+    });
+  expect(learnRoute("#/trainers/review/oll")).toEqual({
+    screen: "review",
+    set: "oll",
+  });
 });
 
 /** The browser's own store for one check. */
@@ -523,13 +573,16 @@ test("a set is empty only when everything in it rests", () => {
     execMs: 1500,
     missed: false,
   });
-  const draw = (tries: readonly Try[], worst: readonly string[] = []) =>
+  const draw = (tries: readonly Try[], slow: readonly string[] = []) =>
     shortSet({
       ids,
       know: knowledge(tries, new Map(), true),
       today: rightToday(tries, NOW),
       now: NOW,
-      worst,
+      slow: {
+        missed: new Map(),
+        slow: new Map(slow.map((id) => [id, { ms: 2, pace: 1, of: 10 }])),
+      },
     });
   // Known without a try, as a fast solver's pairs are: still something to do.
   expect(draw([])).toEqual(["a", "b", "c"]);
@@ -561,37 +614,6 @@ test("a person timing another puzzle has its sets first in Everything", () => {
   expect(order("333")).toEqual(order());
   expect(order("222")[0]).toBe("222");
   expect([...order("222")].sort()).toEqual([...order()].sort());
-});
-
-test("the four exercises keep their places, and one visit pushes none of them out", () => {
-  storage();
-  const offered = [
-    "pll/practice/cube",
-    "oll/practice/cube",
-    "cross/practice/cross",
-    "f2l/practice/f2l",
-  ].map((each) => `#/trainers/${each}`);
-  const [first, second, third, fourth] = practicePlaces(offered, []);
-  expect([first, second, third, fourth]).toEqual(offered);
-  for (let i = 0; i < 3; i++) rememberPractice(offered[2] as string, []);
-  rememberPractice(offered[0] as string, []);
-  expect(practicePlaces(offered, [])).toEqual(offered);
-  // Another opened once takes the place of one never opened, and only that one's.
-  const coll = "#/trainers/coll/practice";
-  rememberPractice(coll, []);
-  expect(practicePlaces(offered, [])).toEqual([first, second, third, coll]);
-  rememberPractice("#/trainers/f2l/practice/keyhole", []);
-  expect(practicePlaces(offered, [])).toEqual([
-    first,
-    "#/trainers/f2l/practice/keyhole",
-    third,
-    coll,
-  ]);
-  // All four in use: a fifth waits until it is opened more often than one of them.
-  rememberPractice("#/trainers/f2l/practice/predict", []);
-  expect(practicePlaces(offered, [])).toHaveLength(4);
-  expect(practicePlaces(offered, [])).toContain(first);
-  expect(practicePlaces(offered, [])).toContain(coll);
 });
 
 test("Find knows a case by every name it is typed by", async () => {
@@ -626,7 +648,7 @@ test("Find knows a case by every name it is typed by", async () => {
   expect(found("сначала")).toEqual(["oll-first", "pll-first"]);
   expect(found("ten first")).toEqual(["oll-first"]);
   // Every exercise of a part's page stands in the list.
-  expect(found("из скрамбла")).toEqual(["f2l-cube", "oll-cube", "pll-cube"]);
+  expect(found("по скрамблу")).toEqual(["f2l-cube", "oll-cube", "pll-cube"]);
   // A word in another case is the same word.
   expect(found("пара")).toEqual(found("пару"));
   expect(found("пара").length).toBeGreaterThan(found("крест пара").length);
@@ -1073,6 +1095,28 @@ test("a set's name inside a sentence is written as a word", () => {
   expect(en.goOnSet("Parity")).toBe("Go on with parity");
   expect(en.practiseSet("PLL left hand")).toBe("Practise PLL left hand");
   expect(ru.practiseSet("Второй блок")).toBe("Тренировать второй блок");
+  expect(en.practiseSet("Cross")).toBe("Practise the cross");
+  expect(ru.practiseSet("Крест")).toBe("Тренировать крест");
+});
+
+test("why a case is slow reads as a sentence whatever the count", () => {
+  const { en, ru } = learnWords;
+  const say = (t: typeof en, n: number) =>
+    t.slowBy("2.10", n, "1.20", "0.90").replaceAll("\u00a0", " ");
+  expect([1, 2, 5, 12, 21].map((n) => say(en, n))).toEqual([
+    "2.10 over 1 try, at your pace 1.20, +0.90",
+    "2.10 over 2 tries, at your pace 1.20, +0.90",
+    "2.10 over 5 tries, at your pace 1.20, +0.90",
+    "2.10 over 12 tries, at your pace 1.20, +0.90",
+    "2.10 over 21 tries, at your pace 1.20, +0.90",
+  ]);
+  expect([1, 2, 5, 12, 21].map((n) => say(ru, n))).toEqual([
+    "2.10 по 1 попытке, при вашем темпе 1.20, +0.90",
+    "2.10 по 2 попыткам, при вашем темпе 1.20, +0.90",
+    "2.10 по 5 попыткам, при вашем темпе 1.20, +0.90",
+    "2.10 по 12 попыткам, при вашем темпе 1.20, +0.90",
+    "2.10 по 21 попытке, при вашем темпе 1.20, +0.90",
+  ]);
 });
 
 test("the letters of a big cube are told, a side alone is not", () => {
@@ -1113,4 +1157,11 @@ test("an exercise named by its set is not named by it twice", () => {
   expect(named("en", "predict")).toBe("Predict PLL");
   expect(named("ru", "predict")).toBe("Предсказать PLL");
   expect(named("en", "attack")).toBe("PLL: time attack");
+});
+
+test("the turning alone is no whole time of a case", () => {
+  expect(wholeTime({ execMs: 1200, recogMs: 800, split: true })).toBe(2000);
+  expect(wholeTime({ execMs: 1200, recogMs: null, split: true })).toBeNull();
+  expect(wholeTime({ execMs: 2000, recogMs: null })).toBe(2000);
+  expect(wholeTime({ execMs: 0, recogMs: 900 })).toBe(900);
 });

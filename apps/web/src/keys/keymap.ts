@@ -110,6 +110,28 @@ export function clashFor(
   return { conflict, others };
 }
 
+/**
+ * "Group in a folder" had the browser's private window key, and Alt+G since 2026-12-26.
+ * Another key given to it stays, and so does Alt+G given to something else in the sheet:
+ * the folder has no key then, until one is chosen.
+ */
+function withFolderKey(fields: Record<string, unknown>) {
+  const own = fields["sheet.group"];
+  if (Array.isArray(own)) {
+    const kept = own.filter((key) => key !== "Mod+Shift+KeyN");
+    if (kept.length > 0 || own.length === 0)
+      return { ...fields, "sheet.group": kept };
+  }
+  const { "sheet.group": _, ...others } = fields;
+  const taken = Object.entries(others).some(
+    ([id, keys]) =>
+      id.startsWith("sheet.") &&
+      Array.isArray(keys) &&
+      keys.includes("Alt+KeyG"),
+  );
+  return taken ? { ...others, "sheet.group": [] } : others;
+}
+
 export function parseKeymap(raw: string | null): Keymap {
   if (raw === null) return {};
   let parsed: unknown;
@@ -119,7 +141,7 @@ export function parseKeymap(raw: string | null): Keymap {
     return {};
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-  const fields = parsed as Record<string, unknown>;
+  const fields = withFolderKey(parsed as Record<string, unknown>);
   const map: Keymap = {};
   for (const spec of ACTIONS) {
     const keys = fields[spec.id];

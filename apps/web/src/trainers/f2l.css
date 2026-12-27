@@ -35,12 +35,12 @@
   gap: var(--s1);
   min-width: 0;
 }
-[data-part="tr-views"] [data-part="cube-3d"] {
+[data-part="tr-views"] [data-part="cube-grip"] {
   width: 100%;
   aspect-ratio: 1;
   cursor: grab;
 }
-[data-part="tr-views"] [data-part="cube-3d"]:active {
+[data-part="tr-views"] [data-part="cube-grip"]:active {
   cursor: grabbing;
 }
 [data-part="tr-views"] figcaption {
@@ -324,8 +324,21 @@
     text-align: center;
   }
 }
+/* A tablet upright: the list of an answer is long, and what comes next stays on the screen. */
+@media (min-width: 700px) and (max-width: 899px) and (min-height: 501px) {
+  main[data-part="train"][data-mode]
+    [data-f2l="first"]
+    [data-part="f2l-stage"] {
+    margin-top: var(--s5);
+  }
+  [data-f2l="first"] [data-part="f2l-picture"] {
+    max-width: 320px;
+  }
+}
 @media (max-width: 899px) {
   [data-f2l="cases"] [data-part="f2l-stage"] {
+    /* The two pictures keep the same width for a short answer and a long question. */
+    width: 100%;
     margin-inline: auto;
     max-width: 30rem;
     text-align: center;
@@ -369,17 +382,6 @@
   [data-part="f2l-stage"],
   [data-f2l="cases"] [data-part="f2l-stage"] {
     align-items: start;
-  }
-  /* The settings stand by the exercise's name, as on the phone upright. */
-  main [data-part="trainers-head"]:has([data-part="tr-tools"] > *) {
-    gap: var(--s2);
-    > [data-action="tr-exercise"] {
-      margin-inline-start: auto;
-    }
-    > [data-part="tr-tools"] {
-      display: block;
-      flex: none;
-    }
   }
   /* The slots only say where the pair goes: what is pressed is at the foot. */
   :is([data-f2l="free"], [data-f2l="keyhole"]) [data-part="f2l-slots-map"] {

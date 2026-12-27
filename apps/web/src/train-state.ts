@@ -70,7 +70,11 @@ export type DrillEvent =
   | { type: "start"; down: number; at: number }
   | { type: "shown"; at: number }
   | { type: "down"; at: number }
-  | { type: "up"; at: number };
+  | { type: "up"; at: number }
+  /** A smart cube's first turn after the set-up, `look` ms after its last one. */
+  | { type: "cubeStart"; at: number; look: number | null }
+  /** The case is solved on it: the turning alone, by the cube's own clock. */
+  | { type: "cubeStop"; look: number | null; exec: number };
 
 export const showCase = (
   picture: boolean,
@@ -108,7 +112,8 @@ export function drillStep(state: Drill, event: DrillEvent): Drill {
         // What was recognised before the sleep keeps its time.
         return {
           ...state,
-          startAt: (state.startAt as number) - event.ms,
+          // A smart cube's look may be unknown, and stays so.
+          startAt: state.startAt === null ? null : state.startAt - event.ms,
           recognisedAt: state.recognisedAt - event.ms,
         };
       return state.phase === "running" || state.phase === "recognising"
@@ -150,13 +155,15 @@ export function drillStep(state: Drill, event: DrillEvent): Drill {
       }
       if (state.phase === "running") {
         const startAt = state.startAt as number;
-        if (state.split) {
-          const recognisedAt = state.recognisedAt as number;
+        // A smart cube's first turn parts the two as the press does.
+        if (state.recognisedAt !== null) {
+          const { recognisedAt } = state;
           return {
             ...state,
             phase: "stopped",
             result: {
-              recogMs: ms(startAt, recognisedAt),
+              recogMs:
+                state.startAt === null ? null : ms(startAt, recognisedAt),
               execMs: ms(recognisedAt, event.at),
               split: true,
             },
@@ -176,6 +183,27 @@ export function drillStep(state: Drill, event: DrillEvent): Drill {
         };
       }
       return state;
+    case "cubeStart":
+      // A clock the person started by hand runs on.
+      if (state.phase === "running" || state.phase === "stopped") return state;
+      return {
+        ...state,
+        phase: "running",
+        startAt: event.look === null ? null : event.at - event.look,
+        recognisedAt: event.at,
+      };
+    case "cubeStop":
+      if (state.phase !== "running") return state;
+      return {
+        ...state,
+        phase: "stopped",
+        result: {
+          recogMs: event.look,
+          execMs: event.exec,
+          // The turning alone, whether or not the look before it is known.
+          split: true,
+        },
+      };
     case "up":
       if (state.phase !== "holding") return state;
       if (event.at - (state.downAt as number) < HOLD_MS)
@@ -222,6 +250,41 @@ type WithAlgs<A> = {
 };
 
 export const choiceKey = (set: string, caseId: string) => `${set}/${caseId}`;
+
+/**
+ * When a case's algorithm was last changed stands beside the choices, `since/` before its
+ * key: the time and the algorithm changed to, nothing for the case's first one. A build
+ * that knows nothing of it keeps it as it is, and a change made there does not match it,
+ * so the time is then not known, as it is not for the choices from before it was kept.
+ */
+const SINCE = "since/";
+export function changedNow(
+  was: AlgChoices,
+  next: Record<string, string>,
+  key: string,
+  at: number,
+): Record<string, string> {
+  return was[key] === next[key]
+    ? next
+    : { ...next, [SINCE + key]: `${at} ${next[key] ?? ""}` };
+}
+function changedAt(choices: AlgChoices, key: string): number | undefined {
+  const [, at, moves] = choices[SINCE + key]?.match(/^(\d+) (.*)$/) ?? [];
+  return at && moves === (choices[key] ?? "") ? Number(at) : undefined;
+}
+/** Since when the person uses the algorithm `myAlg` gives; undefined when not known. */
+export function myAlgSince(
+  c: { id: string; swap?: TrainerCaseData["swap"] },
+  choices: AlgChoices,
+  set: string,
+): number | undefined {
+  const own = choiceKey(set, c.id);
+  const cll = own in choices ? undefined : cllOf(c);
+  const times = [own, ...(cll ? [choiceKey("two-cll", cll)] : [])].flatMap(
+    (key) => changedAt(choices, key) ?? [],
+  );
+  return times.length ? Math.max(...times) : undefined;
+}
 
 type ChoiceAlg = { moves: string; aliases?: readonly string[] };
 
@@ -325,6 +388,9 @@ export function learntChoices(
     if (!old || key in choices) continue;
     next ??= { ...choices };
     next[key] = old;
+    // Gone back to it from another: the time is that of the one they learnt.
+    const since = changedAt(choices, key);
+    if (since !== undefined) next[SINCE + key] = `${since} ${old}`;
   }
   return next ?? choices;
 }
@@ -651,3 +717,12 @@ export function takeFirstCase(
     return null;
   }
 }
+
+/**
+ * The attempts timed as this one was. With the recognition apart (told by a press or by a
+ * smart cube) the time is the turning alone, and is no measure of one that holds both.
+ */
+export const sameClock = <A extends { split?: boolean | undefined }>(
+  attempts: readonly A[],
+  split: boolean | undefined,
+): A[] => attempts.filter((each) => Boolean(each.split) === Boolean(split));

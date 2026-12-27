@@ -41,6 +41,8 @@ export interface KeyEngineDeps {
 
 export interface KeyEvent {
   code: string;
+  /** What the key types, where it is known. */
+  key?: string;
   repeat: boolean;
   metaKey: boolean;
   ctrlKey: boolean;
@@ -117,21 +119,41 @@ export function createKeyEngine(deps: KeyEngineDeps) {
       .filter((binding) => binding.keys.length > 0);
   }
 
+  function handle(event: KeyEvent): boolean {
+    const state = deps.state();
+    if (state === "running") return false;
+    for (const { action, keys } of bindingsFor(state)) {
+      if (!keys.some((key) => matchesBinding(key, event, isMac))) continue;
+      if (action.acceptsKey?.() === false) continue;
+      // A held key repeats: the action ran on the first press only, but the
+      // repeat is still ours, so the browser does nothing with it either.
+      if (event.repeat || deps.blocked?.()) return true;
+      void action.run();
+      return true;
+    }
+    // `?` is printed at Shift and the slash and stands elsewhere on other layouts (Shift
+    // and 7 on a Russian one): whatever key types it is that key, unless it has a
+    // binding of its own.
+    if (
+      event.key === "?" &&
+      !(event.code === "Slash" && event.shiftKey) &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey
+    )
+      return handle({
+        code: "Slash",
+        shiftKey: true,
+        repeat: event.repeat,
+        metaKey: false,
+        ctrlKey: false,
+        altKey: false,
+      });
+    return false;
+  }
+
   return {
-    handle(event: KeyEvent): boolean {
-      const state = deps.state();
-      if (state === "running") return false;
-      for (const { action, keys } of bindingsFor(state)) {
-        if (!keys.some((key) => matchesBinding(key, event, isMac))) continue;
-        if (action.acceptsKey?.() === false) continue;
-        // A held key repeats: the action ran on the first press only, but the
-        // repeat is still ours, so the browser does nothing with it either.
-        if (event.repeat || deps.blocked?.()) return true;
-        void action.run();
-        return true;
-      }
-      return false;
-    },
+    handle,
     bindingsFor,
     conflicts() {
       const seen = new Map<string, string[]>();

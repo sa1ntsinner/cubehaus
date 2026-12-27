@@ -247,6 +247,39 @@ test("the page asks the host for a new worker when it opens and when it is looke
   expect(registration.update).toHaveBeenCalledTimes(3);
 });
 
+test("the host is asked again a minute after a press, and once an hour by a page nobody touches", async () => {
+  vi.useFakeTimers();
+  try {
+    const { registration, services } = setup();
+    Object.assign(navigator, { onLine: true });
+    browser();
+    registration.active = services.controller = worker();
+    watchOffline(vi.fn());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(registration.update).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(3_000_000);
+    expect(registration.update).toHaveBeenCalledTimes(1);
+    // Timed by a cube or a stackmat alone, nobody presses anything: once an hour still.
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(registration.update).toHaveBeenCalledTimes(2);
+    registration.update.mockClear();
+
+    // Presses close together are one check.
+    window.dispatchEvent(new Event("pointerdown"));
+    await vi.advanceTimersByTimeAsync(20_000);
+    window.dispatchEvent(new Event("keydown"));
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(registration.update).toHaveBeenCalledTimes(1);
+
+    window.dispatchEvent(new Event("keydown"));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(registration.update).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("a first visit does not ask again while its worker installs", async () => {
   const { registration } = setup();
   Object.assign(navigator, { onLine: true });

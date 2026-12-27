@@ -25,12 +25,16 @@ import { strayControl } from "../input/focus-intent";
 import { useAttemptScreen } from "../input/held-screen";
 import { watchSleep } from "../input/slept";
 import { Choice } from "../screens/Choice";
+import { CubeRow, cubeFirst, cubeSays, nowOf } from "./CubeGuide";
+import { useComing } from "./coming";
 import { frontsFor, heldFrom, readTyped, slotIn } from "./fronts";
+import { crossGoal } from "./goals";
 import { inspectionClock, nextLimit } from "./inspection";
 import { LOG, xcrossAttempt } from "./log";
 import { MovesField } from "./MovePad";
 import { NoPlan } from "./NoPlan";
 import { Player } from "./Player";
+import { Preparing, useTask } from "./Preparing";
 import type { Drawn } from "./plan-work";
 import { Foot, giveKeysBack, Room } from "./Round";
 import { SetupRow } from "./Setup";
@@ -54,6 +58,7 @@ import {
   useShownTask,
   useStored,
 } from "./shared";
+import { heldMoves, useCube } from "./useCube";
 
 const FACES: readonly Face[] = ["U", "D", "F", "B", "R", "L"];
 type CrossChoice = Face | "any" | "own";
@@ -113,9 +118,13 @@ export function XCross({ app, view, t }: TrainerProps) {
   const { attempts, add } = useAttempts(app, view, LOG.xcross);
   const own = holdingFaces(view.settings.holding).D as Face;
 
-  const [task, setTask] = useState<Task | null>(null);
+  const [drawn, setTask] = useState<Task | null>(null);
   const recorded = useRef<Task | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [notMade, setFailed] = useState(false);
+  const [task, failed] = useTask(
+    level === null || limit === null || cross === null ? null : drawn,
+    notMade,
+  );
   const [round, setRound] = useState(0);
   const [phase, setPhase] = useState<"ready" | "plan" | "revealed">("ready");
   /** When the inspection was started, on the press's own clock. */
@@ -145,17 +154,9 @@ export function XCross({ app, view, t }: TrainerProps) {
   const holdingNow = view.settings.holding;
   const frontNow = view.settings.front;
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `round` asks for the next scramble; clear the old one before paint.
-  useLayoutEffect(() => {
-    if (level === null || cross === null) return;
-    let stale = false;
-    setTask(null);
-    setPhase("ready");
-    setEntering(false);
-    setText("");
-    setNote(null);
-    setRead(null);
-    setChose(null);
+  const drawnBy = [client, level, cross, own, holdingNow, frontNow];
+  const draw = async (): Promise<Task> => {
+    if (level === null || cross === null) throw new Error("Still being read");
     const face =
       cross === "own"
         ? own
@@ -164,38 +165,70 @@ export function XCross({ app, view, t }: TrainerProps) {
           : cross;
     const holding = holdingWithBottom(holdingNow, face);
     const fronts = frontsFor(holding, frontNow);
-    client
-      .draw(level, false, nextSeed())
-      .then(async (plan) => ({
-        plan,
-        answers: await client.fronts(
-          [plan.cross, ...SLOTS.map((slot) => plan.slots[slot])],
-          holding,
-          fronts,
-        ),
-      }))
-      .then(
-        ({ plan, answers }) => {
-          if (stale) return;
-          setFailed(false);
-          setTask({
-            plan,
-            holding,
-            fronts,
-            answers,
-            faces: holdingFaces(holding) as Record<Face, Face>,
-            scramble: scrambleFor(plan.held, holding),
-            level,
-          });
-        },
-        () => {
-          if (!stale) setFailed(true);
-        },
-      );
+    const plan = await client.draw(level, false, nextSeed());
+    const answers = await client.fronts(
+      [plan.cross, ...SLOTS.map((slot) => plan.slots[slot])],
+      holding,
+      fronts,
+    );
+    return {
+      plan,
+      holding,
+      fronts,
+      answers,
+      faces: holdingFaces(holding) as Record<Face, Face>,
+      scramble: scrambleFor(plan.held, holding),
+      level,
+    };
+  };
+  const [linked, setLinked] = useState(false);
+  /** The task whose answer the cube itself gave. */
+  const [byCube, setByCube] = useState<Task | null>(null);
+  const { coming, take } = useComing(
+    linked && phase === "revealed" && task !== null && byCube === task,
+    round,
+    drawnBy,
+    draw,
+  );
+  /** When a smart cube was scrambled for the round about to begin: its inspection runs. */
+  const readyAt = useRef<number | null>(null);
+  /** Scrambled out of the cube's reach: how long the plan took is not known. */
+  const unseen = useRef(false);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `round` asks for the next scramble; clear the old one before paint.
+  useLayoutEffect(() => {
+    if (level === null || cross === null) return;
+    let stale = false;
+    const scrambledAt = readyAt.current;
+    readyAt.current = null;
+    setTask(null);
+    setPhase("ready");
+    setEntering(false);
+    setText("");
+    setNote(null);
+    setRead(null);
+    setChose(null);
+    planned.current = null;
+    const begin = (task: Task) => {
+      if (stale) return;
+      setFailed(false);
+      setTask(task);
+    };
+    const early = take(round);
+    if (early) {
+      begin(early);
+      if (scrambledAt !== null) {
+        startedAt.current = scrambledAt;
+        setPhase("plan");
+      }
+    } else
+      draw().then(begin, () => {
+        if (!stale) setFailed(true);
+      });
     return () => {
       stale = true;
     };
-  }, [client, level, cross, own, holdingNow, frontNow, round]);
+  }, [...drawnBy, round]);
 
   // The inspection clock: whole seconds left, down to zero and no further; with no limit
   // the seconds spent, counting up. It judges nothing: the plan's time is what is kept.
@@ -225,6 +258,8 @@ export function XCross({ app, view, t }: TrainerProps) {
     () =>
       watchSleep((ms) => {
         startedAt.current -= ms;
+        // A plan that had ended by then keeps its length.
+        if (planned.current !== null) planned.current -= ms;
       }),
     [],
   );
@@ -310,6 +345,42 @@ export function XCross({ app, view, t }: TrainerProps) {
     };
   }, []);
 
+  // A smart cube: the scramble's last turn begins the inspection, the first turn after it
+  // ends the plan, and an xcross made is the solution, read off the cube.
+  const planned = useRef<number | null>(null);
+  const bottom = task?.faces.D;
+  const goal = useMemo(() => crossGoal(true, bottom), [bottom]);
+  const solve = useRef<(moves: string) => void>(() => {});
+  const cube = useCube({
+    scramble: (coming ?? task)?.scramble ?? null,
+    holding: "UF",
+    goal,
+    heard: {
+      ready(at, seen) {
+        unseen.current = !seen;
+        if (coming) {
+          readyAt.current = at;
+          setRound((n) => n + 1);
+        }
+        if (phase !== "ready") return;
+        startedAt.current = at;
+        setPhase("plan");
+      },
+      start(round) {
+        if (phase === "plan") planned.current = round.startedAt;
+      },
+      // Its inspection is over, and how long it was nobody knows: from the scramble again.
+      missed() {
+        if (phase === "plan" && recorded.current !== task) setPhase("ready");
+      },
+      done(round) {
+        if (!task || phase !== "plan") return;
+        setByCube(task);
+        solve.current(heldMoves(round.moves, task.holding));
+      },
+    },
+  });
+
   const pairName = (slot: Slot, faces: Record<Face, Face>) =>
     t.pairOf(
       t.colour[faces[slot[0] as Face]],
@@ -317,6 +388,7 @@ export function XCross({ app, view, t }: TrainerProps) {
     );
 
   keys.current = () => false;
+  useEffect(() => setLinked(cube.link !== "none"), [cube.link]);
   if (failed)
     return (
       <NoPlan
@@ -330,9 +402,7 @@ export function XCross({ app, view, t }: TrainerProps) {
   if (!onScreen || level === null || limit === null || cross === null)
     return (
       <section data-part="tr-task" data-trainer="xcross" data-phase="loading">
-        <p data-part="tr-note" role="status">
-          {t.loading}
-        </p>
+        <Preparing>{t.loading}</Preparing>
       </section>
     );
 
@@ -349,11 +419,15 @@ export function XCross({ app, view, t }: TrainerProps) {
   };
   const start = (at: number) => {
     startedAt.current = at;
+    if (!cube.view) unseen.current = false;
     setPhase("plan");
   };
   const reveal = (
     result: { checked: Checked; holding: string; plan: Plan } | null,
   ) => {
+    // The plan ends here: the answers read after it, and a phone locked over them, are no
+    // part of its length.
+    planned.current ??= performance.now();
     setRead(result);
     // The pair solved, named as the answers are (from the scramble's own front); a
     // cross of another colour has no row of its own.
@@ -383,7 +457,9 @@ export function XCross({ app, view, t }: TrainerProps) {
           solution,
           holding,
           best,
-          planMs: performance.now() - startedAt.current,
+          planMs: unseen.current
+            ? null
+            : (planned.current ?? performance.now()) - startedAt.current,
           solved,
           limit: clockLimit,
         },
@@ -400,6 +476,9 @@ export function XCross({ app, view, t }: TrainerProps) {
       reveal(null);
       return;
     }
+    check(text);
+  };
+  const check = (text: string) => {
     // Read from the front the person started from (found, or the one they fixed); with
     // the cross colour left to chance, from every colour's.
     const found = readTyped(onScreen.plan.held, onScreen.holding, text, {
@@ -430,6 +509,11 @@ export function XCross({ app, view, t }: TrainerProps) {
               heldFrom(onScreen.plan.held, onScreen.holding, found.holding),
             ),
     });
+  };
+  solve.current = (moves) => {
+    if (worth) return;
+    setText(moves);
+    check(moves);
   };
   const verdict = () => {
     if (!read) return t.x.best(best);
@@ -470,7 +554,7 @@ export function XCross({ app, view, t }: TrainerProps) {
           scramble: onScreen.scramble,
           solution: null,
           best,
-          planMs: performance.now() - startedAt.current,
+          planMs: unseen.current ? null : performance.now() - startedAt.current,
           solved: (each === "xcross") === worthIt(onScreen.plan),
           limit: clockLimit,
         },
@@ -548,7 +632,17 @@ export function XCross({ app, view, t }: TrainerProps) {
       <form data-part="tr-body" onSubmit={submit} inert={loading}>
         <Room>
           <div data-part="tr-top">
-            <TaskScramble text={onScreen.scramble} loading={loading} t={t} />
+            <TaskScramble
+              text={(coming ?? onScreen).scramble}
+              loading={loading}
+              t={t}
+              now={nowOf(cube.view)}
+            />
+            {coming && (
+              <p data-part="tr-cube-says" role="status">
+                {cubeSays(cube, t) ?? "\u00a0"}
+              </p>
+            )}
           </div>
           <div data-part="tr-main">
             <div data-part="tr-left">
@@ -669,17 +763,22 @@ export function XCross({ app, view, t }: TrainerProps) {
             {phase !== "revealed" ? (
               <>
                 <p data-part="tr-said" role="status">
-                  {phase === "ready"
-                    ? attempts?.length === 0
-                      ? howToScramble(onScreen.holding, t)
-                      : null
-                    : worth
-                      ? chose === null
-                        ? t.x.worth.ask
-                        : (chose === "xcross") === worthIt(onScreen.plan)
-                          ? t.x.worth.right(best, onScreen.plan.cross.length)
-                          : t.x.worth.wrong(best, onScreen.plan.cross.length)
-                      : note}
+                  {phase === "ready" && cube.view
+                    ? (cubeSays(cube, t) ??
+                      (attempts?.length === 0
+                        ? cubeFirst(cube.view, t, true)
+                        : null))
+                    : phase === "ready"
+                      ? attempts?.length === 0
+                        ? howToScramble(onScreen.holding, t)
+                        : null
+                      : worth
+                        ? chose === null
+                          ? t.x.worth.ask
+                          : (chose === "xcross") === worthIt(onScreen.plan)
+                            ? t.x.worth.right(best, onScreen.plan.cross.length)
+                            : t.x.worth.wrong(best, onScreen.plan.cross.length)
+                        : note}
                 </p>
                 {worth && chose !== null && note && (
                   <p data-part="tr-said" role="status">
@@ -911,6 +1010,7 @@ export function XCross({ app, view, t }: TrainerProps) {
             <InspectionChoice value={limit} onChange={setLimit} t={t} />
           </SetupRow>
         )}
+        <CubeRow cube={cube} t={t} />
       </Foot>
     </section>
   );

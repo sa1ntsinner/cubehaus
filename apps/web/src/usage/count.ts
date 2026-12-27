@@ -11,6 +11,7 @@ import { apiFetch } from "../account/transport";
 import { inDesktopApp } from "../db/native";
 import { inPhoneApp } from "../phone-app";
 import { isF2lSet } from "../trainers/cube-sets";
+import { SECTIONS } from "../trainers/practice-stack";
 import {
   isUsageEvent,
   PUZZLES,
@@ -206,8 +207,13 @@ export function screenOf(hash: string): UsageEvent {
 /** The trainer an address opens (`#/trainers/pll/practice`), or null. */
 export function trainerOf(hash: string): UsageEvent | null {
   const [, first, item = ""] = hash.split(/[/?]/);
-  // Everything and the set of the worst cases are Practice's own screens.
-  if (first !== "trainers" || !item || item === "all" || item === "worst")
+  // Find, the other sets and a set's list of drills are Practice's own, and so were an
+  // older build's.
+  if (
+    first !== "trainers" ||
+    !item ||
+    ["all", "sets", "review", "worst", "mistakes", ...SECTIONS].includes(item)
+  )
     return null;
   const id = (TRAINERS as readonly string[]).includes(item)
     ? item

@@ -141,7 +141,10 @@ export function ThemeEditor({
           <li key={token} data-setting={`theme-${token}`}>
             <label htmlFor={`theme-${token}`}>{t.token[token]}</label>{" "}
             <span data-part="theme-colour">
-              <output htmlFor={`theme-${token}`}>{colours[token]}</output>
+              {/* Silent: a colour dragged would be said at every step. */}
+              <output htmlFor={`theme-${token}`} aria-live="off">
+                {colours[token]}
+              </output>
               <input
                 id={`theme-${token}`}
                 type="color"

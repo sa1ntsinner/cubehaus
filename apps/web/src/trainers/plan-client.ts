@@ -53,6 +53,8 @@ export type PlanClient = {
     held: string,
     cross: readonly string[],
   ): Promise<Record<Slot, string[]>>;
+  /** Nothing asked for is still being worked out. */
+  idle(): boolean;
   close(): void;
 };
 
@@ -120,8 +122,37 @@ export function createPlanClient(spawn: () => PlanWorker): PlanClient {
     fronts: (answers, holding, fronts) =>
       ask({ type: "fronts", answers, holding, fronts }),
     pairs: (held, cross) => ask({ type: "pairs", held, cross }),
+    idle: () => waiting.size === 0,
     close() {
       stop(new Error("The solver was closed"));
+    },
+  };
+}
+
+/** How long a solver nobody uses is kept: its tables are most of an exercise's wait. */
+const KEPT_MS = 60_000;
+
+/**
+ * One solver for one exercise after another. Left with nothing to do it stays a minute for
+ * the next exercise; left at work it is ended, and nobody waits behind what it was asked.
+ * The client is the same all along: closed, it starts a new worker when asked again.
+ */
+export function createPlanKeeper(spawn: () => PlanWorker) {
+  const client = createPlanClient(spawn);
+  let users = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return {
+    client,
+    /** An exercise is on screen; the returned function says it has gone. */
+    use(): () => void {
+      users++;
+      clearTimeout(timer);
+      return () => {
+        users--;
+        if (users > 0) return;
+        if (client.idle()) timer = setTimeout(client.close, KEPT_MS);
+        else client.close();
+      };
     },
   };
 }

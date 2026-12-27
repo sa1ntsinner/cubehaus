@@ -1,0 +1,14 @@
+/* A question in the place of the button that asked it (screens/AskFirst.tsx), as a
+   competition asks before it is abandoned: the words on a line, the answers under them. */
+[data-part="ask-first"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  max-width: 100%;
+  font: 400 calc(15px * var(--ts, 1)) / 1.45 var(--font-ui);
+  color: var(--ink);
+}
+[data-part="ask-first"] > span {
+  flex: 1 1 100%;
+}

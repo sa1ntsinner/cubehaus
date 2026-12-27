@@ -19,6 +19,7 @@ import {
 import { type FaceLetter, holdingFaces } from "@cubehaus/cube/holding";
 import type { TrainerAttempt } from "@cubehaus/storage";
 import {
+  Fragment,
   type KeyboardEvent as ReactKeyboardEvent,
   useContext,
   useEffect,
@@ -55,6 +56,7 @@ import {
 import { lessonOf } from "../pair-lesson";
 import { readOwn } from "../paste/paste-client";
 import type { OwnAlg } from "../paste/paste-work";
+import { useRefusal } from "../ready-lazy";
 import { setups, setupUsed, useSetup } from "../scramble/setups";
 import {
   AlgChoice,
@@ -84,6 +86,7 @@ import {
 import { PairCards } from "../screens/PairCards";
 import { PairLesson } from "../screens/PairLesson";
 import { Segmented } from "../screens/Segmented";
+import { TopRow } from "../screens/TopRow";
 import { WayBack } from "../screens/WayBack";
 import { readSession, writeSession } from "../session-keep";
 import type { Text } from "../text";
@@ -91,6 +94,7 @@ import {
   type AlgChoices,
   caseLabels,
   caseNickname,
+  changedNow,
   chooseAlg,
   FAMILIES,
   type Family,
@@ -107,7 +111,14 @@ import {
 import { choicesFor, ownOf, withOwn } from "../trainers/algorithms";
 import { isMoreSet } from "../trainers/cube-sets";
 import { exercisesOf } from "../trainers/exercises";
-import { caseRoute, listRoute, routeCase } from "../trainers/practice-stack";
+import { GuideDoor } from "../trainers/GuideDoor";
+import {
+  caseRoute,
+  isReviewed,
+  listRoute,
+  reviewRoute,
+  routeCase,
+} from "../trainers/practice-stack";
 import { answerOrigin } from "../trainers/trainers-return";
 import { trainerWords } from "../trainers/words";
 import {
@@ -138,7 +149,6 @@ import {
   plainMoves,
 } from "./algs";
 import { keepsTurn, pictureStart } from "./case-moves";
-import { Faster, f2lFaster } from "./Faster";
 import { Glyph } from "./Glyph";
 import { f2lCrossKey, holdingFor } from "./held-for";
 import {
@@ -155,20 +165,24 @@ import {
 import {
   dayStart,
   failed,
+  isTrouble,
   KNOWS,
   type Know,
   type Knowledge,
+  type Only,
   RESTS_AT,
   rightToday,
   type Said,
+  TROUBLES,
 } from "./know";
+import { leadingMoves } from "./leading";
 import { MarkMany } from "./MarkMany";
 import { PartTools, usePartKeys } from "./PartTools";
 import { noteOpened, partOf } from "./part-place";
 import { IDEAS, type IdeaId, ideaKnow, ideaMet } from "./parts";
 import { CubePicture, KnowPicture } from "./pictures";
 import { ideaCase } from "./plan";
-import { type App, knowSet, readSets } from "./read";
+import { type App, isSwift, knowSet, readSets } from "./read";
 import { runRoute } from "./routes";
 import { CaseStage, type Play, usePlay } from "./Stage";
 import {
@@ -176,9 +190,11 @@ import {
   groupNameOf,
   groupTitleOf,
   ROUTE_SETS,
+  startsHere,
   titleOf,
   wallGroups,
 } from "./sets";
+import { type MissedCase, type SlowCase, slowIn, usualOf } from "./slow";
 import { alone, type LearnWords, learnWords } from "./words";
 import "../design/sheet.css";
 import "../design/safe-area.css";
@@ -250,6 +266,7 @@ type Read = {
   inTurn: ReadonlySet<string>;
   said: ReadonlyMap<string, Said>;
   fluent: boolean;
+  swift: boolean;
   /** F2L: a case of another of the four slots was tried or told. */
   begun: boolean;
 };
@@ -283,22 +300,26 @@ export function Part({
   const [groupData, setGroupData] = useState<
     ReadonlyMap<string, readonly TrainerCaseData[]>
   >(new Map());
+  const refused = useRefusal();
   useEffect(() => {
     let stale = false;
+    const lost = (error: unknown) => {
+      if (!stale) refused(error);
+    };
     if (isGrouped(set))
       void loadGroupedSet(set).then((found) => {
         if (stale) return;
         setGroupData(new Map());
         setIndex(found);
-      });
+      }, lost);
     else
       void loadPlainSet(set).then((cases) => {
         if (!stale) setLoaded({ set, cases });
-      });
+      }, lost);
     return () => {
       stale = true;
     };
-  }, [set]);
+  }, [set, refused]);
   const store = app.trainer();
   const stored = app.storedSettings();
   const [read, setRead] = useState<Read | null>(null);
@@ -339,9 +360,9 @@ export function Part({
   const holding = holdingFor(view.settings.holding, set, cross);
   const faces = useMemo(() => holdingFaces(holding), [holding]);
 
-  // Only while there is no store: it can be here a moment before the view says the
-  // database is open, and what was read from it must not go and come back.
-  const opening = !store && view.dbState === null;
+  // Until the view says so, though the store can be here a moment before: how fast the
+  // person solves is read through the view, and is asked once.
+  const opening = view.dbState === null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the view is asked once a set.
   useEffect(() => {
     let stale = false;
@@ -353,6 +374,7 @@ export function Part({
         inTurn: new Set(),
         said: new Map(),
         fluent: false,
+        swift: false,
         begun: false,
       });
       return;
@@ -364,9 +386,10 @@ export function Part({
           readSets(app, view, isF2l(set) ? FAMILIES.f2l.members : [set]),
           choicesFor(set, stored, store),
           stored?.get(f2lCrossKey) ?? null,
+          isSwift(view),
         ]),
       )
-      .then(([sets, algs, crossWas]) => {
+      .then(([sets, algs, crossWas, swift]) => {
         const mine = sets.get(set);
         if (stale || !mine) return;
         setRead({
@@ -375,6 +398,7 @@ export function Part({
           inTurn: mine.inTurn,
           said: mine.said,
           fluent: mine.fluent,
+          swift,
           begun: [...sets.values()].some(
             (each) =>
               each.set !== set &&
@@ -530,14 +554,14 @@ export function Part({
           // Its name and the way back stand at once; the cases come into their place.
           <div data-part="train-learn">
             <section data-part="train-cases">
-              <header data-part="part-head">
-                <div data-part="part-way">
+              <div data-part="part-head">
+                <TopRow data-part="part-way">
                   <WayBack data-action="train-close" />
-                </div>
+                </TopRow>
                 <div data-part="part-title">
                   <h1>{setName(set)}</h1>
                 </div>
-              </header>
+              </div>
             </section>
           </div>
         ) : (
@@ -565,7 +589,9 @@ export function Part({
               }
             }
             know={know}
+            said={here.said}
             fluent={here.fluent}
+            swift={here.swift}
             begun={here.begun}
             holding={holding}
             onKeys={keys.show}
@@ -623,9 +649,12 @@ export function Part({
             labels={labels}
             choices={shownChoices}
             onChoose={(c, moves) => {
-              setChoices((was) => chooseAlg(was, set, c, moves, learnt));
-              if (!stored) return;
               const key = `${set}/${c.id}`;
+              const at = Date.now();
+              setChoices((was) =>
+                changedNow(was, chooseAlg(was, set, c, moves, learnt), key, at),
+              );
+              if (!stored) return;
               const mine = chooseAlg({}, set, c, moves, learnt)[key];
               writeAlgChoice(stored, key, mine ?? null);
               app.activity.note("algorithmsMarked");
@@ -643,7 +672,10 @@ export function Part({
                           setOwnRead((n) => n + 1);
                           if (!main) return;
                           const key = `${set}/${caseId}`;
-                          setChoices((all) => ({ ...all, [key]: moves }));
+                          const at = Date.now();
+                          setChoices((all) =>
+                            changedNow(all, { ...all, [key]: moves }, key, at),
+                          );
                           writeAlgChoice(stored, key, moves);
                         })
                         .catch(() => undefined);
@@ -656,10 +688,11 @@ export function Part({
               const key = `${set}/${c.id}`;
               const main = shownChoices[key] === moves;
               if (main) {
+                const at = Date.now();
                 setChoices((was) => {
                   const next = { ...was };
                   delete next[key];
-                  return next;
+                  return changedNow(was, next, key, at);
                 });
                 writeAlgChoice(stored, key, null);
               }
@@ -700,7 +733,9 @@ function Wall({
   whole,
   cases,
   know,
+  said,
   fluent,
+  swift,
   begun,
   holding,
   onKeys,
@@ -759,8 +794,11 @@ function Wall({
   whole: string;
   cases: readonly TrainerCaseData[];
   know: Knowledge;
+  said: ReadonlyMap<string, Said>;
   /** A solver whose pairs need no lesson: the hands' own spelling, and the clock. */
   fluent: boolean;
+  /** Solves too quick for the short path of OLL and PLL. */
+  swift: boolean;
   /** F2L: something in another slot is known or being learnt. */
   begun: boolean;
   /** The cube as its pictures are drawn here. */
@@ -812,25 +850,37 @@ function Wall({
   const openGroup = index?.open ?? null;
   const groupAt = openGroup?.id ?? null;
   const lesson = lessonOf(location.hash);
+  // Asked once a visit: a case marked known here moves no case under the finger.
+  const [starter] = useState(() => startsHere(set, cases, know.of, swift));
   const every = useMemo(
-    () => wallGroups(set, cases, ru, t),
-    [set, cases, ru, t],
+    () => wallGroups(set, cases, ru, t, starter),
+    [set, cases, ru, t, starter],
   );
   // The words over the cases show only those of one word; they change nothing.
-  const [only, setOnly] = useState<Know | null>(() =>
+  const [chosen, setOnly] = useState<Only | null>(() =>
     shownOnly?.set === set ? shownOnly.only : null,
   );
+  // What goes slowly here, and what goes wrong (slow.ts): two more of those words, where
+  // there is anything to show by them.
+  const slow = useMemo(
+    () => slowIn({ set, cases, choices }, attempts, said),
+    [set, cases, choices, attempts, said],
+  );
+  const troubles = TROUBLES.filter((as) => slow[as].size > 0);
+  const only = isTrouble(chosen) && !troubles.includes(chosen) ? null : chosen;
   const groups = useMemo(
     () =>
       only
         ? every
             .map((group) => ({
               ...group,
-              cases: group.cases.filter((c) => know.of(c.id) === only),
+              cases: group.cases.filter((c) =>
+                isTrouble(only) ? slow[only].has(c.id) : know.of(c.id) === only,
+              ),
             }))
             .filter((group) => group.cases.length > 0)
         : every,
-    [every, only, know],
+    [every, only, know, slow],
   );
   // A trainer's link to a case (`cubehaus.train.open`) opens it here, once; otherwise
   // the case left open in this set.
@@ -898,7 +948,7 @@ function Wall({
   );
   /** The entry in view is the open case's own: closing it is going back. */
   const caseIsStep = () =>
-    // Opened from another screen (one of the worst on the first one), beside the list too:
+    // Opened from another screen (Find, or the end of a set), beside the list too:
     // closing it leads where the person came from.
     levelHere() === "case" ||
     levelHere() === "try" ||
@@ -1220,10 +1270,18 @@ function Wall({
     },
   });
   // Shown, the case is as its list has it; tried, it is the scramble's.
-  // To a fluent person its page shows the scramble as well, and it can be made from there.
-  useCubeAsked(set, attempt.act === "try" || fluent ? scramble : null);
-  const setup =
-    (attempt.act === "try" && scramble) || (shown ? shown.setup : "");
+  // To a fluent person its page shows how to set the case up too, and it can be made there.
+  const pageSetup =
+    fluent && current && shown
+      ? leadingMoves(set, current, shown.setup, shown.alg, (moves) =>
+          own.has(`${current.id}/${moves}`),
+        )
+      : (shown?.setup ?? "");
+  useCubeAsked(
+    set,
+    attempt.act === "try" ? scramble : fluent ? pageSetup : null,
+  );
+  const setup = (attempt.act === "try" && scramble) || pageSetup;
   const played = shown ? toSolved(set, setup, shown.moves) : [];
   const play = usePlay(`${set}/${open}`, played.length);
   playing.current = play;
@@ -1396,7 +1454,22 @@ function Wall({
   useLayoutEffect(() => {
     if (paused) return;
     function key(event: KeyboardEvent) {
-      if (event.code === "KeyG" && !event.metaKey && !event.ctrlKey && !open) {
+      const field =
+        event.target instanceof Element &&
+        event.target.closest("input, textarea");
+      if (
+        event.code === "KeyG" &&
+        !event.defaultPrevented &&
+        !event.repeat &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.shiftKey &&
+        !listOpen(event) &&
+        !field &&
+        !open
+      ) {
+        event.preventDefault();
         document
           .querySelector<HTMLElement>('[data-action="mark-open"]')
           ?.click();
@@ -1406,9 +1479,9 @@ function Wall({
         event.code === "KeyZ" &&
         takeBackRef.current &&
         !event.defaultPrevented &&
-        !event.metaKey &&
-        !event.ctrlKey &&
-        !event.altKey
+        !event.altKey &&
+        !event.shiftKey &&
+        !field
       ) {
         event.preventDefault();
         takeBackRef.current();
@@ -1424,8 +1497,7 @@ function Wall({
         event.ctrlKey ||
         event.altKey ||
         listOpen(event) ||
-        (event.target instanceof Element &&
-          event.target.closest("input, textarea"))
+        field
       )
         return;
       event.preventDefault();
@@ -1600,7 +1672,11 @@ function Wall({
       : (moves: readonly string[]) => toSolved(set, seen.setup, moves);
     // How long it takes the person: while they learn, only once the case is known.
     const usual =
-      fluent || know.of(c.id) === "known" ? caseMedian(attempts, c.id) : null;
+      fluent || know.of(c.id) === "known" ? usualOf(attempts, c.id) : null;
+    const why = [
+      ...whyOf(slow.slow.get(c.id), t, precision),
+      ...missedWhy(slow.missed.get(c.id), t),
+    ].join(". ");
     return (
       <>
         <div data-part="train-case-head">
@@ -1665,7 +1741,7 @@ function Wall({
                     {caseNickname(set, c, ru)}
                   </span>
                 )}
-                {usual !== null && (
+                {usual !== null && !slow.slow.has(c.id) && (
                   <span data-part="train-case-time" title={words.train.usual}>
                     {" "}
                     {formatTime(usual, { precision })}
@@ -1680,11 +1756,12 @@ function Wall({
               />
             </div>
             {recognise}
+            {why && <p data-part="case-why">{why}</p>}
             {live && family === "f2l" && lesson?.legacy && (
               <p role="status">
                 {ru
-                  ? "Другая версия ссылки. Открыт ваш ракурс."
-                  : "Different link version. Showing your view."}
+                  ? "Ссылка старая: случай открыт в вашем ракурсе."
+                  : "This is an old link. The case is shown from your angle."}
               </p>
             )}
             {c.algs.length === 0 && index ? (
@@ -1706,8 +1783,11 @@ function Wall({
                     read as one more to a person who learns. */}
                 {fluent && (
                   <SetupLine
-                    setup={live ? scramble : null}
-                    again={live ? drawn.again : null}
+                    setup={
+                      live
+                        ? pageSetup
+                        : leadingMoves(set, c, seen.setup, seen.alg, mineOnly)
+                    }
                     words={words}
                     tabIndex={caseTabIndex}
                   />
@@ -1751,30 +1831,25 @@ function Wall({
     );
   };
 
-  const tr = trainerWords[ru ? "ru" : "en"];
-  // The drill of the set itself, with its own choices (picture or scramble, recognition
-  // apart, which cases) and its results: every set has it.
-  const drill = {
-    id: "cube",
-    route: `#/trainers/${set}/practice`,
-    name: tr.way.cube,
-  };
-  const speed =
-    set === "oll" || set === "pll"
-      ? exercisesOf(set, tr)
-      : family === "f2l"
-        ? f2lFaster(tr, set, fluent, knows)
-        : plainSet(set) !== set || isMoreSet(set)
-          ? [drill]
-          : [];
   const started = begun || knows.some((each) => each !== "new");
   const word = only
     ? t.only[only]
-    : all === "known"
+    : // Whoever solves already is not told to learn OLL or PLL, as on the first screen.
+      all === "known" || (swift && !started && isReviewed(set))
       ? t.practiseSet(whole)
       : started
         ? t.goOnSet(whole)
         : t.learnSet(whole);
+  // The way to the set's drill, for whoever has begun it or solves fast already.
+  const drilled =
+    (started || swift) &&
+    (isReviewed(set) ||
+      family === "f2l" ||
+      plainSet(set) !== set ||
+      isMoreSet(set));
+  const tr = trainerWords[t === learnWords.ru ? "ru" : "en"];
+  // All of it known, there is nothing to learn: the drills are the next step.
+  const through = all === "known" && drilled && !only;
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Tab is delegated from the tile and case controls.
     <div
@@ -1784,23 +1859,33 @@ function Wall({
       onKeyDown={tabThroughCase}
     >
       <section data-part="train-cases">
-        <header data-part="part-head">
-          <div data-part="part-way">
+        <div data-part="part-head">
+          <TopRow data-part="part-way">
             <WayBack data-action="train-close" />
-            <PartTools t={t} onKeys={onKeys} />
-          </div>
+            <PartTools t={t} onKeys={onKeys}>
+              {isReviewed(set) && (
+                <GuideDoor route={`#/trainers/${set}/guide`} t={tr} />
+              )}
+            </PartTools>
+          </TopRow>
           <div data-part="part-title">
             <h1 ref={groupTitle} tabIndex={-1}>
               {name}
             </h1>
-            {!levelOne && words_.length > 1 && (
+            {!levelOne && (words_.length > 1 || troubles.length > 0) && (
               <Segmented
-                options={["all", ...words_] as const}
+                options={["all", ...words_, ...troubles] as const}
                 value={only ?? "all"}
                 size="compact"
                 part="know-filter"
                 label={t.filter}
-                name={(as) => (as === "all" ? t.all : t.know[as])}
+                name={(as) =>
+                  as === "all"
+                    ? t.all
+                    : isTrouble(as)
+                      ? t.trouble[as]
+                      : t.know[as]
+                }
                 item={(as) => ({
                   "data-action": "know-filter",
                   "data-know": as,
@@ -1812,8 +1897,9 @@ function Wall({
                 }}
               />
             )}
+            {only === "slow" && <p data-part="slow-against">{t.against}</p>}
           </div>
-        </header>
+        </div>
         {family === "f2l" &&
           location.hash.startsWith("#/train/f2l/learn/") &&
           !lesson &&
@@ -1911,12 +1997,22 @@ function Wall({
             <ul data-part="train-case-list">
               {group.cases.map((c) => {
                 const state = know.of(c.id);
+                const reason = reasonOf(
+                  only === "slow" ? slow.slow.get(c.id) : undefined,
+                  only === "missed" ? slow.missed.get(c.id) : undefined,
+                  t,
+                  precision,
+                );
                 return (
                   <li key={c.id} data-case-id={c.id}>
                     <button
                       type="button"
                       ref={c.id === open ? openTile : undefined}
-                      aria-label={`${labelOf(c)}, ${t.know[state]}`}
+                      aria-label={[
+                        labelOf(c),
+                        ...(reason.length > 0 ? [reason.join(" ")] : []),
+                        t.know[state],
+                      ].join(", ")}
                       aria-current={c.id === open ? "true" : undefined}
                       data-know={state}
                       onClick={(click) => choose(c.id, click.detail === 0)}
@@ -1938,7 +2034,17 @@ function Wall({
                       />
                       <span data-part="tile-name" aria-hidden="true">
                         {tileLabel(c)}
-                      </span>
+                      </span>{" "}
+                      {reason.length > 0 && (
+                        <span data-part="tile-reason">
+                          {reason.map((each, i) => (
+                            <Fragment key={each}>
+                              {i > 0 && " "}
+                              <span>{each}</span>
+                            </Fragment>
+                          ))}
+                        </span>
+                      )}
                     </button>
                   </li>
                 );
@@ -1946,38 +2052,27 @@ function Wall({
             </ul>
           </section>
         ))}
-        {speed.length > 0 && !only && (
-          <section
-            data-part="train-group"
-            data-speed=""
-            // On the edge its cases stand on: beside the names, or under its own where none is shown.
-            data-named={
-              !levelOne && groups.some((group) => group.name) ? "" : undefined
-            }
-          >
-            <h2 data-part="train-group-name">{t.faster}</h2>
-            <Faster of={speed} />
-          </section>
-        )}
+        {/* The paste screen does not read the second block's last pair. */}
         {!only && (
           <div data-part="wall-foot">
-            <MarkMany
-              key={`${set}/${groupAt}`}
-              all={cases.map((c) => c.id)}
-              first={
-                set === "oll" || set === "pll"
-                  ? firstCases(set, cases).map((c) => c.id)
-                  : []
-              }
-              firstName={
-                set === "oll" || set === "pll" ? t.firstOnly[set] : null
-              }
-              t={t}
-              marked={marked}
-              onMark={(ids, as) => tell(ids, as, true)}
-              onUndo={onUndo}
-            />
-            {/* The paste screen does not read the second block's last pair. */}
+            {!levelOne && (
+              <MarkMany
+                key={`${set}/${groupAt}`}
+                all={cases.map((c) => c.id)}
+                first={
+                  set === "oll" || set === "pll"
+                    ? firstCases(set, cases).map((c) => c.id)
+                    : []
+                }
+                firstName={
+                  set === "oll" || set === "pll" ? t.firstOnly[set] : null
+                }
+                t={t}
+                marked={marked}
+                onMark={(ids, as) => tell(ids, as, true)}
+                onUndo={onUndo}
+              />
+            )}
             {set !== "sb" && (
               <p data-part="train-paste">
                 <a
@@ -1993,14 +2088,24 @@ function Wall({
           </div>
         )}
         <footer data-part="part-foot">
+          {drilled && !only && !through && (
+            <a
+              href={reviewRoute(set)}
+              data-look="plate"
+              data-action="part-review"
+            >
+              {/* OLL and PLL have a page of drills; of another set one opens at once. */}
+              {isReviewed(set) ? t.drills : t.practiseSet(whole)}
+            </a>
+          )}
           <a
-            href={runRoute(set, groupAt, only)}
+            href={through ? reviewRoute(set) : runRoute(set, groupAt, only)}
             data-look="plate"
             // Beside an open case its own next step is the filled one.
             data-weight={current && wide ? undefined : "primary"}
             data-action="part-go"
           >
-            {word}
+            {through && isReviewed(set) ? t.drills : word}
           </a>
         </footer>
       </section>
@@ -2072,8 +2177,46 @@ function Wall({
 }
 
 const SLOTS = ["fl", "fr", "bl", "br"] as const;
+/** The time and how much it is over the pace, so that the figures shown add up. */
+function overOf(
+  { ms, pace }: SlowCase,
+  precision: AppView["settings"]["precision"],
+) {
+  const step = 10 ** (3 - precision);
+  const cut = (value: number) => Math.floor(value / step) * step;
+  return ((cut(ms) - cut(pace)) / 1000).toFixed(precision);
+}
+/** The same on the case's own page, with what it is held against. */
+const whyOf = (
+  slow: SlowCase | undefined,
+  t: LearnWords,
+  precision: AppView["settings"]["precision"],
+) =>
+  slow
+    ? [
+        t.slowBy(
+          formatTime(slow.ms, { precision }),
+          slow.of,
+          formatTime(slow.pace, { precision }),
+          overOf(slow, precision),
+        ),
+      ]
+    : [];
+const missedWhy = (missed: MissedCase | undefined, t: LearnWords) =>
+  missed ? [alone(t.missedOf(missed.missed, missed.of))] : [];
+/** Why a case is among the slow or the missed: its numbers, a line each. */
+function reasonOf(
+  slow: SlowCase | undefined,
+  missed: MissedCase | undefined,
+  t: LearnWords,
+  precision: AppView["settings"]["precision"],
+): string[] {
+  if (slow)
+    return [formatTime(slow.ms, { precision }), `+${overOf(slow, precision)}`];
+  return missed ? [t.missedOf(missed.missed, missed.of)] : [];
+}
 /** The word chosen over a set's cases: it stands while the person is in that set. */
-let shownOnly: { set: TrainSet; only: Know } | null = null;
+let shownOnly: { set: TrainSet; only: Only } | null = null;
 /** The heading a page is about to be opened at. */
 let openedAt: { set: TrainSet; group: string } | null = null;
 export const openAt = (set: TrainSet, group: string) => {

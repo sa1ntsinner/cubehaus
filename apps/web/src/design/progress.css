@@ -845,7 +845,7 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
   fill: color-mix(in oklab, var(--ink) 76%, var(--line));
 }
 [data-part="progress-calendar"]:focus-visible {
-  outline: 1px solid var(--gutter);
+  outline: 2px solid var(--ring);
   outline-offset: var(--s2);
 }
 /* The day being read (under the pointer or a finger), and the one kept picked. */

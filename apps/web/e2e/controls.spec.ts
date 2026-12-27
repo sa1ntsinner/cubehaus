@@ -108,11 +108,11 @@ test("the rate's plates keep their arrows: the scramble stays while they walk", 
   await expect(three).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(
-    page.locator('[data-action="tr-rate"][data-rate="4"]'),
+    page.locator('[data-action="tr-rate"][data-rate="3.5"]'),
   ).toHaveAttribute("aria-checked", "true");
   await expect(page.locator('section[data-trainer="slow"]')).toHaveAttribute(
     "data-rate",
-    "4",
+    "3.5",
   );
   await expect(heard).toHaveText(scramble as string);
 });
@@ -131,7 +131,10 @@ test("the way back is one quiet control at the top left of every screen", async 
       "#/trainers/cross/practice",
       'main:has([data-part="tr-task"][data-trainer="cross"])',
     ],
-    ["#/train/pll/learn", 'main[data-part="train"][data-mode="learn"]'],
+    [
+      "#/train/pll/learn",
+      'main[data-part="train"][data-mode="learn"]:has([data-part="train-cases"])',
+    ],
   ] as const) {
     await page.evaluate((to) => {
       location.hash = to;
@@ -145,8 +148,11 @@ test("the way back is one quiet control at the top left of every screen", async 
     // At rest: the pointer away from it.
     await page.mouse.move(700, 700);
     await expect(back, hash).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    // Drawn anew when what the screen reads has come.
+    await expect
+      .poll(async () => (await back.boundingBox())?.height ?? 0, hash)
+      .toBeGreaterThanOrEqual(44);
     const box = await back.boundingBox();
-    expect(box?.height, hash).toBeGreaterThanOrEqual(44);
     // Its own kind (DESIGN.md section 17c, *The way back*): no line and no fill at rest,
     // the words in `dim` and the normal weight, never underlined.
     const look = await back.evaluate((element) => {
@@ -231,7 +237,8 @@ test("x-cross runs from the keys alone: Space starts and shows the answers, Y go
   await expect(page.locator('[data-part="tr-scramble"]')).not.toHaveText(
     scramble as string,
   );
-  await expect(page.locator('[data-part="tr-progress"]')).toContainText(
-    "solved",
+  await expect(page.locator('[data-part="tr-progress"]')).toHaveAttribute(
+    "data-tries",
+    "1",
   );
 });

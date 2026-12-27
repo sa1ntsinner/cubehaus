@@ -559,18 +559,6 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
               </>
             )}
           </p>
-          {!editing && model && !empty && (
-            <ul data-look="group" data-part="today-weak">
-              <li>
-                <a href="#/weak" data-action="today-weak">
-                  <span>{t.weak}</span>
-                  <span data-part="goal-go" aria-hidden="true">
-                    <Chevron />
-                  </span>
-                </a>
-              </li>
-            </ul>
-          )}
         </section>
         {model && !empty && (
           // The days gone by, under the day on a phone and beside it on a wide screen:
@@ -778,6 +766,7 @@ function RestMark() {
   return (
     <svg
       aria-hidden="true"
+      width="24"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -794,6 +783,7 @@ function EditMark() {
   return (
     <svg
       aria-hidden="true"
+      width="24"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -812,6 +802,7 @@ function Check() {
     <svg
       data-part="goal-check"
       aria-hidden="true"
+      width="24"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -898,7 +889,12 @@ function EditRow({
           disabled={first && last}
           onPointerDown={onGrip}
         >
-          <svg aria-hidden="true" viewBox="0 0 10 16" fill="currentColor">
+          <svg
+            aria-hidden="true"
+            width="10"
+            viewBox="0 0 10 16"
+            fill="currentColor"
+          >
             <circle cx="2.5" cy="3" r="1.5" />
             <circle cx="7.5" cy="3" r="1.5" />
             <circle cx="2.5" cy="8" r="1.5" />

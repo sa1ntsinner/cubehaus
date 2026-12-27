@@ -1,5 +1,10 @@
-import { EVERYTHING, WORST_ROUTE } from "./learn/routes";
-import { PRACTICE, practiceParents } from "./trainers/practice-stack";
+import { aliasOf, EVERYTHING } from "./learn/routes";
+import {
+  PRACTICE,
+  practiceParents,
+  SETS,
+  sectionAt,
+} from "./trainers/practice-stack";
 
 /**
  * The place an address is in: the tabs of one screen (Settings' sections, the lists of the
@@ -10,7 +15,11 @@ import { PRACTICE, practiceParents } from "./trainers/practice-stack";
 function placeOf(route: string): string {
   if (/^#\/settings(\/(?!account)[^/]+)?$/.test(route)) return "#/settings";
   if (/^#\/train(\/(?!paste)[^/]+(\/learn)?)?$/.test(route)) return "#/train";
-  if (route === EVERYTHING || route === WORST_ROUTE) return route;
+  if (sectionAt(route) !== undefined) return PRACTICE;
+  if (route === EVERYTHING || route === SETS) return route;
+  // A set's drills are a page over which each of them opens, and a guide opens over its drill.
+  if (/^#\/trainers\/(review\/[^/]+|[^/]+\/guide(\/[^/]+)?)$/.test(route))
+    return route;
   if (route.startsWith(`${PRACTICE}/`) && route !== `${PRACTICE}/`)
     return `${PRACTICE}/`;
   return route;
@@ -27,9 +36,10 @@ export const samePlace = (a: string, b: string): boolean =>
  * Settings, Competition, the profile) stand on the timer alone.
  */
 export function parentsOf(route: string): string[] {
+  // An older address that names nothing any more is Practice itself: nothing under it.
+  if (aliasOf(route)?.to === PRACTICE) return [];
   if (route.startsWith("#/train/") || route.startsWith(`${PRACTICE}/`))
     return practiceParents(route);
-  if (route === "#/weak") return [PRACTICE];
   const [, section] =
     /^(#\/settings\/[^/]+)\/(?:device|shown|sizes|about)$/.exec(route) ?? [];
   if (section) return [section];

@@ -91,6 +91,20 @@ export function rubberBand(distance: number, commitPx: number): number {
     : commitPx + (distance - commitPx) * BAND;
 }
 
+/**
+ * The way kept inside a limit: one to one for its first half, then ever slower, so the
+ * part comes to rest before the limit however far the finger goes.
+ */
+export function slowed(offset: number, limit: number): number {
+  const distance = Math.abs(offset);
+  const free = limit / 2;
+  if (distance <= free) return offset;
+  if (free <= 0) return 0;
+  return (
+    Math.sign(offset) * (free + free * (1 - Math.exp(1 - distance / free)))
+  );
+}
+
 const directionOf = (axis: Axis, raw: number): Direction =>
   axis === "x" ? (raw < 0 ? "left" : "right") : raw < 0 ? "up" : "down";
 

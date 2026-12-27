@@ -117,6 +117,7 @@ const rowCounts: Partial<Record<string, number>> = {
   "switch-few": 12,
   "switch-many": 12,
   "switch-folder": 12,
+  "switch-group": 12,
   "switch-new": 12,
   "switch-menu": 12,
   "switch-rename": 12,
@@ -1058,7 +1059,33 @@ export async function openSeed(seed: Seed): Promise<DbState> {
     }
     await store.sessions.setArchived(b.id, true);
   }
-  if (seed.state.startsWith("switch")) {
+  if (seed.state === "switch-group") {
+    // An open folder with an odd last row and more cards below it.
+    const group = [session.id];
+    await store.sessions.rename(session.id, "3×3");
+    for (const [event, name] of [
+      ["444", "4×4"],
+      ["222", "2×2"],
+      ["555", "5×5"],
+      ["333oh", "OH"],
+      ["777", "7×7"],
+      ["pyram", "Pyraminx"],
+    ] as const) {
+      group.push((await store.sessions.create({ event, name })).id);
+    }
+    await store.folders.create("WCA", group);
+    for (const name of [
+      "3×3 Yellow Cross",
+      "Chill solves",
+      "3x3 multi-color",
+      "PLL Time Attack",
+      "Experiments",
+    ]) {
+      await store.sessions.create({ event: "333", name });
+    }
+    const gone = await store.sessions.create({ event: "222", name: "2×2" });
+    await store.sessions.remove(gone.id);
+  } else if (seed.state.startsWith("switch")) {
     const made: string[] = [];
     // Few: the usual practice of two or three puzzles. Many: a long-kept history.
     const extra: (typeof switchSessions)[number][] =

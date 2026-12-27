@@ -41,8 +41,9 @@ body:has(dialog[data-part="solve-history"][open])
   visibility: hidden;
 }
 /* Where the open list would lie on the time, the time steps aside with what stands under
-   it (SolveHistory.tsx, `stepAside`). */
-main[data-timer-surface]
+   it (SolveHistory.tsx, `stepAside`). Only then: this sheet stays on the page, and a shift,
+   even of 0, would hold the comment's line, fixed over the keys, to the notes it is in. */
+main[data-history-aside]
   > :is(
     output[data-part="time"],
     [data-part="time-under"],
@@ -51,7 +52,7 @@ main[data-timer-surface]
   translate: var(--history-aside, 0) 0;
 }
 @media (prefers-reduced-motion: no-preference) {
-  main[data-timer-surface]:not([data-touch-phone])
+  main[data-history-aside]:not([data-touch-phone])
     > :is(
       output[data-part="time"],
       [data-part="time-under"],

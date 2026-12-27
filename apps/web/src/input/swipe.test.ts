@@ -7,6 +7,7 @@ import {
   type SwipeInput,
   type SwipeOutput,
   type SwipeState,
+  slowed,
   startSwipe,
 } from "./swipe";
 
@@ -203,6 +204,16 @@ describe("reversing", () => {
     ]);
     expect(commits(outputs)).toEqual(["down"]);
   });
+});
+
+test("a part with something in its way follows one to one, then stops short of it", () => {
+  expect(slowed(20, 60)).toBe(20);
+  expect(slowed(-30, 60)).toBe(-30);
+  expect(slowed(72, 60)).toBeGreaterThan(50);
+  expect(slowed(72, 60)).toBeLessThan(60);
+  expect(slowed(-1000, 60)).toBeGreaterThanOrEqual(-60);
+  expect(slowed(1000, Number.POSITIVE_INFINITY)).toBe(1000);
+  expect(slowed(40, 0)).toBe(0);
 });
 
 describe("hold versus swipe", () => {

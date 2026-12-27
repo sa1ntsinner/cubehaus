@@ -35,27 +35,6 @@ export function lengthFigures(
     : { count, within: within / count, excess: excess / count };
 }
 
-/** The first instant of the last seven local days: midnight six days before today. */
-export function weekStart(now: number): number {
-  const day = new Date(now);
-  day.setHours(0, 0, 0, 0);
-  day.setDate(day.getDate() - 6);
-  return day.getTime();
-}
-
-/** The figures of this sitting (from `since`, when the screen opened) and of the week. */
-export function lengthSummary(
-  attempts: readonly TrainerAttempt[],
-  since: number,
-  now: number,
-): { sitting: LengthFigures | null; week: LengthFigures | null } {
-  const from = weekStart(now);
-  return {
-    sitting: lengthFigures(attempts.filter((attempt) => attempt.at >= since)),
-    week: lengthFigures(attempts.filter((attempt) => attempt.at >= from)),
-  };
-}
-
 /**
  * For each shortest-cross length, how often the person's plan was longer than optimum
  * + 1: the lengths where that happens most first (then the more often met). Attempts

@@ -10,6 +10,7 @@ import {
   setWord,
   type TrainSet,
 } from "../train-state";
+import type { Know } from "./know";
 import type { LearnWords } from "./words";
 
 /** A row of sets: a set, or a family of them (F2L's four slots, the 2×2's CLL). */
@@ -126,19 +127,39 @@ export function firstCases(
     .filter((c) => c.subsets.includes("2-look"))
     .sort((a, b) => place(a) - place(b));
 }
-/** The cases of a set in the order they are learnt: OLL and PLL open on their 2-look. */
+/**
+ * Whether OLL or PLL opens on the few cases that are enough to begin with. They are for a
+ * person who has none of the others yet: one case known past them, or solves nobody makes
+ * with so few algorithms, and the set is simply its groups. The first of them learnt does
+ * not take the rest of them away; the last one does.
+ */
+export function startsHere(
+  set: TrainSet,
+  cases: readonly TrainerCaseData[],
+  know: (id: string) => Know,
+  swift: boolean,
+): boolean {
+  if ((set !== "oll" && set !== "pll") || swift) return false;
+  const first = new Set(firstCases(set, cases).map((c) => c.id));
+  const known = (c: TrainerCaseData) => know(c.id) === "known";
+  return (
+    cases.some((c) => first.has(c.id) && !known(c)) &&
+    !cases.some((c) => !first.has(c.id) && known(c))
+  );
+}
+/** The cases of a set by its groups; on the short path OLL and PLL open on their 2-look. */
 export function wallGroups(
   set: TrainSet,
   cases: readonly TrainerCaseData[],
   ru: boolean,
-  t: Pick<LearnWords, "first">,
+  t: Pick<LearnWords, "startHere">,
+  starter: boolean,
 ): WallGroup[] {
   const groups = catalogueGroups(set, cases, ru);
-  if (set !== "oll" && set !== "pll") return groups;
+  if (!starter || (set !== "oll" && set !== "pll")) return groups;
   const first = firstCases(set, cases);
-  if (first.length === 0) return groups;
   return [
-    { id: "2-look", name: t.first[set], cases: first },
+    { id: "2-look", name: t.startHere[set], cases: first },
     ...groups
       .map((group) => ({
         ...group,

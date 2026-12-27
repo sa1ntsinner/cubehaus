@@ -185,21 +185,15 @@
   min-width: 0;
   min-height: 0;
 }
-[data-part="cube-3d"] {
+[data-part="cube-grip"] {
   flex: 0 1 auto;
   width: 100%;
   max-width: 380px;
   aspect-ratio: 1;
   min-height: 0;
   cursor: grab;
-  /* The drag is the cube's: the page does not scroll and nothing is picked under it. */
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-  -webkit-tap-highlight-color: transparent;
 }
-[data-part="cube-3d"]:active {
+[data-part="cube-grip"]:active {
   cursor: grabbing;
 }
 /* Under the cube: the replay's clock, the steps, the speed. The clock keeps its width
@@ -460,8 +454,7 @@
   stroke-linejoin: round;
 }
 /* A cube with no middle layer has no slices: its last three keys share the row. */
-[data-part="recon-pad"]:has(> :nth-child(15):last-child)
-  > :nth-last-child(-n + 3) {
+[data-part="recon-pad"]:not([data-slices]) > :nth-last-child(-n + 3) {
   grid-column: span 2;
 }
 [data-action="recon-pad-back"] {
@@ -569,7 +562,7 @@
     flex: none;
     max-width: none;
   }
-  [data-part="cube-3d"] {
+  [data-part="cube-grip"] {
     width: auto;
     height: 100%;
   }

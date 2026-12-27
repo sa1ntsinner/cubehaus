@@ -17,7 +17,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { evenCells, useAlgCells } from "../alg-cells";
+import { evenCells, roomFor, useAlgCells } from "../alg-cells";
 import { lineOf, oneOfEachLine, startIn } from "../alg-line";
 import { algRows } from "../alg-list";
 import type { AlgTable } from "../alg-table";
@@ -53,7 +53,9 @@ export function Alg({ moves }: { moves: string }) {
   return (
     <>
       {/* Read as one line, not move by move. */}
-      <span data-heard>{moves}</span>
+      <span data-heard lang="en">
+        {moves}
+      </span>
       <span data-part="train-moves" aria-hidden="true">
         {units.map((unit, u) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: units are positional.
@@ -86,7 +88,8 @@ export function Alg({ moves }: { moves: string }) {
   );
 }
 
-const CellsToLine = createContext(8);
+/** Moves to a line in every row, and how many letters wide the line is. */
+const Line = createContext({ cells: 8, letters: 0 });
 /**
  * The setup and the algorithms of a case as one table (alg-table.ts). How many moves stand
  * on a line follows from the width there is, so it is measured before the first paint and
@@ -100,20 +103,22 @@ export function CaseTable({
   children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const cells = useAlgCells(box, table);
+  const { style, cells, letters } = useAlgCells(box, table);
+  const line = useMemo(() => ({ cells, letters }), [cells, letters]);
   return (
     <div
       ref={box}
       data-part="train-table"
       data-held={table.held ? "" : undefined}
-      style={cells}
+      style={style}
     >
-      <CellsToLine.Provider value={cells["--cells"]}>
-        {children}
-      </CellsToLine.Provider>
+      <Line.Provider value={line}>{children}</Line.Provider>
     </div>
   );
 }
+
+/** Between two moves of a set-up written as text, in letters (train.css). */
+const TEXT_GAP = 0.75;
 
 /** The moves of a row, each in its cell (alg-table.ts). One ink: a turn of the whole cube
     is quieter, for the hands turn no side there. */
@@ -121,21 +126,43 @@ function AlgCells({
   moves,
   now = -1,
   ended = false,
+  oneLine = false,
 }: {
   moves: string[];
+  /** On one line wherever it fits, closer than the rows' cells if need be (the set-up). */
+  oneLine?: boolean;
   /** The last one only turns the top to end with: as quiet as a turn of it before them. */
   ended?: boolean;
   /** The move being made on the cube over the list. */
   now?: number;
 }) {
   // As many to a line as in the other rows, or fewer where that leaves one or two alone.
-  const cells = evenCells(moves.length, useContext(CellsToLine));
+  const line = useContext(Line);
+  const signs = Math.max(2, ...moves.map((move) => move.length));
+  const close =
+    oneLine &&
+    moves.length > line.cells &&
+    moves.length <= roomFor(line.letters, signs);
+  // Past that, as text: each move as wide as it is.
+  const text =
+    oneLine &&
+    !close &&
+    moves.length > line.cells &&
+    moves.join("").length + TEXT_GAP * (moves.length - 1) <= line.letters;
+  const cells = close ? moves.length : evenCells(moves.length, line.cells);
   return (
     <span
       data-part="train-moves"
-      data-cells
+      data-cells={text ? "text" : ""}
       aria-hidden="true"
-      style={{ "--cells": cells } as object}
+      style={
+        {
+          "--cells": cells,
+          ...(close && {
+            "--cell": `calc((100% - ${signs}ch) / ${cells - 1})`,
+          }),
+        } as object
+      }
     >
       {moves.map((move, m) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: moves are positional.
@@ -199,9 +226,11 @@ export function AlgLine({
   // The turn of the top and a turn of the cube stand in columns of their own.
   const lead = Number(before > 0) + Number(held !== "" && apart);
   return (
-    <Tag data-part="train-alg">
+    <Tag data-part="train-alg" data-copyable="">
       {/* Read as one line, not move by move. */}
-      <span data-heard>{all.join(" ")}</span>
+      <span data-heard lang="en">
+        {all.join(" ")}
+      </span>
       {before > 0 && (
         <span
           data-part="train-auf"
@@ -229,8 +258,8 @@ export function AlgLine({
 }
 
 /**
- * The setup: the moves that bring a solved cube to the case at the angle the chosen
- * algorithm starts from (alg-setup.ts). A press copies them.
+ * The setup: the moves that bring a solved cube to the case. On a case's page they are the
+ * fewest there are (learn/leading.ts), in a try a random scramble. A press copies them.
  */
 export function SetupLine({
   setup,
@@ -298,11 +327,14 @@ export function SetupLine({
           <span data-part="train-moves">{setup}</span>
         ) : (
           <>
-            <span data-heard>{setup}</span>
-            <AlgCells moves={setup.split(" ")} />
+            <span data-heard lang="en">
+              {setup}
+            </span>
+            <AlgCells oneLine moves={setup.split(" ")} />
           </>
         )}
         <svg
+          width="24"
           viewBox="0 0 24 24"
           aria-hidden="true"
           fill="none"
@@ -466,12 +498,17 @@ export function AlgChoice({
             >
               <span data-part="train-star">
                 {alg === mine && onPlay ? (
-                  <svg viewBox="0 0 12 12" data-glyph="play" aria-hidden="true">
+                  <svg
+                    width="12"
+                    viewBox="0 0 12 12"
+                    data-glyph="play"
+                    aria-hidden="true"
+                  >
                     <path d="M3 1.6v8.8L10.4 6z" />
                   </svg>
                 ) : alg === algs[0] ? (
                   <>
-                    <svg viewBox="0 0 12 12" aria-hidden="true">
+                    <svg width="12" viewBox="0 0 12 12" aria-hidden="true">
                       <path d="M6 .9l1.55 3.2 3.5.48-2.55 2.44.63 3.48L6 8.8l-3.13 1.7.63-3.48L.95 4.58l3.5-.48z" />
                     </svg>
                     <span data-heard>{t.defaultAlg}</span>
@@ -501,6 +538,7 @@ export function AlgChoice({
                 onClick={() => onRemove(alg.moves)}
               >
                 <svg
+                  width="24"
                   viewBox="0 0 24 24"
                   aria-hidden="true"
                   fill="none"
@@ -530,7 +568,7 @@ export function AlgChoice({
           }}
         >
           {t.moreAlgs(more)}
-          <svg viewBox="0 0 12 12" aria-hidden="true">
+          <svg width="12" viewBox="0 0 12 12" aria-hidden="true">
             <path d="M3 4.75L6 7.75L9 4.75" />
           </svg>
         </button>

@@ -132,7 +132,7 @@ test("the lit way is the one the cube has played, and the choice is said in word
   throw new Error("the last slot was the best one every time");
 });
 
-test("a cross colour chosen for F2L is that of its exercises and of the panel beside the layers", async ({
+test("a cross colour chosen for F2L is that of its exercises and of its page", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -142,51 +142,14 @@ test("a cross colour chosen for F2L is that of its exercises and of the panel be
   await page.goto(seeded("#/trainers/f2l/practice/cases"));
   await expect(part(page, "f2l-hold")).toContainText("Blue on top");
   await page.evaluate(() => {
-    location.hash = "#/trainers";
+    location.hash = "#/train/f2l/learn";
   });
-  await page.locator('[data-solve-part="f2l"]').click();
-  const beside = part(page, "part-beside");
-  await expect(beside).toHaveAttribute("data-of", "f2l");
-  const fills = await beside
+  await expect(part(page, "part-title").locator("h1")).toHaveText("F2L");
+  const fills = await page
     .locator('[data-part="train-case-list"] svg')
     .first()
     .evaluate((svg) => svg.outerHTML);
   expect(fills).toContain("--pz-blue-line");
-});
-
-test("a way to get faster reached by Tab stands clear of the button", async ({
-  page,
-  browserName,
-}) => {
-  // On a Mac, WebKit's Tab goes past links unless the person asked for them.
-  const tab =
-    browserName === "webkit" && process.platform === "darwin"
-      ? "Alt+Tab"
-      : "Tab";
-  await page.setViewportSize({ width: 1440, height: 900 });
-  for (const set of ["f2l", "pll", "oll"]) {
-    await page.goto(at(`#/train/${set}/learn`));
-    const last = part(page, "train-case-list")
-      .last()
-      .getByRole("button")
-      .last();
-    await last.focus();
-    const ways = page.locator('[data-part="faster"] a');
-    await expect(ways.first()).toBeAttached();
-    for (let i = 0; i < (await ways.count()); i++) {
-      await page.keyboard.press(tab);
-      const way = ways.nth(i);
-      await expect(way, set).toBeFocused();
-      const box = await way.boundingBox();
-      const foot = await page
-        .locator('[data-part="part-foot"] button, [data-part="part-foot"] a')
-        .first()
-        .boundingBox();
-      expect((box?.y ?? 999) + (box?.height ?? 0), set).toBeLessThanOrEqual(
-        foot?.y ?? 0,
-      );
-    }
-  }
 });
 
 for (const [width, height] of [
@@ -334,22 +297,6 @@ test("time attack says what is done and how its clock starts, and its pictures s
   expect(await top(page, "atk-cases")).toBe(before);
 });
 
-test("beside the layers the cross shows what makes it faster, not that heading alone", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(at("#/trainers").replace("learn-ten", "learn-known"));
-  await expect(part(page, "practice-recent")).toBeVisible();
-  await page.keyboard.press("1");
-  const faster = part(page, "part-beside").locator('[data-part="faster"] a');
-  await expect(faster.first()).toBeVisible();
-  const box = await faster.first().boundingBox();
-  const under = await part(page, "practice-recent").boundingBox();
-  expect((box?.y ?? 999) + (box?.height ?? 0)).toBeLessThanOrEqual(
-    under?.y ?? 0,
-  );
-});
-
 test("on a small phone's side what a letter turns is read clear of the buttons", async ({
   page,
 }) => {
@@ -374,6 +321,17 @@ test("on a small phone's side what a letter turns is read clear of the buttons",
   await page.mouse.click(220, 180);
   await expect(action(page, "train-next")).toBeVisible();
   await expect(told.locator("> *")).toHaveCount(3);
+  // The answer slides the last pixels into its place, and is read there.
+  await expect
+    .poll(() =>
+      part(page, "train-stage").evaluate(
+        (stage) =>
+          stage
+            .getAnimations({ subtree: true })
+            .filter((each) => each.playState === "running").length,
+      ),
+    )
+    .toBe(0);
   const box = await told.boundingBox();
   const foot = await action(page, "train-next").boundingBox();
   expect((box?.y ?? 999) + (box?.height ?? 0)).toBeLessThanOrEqual(
@@ -416,9 +374,7 @@ test("a number pressed as Practice opens is not lost", async ({ page }) => {
       await new Promise(requestAnimationFrame);
     press("4", "Digit4");
   });
-  await expect(
-    part(page, "tower").locator("[data-now], li:has([aria-current])").first(),
-  ).toContainText("PLL");
+  await expect(partNow(page)).toHaveText("PLL");
 });
 
 test("a number pressed right after Q names a part and never touches the last solve", async ({
@@ -436,10 +392,11 @@ test("a number pressed right after Q names a part and never touches the last sol
     await page.keyboard.press("q");
     if (gap) await page.waitForTimeout(gap);
     await page.keyboard.press(key);
-    await expect(
-      part(page, "tower").locator("[data-now], li:has([aria-current])").first(),
-    ).toContainText(name);
+    await expect(partNow(page)).toHaveText(name);
     await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    // The time stands under Practice too: the timer has the keys once the part has left.
+    await expect(partNow(page)).toHaveCount(0);
     await expect(part(page, "practice")).toHaveCount(0);
     await expect(time).toHaveText("10.00");
   }
@@ -468,8 +425,8 @@ async function holdReads(page: Page) {
       (window as unknown as { letThrough(): void }).letThrough(),
     );
 }
-const partNow = (page: Page) =>
-  part(page, "tower").locator("[data-now], li:has([aria-current])").first();
+/** The page of the part a digit opened. */
+const partNow = (page: Page) => part(page, "part-title").locator("h1");
 
 for (const [name, keys, wait] of [
   ["with Shift and Enter before it", ["Shift", "Enter", "3"], 0],
@@ -489,7 +446,7 @@ for (const [name, keys, wait] of [
     for (const key of keys) await page.keyboard.press(key);
     await page.waitForTimeout(wait);
     await letThrough();
-    await expect(partNow(page)).toContainText("OLL");
+    await expect(partNow(page)).toHaveText("OLL");
   });
 
 test("Find opened right after Q takes the digits typed into it", async ({
@@ -519,6 +476,17 @@ test("a digit pressed while Practice's code is on its way is not lost and never 
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
+  // On its way from the start: the page asks for it ahead, once it has nothing else to do.
+  let arrive = () => {};
+  const here = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  let asked = false;
+  await page.route("**/assets/learn-*.js", async (route) => {
+    asked = true;
+    await here;
+    await route.continue();
+  });
   // The person's own database: a made-up one brings Practice's code with it.
   await enableAlgorithms(page);
   await keyboardSolve(page);
@@ -531,16 +499,6 @@ test("a digit pressed while Practice's code is on its way is not lost and never 
   await page.keyboard.press("0");
   await expect(mark).toHaveCount(0);
   const was = (await time.textContent()) as string;
-  let arrive = () => {};
-  const here = new Promise<void>((resolve) => {
-    arrive = resolve;
-  });
-  let asked = false;
-  await page.route("**/assets/learn-*.js", async (route) => {
-    asked = true;
-    await here;
-    await route.continue();
-  });
   await page.keyboard.press("q");
   await expect.poll(() => asked).toBe(true);
   // Marks first, within the two seconds the digits were once held for; then, past
@@ -556,7 +514,8 @@ test("a digit pressed while Practice's code is on its way is not lost and never 
   await page.keyboard.press("5");
   arrive();
   // The last one that names a part; 5 names none.
-  await expect(partNow(page)).toContainText("F2L");
+  await expect(partNow(page)).toHaveText("F2L");
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect(part(page, "practice")).toHaveCount(0);
   await expect(time).toHaveText(was);
@@ -564,23 +523,6 @@ test("a digit pressed while Practice's code is on its way is not lost and never 
   await page.keyboard.press("2");
   await expect(time).not.toHaveText(was);
 });
-
-for (const [width, height] of [
-  [1280, 640],
-  [1280, 720],
-] as const)
-  test(`the steps of the cross can be read beside the solve at ${width}×${height}`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height });
-    await page.goto(at("#/trainers", "ru"));
-    await expect(part(page, "part-beside")).toBeVisible();
-    await page.keyboard.press("1");
-    const pictures = part(page, "steps").locator("svg");
-    await expect(pictures).toHaveCount(5);
-    for (const picture of await pictures.all())
-      expect((await picture.boundingBox())?.width).toBeGreaterThanOrEqual(56);
-  });
 
 for (const exercise of ["first", "free", "keyhole"])
   test(`F2L's ${exercise} stands on one line on a tablet held upright`, async ({
@@ -678,3 +620,61 @@ for (const lang of ["ru", "en"])
       );
     }
   });
+
+for (const [width, height] of [
+  [320, 568],
+  [390, 844],
+  [844, 390],
+  [768, 1024],
+  [1440, 900],
+] as const)
+  for (const drill of ["pll/practice/cube", "oll/practice/cube"])
+    test(`the time of a case stands at one place before, during and after it, on every case, ${width}×${height}, ${drill}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto(at(`#/trainers/${drill}`, "ru"));
+      const time = part(page, "train-time");
+      const phase = part(page, "train-drill");
+      const seen: string[] = [];
+      const measure = async (state: string) => {
+        const box = await time.boundingBox();
+        // The digits differ in width: the middle is what must not move.
+        seen.push(
+          `${state} ${Math.round(box?.y ?? -1)} ${Math.round((box?.x ?? -1) + (box?.width ?? 0) / 2)}`,
+        );
+      };
+      for (const round of [1, 2, 3]) {
+        await expect(part(page, "train-scramble")).toHaveAttribute(
+          "data-ready",
+          "true",
+        );
+        await measure(`${round} waiting`);
+        await page.keyboard.down("Space");
+        await page.waitForTimeout(500);
+        await page.keyboard.up("Space");
+        await expect(phase).toHaveAttribute("data-phase", "running");
+        await measure(`${round} running`);
+        await page.keyboard.press("Space");
+        await expect(part(page, "train-answer")).toBeVisible();
+        await measure(`${round} stopped`);
+        // The answer is read whole, clear of what comes next.
+        const answer = await part(page, "train-answer").boundingBox();
+        const next = await action(page, "train-next").boundingBox();
+        expect((answer?.y ?? 9999) + (answer?.height ?? 0)).toBeLessThanOrEqual(
+          (next?.y ?? 0) - 8,
+        );
+        // Keys rest for a moment after a stop.
+        await page.waitForTimeout(700);
+        await page.keyboard.press("Space");
+        await expect(phase).toHaveAttribute("data-phase", "shown");
+      }
+      const places = seen.map((each) => each.split(" ").slice(2).map(Number));
+      for (const axis of [0, 1]) {
+        const all = places.map((each) => each[axis] as number);
+        expect(
+          Math.max(...all) - Math.min(...all),
+          seen.join("\n"),
+        ).toBeLessThanOrEqual(1);
+      }
+    });

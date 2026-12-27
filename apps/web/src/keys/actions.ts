@@ -370,15 +370,6 @@ export const ACTIONS: readonly ActionSpec[] = [
     when: atRest,
   },
   {
-    id: "practice.run",
-    title: {
-      en: "The three worst cases, or the next step",
-      ru: "Три худших случая или следующий шаг",
-    },
-    keys: ["Shift+KeyQ"],
-    when: atRest,
-  },
-  {
     id: "today",
     title: { en: "Today", ru: "Сегодня" },
     keys: ["KeyG"],
@@ -605,7 +596,7 @@ export const ACTIONS: readonly ActionSpec[] = [
     "Group session in a folder",
     "Поместить сессию в папку",
     "sheet",
-    "Mod+Shift+KeyN",
+    "Alt+KeyG",
   ),
   context(
     "sheet.undo",

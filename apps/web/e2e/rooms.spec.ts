@@ -103,6 +103,10 @@ for (const size of [2, 6, 20]) {
       expect(Math.abs((await clockTop()) - waiting)).toBeLessThanOrEqual(1);
       await page.keyboard.press("Space");
       await expect(attempt.locator("strong[data-clock]")).toBeVisible();
+      // Said once to a screen reader, as every other clock says its result.
+      await expect(attempt.locator("[data-heard][role=status]")).toHaveText(
+        (await attempt.locator("strong[data-clock]").textContent()) ?? "",
+      );
       expect(Math.abs((await clockTop()) - waiting)).toBeLessThanOrEqual(1);
       let sent = 0;
       let disconnected = false;

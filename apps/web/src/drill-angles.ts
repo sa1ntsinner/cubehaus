@@ -10,6 +10,7 @@ import {
   viewItem,
 } from "@cubehaus/algs/trainer";
 import type { TrainerAttempt } from "@cubehaus/storage";
+import { wholeTime } from "./learn/know";
 
 /**
  * The drill's memory (`@cubehaus/algs` memory.ts) and the angle each case is met at on
@@ -41,13 +42,6 @@ export function attemptLook(
 }
 
 /**
- * The time an attempt counts for the model: recognition, where it was timed apart (a
- * split drill, or the look at a picture before the hold), and execution together.
- */
-const timeOf = (attempt: TrainerAttempt) =>
-  attempt.execMs + (attempt.recogMs ?? 0) || null;
-
-/**
  * The drill's traces, oldest first: one per attempt for its case and, where the angle is
  * known, one for the case at its look.
  */
@@ -67,7 +61,7 @@ export function drillMemory(
   const lookTraces: Trace[] = [];
   const lookHistory = new Map<string, string[]>();
   for (const attempt of sorted) {
-    const ms = timeOf(attempt);
+    const ms = wholeTime(attempt);
     caseTraces.push({
       item: attempt.caseId,
       at: attempt.at,

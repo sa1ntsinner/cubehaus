@@ -767,6 +767,8 @@ test("with reduced motion the scramble's waiting words still wait their 0.7 s", 
   const duration = await page.evaluate(() => {
     const wait = document.createElement("span");
     wait.dataset.part = "scramble-wait";
+    // As the build writes it (src/part-class).
+    wait.className = "part-scramble-wait";
     document.querySelector('main > [data-part="scramble"]')?.append(wait);
     const value = getComputedStyle(wait).animationDuration;
     wait.remove();

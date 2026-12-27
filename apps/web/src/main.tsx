@@ -1,11 +1,12 @@
-import { Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { inDesktopApp } from "./db/native";
+import { nativeDatabase, openDatabase } from "./db/open";
 import { installFeel } from "./feel/install";
 import { installPageReturn } from "./feel/page-return";
 import { installScreens } from "./feel/screens";
 import { followTextSize, forcedType } from "./feel/type-size";
+import { FIRST_LATEST_MS, scrambleShown } from "./first-scramble";
 import { closeOnBack } from "./input/back-field";
 import { installFocusIntent } from "./input/focus-intent";
 import { startHardwareKeys } from "./input/hardware-keys";
@@ -22,6 +23,7 @@ import {
 import { firstStyles, loadMs, readyLazy } from "./ready-lazy";
 import { Loaded, PageUnloaded } from "./screens/Unloaded";
 import { type LoadedSeed, loadSeed } from "./testing/load";
+import { Waits } from "./waits";
 import "./design/index.css";
 // The base of every solve's window, before the sheets that refine it: as a file of its own,
 // shared by lazy screens, it came after them and undid the phone's layout.
@@ -84,8 +86,6 @@ startHardwareKeys();
 if (!inPhoneApp() && window.matchMedia("(pointer: coarse)").matches)
   closeOnBack(window);
 if (inPhoneApp()) {
-  // input/behavior.css: in the app a long press selects nothing and opens no callout.
-  document.documentElement.dataset.shell = "phone";
   followThemeColor(document);
   followReducedTransparency(document);
   // Native links open their own screen in the app.
@@ -121,28 +121,39 @@ const offlineEnabled =
   !inPhoneApp() &&
   (import.meta.env.VITE_TEST_HOOKS !== "1" ||
     new URLSearchParams(location.search).get("test-offline") === "1");
-// The offline copy is fetched once the first scramble is on screen and the page is idle
-// (or after 8 s at the latest), so it never competes with the first load.
-const firstScramble = new Promise<void>((resolve) => {
-  const settle = () => {
-    observer.disconnect();
-    clearTimeout(late);
-    if ("requestIdleCallback" in window)
-      requestIdleCallback(() => resolve(), { timeout: 2000 });
-    else setTimeout(resolve, 200);
-  };
-  const shown = () =>
-    document.querySelector('[data-part="scramble"] [data-move]') !== null;
-  const observer = new MutationObserver(() => {
-    if (shown()) settle();
-  });
-  const late = setTimeout(settle, 8000);
-  observer.observe(root, { childList: true, subtree: true });
-  // Opened on another screen (Settings, Progress, Practice): no scramble is coming, so
-  // the page's own load is the sign.
-  if (!/^#?\/?$/.test(location.hash))
-    window.addEventListener("load", settle, { once: true });
-});
+// Test hooks: an account answered in the page (testing/account-fixture.ts), before the
+// app's first request.
+const fixture =
+  import.meta.env.VITE_TEST_HOOKS === "1" &&
+  new URLSearchParams(location.search).has("account-fixture")
+    ? import("./testing/account-fixture").then(({ installAccountFixture }) =>
+        installAccountFixture(new URLSearchParams(location.search)),
+      )
+    : undefined;
+const seed = loadSeed(location.search);
+// The history starts to open before the first render: its worker and SQLite load on a
+// thread of their own while the page is drawn, and the app then takes the same opening
+// (App.tsx). A window sent over from the earlier site first says whether it wants it, and
+// the scramble pad has none.
+const opened =
+  !seed &&
+  !fixture &&
+  !nativeDatabase() &&
+  padRoute() === null &&
+  !(location.hash === "#/move" && !window.opener)
+    ? openDatabase()
+    : undefined;
+// The offline copy is every file of the app. It is fetched once the first scramble and
+// the history are here, so it never competes with what the person waits for; neither holds
+// it up for longer than its limit.
+const settled = Promise.all([
+  scrambleShown,
+  opened &&
+    Promise.race([
+      opened.initial.catch(() => {}),
+      new Promise((late) => setTimeout(late, FIRST_LATEST_MS)),
+    ]),
+]).then(() => {});
 const offline = offlineEnabled
   ? watchOffline(
       (state) => {
@@ -150,7 +161,7 @@ const offline = offlineEnabled
         renderApp?.();
       },
       {
-        ready: firstScramble,
+        ready: settled,
         protect: () =>
           document.documentElement.hasAttribute("data-protect-reload"),
         entry: import.meta.url,
@@ -171,9 +182,9 @@ const render = (seed?: LoadedSeed) => {
     if (code !== null) {
       app.render(
         <Loaded at="pad" instead={(_, again) => <PageUnloaded again={again} />}>
-          <Suspense fallback={null}>
+          <Waits>
             <PadScreen code={code} />
-          </Suspense>
+          </Waits>
         </Loaded>,
       );
       return;
@@ -194,16 +205,6 @@ const render = (seed?: LoadedSeed) => {
   };
   renderApp();
 };
-// Test hooks: an account answered in the page (testing/account-fixture.ts), before the
-// app's first request.
-const fixture =
-  import.meta.env.VITE_TEST_HOOKS === "1" &&
-  new URLSearchParams(location.search).has("account-fixture")
-    ? import("./testing/account-fixture").then(({ installAccountFixture }) =>
-        installAccountFixture(new URLSearchParams(location.search)),
-      )
-    : undefined;
-const seed = loadSeed(location.search);
 const styles = firstStyles(document);
 if (styles) {
   // It is asked for all the while, and the app opens as soon as it comes; but nobody is

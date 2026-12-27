@@ -6,8 +6,14 @@ export const performanceSettings = {
   inspection: "off",
 } as const;
 
-export function performanceSeedKey(count: number, grouped = false): string {
-  return `cubehaus.test.seed.v1.${count}${grouped ? ".grouped" : ""}`;
+/** One long session, one spread over fifty, or a person who practises a lot. */
+export type PerformanceHistory = "single" | "grouped" | "heavy";
+
+export function performanceSeedKey(
+  count: number,
+  history: PerformanceHistory = "single",
+): string {
+  return `cubehaus.test.seed.v1.${count}${history === "single" ? "" : `.${history}`}`;
 }
 
 export function performanceSolve(

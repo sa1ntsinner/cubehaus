@@ -1,12 +1,22 @@
-import { useCallback, useId, useLayoutEffect, useRef } from "react";
-import { focusControl, handBack } from "../input/focus-intent";
+import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  focusControl,
+  handBack,
+  strayControl,
+  walkTo,
+} from "../input/focus-intent";
 
 /**
  * The answer that loses nothing: the button that asked has the focus again, and Space and
- * Enter are the timer's, as after a sheet (input/focus-intent.ts).
+ * Enter are the timer's, as after a sheet (input/focus-intent.ts). A button the keyboard
+ * had walked to stays the keyboard's: Enter there asks again and sends nothing.
  */
-export function backTo(asked: Element | null) {
+export function backTo(asked: Element | null, walked = false) {
   if (!(asked instanceof HTMLElement) || !asked.isConnected) return;
+  if (walked) {
+    walkTo(asked);
+    return;
+  }
   handBack();
   focusControl(asked);
 }
@@ -33,6 +43,9 @@ export function Ask({
 }) {
   const id = useId();
   const asked = useRef(document.activeElement);
+  const [walked] = useState(
+    () => strayControl(document.activeElement) === null,
+  );
   const cancel = useCallback((button: HTMLButtonElement | null) => {
     if (!button) return;
     focusControl(button);
@@ -42,7 +55,7 @@ export function Ask({
   const no = useRef(() => {});
   no.current = () => {
     onNo();
-    backTo(asked.current);
+    backTo(asked.current, walked);
   };
   useLayoutEffect(() => {
     const close = (event: KeyboardEvent) => {

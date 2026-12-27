@@ -115,9 +115,9 @@ test.describe("a computer", () => {
     await markMenu(page);
     await practise(page).click();
     await expect(page).toHaveURL(/#\/trainers\/f2l\/practice$/);
-    await page
-      .locator('[data-part="trainer-tabs"] a', { hasText: "PLL" })
-      .click();
+    await page.evaluate(() => {
+      location.hash = "#/trainers/pll/practice/attack";
+    });
     await expect(page).toHaveURL(/#\/trainers\/pll\//);
     const close = page.locator('[data-action="train-close"]');
     await expect(close).toHaveText("Timer");

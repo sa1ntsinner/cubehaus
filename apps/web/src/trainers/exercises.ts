@@ -12,14 +12,9 @@ import type { TrainerId, TrainerWords } from "./words";
 
 /**
  * The exercises of each stage, named once (DESIGN.md section 14c): the Practice page
- * lists them all, and an exercise's own screen lists its stage's in the one plate of its
- * header. The guide is the last line of the plate. No React here.
+ * lists them all, and an exercise's own screen is headed by its name. No React here.
  */
 export type Exercise = { id: string; route: string; name: string };
-
-/** The stages in the order of a solve, those the person hid left out. */
-export const stagesOf = (hidden: readonly MenuId[], current?: TrainerId) =>
-  visibleMenus(trainerIds, hidden, current);
 
 const setExercise = (set: TrainSet, t: TrainerWords): Exercise => ({
   id: set,

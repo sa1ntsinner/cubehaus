@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import type { Page } from "@playwright/test";
+import { PLL_BOOK } from "../src/trainers/pll-book";
 import { expect, test } from "./fixtures";
 import { chooseDataFile } from "./helpers";
 
@@ -151,8 +152,34 @@ const screens: Screen[] = [
   {
     name: "practice, a fast solver's",
     open: async (page) => {
-      await page.goto(at("learn-fast", "#/trainers"));
-      await expect(part(page, "practice-worst")).toBeVisible();
+      await page.goto(at("learn-fast", "#/trainers/learn"));
+      await expect(part(page, "practice-parts")).toBeVisible();
+    },
+  },
+  {
+    name: "practice, the other sets",
+    open: async (page) => {
+      await page.goto(at("learn-fast", "#/trainers/sets"));
+      await expect(page.locator("[data-entry]").first()).toBeVisible();
+    },
+  },
+  {
+    name: "practice, the exercises",
+    size: narrowest,
+    open: async (page) => {
+      await page.goto(at("learn-fast", "#/trainers/exercises"));
+      await expect(page.locator("[data-exercise]").first()).toBeVisible();
+    },
+  },
+  {
+    name: "practice, the slow cases of a set",
+    size: phone,
+    open: async (page) => {
+      await page.goto(at("learn-fast", "#/train/pll/learn"));
+      await page
+        .locator('[data-part="know-filter"] [data-know="slow"]')
+        .click();
+      await expect(part(page, "tile-reason").first()).toBeVisible();
     },
   },
   {
@@ -182,7 +209,7 @@ const screens: Screen[] = [
     name: "practice, a set: a try answered for",
     size: phone,
     open: async (page) => {
-      await page.goto(at("learn-fast", "#/trainers/worst"));
+      await page.goto(at("learn-fast", "#/train/pll/drill"));
       await page.locator('[data-action="case-start"]').click();
       await page.waitForTimeout(150);
       await page.locator('[data-action="case-stop"]').click();
@@ -194,6 +221,7 @@ const screens: Screen[] = [
     size: narrowest,
     open: async (page) => {
       await page.goto(at("learn-ten", "#/trainers/all"));
+      await page.locator('[data-part="everything-field"]').fill("pll");
       await expect(page.locator("[data-entry]").first()).toBeVisible();
     },
   },
@@ -267,22 +295,15 @@ const screens: Screen[] = [
     },
   },
   {
-    name: "weak spots, a month of practice",
-    open: async (page) => {
-      await page.goto(
-        "/?state=weak-full&lang=en&theme=light&now=2026-12-13T18:00#/weak",
-      );
-      await expect(part(page, "weak-list")).toBeVisible();
-    },
-  },
-  {
-    name: "weak spots, nothing yet",
+    name: "a slow case with the reason on its page",
     size: phone,
     open: async (page) => {
-      await page.goto(
-        "/?state=weak-empty&lang=en&theme=dark&now=2026-12-13T18:00#/weak",
-      );
-      await expect(part(page, "weak-note")).toBeVisible();
+      await page.goto(at("learn-fast", "#/train/pll/learn"));
+      await page
+        .locator('[data-part="know-filter"] [data-know="slow"]')
+        .click();
+      await page.locator("li[data-case-id] button").first().click();
+      await expect(part(page, "case-why")).toBeVisible();
     },
   },
   {
@@ -526,10 +547,26 @@ const screens: Screen[] = [
   {
     name: "the guide to PLL from two sides",
     open: async (page) => {
-      await page.goto(trainer("pll", "guide"));
-      await expect(part(page, "tr-table")).toBeVisible();
+      await page.goto(trainer(PLL_BOOK ? "pll" : "oll", "guide"));
+      await expect(
+        part(page, PLL_BOOK ? "looks" : "tr-table").first(),
+      ).toBeVisible();
     },
   },
+  ...(PLL_BOOK
+    ? [
+        {
+          name: "a shape of the lesson on PLL, on a phone",
+          size: phone,
+          open: async (page: Page) => {
+            await page.goto(`${trainer("pll", "guide")}/lights-opposite`);
+            await expect(
+              part(page, "look-parts").locator("li").first(),
+            ).toBeVisible();
+          },
+        },
+      ]
+    : []),
   {
     name: "the guide to the xcross on a phone",
     size: phone,

@@ -1,6 +1,7 @@
 import type { EventId } from "@cubehaus/core";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
+import { setPart } from "../part-class";
 import { fitScramble, loneMove } from "../scramble/fit-scramble";
 import { Moves } from "../screens/Timer";
 import { longScramble, seededRandom } from "./seeded-scramble";
@@ -51,7 +52,7 @@ export function drawScrambles(
       const box = line.cloneNode(false) as HTMLElement;
       box.removeAttribute("style");
       const moves = document.createElement("span");
-      moves.dataset.part = "scramble-moves";
+      setPart(moves, "scramble-moves");
       box.append(moves);
       return { box, moves, root: createRoot(moves) };
     },

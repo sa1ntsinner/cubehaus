@@ -129,7 +129,7 @@ test("a solve and a trainer round move the counts, and a goal opens its work", a
   // one round made counts there at once.
   await goal(page, "cross").locator('[data-action="goal-open"]').click();
   await expect(page).toHaveURL(/#\/trainers\/cross\/practice$/);
-  const back = page.locator('[data-action="train-goal"]');
+  const back = page.locator('[data-part="train-goal"]');
   await expect(back).toHaveText("0/10");
   const section = page.locator('[data-part="tr-task"][data-trainer="cross"]');
   await expect(section).toHaveAttribute("data-phase", "ready");
@@ -365,14 +365,14 @@ test("a day under way: one goal leads, the reached stay in the list after it", a
     .locator('[data-part="today-list"] li[data-part="goal"]')
     .evaluateAll((rows) => rows.map((row) => row.hasAttribute("data-done")));
   expect(order.indexOf(true)).toBe(order.length - 2);
-  // A drill opened from its goal holds the goal's count, a press back to Today; the
+  // A drill opened from its goal holds the goal's count in its way back to Today; the
   // drill's own tally is named for what it counts.
   await goal(page, "drill")
     .filter({ hasText: "PLL" })
     .locator('[data-action="goal-open"]')
     .click();
   await expect(page).toHaveURL(/#\/trainers\/pll\/practice\/cube$/);
-  const back = page.locator('[data-action="train-goal"]');
+  const back = page.locator('[data-part="train-goal"]');
   await expect(back).toHaveText("37/100");
   await back.click();
   await expect(page).toHaveURL(/#\/today$/);
@@ -381,7 +381,7 @@ test("a day under way: one goal leads, the reached stay in the list after it", a
     location.hash = "#/trainers/oll/practice/cube";
   });
   await expect(page.locator('[data-part="trainers-head"]')).toBeVisible();
-  await expect(page.locator('[data-action="train-goal"]')).toHaveCount(0);
+  await expect(page.locator('[data-part="train-goal"]')).toHaveCount(0);
 });
 
 // 2026-12-15: a goal in the plan is one row; its grip moves it, by a drag or by ↑ ↓.

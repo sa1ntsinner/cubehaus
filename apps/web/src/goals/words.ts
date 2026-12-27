@@ -138,7 +138,6 @@ const en = {
   ],
   dayShort: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
   notToday: "Not today",
-  weak: "Weak spots",
   needsAlgorithms: "Turns on Practice",
   // History.
   days12: "Days",
@@ -309,7 +308,6 @@ const ru: TodayWords = {
   ],
   dayShort: ["пн", "вт", "ср", "чт", "пт", "сб", "вс"],
   notToday: "Не сегодня",
-  weak: "Слабые места",
   needsAlgorithms: "Включит «Тренировку»",
   days12: "Дни",
   inARow: "план подряд",

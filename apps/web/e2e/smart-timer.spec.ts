@@ -1,4 +1,5 @@
 import { decodeTurns } from "@cubehaus/core";
+import type { Page } from "@playwright/test";
 import { ganCipher } from "../../../packages/hardware/src/gan-cube";
 import { fromHex } from "../../../packages/hardware/src/recording";
 import { expect, test } from "./fixtures";
@@ -14,11 +15,7 @@ type Radio = typeof window & {
   loseCube: () => void;
 };
 
-test("a paired i4 arms, starts and stops the main timer, then records a Space solve", async ({
-  page,
-  browserName,
-}) => {
-  test.setTimeout(60000);
+async function pair(page: Page, browserName: string) {
   await page.addInitScript(
     ({ solved }) => {
       const channel = Object.assign(new EventTarget(), {
@@ -115,6 +112,58 @@ test("a paired i4 arms, starts and stops the main timer, then records a Space so
       .reverse()
       .map((m) => (m.endsWith("'") ? m.charAt(0) : `${m}'`));
   };
+  return { main, arm, deliver, packet };
+}
+
+test.describe("while writing on a phone", () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+  test("the next cube attempt keeps the draft on its own solve", async ({
+    page,
+    browserName,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const { main, arm, deliver, packet } = await pair(page, browserName);
+    const solve = async () => {
+      const solution = await arm();
+      await expect(main).toHaveAttribute("data-phase", "inspecting");
+      await deliver(solution.map(packet));
+      await expect(main).toHaveAttribute("data-phase", "stopped");
+    };
+    const field = main.locator('[name="solve-comment"]');
+    const rows = main.locator("li[data-solve-id]");
+    await solve();
+    await expect(rows).toHaveCount(1);
+    await page.waitForTimeout(750);
+    await page.keyboard.press("c");
+    await field.fill("draft on first");
+    await solve();
+    await expect(rows).toHaveCount(2);
+    await page.waitForTimeout(750);
+    await expect(field).toHaveCount(0);
+    await expect(
+      rows.nth(1).locator('[title="// draft on first"]'),
+    ).toHaveCount(1);
+    await page.keyboard.press("c");
+    await expect(field).toHaveValue("");
+    await field.fill("second");
+    await field.press("Enter");
+    await expect(rows.first().locator('[title="// second"]')).toHaveCount(1);
+    await expect(
+      rows.nth(1).locator('[title="// draft on first"]'),
+    ).toHaveCount(1);
+  });
+});
+
+test("a paired i4 arms, starts and stops the main timer, then records a Space solve", async ({
+  page,
+  browserName,
+}) => {
+  test.setTimeout(60000);
+  const { main, arm, deliver, packet } = await pair(page, browserName);
   const solution = await arm();
   await expect(main).toHaveAttribute("data-phase", "inspecting");
   const packets = solution.map(packet);

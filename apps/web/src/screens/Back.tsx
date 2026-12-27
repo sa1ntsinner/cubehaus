@@ -7,6 +7,8 @@ type BackProps = {
    */
   href?: string | undefined;
   children: ReactNode;
+  /** How far along the parent is, after its name (a goal of Today). */
+  count?: ReactNode;
   onClick?: MouseEventHandler<HTMLElement> | undefined;
   title?: string | undefined;
   ref?: Ref<HTMLElement> | undefined;
@@ -20,8 +22,13 @@ type BackProps = {
  * window and level that has a parent. On a screen it is `WayBack` (screens/WayBack.tsx),
  * which knows where the person came from; in a window, a button that closes it.
  */
-export function Back({ href, children, ref, ...rest }: BackProps) {
-  const word = <span data-part="back-word">{children}</span>;
+export function Back({ href, children, count, ref, ...rest }: BackProps) {
+  const word = (
+    <>
+      <span data-part="back-word">{children}</span>
+      {count}
+    </>
+  );
   if (href !== undefined)
     return (
       <a

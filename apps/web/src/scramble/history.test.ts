@@ -120,3 +120,46 @@ test("a late next scramble stays ahead after the user steps back", async () => {
   expect(await history.step(1)).toBe("F");
   expect(feed.asked).toHaveLength(3);
 });
+
+test("a scramble shown before is the one on show again, in its own context", async () => {
+  const scrambles = createScrambleHistory(
+    scripted(["a", "b", "c", "x"]).source,
+  );
+  scrambles.reset("two");
+  await scrambles.step(1);
+  await scrambles.step(1);
+  await scrambles.step(1);
+  scrambles.reset("three");
+  await scrambles.step(1);
+  scrambles.show("two", "b");
+  expect(scrambles.current()).toBe("x");
+  scrambles.reset("two");
+  expect(scrambles.current()).toBe("b");
+  // One long gone is the newest again.
+  scrambles.show("two", "old");
+  expect(scrambles.current()).toBe("old");
+  expect(await scrambles.step(-1)).toBe("c");
+});
+
+test("a scramble already made is stepped to at once; one on its way keeps its turn", async () => {
+  const feed = scripted(["R", "U"]);
+  const made = ["F"];
+  const history = createScrambleHistory(
+    (key) => feed.source(key),
+    () => made.shift() ?? null,
+  );
+  history.reset("333");
+  expect(history.stepReady()).toBe("F");
+  expect(history.current()).toBe("F");
+  expect(history.stepReady()).toBeNull();
+  expect(history.current()).toBe("F");
+  feed.hold();
+  const late = history.step(1);
+  made.push("L");
+  expect(history.stepReady()).toBeNull();
+  feed.release();
+  expect(await late).toBe("R");
+  expect(await history.step(-1)).toBe("F");
+  expect(history.stepReady()).toBe("R");
+  expect(history.stepReady()).toBe("L");
+});

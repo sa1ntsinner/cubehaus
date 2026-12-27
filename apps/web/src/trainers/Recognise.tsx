@@ -36,7 +36,6 @@ import { CaseDiagram } from "../scramble/TrainingDiagrams";
 import { Choice } from "../screens/Choice";
 import { Segmented } from "../screens/Segmented";
 import { texts } from "../text";
-import { exercisePair } from "./exercise";
 import { ollGroupMarks } from "./group-pictures";
 import { exerciseKeys } from "./keys";
 import { LookBoard } from "./LookBoard";
@@ -48,7 +47,9 @@ import {
   visitAnswer,
 } from "./trainers-return";
 import "./look-alikes.css";
+import { digitOf, latinLetter } from "../keys/latin";
 import { caseBoard, drawView, groupViews, lookTable } from "./look-memory";
+import { Preparing, useAfterLine } from "./Preparing";
 import { PllGroupMenu, usePllGroup } from "./pll-groups";
 import { Foot, giveKeysBack, usePhone } from "./Round";
 import { SideView } from "./SideView";
@@ -161,7 +162,7 @@ export function Recognise({
       ? pllChoice
       : null;
   const [cases, setCases] = useState<readonly TrainerCaseData[] | null>(null);
-  const [shown, setShown] = useState<Shown | null>(null);
+  const [drawn, setShown] = useState<Shown | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const shownAt = useRef(0);
   const typed = useRef<{ text: string; at: number }>({ text: "", at: 0 });
@@ -193,28 +194,20 @@ export function Recognise({
   // No pool until the group is read: the whole set is not shown in its place first. OLL
   // never waits on PLL's group (a new pool would draw again).
   const pllRead = set !== "pll" || pllChoice !== null;
-  const pair = useMemo(
-    () => (cases ? exercisePair(inGroup?.cases ?? cases) : null),
-    [cases, inGroup],
-  );
-  const [score, setScore] = useState({ total: 0, right: 0 });
-  const backLabel =
-    view.settings.language === "ru" ? "К слабым местам" : "Back to weak spots";
-  const complete = !!pair && score.total >= 6;
   const pool = useMemo(
     () =>
       (set === "oll" && group === null) || !pllRead
         ? null
-        : (pair ??
-          (inGroup
-            ? inGroup.cases
-            : (cases?.filter(
-                (c) => set === "pll" || group === "all" || c.group === group,
-              ) ?? null))),
-    [cases, set, group, pllRead, inGroup, pair],
+        : inGroup
+          ? inGroup.cases
+          : (cases?.filter(
+              (c) => set === "pll" || group === "all" || c.group === group,
+            ) ?? null),
+    [cases, set, group, pllRead, inGroup],
   );
   /** How the answer is given: in a PLL group always the group's cases as plates. */
-  const answerMode: Mode | null = pair || inGroup ? "near" : mode;
+  const answerMode: Mode | null = inGroup ? "near" : mode;
+  const shown = useAfterLine(pool && cases && drawn);
   // Each case's look at each of its angles: angles that look alike are one item.
   const looks = useMemo(
     () => (cases ? lookTable(cases, set) : null),
@@ -233,7 +226,6 @@ export function Recognise({
     looks,
     pool,
     tiers,
-    pair,
     confused,
     mode,
     cases,
@@ -244,7 +236,6 @@ export function Recognise({
     looks,
     pool,
     tiers,
-    pair,
     confused,
     mode,
     cases,
@@ -254,7 +245,6 @@ export function Recognise({
   /** Look-alikes: the case and its rivals, shuffled; in a PLL group its cases, as they stand. */
   const optionsOf = useCallback((c: TrainerCaseData) => {
     const { tiers, confused, mode, pool, cases, inGroup } = latest.current;
-    if (latest.current.pair) return latest.current.pair;
     if (inGroup) return inGroup.cases;
     if (mode !== "near" || !tiers || !cases || !pool) return [];
     const ids = optionsFor(
@@ -337,11 +327,6 @@ export function Recognise({
       answered.current = shown;
       const ms = Math.max(0, at - shownAt.current);
       const right = chosen.id === shown.c.id;
-      if (latest.current.pair)
-        setScore((old) => ({
-          total: old.total + 1,
-          right: old.right + Number(right),
-        }));
       add(
         lookAttempt(
           set,
@@ -362,11 +347,10 @@ export function Recognise({
     [shown, add, set, grouped],
   );
   const onward = useCallback(() => {
-    if (complete) openRoute("#/weak");
-    else draw(shown);
-  }, [draw, shown, complete]);
+    draw(shown);
+  }, [draw, shown]);
   useEffect(() => {
-    if (!result || complete) return;
+    if (!result) return;
     if (!result.right) {
       // Look-alikes go on by any key; the focus stays where it was.
       if (latest.current.mode === "all" && !latest.current.inGroup)
@@ -375,7 +359,7 @@ export function Recognise({
     }
     const timer = window.setTimeout(onward, RIGHT_MS);
     return () => window.clearTimeout(timer);
-  }, [result, onward, complete]);
+  }, [result, onward]);
 
   // Look-alikes: a digit picks an option; after an answer any key goes on. Space and
   // Enter belong to the round, whatever a pointer pressed last (as in Cross).
@@ -416,8 +400,8 @@ export function Recognise({
         event.preventDefault();
         return;
       }
-      if (event.repeat || !/^[1-9]$/.test(event.key)) return;
-      const chosen = shown.options[Number(event.key) - 1];
+      if (event.repeat) return;
+      const chosen = shown.options[Number(digitOf(event)) - 1];
       if (!chosen) return;
       event.preventDefault();
       answer(chosen, event.timeStamp);
@@ -462,8 +446,9 @@ export function Recognise({
       const now = event.timeStamp;
       const buffer = now - typed.current.at > 1500 ? "" : typed.current.text;
       if (set === "oll") {
-        if (/^\d$/.test(event.key)) {
-          const text = (buffer + event.key).slice(-2);
+        const digit = digitOf(event);
+        if (digit) {
+          const text = (buffer + digit).slice(-2);
           typed.current = { text, at: now };
           event.preventDefault();
         } else if (event.key === "Enter" && buffer) {
@@ -474,17 +459,18 @@ export function Recognise({
         }
         return;
       }
-      if (!/^[a-zA-Z]$/.test(event.key)) return;
-      const text = (buffer + event.key).toLowerCase();
+      const letter = latinLetter(event)?.toLowerCase();
+      if (!letter) return;
+      const text = buffer + letter;
       const fits = pool.filter((c) => c.label.toLowerCase().startsWith(text));
       const exact = fits.find((c) => c.label.toLowerCase() === text);
       if (fits.length === 0) {
         // Not a name: the letter starts a new one.
         const again = pool.filter((c) =>
-          c.label.toLowerCase().startsWith(event.key.toLowerCase()),
+          c.label.toLowerCase().startsWith(letter),
         );
         typed.current = again.length
-          ? { text: event.key.toLowerCase(), at: now }
+          ? { text: letter, at: now }
           : { text: "", at: 0 };
         const only = again.length === 1 ? again[0] : undefined;
         if (only && only.label.length === 1) {
@@ -593,9 +579,7 @@ export function Recognise({
   if (!pool || !shown || !cases)
     return (
       <section data-part="tr-task" data-trainer={set} data-phase="loading">
-        <p data-part="tr-note" data-late="" role="status">
-          {t.loading}
-        </p>
+        <Preparing>{t.loading}</Preparing>
       </section>
     );
 
@@ -638,7 +622,7 @@ export function Recognise({
           </p>
         ) : (
           <p data-part="tr-time" role="status">
-            {result?.right && `${shown.c.label} · ${t.look.time(result.ms)}`}
+            {result?.right && `${shown.c.label}, ${t.look.time(result.ms)}`}
           </p>
         )}
         {path && (
@@ -662,7 +646,7 @@ export function Recognise({
           t={t}
           onPick={answer}
           toldId={toldId}
-          nextLabel={complete ? backLabel : t.next}
+          nextLabel={t.next}
           onNext={onward}
         />
       ) : (
@@ -774,140 +758,119 @@ export function Recognise({
           {set === "pll" ? t.look.keysPll : t.look.keysOll}
         </p>
       )}
-      {pair ? (
-        <div data-part="tr-options">
-          {complete && result?.right ? (
-            <a data-look="plate" href="#/weak">
-              {backLabel}
-            </a>
-          ) : null}
-          <p data-part="tr-progress" role="status">
-            {complete
-              ? view.settings.language === "ru"
-                ? `Верно · ${score.right} из 6`
-                : `${score.right} of 6 correct`
-              : `${score.total + Number(!result)} / 6`}
-          </p>
-        </div>
-      ) : (
-        <>
-          <Foot
-            label={t.setUp}
-            lead={[
-              inGroup
-                ? null
-                : {
-                    label: t.look.answers,
-                    control: (
-                      <Segmented
-                        part="rec-mode"
-                        options={MODES}
-                        value={mode}
-                        label={t.look.answers}
-                        name={(id) => t.look.mode[id] ?? id}
-                        onChange={setMode}
-                        item={(id) => ({
-                          "data-action": "rec-mode",
-                          "data-mode": id,
-                        })}
-                      />
-                    ),
-                  },
-              set === "pll"
-                ? {
-                    label: t.look.groups,
-                    control: (
-                      <PllGroupMenu
-                        t={t}
-                        value={pllChoice ?? "all"}
-                        learned={learned}
-                        faces={faces}
-                        onChange={choosePll}
-                      />
-                    ),
-                  }
-                : null,
-              set === "oll"
-                ? {
-                    label: t.look.groups,
-                    control: (
-                      <Choice
-                        value={group ?? "all"}
-                        data-look="menu"
-                        data-action="tr-group"
-                        data-group={group}
-                        aria-label={t.look.groups}
-                        marks={ollGroupMarks(faces)}
-                        onChange={(next) => {
-                          if (!isGroup(next)) return;
-                          setGroup(next);
-                          giveKeysBack();
-                        }}
-                      >
-                        {GROUPS.map((id) => (
-                          <option key={id} value={id}>
-                            {id === "all"
-                              ? t.look.groupAll
-                              : groupName(
-                                  "oll",
-                                  id,
-                                  view.settings.language === "ru",
-                                )}
-                          </option>
-                        ))}
-                      </Choice>
-                    ),
-                  }
-                : null,
-            ]}
-            figures={
-              <>
-                <ProgressLine
-                  attempts={own}
-                  t={t}
-                  say={(figures) =>
-                    inGroup
-                      ? [
-                          t.rightRate(figures.rate),
-                          ...(figures.mean === null
-                            ? []
-                            : [t.tree.mean(figures.mean)]),
-                        ]
-                      : [
-                          t.rightRate(figures.rate),
-                          ...(figures.ms === null
-                            ? []
-                            : [t.median(figures.ms)]),
-                        ]
-                  }
-                />
-                {grouped && learned.get(grouped) && (
-                  <p data-part="tr-group-state">
-                    <span data-part="tr-group-learned">{t.tree.learned}</span>
-                    {nextUp && (
-                      <button
-                        type="button"
-                        data-look="plate"
-                        data-size="compact"
-                        data-action="tr-next-group"
-                        data-group={nextUp}
-                        onClick={(event) => {
-                          choosePll(nextUp);
-                          event.currentTarget.blur();
-                        }}
-                      >
-                        {t.tree.nextGroup(t.tree.groupName[nextUp])}
-                      </button>
-                    )}
-                  </p>
+      <Foot
+        label={t.setUp}
+        lead={[
+          inGroup
+            ? null
+            : {
+                label: t.look.answers,
+                control: (
+                  <Segmented
+                    part="rec-mode"
+                    options={MODES}
+                    value={mode}
+                    label={t.look.answers}
+                    name={(id) => t.look.mode[id] ?? id}
+                    onChange={setMode}
+                    item={(id) => ({
+                      "data-action": "rec-mode",
+                      "data-mode": id,
+                    })}
+                  />
+                ),
+              },
+          set === "pll"
+            ? {
+                label: t.look.groups,
+                control: (
+                  <PllGroupMenu
+                    t={t}
+                    value={pllChoice ?? "all"}
+                    learned={learned}
+                    faces={faces}
+                    onChange={choosePll}
+                  />
+                ),
+              }
+            : null,
+          set === "oll"
+            ? {
+                label: t.look.groups,
+                control: (
+                  <Choice
+                    value={group ?? "all"}
+                    data-look="menu"
+                    data-action="tr-group"
+                    data-group={group}
+                    aria-label={t.look.groups}
+                    marks={ollGroupMarks(faces)}
+                    onChange={(next) => {
+                      if (!isGroup(next)) return;
+                      setGroup(next);
+                      giveKeysBack();
+                    }}
+                  >
+                    {GROUPS.map((id) => (
+                      <option key={id} value={id}>
+                        {id === "all"
+                          ? t.look.groupAll
+                          : groupName(
+                              "oll",
+                              id,
+                              view.settings.language === "ru",
+                            )}
+                      </option>
+                    ))}
+                  </Choice>
+                ),
+              }
+            : null,
+        ]}
+        figures={
+          <>
+            <ProgressLine
+              attempts={own}
+              t={t}
+              say={(figures) =>
+                inGroup
+                  ? [
+                      t.rightRate(figures.rate),
+                      ...(figures.mean === null
+                        ? []
+                        : [t.tree.mean(figures.mean)]),
+                    ]
+                  : [
+                      t.rightRate(figures.rate),
+                      ...(figures.ms === null ? [] : [t.median(figures.ms)]),
+                    ]
+              }
+            />
+            {grouped && learned.get(grouped) && (
+              <p data-part="tr-group-state">
+                <span data-part="tr-group-learned">{t.tree.learned}</span>
+                {nextUp && (
+                  <button
+                    type="button"
+                    data-look="plate"
+                    data-size="compact"
+                    data-action="tr-next-group"
+                    data-group={nextUp}
+                    onClick={(event) => {
+                      choosePll(nextUp);
+                      event.currentTarget.blur();
+                    }}
+                  >
+                    {t.tree.nextGroup(t.tree.groupName[nextUp])}
+                  </button>
                 )}
-                {phone && lookBoard}
-              </>
-            }
-          />
-          {!phone && lookBoard}
-        </>
-      )}
+              </p>
+            )}
+            {phone && lookBoard}
+          </>
+        }
+      />
+      {!phone && lookBoard}
     </section>
   );
 }

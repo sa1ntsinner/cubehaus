@@ -227,9 +227,8 @@ test.describe("on a wide window", () => {
   test("two quick presses in the middle of a try stay on the page, and a reload in one leaves one step back", async ({
     page,
   }) => {
-    await page.goto("/?algorithms=1&lang=en&theme=dark#/trainers");
+    await page.goto("/?algorithms=1&lang=en&theme=dark#/trainers/learn");
     await page.locator('[data-solve-part="pll"]').click();
-    await page.goto("/?algorithms=1&lang=en&theme=dark#/train/pll/learn");
     const tiles = page.locator("li[data-case-id] button");
     await tiles.nth(0).click();
     await action(page, "case-try").click();
@@ -291,7 +290,7 @@ test.describe("on a wide window", () => {
   test("an answer taken back after a second miss stands beside the solved case, and nothing plays", async ({
     page,
   }) => {
-    await page.goto(at("learn-fast", "#/trainers/worst"));
+    await page.goto(at("learn-fast", "#/train/pll/drill"));
     await answer(page, false);
     await answer(page, false);
     await action(page, "case-skip").click();
@@ -440,30 +439,6 @@ test.describe("on a wide window", () => {
     }
   });
 
-  test("F2L has the same exercises beside the first screen as on its page", async ({
-    page,
-  }) => {
-    for (const state of ["learn-ten", "learn-known"]) {
-      // Of that screen alone: the one left may still stand there.
-      const names = async (screen: string) => {
-        const rows = page.locator(
-          `main[data-part="${screen}"] [data-part="faster"] a`,
-        );
-        await expect(rows.first()).toBeVisible();
-        return rows.evaluateAll((all) => all.map((each) => each.textContent));
-      };
-      await page.goto(at(state, "#/train/f2l/learn"));
-      const own = await names("train");
-      await page.goto(at(state, "#/trainers"));
-      const layer = page.locator('[data-solve-part="f2l"]');
-      await expect(layer).toBeVisible();
-      // Chosen already, a press on it opens its page.
-      if ((await layer.getAttribute("aria-current")) !== "step")
-        await layer.click();
-      expect(await names("practice"), state).toEqual(own);
-    }
-  });
-
   test("one's own algorithm is asked for by the case's name, and only what stands in the field can be kept", async ({
     page,
   }) => {
@@ -501,7 +476,6 @@ test.describe("found by name", () => {
     const heading = page.getByRole("heading", { name: "Точка", exact: true });
     await expect(heading).toBeInViewport({ ratio: 1 });
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(200);
-    // OLL's crosses stand among its first ten: no heading of the page has their name.
     await page.goto(at("empty", "#/trainers/all", "ru"));
     await field.fill("крест");
     await expect(
@@ -721,26 +695,6 @@ test.describe("beside its list", () => {
     await expect(action(page, "case-try")).toBeVisible();
     await expect(action(page, "train-close")).toHaveText("Practice");
   });
-
-  for (const [width, height] of [
-    [1280, 640],
-    [1366, 700],
-  ] as const)
-    test(`a fast solver's first screen begins at its beginning and fits a low window, ${width}×${height}`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height });
-      await page.goto(at("learn-fast", "#/trainers"));
-      const room = part(page, "practice-room");
-      await expect(part(page, "practice-worst")).toBeVisible();
-      const of = await room.boundingBox();
-      const first = await part(page, "practice-parts").boundingBox();
-      const last = await part(page, "practice-recent").boundingBox();
-      expect(first?.y ?? -1).toBeGreaterThanOrEqual(of?.y ?? 0);
-      expect((last?.y ?? 999) + (last?.height ?? 0)).toBeLessThanOrEqual(
-        (of?.y ?? 0) + (of?.height ?? 0),
-      );
-    });
 
   test("the second press of a double click on Start does not stop the clock", async ({
     page,

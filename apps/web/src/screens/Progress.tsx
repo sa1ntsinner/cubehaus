@@ -14,7 +14,6 @@ import { holdingFaces } from "@cubehaus/cube/holding";
 import { type SplitStanding, splitSummary } from "@cubehaus/stats";
 import type { ColourSeries, ProgressScope } from "@cubehaus/storage";
 import {
-  Suspense,
   useCallback,
   useEffect,
   useId,
@@ -88,6 +87,7 @@ import { readyLazy } from "../ready-lazy";
 import type { SocialClient } from "../social/client";
 import { ProfileChip } from "../social/ProfileChip";
 import type { LocalStats } from "../social/stats";
+import { Waits } from "../waits";
 import { WayBack } from "./WayBack";
 
 const AverageWindow = readyLazy(() =>
@@ -1658,7 +1658,7 @@ export function Progress({
         />
       )}
       {app && open?.kind === "average" && (
-        <Suspense fallback={null}>
+        <Waits>
           <AverageWindow
             request={open.request}
             app={app}
@@ -1667,7 +1667,7 @@ export function Progress({
             opener={open.row}
             onClose={closeBest}
           />
-        </Suspense>
+        </Waits>
       )}
     </main>
   );

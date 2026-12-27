@@ -27,6 +27,11 @@ test("moves history between origins and keeps both copies on retry", async ({
     await expect(destination).toHaveURL(
       new URL("/?test-move=1#/move", current).href,
     );
+    // Until the page that takes them is here the timer stands there, with lines of its own.
+    await expect(
+      destination.locator('main[data-part="settings"]'),
+    ).toBeVisible();
+    await expect(destination.locator("main")).toHaveCount(1);
     await expect(destination.getByRole("status")).toHaveText(
       count === 1 ? "Moved 1 solve" : "Moved 0 solves",
     );

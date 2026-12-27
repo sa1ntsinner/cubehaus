@@ -1,24 +1,9 @@
-import {
-  createContext,
-  type ReactNode,
-  useContext,
-  useRef,
-  useSyncExternalStore,
-} from "react";
-import { createPortal } from "react-dom";
+import { type ReactNode, useRef, useSyncExternalStore } from "react";
 import { useOver } from "../input/over";
 import { Setup, SetupRow } from "./Setup";
 import "./round.css";
 
-/**
- * After a choice from a menu beside the round: its keys (Space, the digits) are the
- * round's again. In the panel behind the round plate they stay with the panel.
- */
-export function giveKeysBack() {
-  const at = document.activeElement;
-  if (at instanceof HTMLElement && !at.closest('[data-part="tr-setup-panel"]'))
-    at.blur();
-}
+export { giveKeysBack } from "../input/focus-intent";
 
 /**
  * A round on a phone (DESIGN.md section 14c): one screen that never scrolls. The object
@@ -62,15 +47,12 @@ export function Room({ children }: { children: ReactNode }) {
   );
 }
 
-/** Where a phone's header keeps the round plate of an exercise's options. */
-export const ToolsPlace = createContext<HTMLElement | null>(null);
-
 type Line = { label: string; control: ReactNode };
 
 /**
- * An exercise's choices. A wide window has the one changed between rounds at the foot
- * beside the round plate, and how it is going under them; on a phone all of it is behind
- * the round plate, which stands in the header, so the screen keeps the task alone.
+ * An exercise's choices, behind the round plate in the header. A wide window has the one
+ * changed between rounds at the foot, and how it is going under it; on a phone all of it
+ * is behind the plate, so the screen keeps the task alone.
  */
 export function Foot({
   label,
@@ -91,25 +73,22 @@ export function Foot({
   figures?: ReactNode;
   children?: ReactNode;
 }) {
-  const place = useContext(ToolsPlace);
   const first = lead.filter((line): line is Line => line !== null);
   const phone = usePhone();
   const sideways = useSideways();
+  // Nothing to set and nothing to tell yet: no plate that opens an empty panel.
+  if (first.length === 0 && !children && !figures) return null;
   if (phone || (low && sideways))
     return (
-      place &&
-      createPortal(
-        <Setup label={label}>
-          {first.map((line) => (
-            <SetupRow key={line.label} label={line.label}>
-              {line.control}
-            </SetupRow>
-          ))}
-          {children}
-          {figures && <div data-part="tr-figures">{figures}</div>}
-        </Setup>,
-        place,
-      )
+      <Setup label={label}>
+        {first.map((line) => (
+          <SetupRow key={line.label} label={line.label}>
+            {line.control}
+          </SetupRow>
+        ))}
+        {children}
+        {figures && <div data-part="tr-figures">{figures}</div>}
+      </Setup>
     );
   return (
     <>

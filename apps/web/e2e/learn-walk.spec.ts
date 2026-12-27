@@ -125,8 +125,8 @@ test.describe("the beginner, on a phone", () => {
     await action(page, "mark-open").click();
     await action(page, "mark-go").click();
     await action(page, "part-go").click();
-    await expect(page.locator('main[data-part="run"]')).toBeVisible();
-    await expect(page.locator("main[data-idea]")).toHaveCount(0);
+    // Nothing of F2L is left to learn: the button is its drill.
+    await expect(page.locator('main[data-trainers="f2l"]')).toBeVisible();
 
     // A step of the cross, and the page loaded anew in the middle of it.
     await page.goto(at("empty", "#/train/cross/drill/cross-3"));
@@ -168,7 +168,7 @@ test.describe("the beginner, on a phone", () => {
     // Three lessons and a set, answered one by one at a hand's pace.
     test.setTimeout(90_000);
     // F2L picked by hand on day one: she makes a cross already.
-    await page.goto(at("empty", "#/trainers"));
+    await page.goto(at("empty", "#/trainers/learn"));
     await page.locator('[data-solve-part="f2l"]').click();
     await expect(go(page)).toHaveText("Learn F2L");
     await go(page).click();
@@ -187,13 +187,44 @@ test.describe("the beginner, on a phone", () => {
     await expect(action(page, "run-on")).toHaveCount(0);
     await toTheEnd(page);
     await expect(action(page, "run-on")).toHaveText("Go on with F2L");
-    await page.goto(at("empty", "#/trainers"));
+    await page.goto(at("empty", "#/trainers/learn"));
+  });
+
+  test("the button at a set's end keeps a press made the moment it shows", async ({
+    page,
+  }) => {
+    await page.goto(at("empty", "#/train/f2l/learn/i/put"));
+    await expect(page.locator('main[data-idea="put"]')).toBeVisible();
+    await page.evaluate(() => {
+      const press = () => {
+        const button = document.querySelector<HTMLElement>(
+          '[data-action="run-on"]',
+        );
+        if (!button) return;
+        seen.disconnect();
+        button.click();
+      };
+      const seen = new MutationObserver(press);
+      seen.observe(document.body, { childList: true, subtree: true });
+    });
+    for (let n = 0; n < 40; n++) {
+      await answer(page, true);
+      const left = page.locator('main[data-idea="join"]');
+      await expect(
+        left
+          .or(action(page, "case-try"))
+          .or(action(page, "case-start"))
+          .first(),
+      ).toBeVisible();
+      if (await left.isVisible()) return;
+    }
+    throw new Error("The set did not end by itself");
   });
 
   test("the first screen lights the part in hand, and the cross under it is not asked for", async ({
     page,
   }) => {
-    await page.goto(at("empty", "#/trainers"));
+    await page.goto(at("empty", "#/trainers/learn"));
     await page.locator('[data-solve-part="f2l"]').click();
     await action(page, "part-go").click();
     await toTheEnd(page);
@@ -355,7 +386,7 @@ test.describe("the beginner, on a phone", () => {
       await expect(part(page, "practice")).toBeVisible();
       await page.locator(`[data-solve-part="${to}"]`).click();
     };
-    await page.goto(at("learn-pairs", "#/trainers"));
+    await page.goto(at("learn-pairs", "#/trainers/learn"));
     await page.locator('[data-solve-part="f2l"]').click();
     await markAll();
     await expect(known).toHaveCount(41);
@@ -378,31 +409,32 @@ test.describe("the beginner, on a phone", () => {
     await expect(action(page, "know-undo")).toHaveCount(0);
   });
 
-  test("weak cases have their button on the first screen, and only when there are any", async ({
+  test("Practice opens on the learning, whatever a person's results are and whatever an older build kept", async ({
     page,
   }) => {
-    const weak = action(page, "practice-weak-cases");
-    for (const state of ["empty", "learn-pairs"]) {
+    const chosen = page.locator('[role="tab"][aria-selected="true"]');
+    for (const state of ["empty", "learn-pairs", "learn-ten", "learn-fast"]) {
       await page.goto(at(state, "#/trainers"));
-      await expect(action(page, "practice-go")).toBeVisible();
-      await expect(weak).toHaveCount(0);
+      await expect(chosen).toHaveText("Learn");
+      await expect(go(page)).toBeVisible();
+      await page.evaluate(() =>
+        localStorage.setItem("cubehaus.practice.section", "mistakes"),
+      );
     }
-    await page.goto(at("learn-ten", "#/trainers"));
-    await expect(weak).toHaveText("Weak cases");
-    await expect(go(page)).toHaveText("Go on with F2L");
-    await weak.click();
-    await expect(page).toHaveURL(/#\/trainers\/worst$/);
-    await expect(action(page, "case-start")).toBeVisible();
-    await action(page, "run-close").click();
-    await expect(part(page, "practice")).toBeVisible();
+    // The first screens there are no more lead to the one there is.
+    for (const old of ["worst", "mistakes", "review"]) {
+      await page.goto(at("learn-ten", `#/trainers/${old}`));
+      await expect(page).toHaveURL(/#\/trainers$/);
+      await expect(chosen).toHaveText("Learn");
+    }
   });
 
   test("OLL and PLL begin with what they are, on a case that is easy to turn", async ({
     page,
   }) => {
     for (const [set, says, first] of [
-      ["oll", "ten", "OLL 45"],
-      ["pll", "six", "T"],
+      ["oll", "OLL makes the whole top one colour", "OLL 45"],
+      ["pll", "PLL puts them there", "T"],
     ] as const) {
       await page.goto(at("learn-pairs", `#/train/${set}/drill`));
       await expect(part(page, "lesson").locator("h1")).toContainText(says);
@@ -443,7 +475,7 @@ test.describe("the beginner, on a phone", () => {
     await expect(action(page, "case-done")).toHaveText("Done");
     await expect(action(page, "case-show")).toBeEnabled();
     await expect(part(page, "try-time")).toHaveCount(0);
-    await page.goto(at("learn-fast", "#/trainers/worst"));
+    await page.goto(at("learn-fast", "#/train/pll/drill"));
     await expect(action(page, "train-setup")).toBeVisible();
     await action(page, "case-start").click();
     await expect(action(page, "case-stop")).toBeVisible();
@@ -600,7 +632,7 @@ test.describe("the beginner, on a phone", () => {
       });
     for (const theme of ["dark", "light"]) {
       await page.goto(
-        at("empty", "#/trainers").replace("theme=dark", `theme=${theme}`),
+        at("empty", "#/trainers/learn").replace("theme=dark", `theme=${theme}`),
       );
       await expect(action(page, "practice-go")).toBeVisible();
       expect(await faintest(), theme).toBeGreaterThanOrEqual(3);
@@ -609,9 +641,11 @@ test.describe("the beginner, on a phone", () => {
 
   test("the Russian says it as a cuber does", async ({ page }) => {
     const stiff =
-      /Поставьте случай|дальше|PLL левая|Вернуть|Всё отмечено|вслепую|2-look|угол смотрит (влево|вправо|вперёд|назад)|как есть/i;
+      /Поставьте случай|дальше|PLL левая|Вернуть|Всё отмечено|закрыв глаза|2-look|угол смотрит (влево|вправо|вперёд|назад)|как есть/i;
     for (const [state, route] of [
-      ["learn-ten", "#/trainers"],
+      ["learn-ten", "#/trainers/learn"],
+      ["learn-ten", "#/trainers/exercises"],
+      ["learn-ten", "#/trainers/sets"],
       ["learn-ten", "#/train/cross/learn"],
       ["learn-ten", "#/train/f2l/learn"],
       ["learn-ten", "#/train/oll/learn"],
@@ -620,7 +654,6 @@ test.describe("the beginner, on a phone", () => {
       ["learn-ten", "#/train/f2l/learn/i/put"],
       ["learn-ten", "#/train/cross/drill/cross-3"],
       ["learn-ten", "#/train/oh-pll/learn"],
-      ["learn-ten", "#/trainers/all"],
     ] as const) {
       await page.goto(at(state, route, "ru"));
       await expect(
@@ -651,7 +684,7 @@ test.describe("the beginner, on a phone", () => {
       "#/train/oll/learn",
       "#/train/pll/drill",
       "#/trainers/all",
-      "#/trainers/worst",
+      "#/trainers/sets",
     ]) {
       const came = await page.evaluate(async (hash) => {
         const seen = { moving: 0, empty: 0 };
@@ -664,7 +697,9 @@ test.describe("the beginner, on a phone", () => {
           if (!over || left < 1 || left > innerWidth - 1) continue;
           seen.moving++;
           const body = [
-            ...over.querySelectorAll("main :is(p, h2, svg, canvas)"),
+            ...over.querySelectorAll(
+              'main :is(p, h2, svg, canvas, input, [role="tab"])',
+            ),
           ];
           if (!body.some((each) => !each.closest("header"))) seen.empty++;
         }
@@ -695,22 +730,23 @@ test.describe("what was saved and what was lost", () => {
   }) => {
     for (const set of ["zbll", "vls", "ollcp", "f2l", "coll", "pll"]) {
       await page.goto(at("learn-fast", `#/train/${set}/learn`));
-      const row = part(page, "faster").getByRole("link", {
-        name: "From a scramble",
-      });
-      await expect(row, set).toBeVisible();
-      await row.click();
+      // With all of it known the drill is the one button there is.
+      const review = page
+        .locator('[data-part="part-foot"] a[href^="#/trainers/"]')
+        .first();
+      // A set of groups has its drill on the group's page too.
+      await expect(review, set).toBeVisible();
+      await review.click();
+      if (set === "pll") await page.locator('[data-exercise="cube"]').click();
       await expect(page.locator("main[data-trainers]"), set).toBeVisible();
       await expect(action(page, "tr-setup"), set).toBeVisible();
       // It is headed by what was pressed.
       if (["f2l", "pll"].includes(set))
-        await expect(action(page, "tr-exercise"), set).toContainText(
-          "From a scramble",
-        );
+        await expect(
+          page.locator('[data-part="trainers-head"] > h1'),
+          set,
+        ).toContainText("From a scramble");
     }
-    await page.goto(at("learn-fast", "#/train/f2l/learn"));
-    await part(page, "faster").getByRole("link", { name: "Any slot" }).click();
-    await expect(action(page, "tr-exercise")).toContainText("Any slot");
   });
 
   test("the field finds what a cuber types", async ({ page }) => {
@@ -742,37 +778,41 @@ test.describe("what was saved and what was lost", () => {
 
 test.describe("on a desktop", () => {
   for (const size of [
+    { width: 1280, height: 800 },
     { width: 1440, height: 900 },
     { width: 1728, height: 1117 },
   ])
-    test(`day one is one screen at ${size.width}: the layers large, the part beside them`, async ({
+    test(`day one at ${size.width}: the layers large, the door to the other sets beside the button`, async ({
       page,
     }) => {
       await page.setViewportSize(size);
-      await page.goto(at("empty", "#/trainers"));
-      const beside = part(page, "part-beside");
-      await expect(beside.locator("[data-step]").first()).toBeVisible();
+      await page.goto(at("empty", "#/trainers/learn"));
+      await expect(action(page, "practice-sets")).toBeVisible();
       const used = await page.evaluate(() => {
         const box = (name: string) =>
           document
-            .querySelector(`[data-part="${name}"]`)
+            .querySelector(`[data-part="${name}"], [data-action="${name}"]`)
             ?.getBoundingClientRect() ?? new DOMRect();
-        const [tower, next] = [box("tower"), box("part-beside")];
+        const [tower, next] = [box("tower"), box("practice-sets")];
         return {
           tall: tower.height / innerHeight,
-          wide: (next.right - tower.left) / innerWidth,
-          apart: next.left - tower.right,
-          scrolls: document.documentElement.scrollHeight - innerHeight > 1,
+          under: next.top - tower.bottom,
+          seen: innerHeight - next.bottom,
+          level: Math.abs(next.top - box("practice-go").top),
+          foot: tower.bottom - box("part-foot").top,
         };
       });
-      expect(used.tall).toBeGreaterThan(0.6);
-      expect(used.wide).toBeGreaterThan(0.6);
-      expect(used.apart).toBeGreaterThan(0);
-      expect(used.scrolls).toBe(false);
-      // The digits choose the part, Enter goes on with it.
+      expect(used.tall).toBeGreaterThan(0.45);
+      expect(used.under).toBeGreaterThan(0);
+      // In sight without a scroll, on one line with the button.
+      expect(used.seen).toBeGreaterThan(0);
+      expect(used.level).toBeLessThan(1);
+      // The layers and the button under them are seen together.
+      expect(used.foot).toBeLessThanOrEqual(24);
+      // The digits open a part, Enter goes on.
       await page.keyboard.press("2");
-      await expect(beside.locator("[data-idea]")).toHaveCount(3);
-      await expect(go(page)).toHaveText("Learn F2L");
+      await expect(part(page, "part-title").locator("h1")).toHaveText("F2L");
+      await expect(action(page, "part-go")).toBeVisible();
       await page.keyboard.press("Enter");
       await expect(page.locator('main[data-idea="put"]')).toBeVisible();
     });
@@ -873,57 +913,15 @@ test.describe("on a desktop", () => {
 test.describe("the fast solver, on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("a press held on the timer's Practice runs the worst three at once", async ({
+  test("Practice under the timer opens Practice, pressed short or long", async ({
     page,
   }) => {
     await page.goto(at("learn-fast"));
     const entry = action(page, "trainers");
     await expect(entry).toBeVisible();
-    const box = await entry.boundingBox();
-    const [x, y] = [
-      (box?.x ?? 0) + (box?.width ?? 0) / 2,
-      (box?.y ?? 0) + (box?.height ?? 0) / 2,
-    ];
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await expect(page).toHaveURL(/#\/trainers\/worst$/);
-    await page.mouse.up();
-    await expect(action(page, "case-start")).toBeVisible();
-    await page.locator('[data-action="run-close"]').click();
-    await expect(page.locator("main[data-phase]")).toBeVisible();
-    // A plain press opens Practice as before.
-    await entry.click();
+    await entry.click({ delay: 700 });
+    await expect(page).toHaveURL(/#\/trainers$/);
     await expect(part(page, "practice")).toHaveAttribute("data-for", "expert");
-  });
-
-  test("the exercises used keep their places, and one visit pushes none out", async ({
-    page,
-  }) => {
-    await page.goto(at("learn-fast", "#/trainers"));
-    const row = part(page, "practice-last").locator("a");
-    const routes = () =>
-      row.evaluateAll((all) => all.map((a) => a.getAttribute("href")));
-    await expect(row).toHaveCount(4);
-    const attack = "#/trainers/pll/practice/attack";
-    for (let n = 0; n < 3; n++) {
-      await page.goto(at("learn-fast", attack));
-      await expect(page.locator("main[data-trainers]")).toBeVisible();
-      await page.goto(at("learn-fast", "#/trainers/xcross/practice"));
-      await expect(page.locator("main[data-trainers]")).toBeVisible();
-    }
-    for (const once of [
-      "#/trainers/zbll/practice",
-      "#/trainers/f2l/practice/keyhole",
-      "#/trainers/f2l/practice/free",
-      "#/trainers/f2l/practice/first",
-    ]) {
-      await page.goto(at("learn-fast", once));
-      await expect(page.locator("main[data-trainers]")).toBeVisible();
-    }
-    await page.goto(at("learn-fast", "#/trainers"));
-    await expect(row).toHaveCount(4);
-    const now = await routes();
-    expect(now.slice(0, 2)).toEqual([attack, "#/trainers/xcross/practice"]);
   });
 });
 
@@ -934,13 +932,12 @@ test.describe("Controls, on a phone", () => {
     isMobile: true,
   });
 
-  test("Controls in Settings show the hold", async ({ page }) => {
+  test("Controls in Settings show no hold of Practice", async ({ page }) => {
     await page.goto(at("learn-fast", "#/settings/timer"));
     await action(page, "settings-gestures").click();
     const guide = part(page, "welcome");
-    await expect(guide.locator("li")).toHaveCount(10);
-    await expect(guide.locator('[data-mini="weak"]')).toContainText(
-      "Hold the Practice picture",
-    );
+    await expect(guide.locator("li")).toHaveCount(9);
+    // Practice opens by a press: there is no second way to hold it.
+    await expect(guide).not.toContainText("Hold the Practice");
   });
 });

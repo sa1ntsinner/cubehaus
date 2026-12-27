@@ -1,6 +1,16 @@
 import { groupIn, type TrainSet } from "../train-state";
-import { caseRoute, listRoute, PRACTICE } from "../trainers/practice-stack";
-import { isKnow, type Know } from "./know";
+import { PLL_BOOK } from "../trainers/pll-book";
+import {
+  caseRoute,
+  isReviewed,
+  listRoute,
+  PRACTICE,
+  type Reviewed,
+  SETS,
+  type SectionId,
+  sectionAt,
+} from "../trainers/practice-stack";
+import { isOnly, type Only } from "./know";
 import { type CrossStep, type IdeaId, isCrossStep, isIdea } from "./parts";
 import { ROUTE_SETS } from "./sets";
 
@@ -11,34 +21,34 @@ import { ROUTE_SETS } from "./sets";
  * the two old drills of Algorithms are the short set of that set.
  */
 export const EVERYTHING = `${PRACTICE}/all`;
-export const WORST_ROUTE = `${PRACTICE}/worst`;
 
 export type RunRoute =
   | { kind: "cross"; step: CrossStep | null }
   | { kind: "idea"; idea: IdeaId }
-  | { kind: "worst" }
   | {
       kind: "set";
       set: TrainSet;
       group: string | null;
-      worst: boolean;
-      /** Only the cases of this word: chosen over the part's cases. */
-      only: Know | null;
+      /** Only these cases: chosen over the part's cases. */
+      only: Only | null;
       /** What OLL or PLL is, on its first case. */
       lesson?: boolean;
     };
 
 export type LearnRoute =
-  | { screen: "home" }
+  /** `section` is null for the bare address: the one left last. */
+  | { screen: "home"; section: SectionId | null }
   | { screen: "everything" }
+  | { screen: "sets" }
   | { screen: "cross" }
+  | { screen: "review"; set: Reviewed }
   | { screen: "run"; of: RunRoute };
 
-/** The short set of a part, of one of its groups, or of the cases of one word. */
+/** The short set of a part, of one of its groups, or of the cases chosen over them. */
 export const runRoute = (
   set: TrainSet,
   group: string | null,
-  only: Know | null = null,
+  only: Only | null = null,
 ): string =>
   ["#/train", set, "drill", only, group]
     .filter((each) => each !== null)
@@ -49,10 +59,13 @@ const isSet = (value: string | undefined): value is TrainSet =>
 
 /** The screen of Practice an address opens, or null for a set's page or an exercise. */
 export function learnRoute(route: string): LearnRoute | null {
-  if (route === PRACTICE || route === `${PRACTICE}/`) return { screen: "home" };
+  const section = sectionAt(route);
+  if (section !== undefined) return { screen: "home", section };
   if (route === EVERYTHING) return { screen: "everything" };
-  if (route === WORST_ROUTE) return { screen: "run", of: { kind: "worst" } };
+  if (route === SETS) return { screen: "sets" };
   const [, place, set, mode, word, last] = route.split("/");
+  if (place === "trainers" && set === "review" && mode && isReviewed(mode))
+    return { screen: "review", set: mode };
   if (place !== "train") return null;
   if (set === "cross") {
     if (mode !== "drill") return { screen: "cross" };
@@ -75,7 +88,6 @@ export function learnRoute(route: string): LearnRoute | null {
         kind: "set",
         set,
         group: null,
-        worst: false,
         only: null,
         lesson: true,
       },
@@ -86,24 +98,33 @@ export function learnRoute(route: string): LearnRoute | null {
       of: {
         kind: "set",
         set,
-        group: groupIn(set, isKnow(word) ? last : word),
-        worst: mode === "review",
-        only: isKnow(word) ? word : null,
+        group: groupIn(set, isOnly(word) ? last : word),
+        only: isOnly(word) ? word : null,
       },
     };
   return null;
 }
 
+/** First screens of older builds: the worst cases of every set, and the sets to go over. */
+const OLD_HOME =
+  /^#\/(weak(\/.*)?|trainers\/(worst|mistakes|review(\/(?!(oll|pll)$).*)?))$/;
 const OLD_CASE = /^#\/train\/([^/]+)\/drill\/(?:([a-z\d-]+)\/)?c\/([^/]+)$/;
 export type Alias = {
   to: string;
   /** The case is opened to be tried at once. */
   tries?: string;
 };
+/** Whether an address under Practice is this folder's, one of an older build too. */
+export const isLearns = (route: string) =>
+  learnRoute(route) !== null || aliasOf(route) !== null;
+
 /** Where an address of an older build leads now, when that is another one. */
 export function aliasOf(route: string): Alias | null {
   // Algorithms opened on its last list; its place is on the first screen now.
-  if (route === "#/train" || route === "#/train/") return { to: PRACTICE };
+  if (route === "#/train" || route === "#/train/" || OLD_HOME.test(route))
+    return { to: PRACTICE };
+  if (!PLL_BOOK && /^#\/trainers\/pll\/guide(\/|$)/.test(route))
+    return { to: listRoute("pll") };
   const [, set, group, id] = OLD_CASE.exec(route) ?? [];
   if (set && id)
     return isSet(set)

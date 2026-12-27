@@ -337,6 +337,24 @@ li[data-row="item"] > [data-part="account-actions"] {
   ) {
   grid-template-areas: "mark title actions";
 }
+/* Asked whether to sign it out, a device's row is its name with the question under it: beside
+   the name the question's words would take the name's room. */
+[data-part="settings"]
+  [data-group="account-devices"]
+  [data-look="group"]
+  > li[data-row="item"][data-device]:has([data-part="ask-first"]) {
+  grid-template-areas:
+    "title title"
+    "actions actions";
+  row-gap: var(--s1);
+}
+li[data-row="item"]
+  > [data-part="account-actions"]:has(> [data-part="ask-first"]) {
+  justify-self: start;
+}
+[data-part="account-actions"]:has(> [data-part="ask-first"]) > button {
+  display: none;
+}
 @container (min-width: 480px) {
   [data-part="settings"] [data-look="group"] > li[data-row="item"],
   [data-part="settings"]

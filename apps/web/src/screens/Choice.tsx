@@ -91,12 +91,15 @@ export function Choice({
   marks,
   notes,
   list: kind,
+  onClose,
   ...rest
 }: {
   value: string | number | undefined;
   /** The choices, written as `<option value>` elements, as a select's are. */
   children: ReactNode;
   onChange: (value: string) => void;
+  /** The list has closed, whether anything was chosen or not. */
+  onClose?: () => void;
   /**
    * Forms of one choice, set on its own line beside it instead of each on a line (a
    * cross, and the same with one, two or three pairs): by the choice's value. A press
@@ -258,6 +261,14 @@ export function Choice({
       },
     );
   }, [open, active]);
+
+  const wasOpen = useRef(false);
+  const closed = useRef(onClose);
+  closed.current = onClose;
+  useEffect(() => {
+    if (wasOpen.current && !open) closed.current?.();
+    wasOpen.current = open;
+  }, [open]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (

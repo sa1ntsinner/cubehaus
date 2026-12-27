@@ -25,11 +25,14 @@ import { watchSleep } from "../input/slept";
 import { bindTouch } from "../input/touch";
 import { isTouchPhone, isTouchScreen } from "../input/touch-screen";
 import { keysFor } from "../keys/keymap";
+import { solvesOf333 } from "../learn/read";
 import { inspectionDisplay } from "../running";
 import { InspectionCancel } from "../screens/InspectionCancel";
 import { Segmented } from "../screens/Segmented";
 import { Switch } from "../screens/Switch";
 import { Moves } from "../screens/Timer";
+import { CubeRow, cubeFirst, cubeSays, nowOf } from "./CubeGuide";
+import { solvedGoal } from "./goals";
 import { LOG, slowAttempt } from "./log";
 import {
   createMetronome,
@@ -41,18 +44,32 @@ import {
   QUICK_RATES,
   stepRate,
 } from "./metronome";
+import { Preparing, useAfterLine } from "./Preparing";
 import { Foot, StartPlate, usePhone, useSideways } from "./Round";
 import { Setup, SetupRow } from "./Setup";
 import {
   chance,
+  Figure,
   TEST,
   type TrainerProps,
   useAttempts,
   useStored,
 } from "./shared";
-import { atRate, isBest, nextRate, runOf, suggestedRate } from "./slow-coach";
+import {
+  allSolves,
+  atRate,
+  type Beat,
+  beatOf,
+  isBest,
+  paceOffer,
+  rowOf,
+  runOf,
+  suggestedRate,
+  usualAt,
+  usualTime,
+} from "./slow-coach";
+import { useCube } from "./useCube";
 
-const QUICK_RATE_IDS = QUICK_RATES.map(String);
 const drawScramble = () => randomTurns(SCRAMBLE_TURNS, chance).join(" ");
 /** Scrambles kept for ← (the newest twenty). */
 const KEPT = 20;
@@ -64,6 +81,39 @@ const isRateChoice = (value: string): value is string =>
 type Inspect = "auto" | "on" | "off";
 const isInspect = (value: string): value is Inspect =>
   value === "auto" || value === "on" || value === "off";
+
+/** The run whose offer was answered (its time), so that it is never lit twice. */
+const isAnswered = (value: string): value is string => /^\d*$/.test(value);
+
+/**
+ * The person's usual 3×3 solve (ms) as it was at any moment, the fastest the metronome may
+ * offer: from their solves of every session and the open one's newest. Undefined until read.
+ */
+function useUsual(
+  view: TrainerProps["view"],
+  solves: readonly { at: number; ms: number }[],
+) {
+  const [before, setBefore] = useState<readonly { at: number; ms: number }[]>();
+  const latest = useRef(view);
+  latest.current = view;
+  const ready = view.dbState !== null;
+  useEffect(() => {
+    if (!ready) return;
+    let gone = false;
+    solvesOf333(latest.current)
+      .catch(() => [])
+      .then((found) => {
+        if (!gone) setBefore(found);
+      });
+    return () => {
+      gone = true;
+    };
+  }, [ready]);
+  return useMemo(() => {
+    if (!before) return undefined;
+    return usualAt(allSolves(before, solves), null);
+  }, [before, solves]);
+}
 
 /** Where the mouse may time as Space does: the large figure (DESIGN.md section 18). */
 const FIGURE = '[data-trainer="slow"] [data-part="slow-figure"]';
@@ -97,6 +147,13 @@ export function Slow({ app, view, t }: TrainerProps) {
     "auto",
     isInspect,
   );
+  const [answered, storeAnswered] = useStored(
+    app,
+    view,
+    "trainers.slow.answered",
+    "",
+    isAnswered,
+  );
   const { attempts, add } = useAttempts(app, view, LOG.slow);
   const runs = useMemo(
     () =>
@@ -106,18 +163,21 @@ export function Slow({ app, view, t }: TrainerProps) {
     [attempts],
   );
 
-  // A first rate from the person's own 3×3 results in the open session.
+  // The person's own 3×3 results in the open session: a first rate, and the fastest.
   const event = view.current?.event;
-  const suggestion = useMemo(
+  const solves = useMemo(
     () =>
       event === "333"
-        ? suggestedRate(
-            view.rows.map(({ solve }) =>
-              solve.dnf ? Number.NaN : solve.timeMs + 2000 * solve.plus2,
-            ),
-          )
-        : null,
+        ? view.rows.map(({ solve }) => ({
+            at: solve.startedAt,
+            ms: solve.dnf ? Number.NaN : solve.timeMs + 2000 * solve.plus2,
+          }))
+        : [],
     [event, view.rows],
+  );
+  const suggestion = useMemo(
+    () => suggestedRate(solves.map(({ ms }) => ms)),
+    [solves],
   );
   const rate =
     storedRate === null
@@ -125,7 +185,21 @@ export function Slow({ app, view, t }: TrainerProps) {
       : storedRate === "auto"
         ? (suggestion ?? DEFAULT_RATE)
         : Number(storedRate);
-  const fromTimes = storedRate === "auto" && suggestion !== null;
+  // Another pace, when the runs ask for one (slow-coach.ts): lit in the row until it is
+  // taken, another is chosen, or the next run passes it over.
+  const newest = runs.at(-1);
+  const usual = useUsual(view, solves);
+  const raised = useMemo(
+    () =>
+      rate === null || usual === undefined
+        ? null
+        : paceOffer(runs, rate, { now: Date.now(), own: usual }),
+    [runs, rate, usual],
+  );
+  const offer =
+    raised === null || answered === null || String(raised.at) === answered
+      ? null
+      : raised.to;
   const inspect =
     storedInspect === null
       ? null
@@ -140,13 +214,53 @@ export function Slow({ app, view, t }: TrainerProps) {
   const [count, setCount] = useState(0);
   const [inspectionMs, setInspectionMs] = useState(0);
   const [draft, setDraft] = useState<string | null>(null);
-  const [said, setSaid] = useState("");
-  const caret = useRef<HTMLSpanElement>(null);
+  // The newest run in words, with why another pace is lit, and which run that was.
+  const [said, setSaid] = useState<{ at: number; words: string } | null>(null);
+  const shownRow = useRef<readonly number[]>([]);
+  const lamp = useRef<HTMLSpanElement>(null);
+  const spokenRun = useRef<{ at: number; words: string } | null>(null);
   // The newest handlers, for listeners bound once.
   const latest = useRef<{
     dispatch(input: TimerInput): void;
     handle(key: KeyboardEvent, current: string): boolean;
   }>({ dispatch: () => {}, handle: () => false });
+
+  // A smart cube: the scramble's last turn begins inspection, the first turn after it the
+  // run, and the solved cube ends it; its turns tell how the beat was kept.
+  const beat = useRef<Beat | undefined>(undefined);
+  const cube = useCube({
+    scramble,
+    holding: "UF",
+    goal: solvedGoal,
+    heard: {
+      ready(at) {
+        const { phase, holdStartedAt } = machine.current;
+        // As on the timer: a scramble put right under an inspection begins nothing.
+        const free = phase === "idle" || phase === "stopped";
+        if (inspect && holdStartedAt === null && free)
+          latest.current.dispatch({ type: "activate", at });
+      },
+      start(round) {
+        latest.current.dispatch({ type: "deviceStart", at: round.startedAt });
+      },
+      // Its inspection would count on over a solve already going.
+      missed() {
+        if (machine.current.phase === "inspecting")
+          latest.current.dispatch({ type: "cancel", at: performance.now() });
+      },
+      done(round) {
+        if (round.late) return;
+        if (rate !== null)
+          beat.current = beatOf(round.moves, round.offsets, rate);
+        latest.current.dispatch({
+          type: "deviceStop",
+          at: round.startedAt + round.ms,
+          timeMs: round.ms,
+        });
+        beat.current = undefined;
+      },
+    },
+  });
 
   const metronome = useRef<Metronome | null>(null);
   useEffect(() => {
@@ -208,6 +322,7 @@ export function Slow({ app, view, t }: TrainerProps) {
 
   const choose = (next: number) => {
     setDraft(null);
+    if (offer !== null && raised) storeAnswered(String(raised.at));
     storeRate(formatRate(next));
   };
 
@@ -216,8 +331,10 @@ export function Slow({ app, view, t }: TrainerProps) {
     const m = metronome.current;
     if (rate === null || inspect === null || !m) return;
     if (input.type === "press" || input.type === "release") {
-      // WebKit wakes audio only inside a press: the beat's, and the calls'.
-      m.prime();
+      // WebKit wakes audio only inside a press: the beat's, and the calls'. The release of
+      // the key that stopped a run is no press.
+      if (input.type === "press" || machine.current.phase !== "stopped")
+        m.prime();
       if (view.settings.calls !== "off") outputs.unlock();
     }
     const previous = machine.current;
@@ -243,9 +360,23 @@ export function Slow({ app, view, t }: TrainerProps) {
       // The first tick is the release itself.
       m.start(rate, m.awake() ? { lead: 0 } : {});
       setCount(0);
-      setSaid("");
+      setSaid(null);
       haptic("start");
-    } else if (previous.phase === "ready" && next.phase !== "ready") m.stop();
+    } else if (
+      // Let go of before it was a run: the audio sleeps again.
+      (previous.phase === "ready" ||
+        previous.phase === "holding" ||
+        previous.phase === "inspecting") &&
+      next.phase !== previous.phase &&
+      (next.phase === "idle" || next.phase === "stopped")
+    )
+      m.stop();
+    // Let go of: the cube follows this same scramble again from where it stands.
+    if (
+      (input.type === "cancel" || input.type === "hidden") &&
+      next !== previous
+    )
+      cube.again();
     if (previous.phase === "running" && next.phase !== "running") {
       m.stop();
       haptic("stop");
@@ -260,19 +391,21 @@ export function Slow({ app, view, t }: TrainerProps) {
             scramble,
             runMs: effect.timeMs,
             inspectionMs: effect.inspectionMs,
+            beat: beat.current,
           },
           Date.now(),
         );
         add(run);
         const kept = runOf(run);
         if (kept)
-          setSaid(
-            s.heard(
+          setSaid({
+            at: kept.at,
+            words: s.heard(
               kept.ticks,
               formatRate(rate),
               formatTime(kept.ms, { precision: view.settings.precision }),
             ),
-          );
+          });
         // The next scramble is there before the result is read, as on the timer.
         nextScramble();
       }
@@ -314,7 +447,8 @@ export function Slow({ app, view, t }: TrainerProps) {
   const [rightCode = ""] = keysFor(view.keymap, "timer.handRight");
   const holdRef = useRef(holdMs);
   holdRef.current = holdMs;
-  const loaded = rate !== null && inspect !== null;
+  const loaded =
+    useAfterLine(rate === null || inspect === null ? null : true) !== null;
   useLayoutEffect(() => {
     if (!loaded) return;
     const unbindKeyboard = bindKeyboard(
@@ -399,7 +533,7 @@ export function Slow({ app, view, t }: TrainerProps) {
   }, [inspecting, phase]);
 
   // The beat as seen: the ticks heard so far, read each frame from the beat's own clock,
-  // and the caret lit on each one, the count-in's too.
+  // and the lamp lit on each one, the count-in's too.
   const beating = phase === "running" || phase === "ready";
   useEffect(() => {
     const m = metronome.current;
@@ -421,7 +555,7 @@ export function Slow({ app, view, t }: TrainerProps) {
       if (heard === 0) return;
       // Lit on the tick, dimming until the next; with reduced motion lit for the first
       // half of the beat and dim for the second, with no fade.
-      caret.current?.animate?.(
+      lamp.current?.animate?.(
         [{ opacity: 1 }, { opacity: 0.25 }],
         quiet
           ? { duration: beat / 2, easing: "steps(1, end)", fill: "forwards" }
@@ -449,12 +583,13 @@ export function Slow({ app, view, t }: TrainerProps) {
     dispatch({ type: "tick", at });
     dispatch({ type: "release", at });
   };
-  if (rate === null || inspect === null)
+  if (!loaded || rate === null || inspect === null)
     return (
-      <section data-part="tr-task" data-trainer="slow" data-phase="loading" />
+      <section data-part="tr-task" data-trainer="slow" data-phase="loading">
+        <Preparing>{t.opening}</Preparing>
+      </section>
     );
 
-  const newest = runs.at(-1);
   const precision = view.settings.precision;
   const settled = phase === "idle" || phase === "stopped";
   const touch = isTouchScreen();
@@ -483,37 +618,62 @@ export function Slow({ app, view, t }: TrainerProps) {
             ? "result"
             : "empty";
 
-  const offer =
-    newest && formatRate(newest.rate) === formatRate(rate)
-      ? nextRate(runs, rate)
-      : null;
-  const cue = (() => {
-    if (phase === "ready") return first && !touch ? s.letGo : "";
+  const settledOffer = settled ? offer : null;
+  const reason =
+    settledOffer === null || !raised
+      ? ""
+      : settledOffer > rate
+        ? s.faster(raised.within)
+        : s.slower(raised.within, raised.lost);
+  // Under the figure: what it counts, then what is worth saying of the run.
+  const lines = (() => {
+    if (phase === "ready") return [first && !touch ? s.letGo : ""];
     // A phone gets no line telling the finger what to do (owner, 2026-11-24).
     // The large figure counts ticks a moment later: what it counts now has its name.
     if (inspecting || phase === "holding")
-      return [inspecting ? s.inspection : "", first && !touch ? s.hold : ""]
-        .filter(Boolean)
-        .join(" · ");
-    if (!settled) return "";
-    if (newest) {
-      const result = s.result(
-        newest.ticks,
-        formatRate(newest.rate),
-        formatTime(newest.ms, { precision }),
-      );
-      return offer === null
-        ? result
-        : `${result} · ${s.offer(formatRate(offer))}`;
+      return [inspecting ? s.inspection : first && !touch ? s.hold : ""];
+    if (!settled) return [cube.lost ? t.smart.lost : ""];
+    const asked = cubeSays(cube, t);
+    if (asked && !newest) return [asked];
+    if (!newest) {
+      const start = cube.view
+        ? cubeFirst(cube.view, t, inspect)
+        : touch
+          ? ""
+          : inspect
+            ? s.press
+            : s.hold;
+      return first ? [s.pace(rate), start] : [];
     }
-    const walk = !first || touch ? "" : inspect ? s.press : s.hold;
-    const from = fromTimes ? s.fromTimes(formatRate(rate)) : "";
-    return [from, walk].filter(Boolean).join(" · ");
-  })();
+    return [
+      s.result(newest.ticks, formatTime(newest.ms, { precision })),
+      ...(asked
+        ? [asked]
+        : [
+            newest.stops === undefined
+              ? ""
+              : s.stops(newest.stops, formatTime(newest.longestMs ?? 0)),
+            // Why another pace is lit is said of the run that lit it alone.
+            raised?.at === newest.at ? reason : "",
+          ]),
+    ];
+  })().filter(Boolean);
   const progress = atRate(runs, rate);
+  // Said once and whole, when the run is among the others; an offer taken or gone since
+  // does not change it.
+  if (said && spokenRun.current?.at !== said.at && newest?.at === said.at)
+    spokenRun.current = {
+      at: said.at,
+      words: [said.words, raised?.at === said.at ? reason : ""]
+        .filter(Boolean)
+        .join(". "),
+    };
+  const spoken = said ? (spokenRun.current?.words ?? "") : "";
 
-  const quick = (QUICK_RATES as readonly number[]).includes(rate);
-  const savedRate = quick ? "" : formatRate(rate);
+  const paces = rowOf(QUICK_RATES, rate, shownRow.current);
+  shownRow.current = paces;
+  const row = paces.map(formatRate);
+  const lit = settledOffer === null ? null : formatRate(settledOffer);
   const commit = (text: string) => {
     if (draft === null) return;
     const value = parseRate(text);
@@ -522,22 +682,26 @@ export function Slow({ app, view, t }: TrainerProps) {
   };
 
   const options = (
-    <SetupRow label={s.inspection}>
-      <Switch
-        data-action="slow-inspection"
-        aria-label={s.inspection}
-        aria-keyshortcuts="I"
-        checked={inspect}
-        onChange={(on) => storeInspect(on ? "on" : "off")}
-      />
-    </SetupRow>
+    <>
+      <SetupRow label={s.inspection}>
+        <Switch
+          data-action="slow-inspection"
+          aria-label={s.inspection}
+          aria-keyshortcuts="I"
+          checked={inspect}
+          onChange={(on) => storeInspect(on ? "on" : "off")}
+        />
+      </SetupRow>
+      <CubeRow cube={cube} t={t} />
+    </>
   );
   const figures = (
     <p data-part="tr-progress">
       {progress && (
-        <span>
-          {s.atRate(formatRate(rate), progress.median, progress.best)}
-        </span>
+        <>
+          <Figure name={s.median} value={String(progress.median)} />
+          <Figure name={s.best} value={String(progress.best)} />
+        </>
       )}
     </p>
   );
@@ -552,7 +716,7 @@ export function Slow({ app, view, t }: TrainerProps) {
       data-touch-phone={isTouchPhone() || undefined}
       style={{ "--hold": `${holdMs}ms` } as CSSProperties}
     >
-      <p data-heard data-part="scramble-heard">
+      <p data-heard data-part="scramble-heard" lang="en">
         {scramble}
       </p>
       <p data-part="slow-scramble" data-no-timer="mouse">
@@ -566,7 +730,12 @@ export function Slow({ app, view, t }: TrainerProps) {
           onClick={previousScramble}
         />
         <span data-part="scramble-moves" aria-hidden="true">
-          <Moves line={scramble} event="333" upto={null} />
+          <Moves
+            line={scramble}
+            event="333"
+            upto={null}
+            now={nowOf(cube.view)}
+          />
         </span>
         <button
           type="button"
@@ -589,30 +758,40 @@ export function Slow({ app, view, t }: TrainerProps) {
           data-record={(look === "result" && isBest(runs)) || undefined}
         >
           {figure}
-          <span
-            data-part="tr-caret"
-            ref={caret}
-            aria-hidden="true"
-            data-hidden={(shownInspection && phase !== "ready") || undefined}
-          />
         </output>
-        <p data-part="slow-line">{cue}</p>
+        <p data-part="slow-line" data-cube={cube.view ? "" : undefined}>
+          {lines.map((line) => (
+            <span key={line}>{line}</span>
+          ))}
+          {/* One small light on the beat, from the count-in to the stop. */}
+          {beating && !cube.lost && (
+            <i data-part="slow-lamp" ref={lamp} aria-hidden="true" />
+          )}
+        </p>
       </div>
       <div data-part="slow-controls" data-no-timer>
         <Segmented
           part="slow-rates"
-          options={QUICK_RATE_IDS}
-          value={quick ? String(rate) : null}
+          options={row}
+          value={formatRate(rate)}
           label={s.rate}
           name={(each) => each}
           onChange={(each) => choose(Number(each))}
-          item={(each) => ({ "data-action": "tr-rate", "data-rate": each })}
+          item={(each) => ({
+            "data-action": "tr-rate",
+            "data-rate": each,
+            ...(each === lit
+              ? {
+                  "data-offer": offer !== null && offer > rate ? "up" : "down",
+                  "aria-label": `${each}. ${reason}`,
+                  title: `${each} ${s.unit} (${offer !== null && offer > rate ? "↑" : "↓"})`,
+                }
+              : {}),
+          })}
         >
           <input
             data-part="tr-rate"
             data-field="bare"
-            data-on={!quick || undefined}
-            data-custom={!quick || undefined}
             type="text"
             inputMode="decimal"
             enterKeyHint="done"
@@ -625,14 +804,13 @@ export function Slow({ app, view, t }: TrainerProps) {
             aria-valuemax={10}
             aria-valuetext={`${formatRate(rate)} ${s.unit}`}
             placeholder={s.other}
-            value={draft ?? savedRate}
+            value={draft ?? ""}
             onChange={(input) => setDraft(input.target.value)}
             onBlur={(input) => commit(input.currentTarget.value)}
             onKeyDown={(input) => {
               if (input.key === "Enter" || input.key === "Escape") {
                 input.preventDefault();
-                if (input.key === "Escape")
-                  input.currentTarget.value = savedRate;
+                if (input.key === "Escape") input.currentTarget.value = "";
                 input.currentTarget.blur();
               } else if (input.key === "ArrowUp" || input.key === "ArrowDown") {
                 input.preventDefault();
@@ -664,7 +842,7 @@ export function Slow({ app, view, t }: TrainerProps) {
         </div>
       )}
       <p data-part="time-said" data-heard aria-live="polite">
-        {said}
+        {spoken}
       </p>
       {isTouchPhone() && (
         <InspectionCancel

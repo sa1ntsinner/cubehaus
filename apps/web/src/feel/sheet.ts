@@ -1,3 +1,4 @@
+import { setPart } from "../part-class";
 /**
  * Sheets under a finger (DESIGN.md section 15a). On a touch screen a sheet rises from the
  * foot (design/motion.css) and a finger can pull it down and away, as the platform's
@@ -83,7 +84,7 @@ function scrimOf(sheet: HTMLElement): HTMLElement {
   const owner = sheet as HTMLElement & { sheetScrim?: HTMLElement | undefined };
   if (owner.sheetScrim?.isConnected) return owner.sheetScrim;
   const scrim = document.createElement("div");
-  scrim.dataset.part = "sheet-scrim";
+  setPart(scrim, "sheet-scrim");
   // The session grid's dim is its own material (design/grid.css): the page blurred.
   if (sheet.dataset.layout) scrim.dataset.layout = sheet.dataset.layout;
   scrim.setAttribute("aria-hidden", "true");
@@ -177,7 +178,8 @@ function dropScrim(sheet: HTMLElement) {
 
 /** Puts the sheet `y` px down, the dim following: one compositor write each. */
 function place(sheet: HTMLElement, y: number, height: number) {
-  sheet.style.translate = `0 ${y}px`;
+  // Even a zero translate would make fixed children scroll with the sheet.
+  sheet.style.translate = y === 0 ? "" : `0 ${y}px`;
   scrimOf(sheet).style.opacity = String(
     SCRIM * Math.min(1, Math.max(0, 1 - y / height)),
   );
@@ -199,10 +201,9 @@ function settle(
 ): Promise<void> {
   for (const running of sheet.getAnimations()) running.cancel();
   const scrim = scrimOf(sheet);
-  if (reducedMotion() || Math.abs(to - from) < 1) {
-    place(sheet, to, height);
-    return Promise.resolve();
-  }
+  // Leave the destination underneath the spring so it needs no forwards fill.
+  place(sheet, to, height);
+  if (reducedMotion() || Math.abs(to - from) < 1) return Promise.resolve();
   const distance = to - from;
   const curve = springCurve({
     ...SPRINGS.sheet,
@@ -211,7 +212,6 @@ function settle(
   const timing = {
     duration: curve.duration,
     easing: curve.easing,
-    fill: "forwards" as const,
   };
   const opacity = (y: number) =>
     String(SCRIM * Math.min(1, Math.max(0, 1 - y / height)));
@@ -223,16 +223,8 @@ function settle(
     [{ opacity: opacity(from) }, { opacity: opacity(to) }],
     timing,
   );
-  sheet.style.translate = `0 ${to}px`;
-  scrim.style.opacity = opacity(to);
   return dim.finished.then(
-    () => {
-      // Home again: no translate left, so the sheet's fixed parts stand on the screen.
-      if (to === 0 && sheet.style.translate === "0 0px") {
-        for (const running of sheet.getAnimations()) running.cancel();
-        sheet.style.translate = "";
-      }
-    },
+    () => {},
     () => {},
   );
 }
@@ -240,14 +232,11 @@ function settle(
 /** Takes the sheet from the stylesheet: from now on where it stands is set here. */
 function hold(sheet: HTMLDialogElement): number {
   const y = standing(sheet);
-  sheet.style.translate = `0 ${y}px`;
-  if (!sheet.hasAttribute("data-sheet-held")) {
-    sheet.setAttribute("data-sheet-held", "");
-    // A veil still coming into focus is taken as it is.
-    const scrim = scrimOf(sheet);
-    for (const running of scrim.getAnimations()) running.cancel();
-    scrim.style.opacity = "1";
-  }
+  // A second pull takes over both springs at their live positions.
+  for (const running of sheet.getAnimations()) running.cancel();
+  for (const running of scrimOf(sheet).getAnimations()) running.cancel();
+  sheet.setAttribute("data-sheet-held", "");
+  place(sheet, y, sheet.clientHeight);
   return y;
 }
 

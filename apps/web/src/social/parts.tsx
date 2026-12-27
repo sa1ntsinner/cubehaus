@@ -6,7 +6,7 @@ import { photoAddress } from "./client";
 /** The app's own flame (packages/social view.ts): filled or an outline by its parent. */
 export function Flame() {
   return (
-    <svg data-part="flame" viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-part="flame" width="24" viewBox="0 0 24 24" aria-hidden="true">
       <path d={FLAME_PATH} />
     </svg>
   );

@@ -52,26 +52,18 @@ test("Free slots and Keyhole: Space shows the answer and the saving", async ({
   }
 });
 
-test("the tabs are the stages, and the old addresses open their parts", async ({
-  page,
-}) => {
+test("the old addresses open their parts", async ({ page }) => {
   await expect(sessionButton(page)).toBeEnabled();
-  await page.evaluate(() => {
-    location.hash = "#/trainers/xcross/practice";
-  });
-  await expect(
-    page.locator('[data-part="trainer-tabs"] [aria-selected="true"]'),
-  ).toHaveAttribute("data-trainer", "cross");
-  await expect(page.locator('[data-action="tr-exercise"]')).toHaveAttribute(
-    "data-exercise",
-    "xcross",
-  );
-  await page.evaluate(() => {
-    location.hash = "#/trainers/f2l-left/practice";
-  });
-  await expect(
-    page.locator('[data-part="trainer-tabs"] [aria-selected="true"]'),
-  ).toHaveAttribute("data-trainer", "f2l");
+  const name = page.locator('[data-part="trainers-head"] > h1');
+  for (const [route, says] of [
+    ["#/trainers/xcross/practice", "X-cross"],
+    ["#/trainers/f2l-left/practice", "F2L · From a scramble"],
+  ] as const) {
+    await page.evaluate((to) => {
+      location.hash = to;
+    }, route);
+    await expect(name).toHaveText(says);
+  }
 });
 
 test("Cases: slots and last slot sets mixed by the picker, shown and graded from the keys", async ({
@@ -126,11 +118,11 @@ test("Cases: slots and last slot sets mixed by the picker, shown and graded from
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
   await expect(plate).toBeFocused();
-  await expect(plate).toContainText(/· \d+$/);
+  await expect(plate).toContainText(/: \d+$/);
   // Kept: a reload opens the same choice.
   await page.reload();
   await expect(page.locator('[data-action="tr-cases"]')).toContainText(
-    /· \d+$/,
+    /: \d+$/,
     { timeout: 20_000 },
   );
   const scramble = page.locator('[data-part="f2l-scramble"]');
@@ -161,9 +153,7 @@ test("PLL's hand: one hand is its own set, and its old address keeps the hand", 
     .locator('[data-part="choice-list"] [role="option"][data-value="oh-left"]')
     .click();
   await expect(page).toHaveURL(/#\/trainers\/oh-pll\/practice$/);
-  await expect(
-    page.locator('[data-part="trainer-tabs"] [aria-selected="true"]'),
-  ).toHaveAttribute("data-trainer", "pll");
+  await expect(page.locator('main[data-trainers="pll"]')).toBeVisible();
   await page.evaluate(() => {
     location.hash = "#/trainers/oh-oll-right/practice";
   });
@@ -193,7 +183,7 @@ test("clear starts empty, and Only this case saves just its four cards", async (
   ).toHaveCount(1);
   await number.locator('[data-action="pick-only"]').click();
   await expect(dialog).toHaveCount(0);
-  await expect(plate).toHaveText(/^Cases · 4$/);
+  await expect(plate).toHaveText(/^Cases: 4$/);
   await page.reload();
   await plate.click();
   await expand.click();
@@ -202,5 +192,5 @@ test("clear starts empty, and Only this case saves just its four cards", async (
   ).toHaveCount(4);
   await dialog.locator('[data-action="pick-none"]').click();
   await page.keyboard.press("Escape");
-  await expect(plate).toHaveText(/^Cases · 4$/);
+  await expect(plate).toHaveText(/^Cases: 4$/);
 });

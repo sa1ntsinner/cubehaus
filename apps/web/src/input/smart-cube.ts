@@ -3,7 +3,6 @@ import {
   type FaceLetter,
   HOLDINGS,
   holdingFaces,
-  renameTurns,
 } from "@cubehaus/cube/holding";
 import type { TimerState } from "@cubehaus/timer";
 import type { KPattern } from "cubing/kpuzzle";
@@ -18,6 +17,7 @@ import {
   trackCube,
 } from "../hardware/smart-cube";
 import type { TimerController } from "../useTimer";
+import { type CubePath, keyOf, pathFor } from "./cube-path";
 
 type Context = {
   timer: TimerController;
@@ -25,6 +25,12 @@ type Context = {
   scramble: string | null;
   inspection: boolean;
   enabled: boolean;
+};
+/** What an exercise is told of the cube while it has it. */
+export type Borrower = {
+  move(turn: TurnPacket, position: KPattern): void;
+  /** Another cube, or none; the radio gone for a moment (`away`), or back. */
+  changed(feed: CubeFeed | null, away: boolean): void;
 };
 export type CubeStatus = {
   phase:
@@ -48,51 +54,10 @@ export type CubeStatus = {
 };
 const inverse = (move: string) =>
   move.endsWith("2") ? move : move.endsWith("'") ? move.charAt(0) : `${move}'`;
-function key(state: KPattern) {
-  return ["CORNERS", "EDGES"]
-    .map((name) => {
-      const orbit = state.patternData[name];
-      if (!orbit) throw new Error("Missing 3x3 cubies");
-      return String.fromCharCode(...orbit.pieces, ...orbit.orientation);
-    })
-    .join("");
-}
-
-// Prefixes include either way through a double. Index by cubies, so
-// commuting turns and alternative routes back to the path also work.
-function pathFor(solved: KPattern, scramble: string, oriented: boolean) {
-  const path = new Map<
-    string,
-    { next: string | null; frame: Record<FaceLetter, FaceLetter> }
-  >();
-  for (const holding of oriented ? ["UF"] : HOLDINGS) {
-    const faces = holdingFaces(holding);
-    const frame = Object.fromEntries(
-      Object.entries(faces).map(([a, b]) => [b, a]),
-    ) as typeof faces;
-    let state = solved;
-    function add(position: KPattern, next: string | null) {
-      const id = key(position);
-      if (!path.has(id) || (next === null && path.get(id)?.next !== null))
-        path.set(id, { next, frame });
-    }
-    for (const move of renameTurns(scramble, faces).split(" ")) {
-      add(state, move);
-      if (move.endsWith("2"))
-        for (const turn of [move.charAt(0), `${move[0]}'`])
-          add(state.applyMove(turn), turn);
-      state = state.applyMove(move);
-    }
-    if (same(state, solved)) return null;
-    add(state, null);
-  }
-  return path;
-}
-
 export function createCubeInput() {
   let feed: CubeFeed | undefined, context: Context | undefined;
   let connection: AbortController | undefined;
-  let path: ReturnType<typeof pathFor> = null;
+  let path: CubePath | null = null;
   let exact = false;
   let frame = holdingFaces("UF");
   let armed: TurnPacket | undefined;
@@ -107,6 +72,10 @@ export function createCubeInput() {
   let estimated: true | undefined;
   let correction: string[] = [];
   const listeners = new Set<() => void>();
+  /** An exercise that reads the cube meanwhile (trainers/cube-task.ts); the timer waits. */
+  let borrower: Borrower | null = null;
+  /** Those under it: a screen seen beneath the swipe that may or may not leave it. */
+  const under: Borrower[] = [];
   /** A turn of the cube by the letter it has on the screen, however the cube is held. */
   const shown = (move: string) =>
     frame[move.charAt(0) as FaceLetter] + move.slice(1);
@@ -120,6 +89,7 @@ export function createCubeInput() {
     };
     for (const listener of listeners) listener();
   }
+  const tell = (away = false) => borrower?.changed(feed ?? null, away);
   function cancel() {
     const timer = context?.timer;
     if (inspecting && timer?.state.phase === "inspecting")
@@ -136,6 +106,7 @@ export function createCubeInput() {
     armed = undefined;
     path = null;
     correction = [];
+    tell();
     // The clock runs on, whoever started it, and the turns so far are kept with it.
     if (context?.timer.runningInput && (trace || completed)) {
       publish(completed ? "done" : "interrupted");
@@ -146,7 +117,7 @@ export function createCubeInput() {
   }
   function guide(position: KPattern, turn?: TurnPacket) {
     if (!context || !path) return;
-    const step = path.get(key(position));
+    const step = path.get(keyOf(position));
     if (!step) {
       if (turn && met) {
         if (correction[0] === turn.move) correction.shift();
@@ -200,7 +171,11 @@ export function createCubeInput() {
       scramble.split(/\s+/).every((t) => /^[URFDLB][2']?$/.test(t))
     ) {
       exact = feed.oriented();
-      path = pathFor(feed.position().kpuzzle.defaultPattern(), scramble, exact);
+      path = pathFor(
+        feed.position().kpuzzle.defaultPattern(),
+        scramble,
+        exact ? ["UF"] : HOLDINGS,
+      );
     }
     if (path) guide(feed.position());
     else publish("inactive");
@@ -219,7 +194,7 @@ export function createCubeInput() {
         path = pathFor(
           position.kpuzzle.defaultPattern(),
           context.scramble ?? "",
-          true,
+          ["UF"],
         );
       }
       guide(position, turn);
@@ -277,16 +252,22 @@ export function createCubeInput() {
     if (feed) disconnect();
     feed = next;
     reset();
+    tell();
     next.listen({
-      move,
+      move(turn, position) {
+        if (borrower) borrower.move(turn, position);
+        else move(turn, position);
+      },
       rotate: (m, at) => trace?.rotate(m, at),
       lost: () => disconnect(true),
       aborted: () => disconnect(),
       paused() {
+        tell(true);
         missed = true;
         publish(trace ? "interrupted" : "connecting");
       },
       resumed() {
+        tell();
         if (trace) publish("running");
         else if (status.phase === "connecting") reset();
       },
@@ -320,6 +301,29 @@ export function createCubeInput() {
       }
     },
     read: () => status,
+    /**
+     * Lends the cube to an exercise until the returned function is called: its turns go
+     * there and not to the timer, whose scramble is not on screen. The connection stays.
+     */
+    lend(to: Borrower): () => void {
+      if (borrower) under.push(borrower);
+      borrower = to;
+      to.changed(feed ?? null, false);
+      return () => {
+        if (borrower !== to) {
+          const at = under.indexOf(to);
+          if (at >= 0) under.splice(at, 1);
+          return;
+        }
+        to.changed(null, false);
+        borrower = under.pop() ?? null;
+        // It missed the turns made meanwhile, so it looks at the cube anew.
+        if (borrower) {
+          borrower.changed(null, false);
+          borrower.changed(feed ?? null, false);
+        } else reset();
+      };
+    },
     correction: () => status.correction ?? [],
     subscribe(fn: () => void) {
       listeners.add(fn);
@@ -370,7 +374,7 @@ export function createCubeInput() {
         inspecting = false;
         correction = [];
         // Turns from any other position would not be this scramble's solve.
-        const start = path.get(key(feed.position()));
+        const start = path.get(keyOf(feed.position()));
         const ready = status.phase === "armed" || status.phase === "matched";
         if (!ready && start?.next !== null) return;
         trace = recordTurns(feed.tag, feed.rate);

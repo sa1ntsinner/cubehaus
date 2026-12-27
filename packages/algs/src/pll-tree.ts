@@ -565,12 +565,9 @@ export function pathOf(view: View): { steps: Step[]; leaf: string } {
 /**
  * The training groups: sets of two-side views by what is seen (a case belongs to several
  * groups from different angles), each the views under one or more nodes of the tree,
- * named by the answers that lead there. In the order they are learnt best: what is seen
- * and decided at once first (the corners all solved; a whole 3×1 block or two 2×1
- * blocks), then the diagonal swaps (few cases, blocks that stand out), then headlights
- * with a block, a 2×1 block alone, headlights alone (colours to count, a checker to find),
- * and last the views with nothing to hold on to. `number` is the group's number in the
- * plan the groups come from.
+ * named by the answers that lead there. In the order of the lesson (`apps/web`
+ * pll-lesson.ts), which is the order of the first look: the corners match on both sides,
+ * on one, or on neither. `number` is the group's number in the plan the groups come from.
  */
 export const PLL_GROUPS = [
   { id: "epll", number: "8", paths: [["both"]] },
@@ -579,30 +576,10 @@ export const PLL_GROUPS = [
     number: "7",
     paths: [
       ["adjacent", "bar-block"],
-      ["adjacent", "two-blocks"],
       ["adjacent", "bar"],
     ],
   },
-  {
-    id: "diag-blocks",
-    number: "6",
-    paths: [
-      ["diagonal", "two"],
-      ["diagonal", "one"],
-    ],
-  },
-  { id: "diag-plain", number: "4", paths: [["diagonal", "none"]] },
   { id: "lights-block", number: "5", paths: [["adjacent", "lights-block"]] },
-  {
-    id: "block-inside",
-    number: "2a",
-    paths: [["adjacent", "block", "inside"]],
-  },
-  {
-    id: "block-outside",
-    number: "2b",
-    paths: [["adjacent", "block", "outside"]],
-  },
   {
     id: "lights-opposite",
     number: "1a",
@@ -613,7 +590,27 @@ export const PLL_GROUPS = [
     number: "1b",
     paths: [["adjacent", "lights", "adjacent"]],
   },
+  { id: "two-blocks", number: "7", paths: [["adjacent", "two-blocks"]] },
+  {
+    id: "block-inside",
+    number: "2a",
+    paths: [["adjacent", "block", "inside"]],
+  },
+  {
+    id: "block-outside",
+    number: "2b",
+    paths: [["adjacent", "block", "outside"]],
+  },
   { id: "plain", number: "3", paths: [["adjacent", "nothing"]] },
+  {
+    id: "diag-blocks",
+    number: "6",
+    paths: [
+      ["diagonal", "two"],
+      ["diagonal", "one"],
+    ],
+  },
+  { id: "diag-plain", number: "4", paths: [["diagonal", "none"]] },
 ] as const satisfies readonly {
   id: string;
   number: string;

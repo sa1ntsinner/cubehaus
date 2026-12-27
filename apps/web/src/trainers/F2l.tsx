@@ -4,6 +4,7 @@ import { cubeState } from "@cubehaus/cube";
 import { holdingFaces } from "@cubehaus/cube/holding";
 import { SLOTS, type Slot, slotCorner, slotEdge } from "@cubehaus/cube/pieces";
 import {
+  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -11,6 +12,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { strayControl } from "../input/focus-intent";
+import { digitOf } from "../keys/latin";
 import { Letters } from "../learn/Acts";
 import { type LearnWords, learnWords } from "../learn/words";
 import { Choice } from "../screens/Choice";
@@ -41,13 +44,14 @@ import {
   verdictOf,
   waySaid,
 } from "./f2l-base";
-import { f2lAttempt, f2lOrderOf, LOG } from "./log";
+import { f2lAttempt, f2lOrderOf, LOG, missedOrders } from "./log";
 import { Player } from "./Player";
 import { Foot, Room, usePhone, useSideways } from "./Round";
 import type { F2lPart } from "./route";
 import { SetupRow } from "./Setup";
 import {
   chance,
+  ENOUGH,
   type TrainerProps,
   useAttempts,
   useF2lHolding,
@@ -55,6 +59,7 @@ import {
   useStored,
 } from "./shared";
 import "./f2l.css";
+import { Preparing, useTask } from "./Preparing";
 
 /**
  * The F2L trainer's own parts on the algorithm base (DESIGN.md section 14c, 2026-12-16):
@@ -178,13 +183,20 @@ function F2lParts({
   );
   const { attempts, add } = useAttempts(app, view, LOG.f2lParts);
   const [pairs, setPairs] = useState<Pairs | null>(null);
-  const [task, setTask] = useState<Task | null>(null);
-  const [missing, setMissing] = useState(false);
+  const [drawn, setTask] = useState<Task | null>(null);
+  const [none, setMissing] = useState(false);
   const [picked, setPicked] = useState<Slot | "late" | null>(null);
   const [shown, setShown] = useState(false);
   const [round, setRound] = useState(0);
-  const holding = useF2lHolding(app, view);
-  const plain = useLearns(view) ?? false;
+  const { holding, loaded: held } = useF2lHolding(app, view);
+  const learns = useLearns(view);
+  const plain = learns ?? false;
+  const ready =
+    held &&
+    learns !== null &&
+    hand !== null &&
+    (part !== "first" || clock !== null);
+  const [task, missing] = useTask(ready ? drawn : null, none);
   const faces = holdingFaces(holding) as Record<Face, Face>;
   const style = styleOf(hand ?? "fast");
 
@@ -198,21 +210,22 @@ function F2lParts({
     };
   }, []);
 
-  // A missed order comes back: a position answered slower than the best and not answered
-  // right since (the weak list of this part).
-  const weak = useMemo(() => {
-    const rows = (attempts ?? []).flatMap((a) => f2lOrderOf(a) ?? []);
-    const right = new Set(
-      rows.filter((r) => r.grade === "good").map((r) => r.setup),
-    );
-    return rows.filter((r) => r.grade === "again" && !right.has(r.setup));
-  }, [attempts]);
+  // A missed order comes back, while the choice of slots and pairs would still draw it.
+  const weak = useMemo(
+    () =>
+      missedOrders((attempts ?? []).flatMap((a) => f2lOrderOf(a) ?? [])).filter(
+        ({ open }) =>
+          open.length === Number(count) &&
+          open.every((slot) => slots?.includes(slot as Slot)),
+      ),
+    [attempts, slots, count],
+  );
   const weakRef = useRef(weak);
   weakRef.current = weak;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `round` asks for the next position.
   useEffect(() => {
-    if (!pairs || !slots || !count || !reach) return;
+    if (!ready || !pairs || !slots || !count || !reach) return;
     let stale = false;
     setPicked(null);
     setShown(false);
@@ -236,7 +249,7 @@ function F2lParts({
     return () => {
       stale = true;
     };
-  }, [pairs, slotsText, count, part, style, reach, round]);
+  }, [ready, pairs, slotsText, count, part, style, reach, round]);
 
   const ranking = useMemo(
     () => (task && pairs ? pairs.rankPairs(task.state, style) : []),
@@ -307,7 +320,13 @@ function F2lParts({
   // or brings the next position.
   useLayoutEffect(() => {
     function key(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.metaKey || event.ctrlKey) return;
+      if (
+        event.defaultPrevented ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey
+      )
+        return;
       const target = event.target as Element | null;
       if (target?.closest("input, textarea, [data-part='choice-layer']"))
         return;
@@ -317,8 +336,9 @@ function F2lParts({
           event.preventDefault();
         return;
       }
-      if (/^[1-4]$/.test(event.key) && task?.ask.kind === "first" && !picked) {
-        const slot = PLATES[Number(event.key) - 1] as Slot;
+      const digit = Number(digitOf(event));
+      if (digit >= 1 && digit <= 4 && task?.ask.kind === "first" && !picked) {
+        const slot = PLATES[digit - 1] as Slot;
         if (task.open.includes(slot)) {
           event.preventDefault();
           answer(slot);
@@ -326,7 +346,10 @@ function F2lParts({
         return;
       }
       if (event.key === " " || event.key === "Enter") {
-        if (target?.closest("button, a, select")) return;
+        // A plate a pointer pressed, or the options closed gave the focus to, is not asked.
+        const stray = strayControl(target);
+        if (target?.closest("button, a, select") && !stray) return;
+        stray?.blur();
         event.preventDefault();
         if (shown) next();
         else reveal();
@@ -465,9 +488,7 @@ function F2lParts({
     return (
       <section data-part="tr-task" data-phase="loading" data-f2l={part}>
         {settings}
-        <p data-part="tr-note" data-late="" role="status">
-          {t.loading}
-        </p>
+        <Preparing>{t.loading}</Preparing>
       </section>
     );
 
@@ -548,7 +569,6 @@ function F2lParts({
           <div data-part="f2l-side">
             <h2 data-part="f2l-ask">{ask}</h2>
             {!phone && slotMap}
-            {phone && !shown && task.ask.kind !== "first" && slotMap}
             {shown && (
               <Answer
                 task={task}
@@ -882,14 +902,19 @@ function OrderLine({
     .flatMap((a) => f2lOrderOf(a) ?? [])
     .sort((a, b) => a.at - b.at)
     .slice(-20);
-  if (rows.length === 0) return <p data-part="tr-progress" />;
+  if (rows.length < ENOUGH) return <p data-part="tr-progress" />;
   const best = rows.filter((r) => r.grade === "good").length;
   const lost = rows.reduce((sum, r) => sum + r.lost, 0) / rows.length;
   return (
     <p data-part="tr-progress">
       <span>
-        {t.recent(rows.length)}:{" "}
-        {t.f2l.say({ count: rows.length, best, lost }).join(" · ")}
+        {t.recent(rows.length)}:
+        {t.f2l.say({ count: rows.length, best, lost }).map((figure) => (
+          <Fragment key={figure}>
+            {" "}
+            <b>{figure}</b>
+          </Fragment>
+        ))}
       </span>
     </p>
   );

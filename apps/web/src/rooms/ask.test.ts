@@ -68,3 +68,16 @@ it("Cancel clicked, Space is the timer's and not the button's that asked", () =>
   expect(page.activeElement).toBe(dnf);
   expect(strayControl(dnf)).toBe(dnf);
 });
+
+it("Cancelled, a button the keyboard had walked to is still the keyboard's", () => {
+  const page = new Page();
+  remove = installFocusIntent(page as unknown as Document);
+  const dnf = new Button(page);
+  const cancel = new Button(page);
+  dnf.focus();
+  expect(strayControl(dnf)).toBeNull();
+  focusControl(cancel as unknown as HTMLElement);
+  backTo(dnf as unknown as Element, true);
+  expect(page.activeElement).toBe(dnf);
+  expect(strayControl(dnf)).toBeNull();
+});

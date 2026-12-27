@@ -1,6 +1,7 @@
 import type { Fact, SideKind } from "@cubehaus/algs/recognition";
 import type { CrossLevel, XLevel } from "@cubehaus/cube/plan";
 import { lookWords } from "./look-words";
+import { OFFER } from "./slow-coach";
 import { treeWords } from "./tree-words";
 
 /**
@@ -23,6 +24,12 @@ export type PairLevel = "piece" | "pair" | "best" | "after";
 type FaceLetter = "U" | "D" | "F" | "B" | "R" | "L";
 
 const percent = (rate: number) => `${Math.round(rate * 100)}%`;
+const ruPercent = (rate: number) => `${Math.round(rate * 100)}\u00a0%`;
+/** So many of so many lost bring the offer of a slower pace (slow-coach.ts). */
+const { down: DOWN, of: OF } = OFFER;
+/** A written time with its unit; a clock's (`1:04.20`) needs none. */
+const enTime = (time: string) => (time.includes(":") ? time : `${time}\u00a0s`);
+const ruTime = (time: string) => (time.includes(":") ? time : `${time}\u00a0с`);
 const seconds = (ms: number) => (ms / 1000).toFixed(ms < 10_000 ? 2 : 1);
 const signed = (value: number) =>
   `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(1)}`;
@@ -52,7 +59,7 @@ const en = {
   tabs: {
     cross: "Cross",
     xcross: "X-cross",
-    pair: "First pair",
+    pair: "Follow a pair",
     f2l: "F2L",
     pll: "PLL",
     oll: "OLL",
@@ -61,11 +68,10 @@ const en = {
     slow: "Metronome",
   },
   /** The tab row's own word where the name would not fit 320 px (Cross went under the edge). */
-  tabShort: { slow: "Tempo" } as Partial<Record<TrainerId, string>>,
   names: {
     cross: "Cross planning, solved without looking",
     xcross: "X-cross planning",
-    pair: "Tracking the first pair",
+    pair: "Follow a pair",
     f2l: "F2L: which pair first, free slots, keyhole and the cases",
     pll: "PLL recognition, practice on the cube and a time attack",
     oll: "OLL recognition, and practice on the cube",
@@ -86,11 +92,11 @@ const en = {
    * what the corners show after them.
    */
   predict: {
-    ask: "After it, the corners?",
+    ask: "Do this OLL in your head. The corners will be:",
     solved: "Solved",
     lights: "Headlights",
-    none: "No lights",
-    keys: "1 solved · 2 headlights · 3 no lights",
+    none: "No headlights",
+    keys: "1 solved, 2 headlights, 3 no headlights",
     /** The answer in the verdict, after the PLL's name. */
     said: {
       solved: "corners solved",
@@ -228,8 +234,8 @@ const en = {
           : `After ${best}, ${slot} is an easy case`,
     front: "Front",
     back: "Back",
-    again: "Again",
-    good: "Got it",
+    again: "Not yet",
+    good: "It worked",
     pictureBack: "The same cube from behind",
     seconds: (s: string) => `≈${s} s`,
     moves: enMoves,
@@ -259,10 +265,13 @@ const en = {
       BL: "back left",
     } as Record<string, string>,
     picture: (open: string) => `The cube after the cross, open: ${open}`,
-    keys: "1–4 pick a slot · Space next",
+    keys: "1–4 pick a slot, Space goes on",
     say: (f: { count: number; best: number; lost: number }) => [
       `${Math.round((f.best / Math.max(1, f.count)) * 100)}% best`,
-      `${f.lost.toFixed(1)} s estimated gap`,
+      // A loss that rounds to nothing is not said.
+      ...(f.lost < 0.05
+        ? []
+        : [`about ${f.lost.toFixed(1)} s slower than the best`]),
     ],
   },
   modes: { practice: "Practice", guide: "Guide" },
@@ -292,6 +301,7 @@ const en = {
   stop: "Stop",
   scramble: "Scramble",
   loading: "Preparing a scramble…",
+  opening: "Opening…",
   cube: (colour: string) =>
     `The cube after the scramble, the ${colour} cross side at the bottom. Drag to turn it.`,
   cubeHidden: "The cube is hidden.",
@@ -317,7 +327,7 @@ const en = {
     BR: "back right",
   },
   pairOf: (a: string, b: string) => `${a}–${b} pair`,
-  recent: (n: number) => `Last ${n}`,
+  recent: (n: number) => (n === 1 ? "Last" : `Last ${n}`),
   before: "Before that",
   solvedRate: (rate: number) => `${percent(rate)} solved`,
   rightRate: (rate: number) => `${percent(rate)} right`,
@@ -370,17 +380,31 @@ const en = {
     planMedian: (ms: number) => `plan\u00a0${seconds(ms)}\u00a0s`,
     madeMedian: (ms: number) => `cross\u00a0${seconds(ms)}\u00a0s`,
     /** The person's own cross, in moves: a stepper, digits, or the moves typed. */
-    length: "Moves",
+    length: "Your moves",
     lengthTip: "Your cross in moves · 0–9",
     moves: enMoves,
     fewer: "Fewer",
     more: "More",
     asMoves: "Type moves",
-    /** The share no longer than the shortest + 1, and the mean moves over it. */
-    sitting: (within: number, excess: number) =>
-      `This sitting: ${percent(within)} within\u00a0+1 ·\u00a0${signed(excess)}\u00a0moves`,
-    week: (within: number, excess: number) =>
-      `7\u00a0days: ${percent(within)} within\u00a0+1 ·\u00a0${signed(excess)}\u00a0moves`,
+    /** The mean moves over the shortest, since the screen was opened. */
+    sitting: (excess: number) =>
+      `On average ${excess.toFixed(1)}\u00a0moves over the shortest`,
+  },
+  /** A connected smart cube, in any exercise. */
+  smart: {
+    name: "Smart cube",
+    connect: "Connect",
+    connected: "Connected",
+    away: "Reconnecting to the cube…",
+    solve: "Solve the cube first",
+    back: (moves: readonly string[]) => `To get back: ${moves.join(" ")}`,
+    lost: "Cube disconnected. Stop the clock by hand",
+    first: "Scramble the cube, and the first turn after that starts the clock",
+    inspects: "Scramble the cube, and the inspection starts by itself",
+    go: "The first turn starts the clock",
+    turning: "turning",
+    slip: (n: number, move: string) => `Extra turn before move ${n}, ${move}`,
+    off: (n: number, move: string) => `Move ${n} should be ${move}`,
   },
   s: {
     /** On the Practice page, under the metronome's own name. */
@@ -393,17 +417,34 @@ const en = {
     previous: "Previous scramble",
     next: "Next scramble",
     cancel: "Cancel",
-    /** The run's ticks follow the large figure: `62` `ticks at 3 TPS · 20.61`. */
-    result: (ticks: number, rate: string, time: string) =>
-      `${ticks === 1 ? "tick" : "ticks"} at ${rate} TPS · ${time}`,
-    /** Three steady runs at a rate: the next one, offered once. */
-    offer: (rate: string) => `try ${rate}`,
-    fromTimes: (rate: string) => `${rate} TPS, from your 3×3 times`,
-    atRate: (rate: string, median: number, best: number) =>
-      `${rate} TPS · median ${median} · best ${best}`,
+    /** The run's ticks follow the large figure: `62` `ticks in 20.61 s`. */
+    result: (ticks: number, time: string) =>
+      `${ticks === 1 ? "tick" : "ticks"} in ${enTime(time)}`,
+    /** A smart cube tells how often the hands stood still. */
+    stops: (stops: number, longest: string) =>
+      stops === 0
+        ? "No stops"
+        : stops === 1
+          ? `One stop, ${enTime(longest)}`
+          : `${stops} stops, the longest ${enTime(longest)}`,
+    /** Why another pace is lit in the row. */
+    faster: (within: number | null) =>
+      within === null
+        ? "Five in a row on the beat"
+        : `Five in a row within ${within} ticks`,
+    slower: (over: number | null, lost: number = DOWN) =>
+      over === null
+        ? `${lost} of the last ${OF} fell behind the beat`
+        : `${lost} of the last ${OF} over ${over} ticks`,
+    /** How it goes at the pace in use, each name before its figure. */
+    median: "Median",
+    best: "Best",
     /** Heard once a run ends; the large figure is not live. */
     heard: (ticks: number, rate: string, time: string) =>
       `${ticks} ${ticks === 1 ? "tick" : "ticks"} at ${rate} turns per second, ${time} seconds`,
+    /** Before the first run: what the numbers of the row are. */
+    pace: (rate: number) =>
+      `${rate} ${rate === 1 ? "turn" : "turns"} per second`,
     press: "Press Space",
     hold: "Hold Space, let go to start",
     letGo: "Let go",
@@ -433,11 +474,11 @@ const en = {
       ask: "X-cross or cross first?",
       xcross: "X-cross",
       plus: "Cross + 1",
-      keys: "X for the X-cross, C for cross + 1",
+      keys: "X for X-cross, C for cross + 1",
       right: (x: number, cross: number) =>
         `Right. The shortest X-cross takes ${enMoves(x)}, the cross ${enMoves(cross)}.`,
       wrong: (x: number, cross: number) =>
-        `Not this one. The shortest X-cross takes ${enMoves(x)}, the cross ${enMoves(cross)}.`,
+        `Wrong. The shortest X-cross takes ${enMoves(x)}, the cross ${enMoves(cross)}.`,
     },
     /** The level on its plate: a length says what it counts. */
     levelWord: (id: XLevel) =>
@@ -562,7 +603,7 @@ const en = {
     groupAll: "All cases",
     answers: "Answer from",
     mode: { near: "Look-alikes", all: "Full set" } as Record<string, string>,
-    board: "What to work on",
+    board: "Your times",
     more: "All cases",
     fewer: "Fewer cases",
     ...lookWords.en,
@@ -578,7 +619,7 @@ const en = {
     const shape: Record<SideKind, string> = {
       bar: "a bar",
       lights: "headlights",
-      inner: "a block by the shared corner",
+      inner: "a block by the near corner",
       outer: "a block at the far end",
       none: "three colours",
     };
@@ -600,21 +641,6 @@ const en = {
         return `The front's ${at[fact.front]} sticker and the right's ${at[fact.right]} one are one colour.`;
     }
   },
-  family: {
-    bar: "A bar on one side",
-    "lights-lights": "Headlights on both sides",
-    "lights-inner": "Headlights and a block by the corner",
-    "lights-outer": "Headlights and a block at the far end",
-    "lights-none": "Headlights and three colours",
-    "inner-inner": "Blocks by the corner on both sides",
-    "outer-outer": "Blocks at the far end on both sides",
-    "inner-outer":
-      "Blocks on both sides, one by the corner, one at the far end",
-    "inner-none": "A block by the corner, three colours on the other side",
-    "outer-none": "A block at the far end, three colours on the other side",
-    "none-none": "Three colours on both sides",
-  } as Record<string, string>,
-  cases: (labels: string) => `Cases: ${labels}.`,
 };
 
 export type TrainerWords = typeof en;
@@ -627,7 +653,7 @@ const ru: TrainerWords = {
   tabs: {
     cross: "Крест",
     xcross: "X-кросс",
-    pair: "Первая пара",
+    pair: "Следить за парой",
     f2l: "F2L",
     pll: "PLL",
     oll: "OLL",
@@ -635,11 +661,10 @@ const ru: TrainerWords = {
     more: "Ещё",
     slow: "Метроном",
   },
-  tabShort: { slow: "Темп" } as Partial<Record<TrainerId, string>>,
   names: {
     cross: "Планирование креста и сборка не глядя",
     xcross: "Планирование X-кросса",
-    pair: "Слежение за первой парой",
+    pair: "Следить за парой",
     f2l: "F2L: порядок пар, свободные слоты, кейхол и случаи",
     pll: "Узнавание PLL, тренировка на кубе и тайм-атака",
     oll: "Узнавание OLL и тренировка на кубе",
@@ -650,16 +675,16 @@ const ru: TrainerWords = {
   way: {
     label: "Как тренировать",
     recognise: "Назвать случай",
-    cube: "Из скрамбла",
+    cube: "По скрамблу",
     attack: "Тайм-атака",
     predict: "Предсказать PLL",
   },
   predict: {
-    ask: "Углы после него?",
+    ask: "Сделайте этот OLL в уме. Углы будут:",
     solved: "Собраны",
     lights: "Фары",
     none: "Без фар",
-    keys: "1 — собраны · 2 — фары · 3 — без фар",
+    keys: "1 — собраны, 2 — фары, 3 — без фар",
     said: { solved: "углы собраны", lights: "фары", none: "без фар" },
     right: (pll: string, what: string) => `Верно: ${pll}, ${what}.`,
     wrong: (pll: string, what: string) => `После него: ${pll}, ${what}.`,
@@ -676,8 +701,8 @@ const ru: TrainerWords = {
     cases: "Случаи",
     again: "Ещё раз",
     task: "Делайте алгоритмы случаев на своём кубе один за другим.",
-    holdKey: "Зажмите пробел и отпустите для старта",
-    holdTouch: "Удерживайте палец на экране и отпустите для старта",
+    holdKey: "Зажмите пробел и отпустите",
+    holdTouch: "Зажмите экран и отпустите",
     record: "Рекорд",
     best: (time: string) => `лучшее ${time}`,
     perCase: (time: string) => `${time} на случай`,
@@ -707,11 +732,11 @@ const ru: TrainerWords = {
       "two-adj": "2×2 EG-1",
       "two-diag": "2×2 EG-2",
       "two-anti": "2×2 Anti-CLL",
-      "four-parity": "4×4 паритет",
-      "four-l2c": "4×4 последние два центра",
-      "four-l2e": "4×4 последние два ребра",
-      "five-l2c": "5×5 последние два центра",
-      "five-l2e": "5×5 последние два ребра",
+      "four-parity": "Паритет 4×4",
+      "four-l2c": "Последние два центра 4×4",
+      "four-l2e": "Последние два ребра 4×4",
+      "five-l2c": "Последние два центра 5×5",
+      "five-l2e": "Последние два ребра 5×5",
     } as Record<string, string>,
     short: {
       f2l: "F2L FR",
@@ -721,10 +746,10 @@ const ru: TrainerWords = {
       "ls-right": "WV",
       "ls-front": "WV F' U F",
       cmll: "CMLL",
-      "oh-pll": "OH PLL Л",
-      "oh-pll-right": "OH PLL П",
-      "oh-oll": "OH OLL Л",
-      "oh-oll-right": "OH OLL П",
+      "oh-pll": "PLL левой",
+      "oh-pll-right": "PLL правой",
+      "oh-oll": "OLL левой",
+      "oh-oll-right": "OLL правой",
       "two-oll": "2×2 OLL",
       "two-pbl": "2×2 PBL",
       "two-cll": "2×2 CLL",
@@ -747,7 +772,7 @@ const ru: TrainerWords = {
       free: "Свободные слоты",
       keyhole: "Кейхол",
       first: "Порядок пар",
-      track: "Слежение за парой",
+      track: "Следить за парой",
     },
     slots: "Слоты",
     cards: "Карточки",
@@ -778,8 +803,8 @@ const ru: TrainerWords = {
           : `После ${best} у пары ${slot} простой случай`,
     front: "Спереди",
     back: "Сзади",
-    again: "Ещё раз",
-    good: "Получилось",
+    again: "Не вышло",
+    good: "Вышло",
     pictureBack: "Тот же куб сзади",
     seconds: (s: string) => `≈${s} с`,
     moves: ruMoves,
@@ -807,11 +832,13 @@ const ru: TrainerWords = {
       BR: "задний правый",
       BL: "задний левый",
     } as Record<string, string>,
-    picture: (open: string) => `Куб после креста, открыты: ${open}`,
-    keys: "1–4 выбрать слот · Пробел дальше",
+    picture: (open: string) => `Куб после креста, свободны: ${open}`,
+    keys: "1–4 — слот, пробел — дальше",
     say: (f: { count: number; best: number; lost: number }) => [
       `${Math.round((f.best / Math.max(1, f.count)) * 100)}% лучших`,
-      `средняя разница ≈ ${f.lost.toFixed(1)} с`,
+      ...(f.lost < 0.05
+        ? []
+        : [`медленнее лучшего примерно на ${f.lost.toFixed(1)} с`]),
     ],
   },
   modes: { practice: "Тренировка", guide: "Теория" },
@@ -841,6 +868,7 @@ const ru: TrainerWords = {
   stop: "Стоп",
   scramble: "Скрамбл",
   loading: "Готовим скрамбл…",
+  opening: "Открываем…",
   cube: (colour: string) =>
     `Куб после скрамбла, сторона креста (${colour}) внизу. Чтобы повернуть, потяните.`,
   cubeHidden: "Куб скрыт.",
@@ -866,16 +894,16 @@ const ru: TrainerWords = {
     BR: "задний правый",
   },
   pairOf: (a: string, b: string) => `пара ${a}–${b}`,
-  recent: (n: number) => `Последние ${n}`,
+  recent: (n: number) => (n === 1 ? "Последняя попытка" : `Последние ${n}`),
   before: "До этого",
-  solvedRate: (rate: number) => `собрано ${percent(rate)}`,
-  rightRate: (rate: number) => `верно ${percent(rate)}`,
+  solvedRate: (rate: number) => `собрано ${ruPercent(rate)}`,
+  rightRate: (rate: number) => `верно ${ruPercent(rate)}`,
   extra: (value: number) => `${signed(value)} хода сверх кратчайшего`,
   median: (ms: number) => `${seconds(ms)} с`,
   seconds,
   c: {
     mode: "Что планировать",
-    modes: { cross: "Крест, закрыв глаза", pair: "Крест + пара" },
+    modes: { cross: "Крест вслепую", pair: "Крест + пара" },
     levels: {
       five: "≤5",
       six: "6",
@@ -911,16 +939,30 @@ const ru: TrainerWords = {
       `${answer}. План\u00a0${seconds(plan)}\u00a0с, крест\u00a0${seconds(made)}\u00a0с${own === null ? "" : `, ${ruMoves(own)}`}.`,
     planMedian: (ms: number) => `план\u00a0${seconds(ms)}\u00a0с`,
     madeMedian: (ms: number) => `крест\u00a0${seconds(ms)}\u00a0с`,
-    length: "Ходы",
+    length: "Ваши ходы",
     lengthTip: "Ваш крест в ходах · 0–9",
     moves: ruMoves,
     fewer: "Меньше",
     more: "Больше",
     asMoves: "Ввести ходы",
-    sitting: (within: number, excess: number) =>
-      `Этот подход: ${percent(within)} в\u00a0пределах\u00a0+1 ·\u00a0${signed(excess)}\u00a0хода`,
-    week: (within: number, excess: number) =>
-      `7\u00a0дней: ${percent(within)} в\u00a0пределах\u00a0+1 ·\u00a0${signed(excess)}\u00a0хода`,
+    sitting: (excess: number) =>
+      `В среднем на ${excess.toFixed(1)}\u00a0хода длиннее кратчайшего`,
+  },
+  smart: {
+    name: "Смарт-куб",
+    connect: "Подключить",
+    connected: "Подключён",
+    away: "Восстанавливаем связь с кубом…",
+    solve: "Сначала соберите куб",
+    back: (moves: readonly string[]) => `Чтобы вернуться: ${moves.join(" ")}`,
+    lost: "Куб отключился. Остановите время вручную",
+    first: "Сделайте скрамбл, первый ход после него запустит время",
+    inspects: "Сделайте скрамбл, инспекция начнётся сама",
+    go: "Первый ход запустит время",
+    turning: "повороты",
+    slip: (n: number, move: string) =>
+      `Лишний поворот перед ${n}-м ходом, ${move}`,
+    off: (n: number, move: string) => `${n}-м ходом должен быть ${move}`,
   },
   s: {
     atTempo: "Повороты в такт",
@@ -930,16 +972,30 @@ const ru: TrainerWords = {
     unit: "TPS",
     inspection: "Инспекция",
     previous: "Предыдущий скрамбл",
-    next: "Другой скрамбл",
+    next: "Следующий скрамбл",
     cancel: "Отмена",
-    result: (ticks: number, rate: string, time: string) =>
-      `${ruPlural(ticks, "щелчок", "щелчка", "щелчков")} на ${rate} TPS · ${time}`,
-    offer: (rate: string) => `дальше ${rate}`,
-    fromTimes: (rate: string) => `${rate} TPS по вашим сборкам 3×3`,
-    atRate: (rate: string, median: number, best: number) =>
-      `${rate} TPS · медиана ${median} · лучшее ${best}`,
+    result: (ticks: number, time: string) =>
+      `${ruPlural(ticks, "щелчок", "щелчка", "щелчков")} за ${ruTime(time)}`,
+    stops: (stops: number, longest: string) =>
+      stops === 0
+        ? "Без остановок"
+        : stops === 1
+          ? `Одна остановка, ${ruTime(longest)}`
+          : `${stops} ${ruPlural(stops, "остановка", "остановки", "остановок")}, самая долгая ${ruTime(longest)}`,
+    faster: (within: number | null) =>
+      within === null
+        ? "Пять сборок подряд в такт"
+        : `Пять подряд не дольше ${within} ${ruPlural(within, "щелчка", "щелчков", "щелчков")}`,
+    slower: (over, lost = DOWN) =>
+      over === null
+        ? `${lost} из последних ${OF} отстали от такта`
+        : `В ${lost} из последних ${OF} больше ${over} ${ruPlural(over, "щелчка", "щелчков", "щелчков")}`,
+    median: "Медиана",
+    best: "Лучшее",
     heard: (ticks: number, rate: string, time: string) =>
       `${ticks} ${ruPlural(ticks, "щелчок", "щелчка", "щелчков")} на ${rate} ${ruTurns(rate)} в секунду, ${time} с`,
+    pace: (rate: number) =>
+      `${rate} ${Number.isInteger(rate) ? ruPlural(rate, "поворот", "поворота", "поворотов") : "поворота"} в секунду`,
     press: "Нажмите пробел",
     hold: "Зажмите пробел и отпустите",
     letGo: "Отпустите",
@@ -947,7 +1003,7 @@ const ru: TrainerWords = {
   x: {
     level: "Уровень",
     levels: {
-      free: "Пара даром",
+      free: "Готовая пара",
       plus1: "+1",
       five: "≤5",
       six: "6",
@@ -956,7 +1012,7 @@ const ru: TrainerWords = {
       worth: "Стоит ли?",
     },
     levelNames: {
-      free: "Пара даром: лучший X-кросс не длиннее креста",
+      free: "Готовая пара: лучший X-кросс не длиннее креста",
       plus1: "Лучший X-кросс на один ход длиннее креста",
       five: "Лучший X-кросс — не больше пяти ходов",
       six: "Лучший X-кросс — шесть ходов",
@@ -973,11 +1029,11 @@ const ru: TrainerWords = {
       right: (x: number, cross: number) =>
         `Верно. Кратчайший X-кросс — ${ruMoves(x)}, крест — ${ruMoves(cross)}.`,
       wrong: (x: number, cross: number) =>
-        `Не в этот раз. Кратчайший X-кросс — ${ruMoves(x)}, крест — ${ruMoves(cross)}.`,
+        `Неверно. Кратчайший X-кросс — ${ruMoves(x)}, крест — ${ruMoves(cross)}.`,
     },
     levelWord: (id: XLevel) =>
       ({
-        free: "Пара даром",
+        free: "Готовая пара",
         plus1: "Крест + 1",
         five: "≤5 ходов",
         six: "6 ходов",
@@ -1000,8 +1056,8 @@ const ru: TrainerWords = {
     enter: "Ввести решение",
     field: "Ваш крест с парой, ходами",
     check: "Проверить",
-    worked: "Получилось",
-    missed: "Не получилось",
+    worked: "Вышло",
+    missed: "Не вышло",
     how: "Соберите на своём кубе и отметьте результат.",
     notMoves: "Это не запись ходов.",
     empty: "Сначала введите ходы.",
@@ -1068,7 +1124,7 @@ const ru: TrainerWords = {
     },
     check: "Проверить",
     pick: "Сначала выберите место.",
-    look: "Взгляд",
+    look: "Время показа",
     show: (s: number) => `Показать куб на ${s} с`,
     lookTime: (s: number) => `${s} с`,
     verdict: {
@@ -1084,8 +1140,8 @@ const ru: TrainerWords = {
     bestWrong: (pair: string, n: number, yours: number) =>
       `Быстрее всего — ${pair}: ${ruMoves(n)}. Ваша — ${yours}.`,
     pairRow: (slot: string) => `Пара ${slot}`,
-    placedRate: (rate: number) => `место верно ${percent(rate)}`,
-    fullRate: (rate: number) => `с ориентацией ${percent(rate)}`,
+    placedRate: (rate: number) => `место верно ${ruPercent(rate)}`,
+    fullRate: (rate: number) => `с ориентацией ${ruPercent(rate)}`,
   },
   look: {
     view: "Случай последнего слоя, вид сверху от переднего правого угла: верх, передний ряд и правый ряд.",
@@ -1100,7 +1156,7 @@ const ru: TrainerWords = {
     groupAll: "Все случаи",
     answers: "Варианты ответа",
     mode: { near: "Похожие", all: "Весь набор" },
-    board: "Над чем работать",
+    board: "Ваше время",
     more: "Все случаи",
     fewer: "Меньше случаев",
     ...lookWords.ru,
@@ -1116,7 +1172,7 @@ const ru: TrainerWords = {
     const shape: Record<SideKind, string> = {
       bar: "полоска",
       lights: "фары",
-      inner: "блок у общего угла",
+      inner: "блок у ближнего угла",
       outer: "блок у дальнего края",
       none: "три цвета",
     };
@@ -1139,20 +1195,6 @@ const ru: TrainerWords = {
         return `Спереди ${front[fact.front]} и справа ${right[fact.right]} наклейки одного цвета.`;
     }
   },
-  family: {
-    bar: "Полоска на одной стороне",
-    "lights-lights": "Фары на обеих сторонах",
-    "lights-inner": "Фары и блок у общего угла",
-    "lights-outer": "Фары и блок у дальнего края",
-    "lights-none": "Фары и три цвета",
-    "inner-inner": "Блоки у общего угла на обеих сторонах",
-    "outer-outer": "Блоки у дальних краёв на обеих сторонах",
-    "inner-outer": "Блоки на обеих сторонах: один у угла, другой у края",
-    "inner-none": "Блок у общего угла, на другой стороне три цвета",
-    "outer-none": "Блок у дальнего края, на другой стороне три цвета",
-    "none-none": "Три цвета на обеих сторонах",
-  },
-  cases: (labels: string) => `Случаи: ${labels}.`,
 };
 
 export const trainerWords: Record<Language, TrainerWords> = { en, ru };

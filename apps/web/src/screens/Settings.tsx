@@ -11,7 +11,6 @@ import {
   type KeyboardEvent,
   type ReactNode,
   type Ref,
-  Suspense,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -77,6 +76,7 @@ import {
 } from "../keys/keymap";
 import { isMacPlatform, keyLabel } from "../keys/label";
 import { canKeepAwake, inPhoneApp } from "../phone-app";
+import { later } from "../ready-lazy";
 import { drillName } from "../scramble/training-client";
 import { slotKey } from "../session-stats";
 import {
@@ -102,6 +102,7 @@ import {
   stepSize,
   VIEW_PARTS,
 } from "../view-size";
+import { Waits } from "../waits";
 import { Back } from "./Back";
 import { type DataControl, useDataFiles } from "./data-files";
 import { ImportPreviewPanel, UndoImport } from "./Import";
@@ -348,7 +349,7 @@ function ShortcutSettings({
         {notice}
       </p>
       {guideOpen && !keys && (
-        <Suspense fallback={null}>
+        <Waits>
           <Welcome
             words={words}
             practice={
@@ -358,7 +359,7 @@ function ShortcutSettings({
             closeLabel={words.gestures.welcome.done}
             onClose={closeGestures}
           />
-        </Suspense>
+        </Waits>
       )}
       {guideOpen && keys && (
         // biome-ignore lint/a11y/noStaticElementInteractions: Escape closes the open dialog.
@@ -369,7 +370,7 @@ function ShortcutSettings({
             closeGestures();
           }}
         >
-          <Suspense fallback={null}>
+          <Waits>
             <GestureHelp
               bindings={ACTIONS.map((spec) => ({
                 action: { ...spec, run: () => {} },
@@ -380,7 +381,7 @@ function ShortcutSettings({
               closeLabel={t.title}
               onClose={closeGestures}
             />
-          </Suspense>
+          </Waits>
         </div>
       )}
       <div id="keymap-list" data-part="keymap-list">
@@ -423,16 +424,7 @@ function ShortcutSettings({
                 part="bindings"
               >
                 {specs.map((spec) => (
-                  <Fragment key={spec.id}>
-                    {bindingRow(spec)}
-                    {/* The same without the keyboard: the icon's other button. */}
-                    {spec.id === "practice.run" && (
-                      <li data-setting="practice-held">
-                        <span>{words.gestures.practiceClick[0]}</span>
-                        <span>{words.gestures.practiceClick[1]}</span>
-                      </li>
-                    )}
-                  </Fragment>
+                  <Fragment key={spec.id}>{bindingRow(spec)}</Fragment>
                 ))}
               </Group>
             );

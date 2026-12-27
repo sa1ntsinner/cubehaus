@@ -11,7 +11,7 @@ const SCREENS = [
     "#/trainers/pair/practice",
     "Check, then go on",
   ],
-  ["F2L cases", "train-learn", "#/trainers/f2l/practice/cases", "got it"],
+  ["F2L cases", "train-learn", "#/trainers/f2l/practice/cases", "it worked"],
   [
     "the order of pairs",
     "train-learn",

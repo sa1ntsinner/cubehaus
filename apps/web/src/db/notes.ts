@@ -5,7 +5,7 @@ import type { JournalStorage } from "./pending";
  * as the edit, before any database work, and gone once it is written: words typed into a
  * history that then fails are written when it opens again.
  */
-export type Note = { id: string; text: string | null };
+export type Note = { id: string; text: string | null; repeat?: boolean };
 
 export interface NoteJournal {
   add(note: Note): void;
@@ -19,6 +19,15 @@ function parse(raw: string | null, id: string): Note | undefined {
   if (raw === null) return undefined;
   try {
     const value: unknown = JSON.parse(raw);
+    if (
+      value &&
+      typeof value === "object" &&
+      "repeat" in value &&
+      value.repeat === true &&
+      "text" in value &&
+      (value.text === null || typeof value.text === "string")
+    )
+      return { id, text: value.text, repeat: true };
     return value === null || typeof value === "string"
       ? { id, text: value }
       : undefined;
@@ -46,7 +55,12 @@ export function createNoteJournal(
     add(note) {
       local.set(note.id, note);
       try {
-        storage.setItem(prefix + note.id, JSON.stringify(note.text));
+        storage.setItem(
+          prefix + note.id,
+          JSON.stringify(
+            note.repeat ? { repeat: true, text: note.text } : note.text,
+          ),
+        );
         local.delete(note.id);
       } catch {
         /* Kept in the tab. */

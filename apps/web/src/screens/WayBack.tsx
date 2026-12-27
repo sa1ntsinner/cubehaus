@@ -1,6 +1,7 @@
 import {
   createContext,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
   type PointerEvent as ReactPointerEvent,
   useContext,
   useLayoutEffect,
@@ -36,10 +37,13 @@ const STRAY_PX = 10;
  */
 export function WayBack({
   children,
+  count,
   ...rest
 }: {
   /** The step's name where this screen knows it better than the step does. */
   children?: string | undefined;
+  /** Drawn after the name, and read instead of it. */
+  count?: { shown: ReactNode; read: string } | null;
 } & Record<`data-${string}`, string | boolean | undefined>) {
   const { trail, nameOf } = useContext(TrailContext);
   // Opened by its address, a screen has no timer under it; it still leads there.
@@ -195,6 +199,9 @@ export function WayBack({
     <>
       <Back
         {...rest}
+        {...(count && !children
+          ? { "aria-label": count.read, count: count.shown }
+          : {})}
         ref={place}
         href={below.route}
         data-back=""

@@ -38,7 +38,11 @@ export function viewWords(language: Language) {
     bests: ru ? "Рекорды" : "Bests",
     achievements: ru ? "Достижения" : "Achievements",
     days: ru ? "Дни" : "Days",
-    calendar: ru ? "Дни со сборками за год" : "Days with solves, the last year",
+    /** The picture of the year in words: how many of its days had solves. */
+    calendar: (days: number) =>
+      ru
+        ? `Дни со сборками за год: ${days}`
+        : `Days with solves, the last year: ${days}`,
     single: ru ? "сингл" : "single",
     today: ru ? "Сегодня уже есть сборка" : "Solved today",
     pending: ru ? "Сегодня сборки ещё не было" : "No solve yet today",
@@ -95,6 +99,8 @@ export type ProfileModel = {
     height: number;
     cells: { x: number; y: number; level: number; day: string }[];
     months: { x: number; name: string }[];
+    /** How many of the days drawn had solves. */
+    active: number;
   } | null;
 };
 
@@ -234,6 +240,7 @@ export function profileModel(
       height: CAL_TOP + 7 * CAL_PITCH - (CAL_PITCH - CAL_CELL),
       cells,
       months,
+      active: cells.filter(({ level }) => level > 0).length,
     };
   }
 

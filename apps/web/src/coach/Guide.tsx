@@ -14,6 +14,7 @@ import type { CrossCount } from "../advice/Moveless";
 import { Cells, type CoachContext, wordsOf } from "../advice/SolveAdvice";
 import { useAlgCells } from "../alg-cells";
 import type { AppState } from "../app-state";
+import { latinLetter, typeLatin } from "../keys/latin";
 import { notRead } from "../own-recon";
 import { CellChevron } from "../screens/CellChevron";
 import { coarse } from "../screens/window-shell";
@@ -360,6 +361,7 @@ export function Guide({
       run?.();
     };
     if (press.target instanceof HTMLInputElement) {
+      typeLatin(press as KeyboardEvent<HTMLInputElement>);
       if (press.key === "Enter") act(press.repeat ? undefined : keepTyped);
       else if (press.key === "Escape" && typed !== "") act(() => setTyped(""));
       else if (press.key === "Backspace" && typed === "")
@@ -401,11 +403,12 @@ export function Guide({
     else if (press.key === "ArrowLeft") act(() => choose(group - 1));
     else if (press.key === "ArrowRight") act(() => choose(group + 1));
     else if (press.key === "Backspace") act(press.repeat ? undefined : back);
-    else if (MOVE_KEY.test(press.key) && field.current) {
+    else if (MOVE_KEY.test(latinLetter(press) ?? "") && field.current) {
       // The letter goes where the keys now are.
       press.stopPropagation();
       flushSync(() => askCount(false));
       field.current.focus();
+      typeLatin(press as KeyboardEvent<HTMLInputElement>);
     } else if (press.key.length === 1 && press.key !== " ")
       press.stopPropagation();
   };
@@ -427,7 +430,7 @@ export function Guide({
   }, [litKey]);
 
   const list = useRef<HTMLUListElement>(null);
-  const cells = useAlgCells(list, {
+  const { style: cells } = useAlgCells(list, {
     signs: Math.max(
       2,
       ...ways.flatMap((way) => wordsOf(way.moves)).map((move) => move.length),

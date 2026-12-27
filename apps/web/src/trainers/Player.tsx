@@ -132,7 +132,7 @@ export function Player({
               setMade(Math.max(0, at - 1));
             }}
           >
-            <svg viewBox="0 0 20 20" aria-hidden="true">
+            <svg width="20" viewBox="0 0 20 20" aria-hidden="true">
               <path d="M12.5 4.5 7 10l5.5 5.5" />
             </svg>
           </button>
@@ -149,7 +149,7 @@ export function Player({
               }
             }}
           >
-            <svg viewBox="0 0 20 20" aria-hidden="true" data-fill>
+            <svg width="20" viewBox="0 0 20 20" aria-hidden="true" data-fill>
               {playing ? (
                 <path d="M6 4.5h2.6v11H6zM11.4 4.5H14v11h-2.6z" />
               ) : ended ? (
@@ -170,7 +170,7 @@ export function Player({
               setMade(Math.min(total, at + 1));
             }}
           >
-            <svg viewBox="0 0 20 20" aria-hidden="true">
+            <svg width="20" viewBox="0 0 20 20" aria-hidden="true">
               <path d="M7.5 4.5 13 10l-5.5 5.5" />
             </svg>
           </button>

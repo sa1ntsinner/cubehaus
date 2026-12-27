@@ -102,6 +102,27 @@ const screens: Screen[] = [
       ).toBeVisible();
     },
   },
+  {
+    name: "the scramble choice",
+    open: async (page, lang) => {
+      await page.goto(at("session", lang, "#/drills"));
+      await expect(page.locator('dialog[data-part="training"]')).toBeVisible();
+    },
+  },
+  {
+    name: "the drill's results",
+    open: async (page, lang) => {
+      await page.goto(
+        at("train-mastery", lang, "#/trainers/pll/practice/cube", "&phone"),
+      );
+      await expect(
+        page.locator('[data-part="train-picture"] svg').first(),
+      ).toBeVisible();
+      await page.locator('[data-action="tr-setup"]').click();
+      await page.locator('[data-action="train-results"]').click();
+      await expect(page.locator('[data-part="results-table"]')).toBeVisible();
+    },
+  },
 ];
 
 /**

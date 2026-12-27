@@ -5,6 +5,7 @@
  */
 main:is(
   [data-part="practice"],
+  [data-part="sets"],
   [data-part="run"],
   [data-part="everything"],
   [data-part="train"][data-mode="learn"]
@@ -23,7 +24,8 @@ main:is(
     text-decoration: none;
     -webkit-touch-callout: none;
   }
-  a:not([data-look]):focus-visible {
+  /* A tab's ring is inside it (design/tabs.css): its row would cut one drawn round it. */
+  a:not([data-look], [role="tab"]):focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 4px;
     border-radius: 8px;
@@ -32,6 +34,7 @@ main:is(
 
 :where(
     [data-part="practice"],
+    [data-part="sets"],
     [data-part="run"],
     [data-part="everything"],
     [data-part="train"]
@@ -42,8 +45,8 @@ main:is(
   list-style: none;
 }
 
-/* ---- the frame of the first screen and of the short set: one screen, no scrolling ---- */
-main:is([data-part="practice"], [data-part="run"]) {
+/* ---- the frame of the short set: one screen, no scrolling ---- */
+main[data-part="run"] {
   display: flex;
   flex-direction: column;
   height: 100dvh;
@@ -77,18 +80,7 @@ main:is([data-part="practice"], [data-part="run"]) {
   width: 24px;
   height: 24px;
 }
-main[data-part="practice"] > h1 {
-  flex: none;
-  margin: 0;
-}
-main[data-part="practice"] > h1:not([data-shown]) {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-:is([data-part="practice-room"], [data-part="run-room"]) {
+[data-part="run-room"] {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -120,7 +112,7 @@ main[data-part="train"][data-mode="learn"]
   font-size: calc(17px * var(--tt));
 }
 @media (min-width: 700px) {
-  main:is([data-part="practice"], [data-part="run"]) {
+  main[data-part="run"] {
     padding-bottom: calc(var(--s7) + env(safe-area-inset-bottom));
     > [data-part="part-foot"] {
       align-self: center;
@@ -131,21 +123,80 @@ main[data-part="train"][data-mode="learn"]
 
 @media (max-width: 359px) {
   /* Two plates of words on the narrowest phone: each as wide as its own asks. */
-  main[data-part="practice"] > [data-part="part-foot"]:has(> :nth-child(2)) {
+  main:is([data-part="train"], [data-part="practice"])
+    [data-part="part-foot"]:has(> :nth-child(2)) {
     gap: var(--s2);
     > [data-look="plate"] {
       flex: 1 1 auto;
       padding-inline: var(--s2);
-      font-size: 15px;
+      font-size: 14px;
     }
   }
 }
 
+/* ---- the first screen: its title, its four sections, and the one in view ---- */
+main[data-part="practice"] {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding-bottom: 0;
+  > h1 {
+    margin-block: var(--s3) var(--s4);
+  }
+  > [data-part="practice-sections"] {
+    flex: none;
+    align-self: flex-start;
+    max-width: 100%;
+    margin-bottom: var(--s5);
+  }
+}
+[data-part="practice-room"] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  /* With no plate at the foot the last thing keeps clear of the home line. */
+  &:not(:has(> [data-part="part-foot"])) {
+    padding-bottom: calc(var(--s6) + env(safe-area-inset-bottom));
+  }
+}
+[data-part="practice-exercises"],
+[data-part="practice-puzzles"] {
+  display: grid;
+  gap: var(--s6);
+  > section {
+    display: grid;
+    align-content: start;
+    gap: var(--s3);
+  }
+}
+[data-part="practice-exercises"] {
+  max-width: 760px;
+  /* All of them are one screen of a phone. */
+  @media (max-width: 699px) {
+    gap: var(--s5);
+  }
+}
+[data-part="sets"] > h1 {
+  margin-block: var(--s3) var(--s4);
+}
+[data-part="puzzle-sets"],
+[data-part="solve-parts"] {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+[data-part="learning"] {
+  display: grid;
+  gap: var(--s6);
+  min-width: 0;
+}
+
 /* ---- the parts as they stand on one another ---- */
 main[data-part="practice"] [data-part="tower"] {
-  /* The four of them and the way back and the button are one screen of any phone. */
-  --w: min(206px, 56vw, (var(--room) - 160px) * 0.3);
-  margin-block: auto;
+  /* The four of them and the two plates at the foot are one screen of a phone. */
+  --w: clamp(80px, (var(--room) - 285px) * 0.3, min(206px, 56vw));
+  justify-self: center;
   > li > a {
     display: grid;
     grid-template-columns: var(--w) auto;
@@ -165,8 +216,10 @@ main[data-part="practice"] [data-part="tower"] {
   > li:not([data-now]) [data-part="part-block"][data-filled="none"] {
     opacity: var(--pz-waits);
   }
+  /* Marked where none is lit, not looked for with `:has`: that had a line put into any
+     list, the timer's too, restyle the whole page once these styles were there. */
   [data-now] span,
-  &:not(:has([data-now])) span {
+  &[data-none-lit] span {
     color: var(--ink);
   }
 }
@@ -180,164 +233,8 @@ main[data-part="practice"] [data-part="tower"] {
   width: 100%;
   height: auto;
 }
-/* All of it known: the cube is whole, and under it what the person practises. */
-[data-part="practice-room"]:has(> [data-part="practice-recent"])
-  > [data-part="tower"] {
-  --w: min(200px, 52vw, (var(--room) - 330px) * 0.32);
-}
-@media (min-width: 700px) {
-  [data-part="tower"] {
-    --w: min(300px, (var(--room) - 220px) * 0.3);
-    align-self: center;
-    > li > a {
-      column-gap: 48px;
-    }
-    span {
-      font-size: calc(36px * var(--tt));
-    }
-  }
-}
-
-/* ---- a wide screen: the layers, and beside them what the chosen one holds ---- */
-main[data-part="practice"][data-wide] {
-  --col: clamp(560px, 43.6vw, 820px);
-  max-width: min(1560px, 94vw);
-  [data-part="practice-room"] {
-    display: grid;
-    grid-template-columns: minmax(380px, 5fr) minmax(0, 7fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-    column-gap: clamp(var(--s7), 5vw, 96px);
-    overflow: hidden;
-  }
-  [data-part="tower"] {
-    --w: min(330px, 24vw, (var(--room) - 244px) * 0.308);
-    grid-row: 1 / -1;
-    align-self: center;
-    justify-self: center;
-    margin-block: 0;
-    > li > a {
-      column-gap: 40px;
-    }
-    span {
-      font-size: calc(34px * var(--tt));
-    }
-  }
-  > [data-part="part-foot"] {
-    /* Under the layers it speaks of, not under the page's middle. */
-    align-self: stretch;
-    display: grid;
-    grid-template-columns: minmax(380px, 5fr) minmax(0, 7fr);
-    column-gap: clamp(var(--s7), 5vw, 96px);
-    width: 100%;
-    > [data-look="plate"] {
-      justify-self: center;
-      width: min(100%, 380px);
-    }
-    /* Two of them share the one's width. */
-    &:has(> :nth-child(2)) > [data-look="plate"] {
-      --half: calc((min(100%, 380px) - var(--s3)) / 2);
-      grid-area: 1 / 1;
-      box-sizing: border-box;
-      width: var(--half);
-      margin-inline: 0 calc(var(--half) + var(--s3));
-      + [data-look="plate"] {
-        margin-inline: calc(var(--half) + var(--s3)) 0;
-      }
-    }
-  }
-}
-/* What a person past the path practises stands under it, whatever part is chosen. */
-main[data-part="practice"][data-wide] [data-part="practice-recent"] {
-  grid-area: 2 / 2;
-  max-width: var(--col);
-  padding: var(--s4) 0 0 12px;
-}
-[data-part="part-beside"] {
-  grid-column: 2;
-  align-self: stretch;
-  min-height: 0;
-  padding: var(--s3) var(--page-pad) var(--s6) 12px;
-  overflow: hidden auto;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
-  mask-image: linear-gradient(
-    to bottom,
-    transparent,
-    #000 var(--s3) calc(100% - var(--s6)),
-    transparent
-  );
-  main[data-part] & h2 {
-    font-size: calc(28px * var(--tt));
-    letter-spacing: -0.02em;
-    [data-part="learn-glyph"] {
-      width: 22px;
-      height: 22px;
-    }
-  }
-  h3 {
-    margin: 0;
-    font-size: calc(17px * var(--tt));
-    font-weight: 600;
-    line-height: 1.2;
-  }
-  > [data-part="train-group"],
-  > [data-part="steps"] {
-    margin-top: var(--s5);
-  }
-  > [data-part="train-group"][data-speed] {
-    margin-top: var(--s6);
-  }
-  [data-part="train-group"] > :is(ul, ol) {
-    margin-top: var(--s3);
-  }
-  [data-part="train-case-list"] {
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    max-width: var(--col);
-    gap: var(--s4) 24px;
-  }
-  /* The steps are pictures to look into: as large as the room lets them. */
-  [data-part="steps"] {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    max-width: var(--col);
-    svg {
-      /* On a low window still to be read: the panel scrolls then, as F2L's does. */
-      width: max(56px, min(100%, (var(--room) - 606px) / 2.4));
-    }
-  }
-  /* With the person's own exercises under it there is less room: the steps are one row,
-     and what makes the cross faster is seen under them, not its heading alone. */
-  [data-part="practice-room"]:has(> [data-part="practice-recent"])
-    &
-    [data-part="steps"] {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: var(--s3);
-    svg {
-      width: 100%;
-    }
-  }
-  [data-part="faster"] {
-    max-width: var(--col);
-  }
-}
-[data-part="part-beside"] [data-part="tile-name"] {
-  display: block;
-  padding-block: 6px 0;
-  text-align: center;
-  font-size: calc(14px * var(--tt));
-  font-weight: 500;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-  color: var(--dim);
-}
-
-/* ---- the first screen of a fast solver ---- */
-[data-for="expert"] > [data-part="practice-room"] {
-  justify-content: space-between;
-  gap: var(--s4);
-  padding-block: var(--s2);
-}
-main:is([data-part="practice"], [data-part="everything"]) h2 {
+main:is([data-part="practice"], [data-part="sets"], [data-part="everything"])
+  h2 {
   margin: 0;
   font-size: calc(17px * var(--tt));
   font-weight: 600;
@@ -360,13 +257,6 @@ main:is([data-part="practice"], [data-part="everything"]) h2 {
     height: 18px;
     color: var(--gutter);
   }
-}
-main[data-part="practice"] h2[data-heard] {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
 }
 ul[data-row] {
   display: grid;
@@ -396,6 +286,16 @@ ul[data-row] {
     width: 52px;
     height: 52px;
   }
+  /* An exercise is told by a few stickers: it is drawn as large as its cell, on the edge
+     its heading stands on. */
+  [data-part="exercise-tiles"] & {
+    height: auto;
+    > svg {
+      width: min(100%, 84px);
+      height: auto;
+      aspect-ratio: 1;
+    }
+  }
   > [data-part="part-block"] {
     width: 56px;
     height: auto;
@@ -416,165 +316,33 @@ ul[data-row] {
     max-width: 100%;
   }
 }
-/* No door, but as tall as the headings beside it that are. */
-[data-part="practice-worst"] > h2 {
-  display: flex;
-  align-items: center;
-  min-height: 32px;
-}
-[data-part="practice-worst"] {
-  display: grid;
-  gap: var(--s2);
-  > ul {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--s3);
-  }
-  li > a {
-    display: grid;
-    gap: var(--s2);
-  }
-  li svg {
-    display: block;
-    width: 100%;
-    height: auto;
-  }
-  li > a > span:last-child {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 0 var(--s2);
-    font-variant-numeric: tabular-nums;
-    color: var(--dim);
-  }
-  b {
-    font-weight: 600;
-    color: var(--ink);
-  }
-}
-[data-part="practice-hand"] {
-  display: grid;
-  /* Beside taller pictures its own begin on their line, right under its heading. */
-  align-content: start;
-  gap: var(--s2);
-  > [data-part="train-case-list"] {
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: var(--s2) var(--s3);
-  }
-  svg {
-    display: block;
-    width: 100%;
-    height: auto;
-  }
-}
-@media (max-height: 740px) and (max-width: 699px) {
-  /* A short phone keeps one line of the set in hand. */
-  [data-part="practice-hand"]
-    > [data-part="train-case-list"]
-    > li:nth-child(n + 7) {
-    display: none;
-  }
-}
-@media (max-height: 640px) and (max-width: 699px) {
-  main[data-part="practice"] {
-    [data-part="cell-picture"] {
-      height: 40px;
-      > svg,
-      [data-part="set-picture"] svg {
-        width: 40px;
-        height: 40px;
-      }
-      > [data-part="part-block"] {
-        width: 44px;
-        height: auto;
-      }
-    }
-    [data-part="cell-word"] {
-      font-size: 12px;
-    }
-    [data-part="practice-room"] {
-      gap: var(--s3);
-    }
-    :is(h2 > a, [data-part="practice-worst"] > h2) {
-      min-height: 28px;
-    }
-    [data-part="practice-worst"] li svg {
-      height: 60px;
-    }
-    [data-part="practice-worst"] li > a > span:last-child {
-      font-size: 14px;
-    }
+@media (min-width: 700px) {
+  main[data-part="practice"] [data-part="tower"] {
+    --w: clamp(80px, (var(--room) - 355px) * 0.3, 206px);
   }
 }
 @media (min-width: 900px) {
-  /* The parts and the exercises used last stand over and under the work itself: the worst
-     cases on the left, the set in hand on the right. */
-  [data-for="expert"] > [data-part="practice-room"] {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-content: safe center;
-    gap: clamp(var(--s5), 5dvh, var(--s7)) var(--s8);
-    width: 100%;
-    max-width: clamp(1040px, 72vw, 1400px);
-    align-self: center;
-    box-sizing: border-box;
-    margin-inline: 0;
-    padding-inline: var(--s3);
-    > :is([data-part="practice-parts"], [data-part="practice-recent"]) {
-      grid-column: 1 / -1;
-    }
-    > :is([data-part="practice-worst"], [data-part="practice-hand"]):not(
-        :has(~ [data-part="practice-hand"]),
-        [data-part="practice-worst"] ~ *
-      ) {
-      grid-column: 1 / -1;
-      width: min(100%, 560px);
-      justify-self: center;
-    }
-  }
   main[data-part="practice"] {
-    [data-part="cell-picture"] {
+    [data-part="tower"] {
+      --w: clamp(150px, (var(--room) - 410px) * 0.3, 260px);
+      justify-self: start;
+    }
+    /* From the page's edge, as its title and its tabs. */
+    [data-part="practice-parts"] {
+      grid-template-columns: repeat(4, 96px);
+      column-gap: var(--s7);
+    }
+    [data-part="practice-parts"] [data-part="cell-picture"] {
       height: 84px;
-      > svg,
-      [data-part="set-picture"] svg {
-        width: 80px;
-        height: 80px;
-      }
       > [data-part="part-block"] {
         width: 96px;
-        height: auto;
         max-height: 100px;
       }
-    }
-    [data-part="cell-word"] {
-      font-size: calc(15px * var(--tt));
-    }
-  }
-}
-/* A low window of a laptop: the same four things, smaller, on one screen. */
-@media (min-width: 900px) and (max-height: 780px) {
-  [data-for="expert"] > [data-part="practice-room"] {
-    row-gap: var(--s4);
-    [data-part="practice-worst"] > ul {
-      max-width: calc(3 * (100dvh - 540px) + 2 * var(--s3));
-    }
-  }
-  main[data-part="practice"] [data-part="cell-picture"] {
-    height: 60px;
-    > svg,
-    [data-part="set-picture"] svg {
-      width: 58px;
-      height: 58px;
-    }
-    > [data-part="part-block"] {
-      width: 72px;
-      max-height: 72px;
     }
   }
 }
 @media (hover: hover) {
-  main:is([data-part="practice"], [data-part="everything"])
+  main:is([data-part="practice"], [data-part="sets"], [data-part="everything"])
     li
     > a:hover
     :is([data-part="cell-word"], b) {
@@ -641,15 +409,30 @@ ul[data-row] {
     text-wrap: balance;
   }
 }
+@media (max-width: 359px) {
+  /* Four in a row leave a word like "Свободные" no room on one line. */
+  ul[data-part="exercise-tiles"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 @media (min-width: 700px) {
   [data-part="plates"] {
     grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
   }
-  [data-part="everything-list"] ul[data-row] {
+  :is([data-part="everything-list"], [data-part="practice-puzzles"])
+    ul[data-row],
+  ul[data-part="exercise-tiles"] {
     grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
     column-gap: var(--s3);
   }
-  [data-part="everything"] [data-part="cell-picture"] {
+  ul[data-part="exercise-tiles"] {
+    grid-template-columns: repeat(auto-fill, 88px);
+    [data-part="cell-picture"] > svg {
+      width: 88px;
+    }
+  }
+  :is([data-part="everything"], [data-part="practice-puzzles"])
+    [data-part="cell-picture"] {
     height: 60px;
     > svg,
     [data-part="set-picture"] svg {
@@ -663,6 +446,75 @@ ul[data-row] {
   [data-part="everything-list"] > section {
     grid-template-columns: 132px minmax(0, 1fr);
     column-gap: var(--s5);
+  }
+}
+
+/* ---- the ways a set is drilled ---- */
+main[data-part="review"] {
+  --ts: var(--type, 1);
+  > [data-part="part-way"] {
+    justify-content: space-between;
+  }
+  > h1 {
+    margin-block: var(--s3) var(--s5);
+  }
+}
+[data-part="drills"] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s6) var(--s5);
+  max-width: 420px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  a {
+    display: grid;
+    justify-items: center;
+    gap: var(--s3);
+    color: inherit;
+    font-size: calc(17px * min(var(--ts), 1.2));
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    text-decoration: none;
+    -webkit-touch-callout: none;
+  }
+  a:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 6px;
+    border-radius: 10px;
+  }
+}
+[data-part="drill-picture"] {
+  display: grid;
+  place-items: center;
+  width: min(100%, 132px);
+  aspect-ratio: 1;
+  > svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  &[data-drill="attack"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10%;
+  }
+}
+@media (min-width: 700px) {
+  [data-part="drills"] {
+    grid-template-columns: repeat(4, minmax(0, 180px));
+    max-width: none;
+  }
+  [data-part="drill-picture"] {
+    width: min(100%, 160px);
+  }
+}
+@media (max-height: 500px) and (min-width: 600px) {
+  [data-part="drills"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  [data-part="drill-picture"] {
+    width: min(100%, 108px);
   }
 }
 
@@ -686,7 +538,7 @@ ul[data-row] {
     gap: var(--s6);
   }
 }
-/* Under the cases: many of them marked at once, and one's own algorithms pasted. */
+/* Under the cases: one's own algorithms pasted. */
 [data-part="wall-foot"] {
   display: flex;
   flex-wrap: wrap;
@@ -768,6 +620,10 @@ main[data-part="train"][data-mode="learn"] {
   [data-part="train-learn"] {
     margin-top: 0;
   }
+  /* The row over the list belongs to the whole of it, not to its head. */
+  [data-part="part-head"] {
+    display: contents;
+  }
   [data-part="part-title"] {
     display: flex;
     flex-wrap: wrap;
@@ -780,17 +636,23 @@ main[data-part="train"][data-mode="learn"] {
       outline: none;
     }
   }
+  /* Opened, or saying what it did, it has a line of its own under the title. */
+  [data-part="part-title"]
+    > :is(
+      [data-part="mark-sheet"],
+      [data-part="mark-many"]:has([role="status"])
+    ) {
+    flex: 0 0 100%;
+    order: 1;
+  }
+  [data-part="part-title"] > [data-part="mark-sheet"] {
+    flex-basis: min(100%, 420px);
+  }
   :is([data-part="know-choice"], [data-part="know-filter"]) {
     flex: none;
     /* The ring round the last word stands on a fraction of a pixel: it is not cut. */
     margin-inline: -1px;
     padding-inline: 1px;
-  }
-  [data-part="train-group"][data-speed] {
-    margin-top: var(--s6);
-    > [data-part="train-group-name"] {
-      margin-bottom: var(--s3);
-    }
   }
   [data-part="slot-choice"] {
     margin: 0;
@@ -817,6 +679,9 @@ main[data-part="train"][data-mode="learn"] {
       --at-y: calc(50% - 3.75px);
     }
   }
+}
+/* `:where`: each page's own rules below say where its foot stands. */
+main:where([data-part="practice"], [data-part="train"][data-mode="learn"]) {
   [data-part="part-foot"] {
     position: sticky;
     z-index: 2;
@@ -828,6 +693,17 @@ main[data-part="train"][data-mode="learn"] {
     background: linear-gradient(transparent, var(--ground) var(--s5));
     > [role="status"] {
       flex: 1;
+    }
+  }
+}
+main[data-part="practice"] [data-part="part-foot"] {
+  margin-top: auto;
+}
+@media (min-width: 700px) {
+  main[data-part="practice"] [data-part="part-foot"] {
+    padding-bottom: calc(var(--s5) + env(safe-area-inset-bottom));
+    > [data-look="plate"] {
+      flex: 0 1 420px;
     }
   }
 }
@@ -864,24 +740,8 @@ main[data-part="train"][data-mode="learn"]:not(:has(> [data-open])) {
       margin-bottom: var(--s5);
     }
     /* The way back stays over the list as the case beside it does. */
-    [data-part="part-head"] {
-      display: contents;
-    }
-    [data-part="part-way"] {
-      position: sticky;
-      z-index: 2;
-      top: 0;
-      box-sizing: content-box;
-      margin: 0 -8px calc(-1 * var(--s4));
-      padding: env(safe-area-inset-top) 8px var(--s4);
-      background: linear-gradient(
-        var(--ground) calc(100% - var(--s4)),
-        transparent
-      );
-      pointer-events: none;
-      > * {
-        pointer-events: auto;
-      }
+    [data-look="top-row"][data-off] {
+      transform: none;
     }
     [data-part="train-case-list"] li > button {
       scroll-margin-top: calc(44px + var(--s4) + env(safe-area-inset-top));
@@ -898,7 +758,7 @@ main[data-part="train"][data-mode="learn"]:not(:has(> [data-open])) {
   }
   main[data-part="train"][data-mode="learn"] [data-part="part-foot"] {
     padding-bottom: calc(var(--s5) + env(safe-area-inset-bottom));
-    > [data-weight="primary"] {
+    > [data-look="plate"] {
       flex: 0 1 420px;
     }
   }
@@ -920,11 +780,11 @@ main[data-part="train"][data-mode="learn"]:not(:has(> [data-open])) {
 }
 /* Opened at from Find, a heading stands clear of the window's edge. */
 [data-part="train-group"][data-group-id] {
-  scroll-margin-top: calc(var(--s5) + env(safe-area-inset-top));
+  scroll-margin-top: calc(52px + env(safe-area-inset-top));
 }
 /* Brought into sight it stands clear of the window's edge and of the foot. */
 [data-part="train-case-list"] li > button {
-  scroll-margin: var(--s5) 0 112px;
+  scroll-margin: calc(52px + env(safe-area-inset-top)) 0 112px;
 }
 /* What is being learnt has its ring round the picture; what is known needs none. */
 [data-part="train-case-list"] :is(button, a)[data-know],
@@ -946,6 +806,15 @@ main[data-part="train"][data-mode="learn"]:not(:has(> [data-open])) {
   outline: 1.5px solid var(--accent);
   outline-offset: 3px;
 }
+/* On a phone the rows are as wide as the page: the frame takes the picture's own place, so
+   the last of a row ends on the margin as the others do. */
+@media (max-width: 699px) {
+  :is([data-part="train-case-list"], [data-part="ideas"], [data-part="steps"])
+    [data-know="learning"]
+    > :is([data-part="know-picture"], [data-part="know-diagram"]) {
+    scale: 0.82;
+  }
+}
 main[data-part="train"] [data-part="train-case-list"] [data-part="tile-name"] {
   display: block;
   padding-block: 6px 4px;
@@ -955,6 +824,78 @@ main[data-part="train"] [data-part="train-case-list"] [data-part="tile-name"] {
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
   color: var(--dim);
+}
+/* Why a case is among the slow or the missed: two short lines, no wider than its picture. */
+[data-part="tile-reason"] {
+  display: block;
+  text-align: center;
+  text-wrap: balance;
+  font-size: calc(13px * var(--tt));
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  > span {
+    display: block;
+  }
+}
+[data-part="slow-against"] {
+  flex: 0 0 100%;
+  margin: 0;
+}
+/* The same on the case's own page, in one line with what it is held against. */
+[data-part="case-why"] {
+  margin: var(--s1) 0 0;
+  font-size: calc(15px * var(--tt));
+  font-weight: 500;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  text-wrap: balance;
+}
+/* Each word shows how a case of it is drawn in the list: an outline, a ring round it, a
+   solid one. */
+[data-part="know-filter"] {
+  --opt-pad: 12px;
+}
+@media (max-width: 699px) {
+  /* The five words of a set gone through stand in one row, in Russian too, from a phone of
+     390 px; on a narrower one the row is drawn along. */
+  main[data-part="train"][data-mode="learn"] [data-part="know-filter"] {
+    --opt-pad: 6.5px;
+    max-width: calc(100% + 13px);
+    margin-inline-end: -12px;
+  }
+}
+[data-part="know-filter"]
+  [data-part="plate-option"]:is(
+    [data-know="new"],
+    [data-know="learning"],
+    [data-know="known"]
+  ) {
+  --mark: linear-gradient(currentColor 0 0) no-repeat;
+  padding-inline-start: calc(var(--opt-pad) + 16px);
+  background: var(--mark) var(--opt-pad) 50% / 9px 9px;
+}
+[data-part="know-filter"]
+  [data-part="plate-option"]:is([data-know="new"], [data-know="learning"]) {
+  --side: 9px;
+  --line: currentColor;
+  --edge: linear-gradient(var(--line) 0 0) no-repeat;
+  background:
+    var(--mark) calc(var(--at, var(--opt-pad)) + 3px) 50% / var(--core, 0)
+    var(--core, 0),
+    var(--edge) var(--at, var(--opt-pad)) calc(50% - (var(--side) - 1.5px) / 2)
+    / var(--side) 1.5px,
+    var(--edge) var(--at, var(--opt-pad)) calc(50% + (var(--side) - 1.5px) / 2)
+    / var(--side) 1.5px,
+    var(--edge) var(--at, var(--opt-pad)) 50% / 1.5px var(--side),
+    var(--edge) calc(var(--at, var(--opt-pad)) + var(--side) - 1.5px) 50% /
+    1.5px var(--side);
+}
+[data-part="know-filter"] [data-part="plate-option"][data-know="learning"] {
+  --side: 13px;
+  --line: var(--accent);
+  --core: 7px;
+  --at: calc(var(--opt-pad) - 1.5px);
+  padding-inline-start: calc(var(--opt-pad) + 18px);
 }
 [data-part="train-case-list"]
   :is([data-know="learning"], [data-know="known"])
@@ -976,6 +917,10 @@ main[data-part="train"] [data-part="train-case-list"]:not([data-level]) {
     /* The groups of the last layer are sixes as a rule. */
     grid-template-columns: repeat(6, minmax(0, 1fr));
     column-gap: 14px;
+  }
+  /* The pictures keep their size under every word; a reason may pass its own by a little. */
+  [data-part="tile-reason"] {
+    margin-inline: -7px;
   }
 }
 @media (min-width: 900px) {
@@ -1083,37 +1028,6 @@ main[data-part="train"] [data-part="train-case-list"]:not([data-level]) {
   color: var(--dim);
 }
 
-/* What makes it faster: rows of one plate, each a door. */
-[data-part="faster"] {
-  max-width: 560px;
-  border-radius: 14px;
-  box-shadow: inset 0 0 0 1px var(--plate-line);
-  > li + li {
-    border-top: 1px solid var(--plate-line);
-  }
-  a {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 52px;
-    padding-inline: 14px;
-    /* Reached by Tab it stands clear of the foot, as the tiles do. */
-    scroll-margin-block: var(--s5) 112px;
-    font-size: calc(var(--t-body) * var(--ts));
-    font-weight: 500;
-  }
-  [data-part="learn-glyph"] {
-    width: 18px;
-    height: 18px;
-    color: var(--gutter);
-  }
-}
-@media (hover: hover) {
-  [data-part="faster"] a:hover [data-part="learn-glyph"] {
-    color: var(--ink);
-  }
-}
-
 /* ---- a case: seen, tried, answered ---- */
 [data-part="case-stage"] {
   position: relative;
@@ -1136,7 +1050,7 @@ main[data-part="train"] [data-part="train-case-list"]:not([data-level]) {
   > [data-part="know-diagram"] > svg {
     height: 100%;
   }
-  > :is([data-part="cube-3d"], canvas) {
+  > :is([data-part="cube-grip"], canvas) {
     width: 100%;
     max-width: none;
     height: 100%;
@@ -1550,9 +1464,24 @@ main[data-part="train"]
     grid-template-columns: repeat(4, minmax(0, 1fr));
     column-gap: var(--s3);
   }
+  /* With their times: three in a row, or two where the longest pair of times would come
+     within 8 px of the next. Four are two and two. */
+  &:has([data-part="run-gain"]) {
+    grid-template-columns: repeat(
+        auto-fit,
+        minmax(max(100% / 3 - var(--s4), (var(--digits) + 3) * 1ch - 8px), 1fr)
+      );
+    column-gap: var(--s4);
+    &:has(> :nth-child(4):last-child) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      max-width: 314px;
+    }
+  }
   a {
     position: relative;
     display: grid;
+    /* Times wider than their column stand over its middle and do not widen it. */
+    grid-template-columns: minmax(0, 1fr);
     justify-items: center;
     gap: 2px;
     text-align: center;
@@ -1565,9 +1494,16 @@ main[data-part="train"]
   span {
     font-weight: 600;
   }
-  [data-part="run-know"] {
+  [data-part="run-gain"] {
     font-weight: 400;
-    color: var(--dim);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    > span {
+      font-weight: 400;
+    }
+    b {
+      font-weight: 600;
+    }
   }
 }
 /* What was understood: the three ideas, or the cross's steps, as they stand now. */
@@ -1823,7 +1759,7 @@ main[data-part="run"]
 }
 /* A phone on its side: the cube on the left, what is said of it on the right. */
 @media (orientation: landscape) and (max-height: 500px) {
-  main:is([data-part="practice"], [data-part="run"]) {
+  main[data-part="run"] {
     padding-bottom: calc(var(--s3) + env(safe-area-inset-bottom));
     > [data-part="part-foot"] {
       align-self: center;
@@ -1833,7 +1769,7 @@ main[data-part="run"]
   }
   /* The layers lie side by side, the ground on the left. */
   main[data-part="practice"] [data-part="tower"] {
-    --w: min(150px, 19vw, var(--room) - 250px);
+    --w: clamp(52px, var(--room) - 305px, min(150px, 19vw));
     display: flex;
     flex-direction: row-reverse;
     justify-content: center;
@@ -1849,18 +1785,8 @@ main[data-part="run"]
       font-size: calc(22px * var(--tt));
     }
   }
-  [data-part="practice-room"]:has(> [data-part="practice-recent"])
-    > [data-part="tower"] {
-    --w: min(90px, var(--room) - 270px);
-    margin-block: 0 var(--s3);
-    span {
-      font-size: calc(17px * var(--tt));
-    }
-    > li > a {
-      row-gap: var(--s1);
-    }
-  }
-  main[data-part="train"][data-mode="learn"] [data-part="part-foot"] {
+  main:is([data-part="practice"], [data-part="train"][data-mode="learn"])
+    [data-part="part-foot"] {
     justify-content: center;
   }
   main[data-part="run"] [data-part="run-room"]:not([data-end]) {
@@ -1912,28 +1838,20 @@ main[data-part="run"]
       }
     }
   }
-  main[data-part="practice"] [data-part="practice-worst"] li {
-    > a {
-      max-width: 112px;
-      margin-inline: auto;
-    }
-    svg {
-      height: 80px;
-    }
-  }
 }
 /* The case beside its picture takes the whole width, so its moves keep their size. */
 @media (max-width: 899px) and (max-height: 500px) and (orientation: landscape) {
+  /* The next step stands in one place on the first screen, a set's page and a lesson. */
+  main:is([data-part="practice"], [data-part="train"][data-mode="learn"])
+    [data-part="part-foot"] {
+    padding-bottom: calc(var(--s3) + env(safe-area-inset-bottom));
+    > [data-weight="primary"] {
+      flex: 0 1 420px;
+    }
+  }
   main[data-part="train"][data-mode="learn"] {
     [data-part="train-learn"][data-open] {
       max-width: none;
-    }
-    /* The next step stands where the first screen and a lesson have it. */
-    [data-part="part-foot"] {
-      padding-bottom: calc(var(--s3) + env(safe-area-inset-bottom));
-      > [data-weight="primary"] {
-        flex: 0 1 420px;
-      }
     }
     &:has(> [data-part="train-learn"][data-open]) {
       padding-bottom: calc(var(--s3) + env(safe-area-inset-bottom));
@@ -1952,11 +1870,12 @@ main[data-part="run"]
 }
 /* An upright tablet: the next step stands where the first screen and a lesson have it. */
 @media (min-width: 700px) and (max-width: 899px) and (min-height: 501px) {
-  main[data-part="train"][data-mode="learn"] {
+  main:is([data-part="practice"], [data-part="train"][data-mode="learn"])
     [data-part="part-foot"] {
-      justify-content: center;
-      padding-bottom: calc(var(--s7) + env(safe-area-inset-bottom));
-    }
+    justify-content: center;
+    padding-bottom: calc(var(--s7) + env(safe-area-inset-bottom));
+  }
+  main[data-part="train"][data-mode="learn"] {
     &:has(> [data-part="train-learn"][data-open]) {
       padding-bottom: calc(var(--s7) + env(safe-area-inset-bottom));
     }
@@ -1964,5 +1883,60 @@ main[data-part="run"]
       align-self: center;
       width: min(100%, 420px);
     }
+  }
+}
+/* The lowest phone on its side: the four of them with their names, over the buttons. */
+@media (orientation: landscape) and (max-height: 340px) {
+  main[data-part="practice"] {
+    [data-part="tower"],
+    [data-part="practice-parts"] {
+      margin-top: calc(-1 * var(--s4));
+    }
+    [data-part="tower"] {
+      --w: 48px;
+      > li > a {
+        row-gap: 6px;
+      }
+      span {
+        font-size: calc(15px * var(--tt));
+      }
+    }
+  }
+}
+/* There the filled button stands in the middle on every screen: the door to the other sets
+   has the room at its left. */
+@media (orientation: landscape) and (max-height: 500px),
+  (min-width: 700px) and (max-width: 899px) and (min-height: 501px) {
+  main[data-part="practice"] [data-part="part-foot"] {
+    display: grid;
+    grid-template-columns: minmax(72px, 1fr) minmax(0, 420px) minmax(72px, 1fr);
+    > [data-weight="primary"] {
+      grid-column: 2;
+    }
+    > [data-action="practice-sets"] {
+      grid-row: 1;
+      justify-self: end;
+      max-width: 100%;
+      padding-inline: var(--s3);
+      font-size: 15px;
+      line-height: 1.2;
+      text-align: center;
+      white-space: normal;
+    }
+  }
+}
+
+/* A picture that is a link gives under the finger as a plate does (design/motion.css). */
+main:is([data-part="practice"], [data-part="sets"], [data-part="train"])
+  li
+  > a[href] {
+  transition: var(--press-t);
+  &:active {
+    --press-t: scale var(--press-in) var(--ease);
+    scale: var(--press);
+  }
+  /* The press is the link's: WebKit loses it on the body between the stickers. */
+  svg {
+    pointer-events: none;
   }
 }

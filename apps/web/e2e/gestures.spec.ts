@@ -150,6 +150,40 @@ async function drag(page: Page, selector: string, dx: number, dy: number) {
   return () => fire("pointerup", x + dx, y + dy);
 }
 
+/** The parts the time or its word lies on, and whether the word is all on screen. */
+const covered = (page: Page) =>
+  page.evaluate(() => {
+    const box = (selector: string) =>
+      document.querySelector(selector)?.getBoundingClientRect();
+    const time = box('main > output[data-part="time"]');
+    const word = box('[data-part="swipe-word"]');
+    if (!time || !word) return ["no time or no word"];
+    const out = [
+      "scramble",
+      "scramble-picture",
+      "time-under",
+      "stats",
+      "file",
+      "status-line",
+    ].filter((name) => {
+      const part = box(`main > [data-part="${name}"]`);
+      return (
+        part &&
+        part.left < time.right &&
+        part.right > time.left &&
+        part.top < time.bottom &&
+        part.bottom > time.top
+      );
+    });
+    if (
+      word.left < 0 ||
+      word.top < 0 ||
+      word.right > innerWidth ||
+      word.bottom > innerHeight
+    )
+      out.push("the word leaves the screen");
+    return out;
+  });
 const TIME = 'main > output[data-part="time"]';
 const lines = (page: Page) =>
   page.locator('[data-part="solves"] > li[data-solve-id]');
@@ -225,6 +259,133 @@ test.describe("touch gestures", () => {
     await expect(page.locator('[data-part="time-comment"]')).toContainText(
       "Smooth",
     );
+  });
+
+  // Owner on the iPhone, 2026-12-27: the field was one caret wide at the top of an empty
+  // screen, and nothing typed could be seen.
+  test("a comment's words stand whole over the keys at every length, and leaving it keeps them", async ({
+    page,
+  }) => {
+    await solve(page);
+    const field = page.locator('[data-part="time-comment-input"]');
+    const kept = page.locator('main [data-part="time-comment"]');
+    const KEYS = 336;
+    const keys = (px: number) =>
+      page.evaluate((px) => {
+        const viewport = window.visualViewport;
+        if (!viewport) return;
+        Object.defineProperty(viewport, "height", {
+          configurable: true,
+          get: () => innerHeight - px,
+        });
+        viewport.dispatchEvent(new Event("resize"));
+      }, px);
+    const open = async () => {
+      await swipe(page, TIME, { dx: 0, dy: -120 });
+      await expect(field).toBeFocused();
+      await keys(KEYS);
+      // A shift of the notes under the time, even of nothing, once held the line to them.
+      await page.evaluate(() => {
+        for (const part of document.querySelectorAll<HTMLElement>(
+          'main > :is([data-part="time-under"], [data-part="stats"])',
+        ))
+          part.style.translate = "0px";
+      });
+      await still(page);
+    };
+    const look = () =>
+      field.evaluate((element) => {
+        const area = element as HTMLTextAreaElement;
+        const box = area.getBoundingClientRect();
+        const style = getComputedStyle(area);
+        const light = (colour: string) => {
+          const [r = 0, g = 0, b = 0] = (colour.match(/[\d.]+/g) ?? []).map(
+            (part) => {
+              const value = Number(part) / 255;
+              return value <= 0.04045
+                ? value / 12.92
+                : ((value + 0.055) / 1.055) ** 2.4;
+            },
+          );
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const ink = light(style.color);
+        const ground = light(getComputedStyle(document.body).backgroundColor);
+        return {
+          left: box.left,
+          right: innerWidth - box.right,
+          width: box.width,
+          top: box.top,
+          bottom: box.bottom,
+          size: Number.parseFloat(style.fontSize),
+          contrast:
+            (Math.max(ink, ground) + 0.05) / (Math.min(ink, ground) + 0.05),
+          hiddenBelow: area.scrollHeight - area.clientHeight,
+          hiddenBeside: area.scrollWidth - area.clientWidth,
+          caret: [area.selectionStart, area.selectionEnd, area.value.length],
+        };
+      });
+    const wholeOverTheKeys = async () => {
+      await still(page);
+      const now = await look();
+      expect(now.width).toBeGreaterThanOrEqual(200);
+      expect(now.left).toBeCloseTo(now.right, 0);
+      expect(now.top).toBeGreaterThanOrEqual(0);
+      expect(now.bottom).toBeLessThanOrEqual(844 - KEYS);
+      expect(now.bottom).toBeGreaterThan(844 - KEYS - 24);
+      expect(now.size).toBeGreaterThanOrEqual(17);
+      expect(now.contrast).toBeGreaterThan(7);
+      expect(now.hiddenBelow).toBeLessThanOrEqual(1);
+      expect(now.hiddenBeside).toBeLessThanOrEqual(1);
+      const time = await page.locator(TIME).boundingBox();
+      expect(time?.y ?? -1).toBeGreaterThanOrEqual(0);
+      expect((time?.y ?? 0) + (time?.height ?? 0)).toBeLessThanOrEqual(now.top);
+      return now;
+    };
+
+    await open();
+    const empty = await wholeOverTheKeys();
+    await field.fill("Smooth cross 🔥");
+    expect((await wholeOverTheKeys()).width).toBe(empty.width);
+    const long = `Превысокомногорассмотрительствующему кресту: ${"потерял вторую пару, нашёл её сзади, закрыл слот. ".repeat(4).slice(0, 154)}!`;
+    await field.fill(long);
+    expect((await wholeOverTheKeys()).width).toBe(empty.width);
+
+    // A touch beside it closes it and keeps what was written.
+    await page.touchscreen.tap(195, 60);
+    await expect(field).toHaveCount(0);
+    await keys(0);
+    await expect(kept).toContainText(long);
+    await expect(page.locator("main")).toHaveAttribute("data-phase", "idle");
+    await page.waitForTimeout(700);
+
+    // It opens again ready to be gone on with, and drawn down it is kept too.
+    await open();
+    expect((await look()).caret).toEqual([200, 200, 200]);
+    await field.fill("Smooth");
+    await field.evaluate((area) => {
+      const at = (type: string, y: number) =>
+        area.dispatchEvent(
+          Object.assign(new Event(type, { bubbles: true }), {
+            touches: [{ clientX: 100, clientY: y }],
+          }),
+        );
+      at("touchstart", 470);
+      at("touchmove", 485);
+      at("touchmove", 520);
+    });
+    await expect(field).toHaveCount(0);
+    await keys(0);
+    await expect(kept).toHaveText("// Smooth");
+    await page.waitForTimeout(700);
+
+    // Emptied, the comment is gone.
+    await open();
+    await field.fill("");
+    await field.press("Enter");
+    await expect(field).toHaveCount(0);
+    await keys(0);
+    await expect(kept).toHaveCount(0);
   });
 
   test("the time: right is +2, down DNF, up comments, a short or slow move nothing, left deletes; a hold that moves times", async ({
@@ -367,34 +528,132 @@ test.describe("touch gestures", () => {
       await expect(lines(page)).toHaveCount(1);
     });
 
-  // Owner on the iPhone, 2026-11-26: on the way down nothing under the time leaves at
-  // once. Its averages go with it, the file steps back as the finger comes.
-  test("the time swiped down takes its averages along and the file fades with the finger", async ({
-    page,
-  }) => {
-    await solve(page);
-    const stats = page.locator('main > [data-part="stats"]');
-    const file = page.locator('main > [data-part="file"]');
-    const before = await stats.boundingBox();
-    const lift = await drag(page, TIME, 0, 20);
-    await expect(stats).toHaveAttribute("data-swipe-with", "");
-    // Still there: at most thinned where the picture stands close under them.
-    expect(
-      Number(await stats.evaluate((part) => getComputedStyle(part).opacity)),
-    ).toBeGreaterThan(0.7);
-    expect((await stats.boundingBox())?.y).toBeCloseTo(
-      (before?.y ?? 0) + 20,
-      0,
-    );
-    expect(
-      Number(await file.evaluate((part) => getComputedStyle(part).opacity)),
-    ).toBeCloseTo(0.5, 1);
-    await lift();
-    // Let go short: all of it comes back, and nothing is marked.
-    await expect(stats).not.toHaveAttribute("data-swipe-with");
-    await expect(file).toHaveCSS("opacity", "1");
-    await expect(lines(page).first()).toHaveAttribute("data-penalty", "ok");
-  });
+  // Owner on the iPhone, 2026-12-27: pulling the time down pulled its averages into the
+  // bottom row and off the screen. Only the time and its word move, whichever way.
+  for (const [width, height] of [
+    [390, 844],
+    [320, 568],
+  ] as const)
+    test(`a pull on the time moves nothing else and covers nothing at ${width}×${height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto("/?state=stopped");
+      await expect(page.locator(TIME)).toBeVisible();
+      await page.waitForTimeout(900);
+      await still(page);
+      /** Every other part of the stage and all inside it: place, size and strength. */
+      const others = () =>
+        page.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>("main > *, main > * *")]
+            .filter((part) => !part.closest('main > output[data-part="time"]'))
+            .map((part) => {
+              const { x, y, width, height } = part.getBoundingClientRect();
+              const { opacity } = getComputedStyle(part);
+              const name = part.dataset.part ?? part.dataset.action;
+              return [name ?? part.tagName, x, y, width, height, opacity].join(
+                " ",
+              );
+            }),
+        );
+      const rest = await others();
+      const home = await page.locator(TIME).boundingBox();
+      for (const [x, y] of [
+        [0, 1],
+        [0, -1],
+        [-1, 0],
+        [1, 0],
+      ] as const)
+        for (const by of [40, 80, 160]) {
+          const lift = await drag(page, TIME, x * by, y * by);
+          // The press dims the stage for the moment in which it could still be a hold.
+          await expect.poll(others, `${x * by}, ${y * by}`).toEqual(rest);
+          expect(await covered(page), `${x * by}, ${y * by}`).toEqual([]);
+          const now = await page.locator(TIME).boundingBox();
+          expect(now?.width).toBeCloseTo(home?.width ?? 0, 0);
+          expect(
+            x * ((now?.x ?? 0) - (home?.x ?? 0)) +
+              y * ((now?.y ?? 0) - (home?.y ?? 0)),
+          ).toBeGreaterThan(20);
+          // A second finger ends the swipe: the time goes home and nothing is done.
+          await page.locator(TIME).dispatchEvent("pointerdown", {
+            pointerId: 44,
+            pointerType: "touch",
+            clientX: 10,
+            clientY: 300,
+          });
+          await lift();
+          await page.locator(TIME).dispatchEvent("pointerup", {
+            pointerId: 44,
+            pointerType: "touch",
+          });
+          await expect
+            .poll(async () => await page.locator(TIME).boundingBox())
+            .toEqual(home);
+          await expect.poll(others).toEqual(rest);
+        }
+    });
+
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+  ] as const)
+    for (const state of ["stopped-plus2", "comment", "live +2", "live comment"])
+      test(`a pull clears the note at ${width} in ${state}, even after reversing`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height });
+        if (state.startsWith("live")) {
+          await solve(page);
+          if (state === "live +2") {
+            await swipe(page, TIME, { dx: 120 });
+            await expect(page.locator('[data-part="time-note"]')).toContainText(
+              "+ 2",
+            );
+          } else await swipe(page, TIME, { dx: 0, dy: -120 });
+        } else await page.goto(`/?state=${state}`);
+        if (state.endsWith("comment")) {
+          const field = page.locator('[data-part="time-comment-input"]');
+          await field.fill("first line\nsecond line");
+          await field.press("Enter");
+          await expect(
+            page.locator('[data-part="time-comment"]'),
+          ).toBeVisible();
+        }
+        const under = page.locator('main > [data-part="time-under"]');
+        await expect(under).toBeVisible();
+        await page.waitForTimeout(950);
+        const time = page.locator(TIME);
+        const home = await time.boundingBox();
+        const note = await under.boundingBox();
+        if (!home || !note) throw Error();
+        for (const by of [40, 80, 160, -120]) {
+          const lift = await drag(page, TIME, 0, by);
+          if (by < 0)
+            await time.dispatchEvent("pointermove", {
+              pointerId: 43,
+              pointerType: "touch",
+              buttons: 1,
+              isPrimary: true,
+              clientX: home.x + home.width / 2,
+              clientY: home.y + home.height / 2 + 160,
+            });
+          await expect(
+            page.locator('[data-part="swipe-word"]'),
+          ).toHaveAttribute("data-direction", "down");
+          await still(page);
+          expect(await covered(page)).toEqual([]);
+          expect(await under.boundingBox()).toEqual(note);
+          if (note.y - home.y - home.height < 4)
+            expect(await time.boundingBox()).toEqual(home);
+          await time.dispatchEvent("pointercancel", {
+            pointerId: 43,
+            pointerType: "touch",
+          });
+          await lift();
+          await expect.poll(() => time.boundingBox()).toEqual(home);
+        }
+      });
 
   test("Undo and the session never share a touch target at 320px", async ({
     page,
@@ -681,8 +940,8 @@ test.describe("touch gestures", () => {
     const opener = action(page, "settings-gestures");
     await opener.click();
     const guide = page.locator('dialog[data-part="welcome"]');
-    // The timer's eight, and Practice's two.
-    await expect(guide.locator("li")).toHaveCount(10);
+    // The timer's eight, and Practice's one.
+    await expect(guide.locator("li")).toHaveCount(9);
     await expect(guide.locator("li").first()).toContainText(
       "Hold the screen, let go",
     );
@@ -1223,12 +1482,52 @@ test.describe("touch gestures in Practice", () => {
 // A press on the sheet's close as it rises: the button went on up under a press that
 // stood still, the press came up on the box, and the browser gave its click to the box,
 // so the sheet stayed (monkey seed 1010, 2026-12-06). A press acts on what it went down on.
+test("a quick swipe over the scramble is taken though the end of its touch's hold is not drawn yet", async ({
+  page,
+}) => {
+  // A narrow window, not a phone: there a touch on the scramble begins no hold.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?state=session&lang=en");
+  const scramble = page.locator('[data-part="scramble"]');
+  await expect(scramble).toHaveAttribute("data-ready", "true");
+  const first = (await scramble.textContent()) ?? "";
+  await scramble.evaluate(async (line) => {
+    const { top, height } = line.getBoundingClientRect();
+    const fire = (type: string, clientX: number) =>
+      line.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          pointerType: "touch",
+          isPrimary: true,
+          clientX,
+          clientY: top + height / 2,
+        }),
+      );
+    fire("pointerdown", 200);
+    // The hold it begins is drawn; its end has no time to be.
+    await new Promise((done) => setTimeout(done, 60));
+    fire("pointermove", 170);
+    fire("pointermove", 100);
+    fire("pointerup", 100);
+  });
+  // The line that leaves goes on in a copy of its own.
+  await page.waitForTimeout(400);
+  await expect(page.locator('[data-part="swipe-leaving"]')).toHaveCount(0);
+  await expect(scramble).not.toHaveText(first);
+  await expect(scramble).toHaveAttribute("data-ready", "true");
+});
+
 test("a close pressed while the solve's sheet still rises closes it", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto("/?state=stopped");
   await expect(action(page, "solve-show").first()).toBeVisible();
+  // The window's code comes with the first solves shown (App.tsx): what is tried here is a
+  // press on a sheet that rises, not one that is still being fetched.
+  await page.waitForLoadState("networkidle");
   await action(page, "solve-show").first().press("Enter");
   // The rise a little way in and slowed down, so the press goes down on the close where
   // it is at that moment (Chromium may not have started it yet).
@@ -1321,4 +1620,330 @@ test.describe("a long scramble part by part", () => {
     await read.tap();
     await expect(place).toHaveText("Part 4 of 10");
   });
+});
+
+for (const locale of ["en-US", "ru-RU"])
+  test.describe(`a penalty and a comment in ${locale}`, () => {
+    test.use({ hasTouch: true, locale });
+    for (const [width, height] of [
+      [320, 568],
+      [375, 667],
+      [390, 844],
+    ] as const)
+      test(`clear the last times at ${width}×${height}`, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        await page.goto("/");
+        await inspectionOff(page);
+        await expect(page.locator("html")).toHaveAttribute(
+          "lang",
+          locale.slice(0, 2),
+        );
+        await solve(page);
+        await solve(page);
+        await expect(lines(page)).toHaveCount(2);
+        await swipe(page, TIME, { dx: 120 });
+        const note = page.locator('[data-part="time-note"]');
+        await expect(note).toContainText("+ 2");
+        await still(page);
+        await page.keyboard.press("KeyC");
+        const field = page.locator('[data-part="time-comment-input"]');
+        const text =
+          locale === "ru-RU"
+            ? "первая строка\nвторая строка"
+            : "first line\nsecond line";
+        await field.fill(text);
+        await field.press("Enter");
+        const comment = page.locator('[data-part="time-comment"]');
+        await expect(comment).toContainText(text);
+        await still(page);
+        const sum = await note.boundingBox();
+        const saved = await comment.boundingBox();
+        const file = await page
+          .locator('main > [data-part="file"]')
+          .boundingBox();
+        if (!sum || !saved || !file)
+          throw Error("missing result or last times");
+        expect(sum.y + sum.height).toBeLessThanOrEqual(saved.y);
+        expect(saved.y + saved.height).toBeLessThanOrEqual(file.y);
+        expect(saved.height).toBe(width === 320 ? 22 : 44);
+      });
+  });
+
+test.describe("phone measurements", () => {
+  test.use({ hasTouch: true, viewport: { width: 375, height: 548 } });
+  test("three solves and a saved comment cause no page errors", async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto("/");
+    // Chromium can send ResizeObserver errors only to the window.
+    const reported = await page.evaluateHandle(() => {
+      const messages: string[] = [];
+      window.addEventListener("error", (event) => messages.push(event.message));
+      return messages;
+    });
+    await inspectionOff(page);
+    for (let count = 1; count <= 3; count++) {
+      await solve(page);
+      await expect(lines(page)).toHaveCount(count);
+      await page.keyboard.press("Digit2");
+      await page.keyboard.press("KeyC");
+      const field = page.locator('[data-part="time-comment-input"]');
+      await field.fill("first line\nsecond line");
+      await field.press("Enter");
+      await expect(page.locator('[data-part="time-comment"]')).toContainText(
+        "second line",
+      );
+      await still(page);
+    }
+    expect(await reported.jsonValue()).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+});
+
+for (const locale of ["en-US", "ru-RU"])
+  test.describe(`saved comments in ${locale}`, () => {
+    test.use({ hasTouch: true, locale });
+    test("a saved comment clears every size of the last times and the picture", async ({
+      page,
+    }) => {
+      test.setTimeout(120000);
+      const lang = locale.slice(0, 2);
+      const main = page.locator("main");
+      const comment = main.locator('[data-part="time-comment"]');
+      const note = main.locator('[data-part="time-note"]');
+      for (const count of [1, 2, 3, 0]) {
+        await page.setViewportSize({ width: 320, height: 568 });
+        if (count === 1 || count === 0) {
+          await page.goto(count ? "/" : `/?state=layout-focus&lang=${lang}`);
+          await inspectionOff(page);
+          await expect(page.locator("html")).toHaveAttribute("lang", lang);
+        }
+        await solve(page);
+        await expect(lines(page)).toHaveCount(count);
+        const time = page.locator(TIME);
+        const baseline = new Map<
+          string,
+          Awaited<ReturnType<typeof time.boundingBox>>
+        >();
+        const first = lang === "ru" ? "первая строка" : "first line";
+        const second =
+          first + (lang === "ru" ? "\nвторая строка" : "\nsecond line");
+        for (const plus of [false, true]) {
+          if (plus) await page.keyboard.press("Digit2");
+          if (plus) await expect(note).toContainText("+ 2");
+          else await expect(note).toHaveCount(0);
+          for (const text of ["", first, second]) {
+            if (text || plus) {
+              await page.keyboard.press("KeyC");
+              const field = page.locator('[data-part="time-comment-input"]');
+              await field.fill(text);
+              await field.press("Enter");
+            }
+            if (text) await expect(comment).toContainText(text);
+            else await expect(comment).toHaveCount(0);
+            await still(page);
+            for (const [width, height] of [
+              [320, 568],
+              [375, 548],
+              [360, 568],
+              [390, 580],
+              [320, 620],
+              [360, 640],
+              [375, 667],
+              [390, 844],
+              [430, 932],
+            ] as const) {
+              await page.setViewportSize({ width, height });
+              await still(page);
+              const size = `${width}×${height}`;
+              const at = `${size}, ${count} recent, +2 ${plus}, ${text}`;
+              const figure = await time.boundingBox();
+              if (!figure) throw Error("missing time");
+              if (!text && !plus) baseline.set(size, figure);
+              else expect.soft(figure, at).toEqual(baseline.get(size));
+              if (!text && !plus) continue;
+              const boxes = await main.evaluate((el) => {
+                const sum = el
+                  .querySelector('[data-part="time-note"]')
+                  ?.getBoundingClientRect();
+                const saved = el
+                  .querySelector('[data-part="time-comment"]')
+                  ?.getBoundingClientRect();
+                const box = saved ?? sum;
+                if (!box) throw Error("missing note");
+                const next = [
+                  ...document.querySelectorAll(
+                    'main > :is([data-part="file"],[data-part="focus-history"],[data-part="stats"],[data-part="scramble-picture"],[data-part="status-line"])',
+                  ),
+                ]
+                  .map((e) => e.getBoundingClientRect())
+                  .filter((b) => b.height > 0);
+                const top = Math.min(...next.map((b) => b.top));
+                return {
+                  start: (sum ?? box).top,
+                  separate: !sum || !saved || sum.bottom <= saved.top,
+                  gap: top - box.bottom,
+                  height: box.height,
+                  room: top - box.top,
+                };
+              });
+              expect
+                .soft(boxes.start, at)
+                .toBeGreaterThanOrEqual(figure.y + figure.height);
+              expect.soft(boxes.separate, at).toBe(true);
+              expect.soft(boxes.gap, at).toBeGreaterThan(0);
+              if (!text) continue;
+              expect
+                .soft(boxes.height, at)
+                .toBe(text === first || boxes.room <= 44 ? 22 : 44);
+              if (plus && text === second) {
+                await page.keyboard.down("Space");
+                await expect(main).toHaveAttribute("data-phase", "holding");
+                const held = await time.boundingBox();
+                await page.keyboard.up("Space");
+                expect.soft(held, `hold at ${at}`).toEqual(baseline.get(size));
+              }
+            }
+          }
+        }
+      }
+    });
+  });
+
+test.describe("a short pull on the sessions sheet", () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  for (const how of ["release", "cancel", "catch", "return", "reduce"])
+    test(`the foot stays at the bottom after a short pull: ${how}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 393, height: 852 });
+      if (how === "reduce")
+        await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto("/?state=switch-many&lang=en&theme=dark");
+      const sheet = page.locator('dialog[data-part="switch"]');
+      await expect(
+        sheet.locator('[data-action="switch-new-foot"]'),
+      ).toBeVisible();
+      const result = await sheet.evaluate(async (s, how) => {
+        const frame = () => new Promise(requestAnimationFrame);
+        const settle = async () => {
+          await frame();
+          await Promise.all(
+            s
+              .getAnimations({ subtree: true })
+              .map((a) => a.finished.catch(() => {})),
+          );
+          await frame();
+        };
+        await settle();
+        const plus = s.querySelector('[data-action="switch-new-foot"]');
+        if (!plus) throw new Error("Missing shortcut");
+        const start = plus.getBoundingClientRect().top;
+        const strip = getComputedStyle(s, "::after");
+        if (strip.position !== "fixed" || strip.content === "none")
+          throw new Error("Missing strip");
+        const edge =
+          innerHeight -
+          Number.parseFloat(strip.bottom) -
+          Number.parseFloat(strip.height);
+        const fire = (type: string, y: number) => {
+          const touch = { identifier: 1, clientX: 195, clientY: y };
+          s.dispatchEvent(
+            Object.assign(
+              new Event(type, { bubbles: true, cancelable: true }),
+              {
+                touches:
+                  type === "touchend" || type === "touchcancel" ? [] : [touch],
+                changedTouches: [touch],
+              },
+            ),
+          );
+        };
+        const pull = () => {
+          fire("touchstart", 80);
+          fire("touchmove", 92);
+          fire("touchmove", 152);
+        };
+        pull();
+        const pulled = s.getBoundingClientRect().top;
+        if (how === "catch") {
+          await new Promise((done) => setTimeout(done, 100));
+          fire("touchend", 152);
+          await frame();
+          if (!s.getAnimations().length) throw new Error("No spring to catch");
+          pull();
+          if (s.getBoundingClientRect().top < 60 || s.getAnimations().length)
+            throw new Error("The spring kept the sheet");
+        }
+        if (how === "return") fire("touchmove", 92);
+        // Lift a stationary finger, without a flick.
+        await new Promise((done) => setTimeout(done, 100));
+        fire(
+          how === "cancel" ? "touchcancel" : "touchend",
+          how === "return" ? 92 : 152,
+        );
+        await settle();
+        const { translate, transform } = getComputedStyle(s);
+        const plates = s.querySelectorAll('[data-action="switch-pick"]');
+        const end = s.scrollHeight - s.clientHeight;
+        let checked = 0;
+        const problems = new Set<string>();
+        for (let y = 0; y < end + 17; y += 17) {
+          s.scrollTop = y;
+          await frame();
+          // The fixed strip ignores hit tests. Its fixed sibling gives the
+          // displacement of their common containing block, even while scrolling.
+          // At the last row New session itself takes the shortcut's place.
+          const fixed = s.querySelector('[data-action="switch-new-foot"]');
+          if (!fixed) {
+            const add = s.querySelector('[data-tile="add"]');
+            if (
+              !add ||
+              add.getBoundingClientRect().top >= innerHeight ||
+              strip.content !== "none"
+            )
+              problems.add("missing shortcut before New session");
+          }
+          const shift = fixed ? fixed.getBoundingClientRect().top - start : 0;
+          if (shift !== 0) problems.add("shortcut moved");
+          for (const plate of plates) {
+            const box = plate.getBoundingClientRect();
+            if (box.bottom <= 0 || box.top >= edge) continue;
+            if (
+              Math.max(0, box.top, edge + shift) <
+              Math.min(edge, box.bottom, innerHeight + shift)
+            )
+              problems.add("strip over plate");
+            const cy = box.top + box.height / 2;
+            if (cy < 0 || cy >= edge) continue;
+            checked++;
+            if (
+              !plate.contains(
+                document.elementFromPoint(box.left + box.width / 2, cy),
+              )
+            )
+              problems.add("covered centre");
+          }
+        }
+        return {
+          pulled,
+          checked,
+          end: s.scrollTop,
+          translate,
+          transform,
+          problems: [...problems],
+        };
+      }, how);
+      expect(result.pulled).toBeCloseTo(60, 0);
+      expect(result.end).toBeGreaterThan(85);
+      expect(result.checked).toBeGreaterThan(0);
+      expect(result).toMatchObject({
+        translate: "none",
+        transform: "none",
+        problems: [],
+      });
+    });
 });

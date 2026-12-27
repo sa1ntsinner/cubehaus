@@ -1,7 +1,7 @@
 /**
  * A tap right after a flick over ground that does not scroll.
  *
- * Where `touch-action: none` keeps the page still (the timer, a drill that all fits),
+ * Where `touch-action` keeps the page still (the timer, a drill that all fits),
  * Chromium still turns a quick drag into a fling of its own, one that moves nothing. Until
  * that fling has died down, up to half a second, it takes the next touch for the one that
  * stops a moving page: the control under it gets its pointer events and no click. On a
@@ -29,7 +29,10 @@ function isStill(from: Element): boolean {
 }
 
 export function installStillGround(doc: Document): void {
-  // Only WebKit has gesture events of its own.
+  // Safari can zoom despite touch-action. Leave individual touches to the app.
+  const preventZoom = (event: Event) => event.preventDefault();
+  for (const type of ["gesturestart", "gesturechange"])
+    doc.addEventListener(type, preventZoom, { capture: true, passive: false });
   if ("GestureEvent" in globalThis) return;
   doc.addEventListener(
     "touchstart",
@@ -52,6 +55,7 @@ export function installStillGround(doc: Document): void {
       const move = (moved: Event) => {
         const touch = (moved as TouchEvent).touches[0];
         if (
+          (moved as TouchEvent).touches.length === 1 &&
           touch &&
           moved.cancelable &&
           Math.hypot(

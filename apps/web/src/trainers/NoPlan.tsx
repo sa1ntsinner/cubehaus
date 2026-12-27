@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import { strayControl } from "../input/focus-intent";
 import { NoScramble } from "../scramble/NoScramble";
 import type { Settings } from "../settings";
 import { textFor } from "../text";
@@ -21,8 +22,13 @@ export function NoPlan({
       if (event.defaultPrevented || event.repeat) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.code !== "Space" && event.key !== "Enter") return;
-      if ((event.target as Element | null)?.closest?.("button, a, input"))
+      const stray = strayControl(event.target);
+      if (
+        (event.target as Element | null)?.closest?.("button, a, input") &&
+        !stray
+      )
         return;
+      stray?.blur();
       event.preventDefault();
       // Heard before the exercise's own keys, which have nothing to act on.
       event.stopImmediatePropagation();

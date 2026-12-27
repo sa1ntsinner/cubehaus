@@ -18,6 +18,7 @@ import { LOG, pairAttempt } from "./log";
 import { NoPlan } from "./NoPlan";
 import { type Placed, PlacePicker } from "./PlacePicker";
 import { Player } from "./Player";
+import { Preparing, useTask } from "./Preparing";
 import { Foot, giveKeysBack, Room, usePhone, useSideways } from "./Round";
 import {
   chance,
@@ -85,7 +86,7 @@ export function Pair({ app, view, t }: TrainerProps) {
     isLook,
   );
   const { attempts, add } = useAttempts(app, view, LOG.pair);
-  const [task, setTask] = useState<Task | null>(null);
+  const [drawn, setTask] = useState<Task | null>(null);
   // Each scramble is written down once, whichever way it is come back to.
   const recorded = useRef(new Set<string>());
   // The scrambles shown, for ← and →: the one on screen at `at`.
@@ -96,7 +97,11 @@ export function Pair({ app, view, t }: TrainerProps) {
   });
   const [visit, setVisit] = useState(0);
   const crossRequest = useRef<symbol | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [notMade, setFailed] = useState(false);
+  const [task, failed] = useTask(
+    level === null || look === null ? null : drawn,
+    notMade,
+  );
   const [round, setRound] = useState(0);
   const phone = usePhone();
   const sideways = useSideways();
@@ -289,9 +294,7 @@ export function Pair({ app, view, t }: TrainerProps) {
   if (!onScreen || !tracked || level === null || look === null)
     return (
       <section data-part="tr-task" data-trainer="pair" data-phase="loading">
-        <p data-part="tr-note" role="status">
-          {t.loading}
-        </p>
+        <Preparing>{t.loading}</Preparing>
       </section>
     );
 

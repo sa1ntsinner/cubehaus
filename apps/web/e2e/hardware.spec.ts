@@ -37,6 +37,9 @@ test("tests a wired timer, then saves exactly one hardware result", async ({
   await solve(1730);
   await expect(page.locator('[data-part="time"]')).toHaveText("1.73");
   await expect(page.locator("li[data-solve-id]")).toHaveCount(1);
+  // The simulator keeps sending the stopped time until reset. Start the
+  // recording on a fresh signal so its three seconds include the next stop.
+  await expect(timer).toHaveAttribute("data-phase", "idle");
 
   await page.evaluate(() => {
     location.hash = "/capture";

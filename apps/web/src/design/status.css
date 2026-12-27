@@ -352,9 +352,7 @@ main[data-touch-phone]:has(
   > [data-part="message-place"] {
   visibility: hidden;
 }
-main[data-touch-phone] > [data-part="message-place"][data-leaving],
-main[data-touch-phone]:has(> output[data-part="time"][data-swiping])
-  > [data-part="message-place"] {
+main[data-touch-phone] > [data-part="message-place"][data-leaving] {
   opacity: 0;
 }
 main[data-touch-phone][data-message-over-file]:has(

@@ -269,7 +269,23 @@ export function watchOffline(
           refreshState();
           checkForUpdate();
         });
-        window.setInterval(checkForUpdate, 60_000);
+        // In use for long: once a minute. A page nobody presses, left on the desk or timed
+        // by a cube alone: once an hour.
+        setInterval(checkForUpdate, 3_600_000);
+        let due = false;
+        const later = () => {
+          if (due) return;
+          due = true;
+          setTimeout(() => {
+            due = false;
+            checkForUpdate();
+          }, 60_000);
+        };
+        for (const type of ["pointerdown", "keydown"])
+          window.addEventListener(type, later, {
+            capture: true,
+            passive: true,
+          });
         // On a first visit the worker is installing right now and there is nothing older.
         if (result.active) checkForUpdate();
       }

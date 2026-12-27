@@ -461,23 +461,22 @@ export async function tapNewestSolve(page: Page) {
     .click();
 }
 
-/** Opens one set of the algorithms from the sheet behind the page's set plate. */
+/** Opens one set of the algorithms from the learning section of Practice. */
 export async function openSet(page: Page, set: string) {
   await page.evaluate(() => {
-    location.hash = "#/trainers/all";
+    location.hash = "#/trainers/sets";
   });
   await page
-    .locator(`[data-part="everything-list"] a[href="#/train/${set}/learn"]`)
+    .locator(`[data-part="sets"] a[href="#/train/${set}/learn"]`)
+    .first()
     .click();
   await expect(page.locator('[data-part="part-title"] h1')).toBeVisible();
 }
 
-/** An exercise from Practice's own list of everything; `id` is `<part>-<exercise>`. */
+/** An exercise from Practice's section of them; `id` is `<part>-<exercise>`. */
 export async function openExercise(page: Page, id: string) {
-  await action(page, "practice-find").click();
-  await page
-    .locator(`[data-part="everything-list"] [data-entry="${id}"]`)
-    .click();
+  await page.locator('[data-section="exercises"][role="tab"]').click();
+  await page.locator(`[data-exercise="${id}"]`).click();
 }
 
 /** What is set once for a drill stands in a panel behind the foot's round plate. */
@@ -509,9 +508,23 @@ export async function drawFrom(page: Page, pool: "weak" | "mine" | "all") {
   await page.locator(`[data-action="train-pool"][data-pool="${pool}"]`).click();
 }
 
-/** The exercise in view, chosen from the one plate of the practice screen's header. */
+/** Another exercise of the stage in view, by its address; its guide by the book over it. */
 export async function chooseExercise(page: Page, id: string) {
-  await choose(action(page, "tr-exercise"), id);
+  if (id === "guide") {
+    await action(page, "guide-open").click();
+    return;
+  }
+  const tab = await page
+    .locator("main[data-trainers]")
+    .getAttribute("data-trainers");
+  await page.evaluate(
+    (route) => {
+      location.hash = route;
+    },
+    id === "xcross"
+      ? "#/trainers/xcross/practice"
+      : `#/trainers/${tab === "xcross" ? "cross" : tab}/practice/${id}`,
+  );
 }
 
 /** Takes the keyboard off the control just used, so the keys are the exercise's own. */

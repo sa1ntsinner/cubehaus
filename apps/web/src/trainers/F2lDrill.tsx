@@ -8,6 +8,7 @@ import {
   type Style,
 } from "@cubehaus/algs/base";
 import type { SetupAsk } from "@cubehaus/algs/random-setup";
+import { formatTime } from "@cubehaus/core";
 import type { Face } from "@cubehaus/cube";
 import { cubeState } from "@cubehaus/cube";
 import { holdingFaces } from "@cubehaus/cube/holding";
@@ -22,6 +23,8 @@ import {
 } from "react";
 import { readAlgChoices } from "../db/alg-choices";
 import { pairPreview, pairRow, pairRows } from "../f2l-cards";
+import { strayControl } from "../input/focus-intent";
+import { digitOf } from "../keys/latin";
 import { holdWords, Letters } from "../learn/Acts";
 import { addUp } from "../learn/case-moves";
 import { knowledge } from "../learn/know";
@@ -32,9 +35,12 @@ import { drawnUntil, setups } from "../scramble/setups";
 import { SlotDiagram } from "../scramble/TrainingDiagrams";
 import { Chevron } from "../screens/Chevron";
 import { Choice } from "../screens/Choice";
+import { Moves } from "../screens/Timer";
 import { textFor } from "../text";
 import { FAMILIES } from "../train-state";
 import { CasePicker, type PickGroup, readPick, writePick } from "./CasePicker";
+import { CubeRow, cubeSays, nowOf, slipOf } from "./CubeGuide";
+import type { CubeRound } from "./cube-task";
 import {
   alignSetup,
   decodeDrill,
@@ -56,6 +62,7 @@ import {
   styleOf,
   waySaid,
 } from "./f2l-base";
+import { goalOf } from "./goals";
 import { f2lAttempt, LOG } from "./log";
 import { Player } from "./Player";
 import { pairGroups } from "./pair-picker";
@@ -63,6 +70,7 @@ import { pairPicture } from "./pair-picture";
 import { Foot, giveKeysBack, Room, usePhone, useSideways } from "./Round";
 import {
   chance,
+  Figure,
   type TrainerProps,
   useAttempts,
   useF2lHolding,
@@ -70,7 +78,9 @@ import {
   useStored,
 } from "./shared";
 import { visitCubeCase } from "./trainers-return";
+import { useCube } from "./useCube";
 import "./f2l.css";
+import { Preparing, useTask } from "./Preparing";
 
 /**
  * F2L › Cases on the algorithm base (DESIGN.md section 14c, 2026-12-16): one case at a
@@ -190,6 +200,7 @@ export function loadItems() {
   return itemsLoad;
 }
 
+const pairGoal = goalOf("f2l");
 const U_AFTER = ["", "U", "U2", "U'"] as const;
 const pickOf = <T,>(list: readonly T[]) =>
   list[Math.floor(chance() * list.length) % list.length] as T;
@@ -225,6 +236,8 @@ export function setUp(
 }
 
 /** A case drawn, and what its scramble is asked for with. */
+/** The case that comes next, drawn while this one is on the screen, and by what. */
+type Ahead = { drawn: Drawn; by: readonly unknown[] };
 type Drawn = { item: Item; turn: string; position: Position; ask: SetupAsk };
 /** A case, turned on U at random or as it `was`; one without a way is drawn again. */
 function drawOf(
@@ -270,9 +283,9 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
   const [loaded, setLoaded] = useState<Awaited<
     ReturnType<typeof loadItems>
   > | null>(null);
-  const [task, setTask] = useState<Task | null>(null);
+  const [drawn, setTask] = useState<Task | null>(null);
   /** The cases did not load, or no scramble could be made: what asks for it anew. */
-  const [again, setAgain] = useState<{ ask(): void } | null>(null);
+  const [notMade, setAgain] = useState<{ ask(): void } | null>(null);
   const [shown, setShown] = useState(false);
   /** The case answered last. */
   const graded = useRef<Task | null>(null);
@@ -301,8 +314,9 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
   const loadedScope = useRef("");
 
   const style = styleOf(hand ?? "fast");
-  const holding = useF2lHolding(app, view);
+  const { holding, loaded: held } = useF2lHolding(app, view);
   const plain = useLearns(view);
+  const [task, again] = useTask(held ? drawn : null, notMade);
   const faces = useMemo(
     () => holdingFaces(holding) as Record<Face, Face>,
     [holding],
@@ -396,8 +410,15 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
   const knowRef = useRef(know);
   knowRef.current = know;
   const lastId = useRef<string | null>(null);
-  /** The case that comes next, drawn while this one is on the screen, and what it was drawn by. */
-  const ahead = useRef<{ drawn: Drawn; by: readonly unknown[] } | null>(null);
+  const ahead = useRef<Ahead | null>(null);
+  /** The same with its scramble, once a smart cube is to be led to it. */
+  const [coming, setComing] = useState<{
+    ahead: Ahead;
+    after: Task;
+    setup: string;
+  } | null>(null);
+  const comingNow = useRef(coming);
+  comingNow.current = coming;
   const chosenRef = useRef(chosen);
   chosenRef.current = chosen;
 
@@ -451,7 +472,7 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
     const early = ahead.current;
     ahead.current = null;
     const holds =
-      early &&
+      early !== null &&
       !restored &&
       early.by.every((each, i) => each === by[i]) &&
       (delayed.next
@@ -513,7 +534,11 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
     };
     const bring = () => {
       setAgain(null);
-      const made = setups().take(ask);
+      // On the cube already, or shown beside the answer: the same one stays.
+      const made =
+        holds && comingNow.current?.ahead === early
+          ? comingNow.current.setup
+          : setups().take(ask);
       if (made !== null) {
         show(made);
         return;
@@ -582,6 +607,61 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
     [task, shown, add],
   );
 
+  // A smart cube: the case is set up on it, and the pair solved shows the ways, with how
+  // long the look and the turning took.
+  const [made, setMade] = useState<{ task: Task; round: CubeRound } | null>(
+    null,
+  );
+  // After a pair the next one's scramble is followed at once, beside the ways; made, it
+  // counts this one as got.
+  const upcoming =
+    shown && task && made?.task === task && coming?.after === task
+      ? coming
+      : null;
+  const cube = useCube({
+    scramble: (upcoming ?? task)?.setup ?? null,
+    holding,
+    goal: pairGoal,
+    heard: {
+      ready() {
+        if (upcoming) grade("good");
+      },
+      done(round) {
+        if (!task) return;
+        setMade({ task, round });
+        reveal();
+      },
+    },
+  });
+  const led = cube.link !== "none" && made?.task === task;
+  useEffect(() => {
+    const next = ahead.current;
+    if (!led || !shown || !task || !next) return;
+    // The cube was gone for a while: the one it was half way through stays.
+    if (comingNow.current?.ahead === next) return;
+    let stale = false;
+    void drawnUntil(next.drawn.ask, () => stale).then(
+      (setup) => {
+        if (stale || setup === null || ahead.current !== next) return;
+        setComing({ ahead: next, after: task, setup });
+      },
+      // None could be made: the next case asks again and says so.
+      () => undefined,
+    );
+    return () => {
+      stale = true;
+    };
+  }, [led, shown, task]);
+  const asked = cubeSays(cube, t);
+  const slip =
+    made && made.task === task
+      ? slipOf(
+          made.round.moves,
+          ways.map((way) => way.moves),
+          t,
+        )
+      : null;
+
   // Keys: Space or Enter shows the ways; then 1 is again and 2 got it (Space too).
   useLayoutEffect(() => {
     function key(event: KeyboardEvent) {
@@ -598,13 +678,17 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
         target?.closest("input, textarea, dialog, [data-part='choice-layer']")
       )
         return;
-      if (shown && (event.key === "1" || event.key === "2")) {
+      const digit = digitOf(event);
+      if (shown && (digit === "1" || digit === "2")) {
         event.preventDefault();
-        grade(event.key === "1" ? "again" : "good");
+        grade(digit === "1" ? "again" : "good");
         return;
       }
       if (event.key === " " || event.key === "Enter") {
-        if (target?.closest("button, a, select, summary")) return;
+        // A plate a pointer pressed, or the options closed gave the focus to, is not asked.
+        const stray = strayControl(target);
+        if (target?.closest("button, a, select, summary") && !stray) return;
+        stray?.blur();
         event.preventDefault();
         if (shown) grade("good");
         else reveal();
@@ -665,7 +749,9 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
             }
           : null,
       ]}
-    />
+    >
+      <CubeRow cube={cube} t={t} />
+    </Foot>
   );
 
   const words = textFor(view.settings.language);
@@ -678,9 +764,7 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
             <NoScramble words={words} again={again.ask} />
           </p>
         ) : (
-          <p data-part="tr-note" data-late="" role="status">
-            {words.train.preparing}
-          </p>
+          <Preparing>{words.train.preparing}</Preparing>
         )}
       </section>
     );
@@ -774,10 +858,25 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
                 )}
               </p>
             )}
-            <p data-part="f2l-scramble">{task.setup}</p>
+            <p data-part="f2l-scramble" lang="en">
+              <Moves
+                line={(upcoming ?? task).setup}
+                event="333"
+                upto={null}
+                now={nowOf(cube.view)}
+              />
+            </p>
+            {asked && (!shown || upcoming) && (
+              <p data-part="tr-cube-says" role="status">
+                {asked}
+              </p>
+            )}
             {plain && (
               <Letters
-                moves={[task.setup, shown ? (ways[0]?.moves ?? "") : ""]
+                moves={[
+                  (upcoming ?? task).setup,
+                  shown ? (ways[0]?.moves ?? "") : "",
+                ]
                   .join(" ")
                   .split(" ")
                   .filter(Boolean)}
@@ -786,6 +885,21 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
             )}
             {shown ? (
               <div data-part="f2l-answer">
+                {made?.task === task && (
+                  <p data-part="tr-made">
+                    {made.round.lookMs !== null && (
+                      <Figure
+                        name={words.train.recognition}
+                        value={formatTime(made.round.lookMs)}
+                      />
+                    )}
+                    <Figure
+                      name={t.smart.turning}
+                      value={formatTime(made.round.ms)}
+                    />
+                  </p>
+                )}
+                {slip && <p data-part="tr-slip">{slip}</p>}
                 {group !== task.item.label && (
                   <p data-part="f2l-case">{group}</p>
                 )}

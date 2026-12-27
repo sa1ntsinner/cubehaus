@@ -26,7 +26,8 @@ export function Tabs<Id extends string>({
   orientation,
 }: {
   ids: readonly Id[];
-  selected: Id;
+  /** Null while it is not known yet: the row stands, none of it chosen. */
+  selected: Id | null;
   label: string;
   name: (id: Id) => string;
   /** The id of the panel the tabs show, where there is one. */
@@ -56,7 +57,9 @@ export function Tabs<Id extends string>({
       Number.parseFloat(
         getComputedStyle(scroller).getPropertyValue("--tab-pad"),
       ) || widest;
-    const over = scroller.scrollWidth - scroller.clientWidth;
+    // Both are whole pixels: a row that ends on a part of one seems a pixel too long.
+    const past = scroller.scrollWidth - scroller.clientWidth;
+    const over = past <= 1 && past > 0 ? 0 : past;
     const pad = Math.max(
       TIGHTEST,
       Math.min(widest, Math.floor((now - over / (2 * ids.length)) * 2) / 2),
@@ -68,7 +71,7 @@ export function Tabs<Id extends string>({
   usePlateRow(row, list, `${selected}|${names}`, fit);
 
   function keys(event: KeyboardEvent<HTMLDivElement>) {
-    const at = ids.indexOf(selected);
+    const at = selected === null ? -1 : ids.indexOf(selected);
     const vertical = orientation === "vertical";
     const next =
       event.key === "ArrowRight" || (vertical && event.key === "ArrowDown")
@@ -82,10 +85,10 @@ export function Tabs<Id extends string>({
               : undefined;
     if (next === undefined) return;
     event.preventDefault();
-    if (next === selected) return;
-    choose(next);
+    // Back on the open one, the keyboard still leaves the neighbour it stood on.
+    if (next !== selected) choose(next);
     list.current
-      ?.querySelectorAll<HTMLElement>('[role="tab"]')
+      ?.querySelectorAll<HTMLElement>('[data-part="plate-option"]')
       [ids.indexOf(next)]?.focus({ preventScroll: true });
   }
 

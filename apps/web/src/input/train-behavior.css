@@ -19,6 +19,6 @@
 
 /* A case's cube stands at one angle and plays its moves: a finger on it is the page's. Up
    and down it scrolls, sideways it goes to the next case. */
-[data-part="cube-3d"][data-locked] {
+[data-part="cube-grip"][data-locked] {
   touch-action: pan-y;
 }

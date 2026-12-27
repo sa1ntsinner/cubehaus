@@ -1,5 +1,4 @@
 import type { TrainerCaseData } from "@cubehaus/algs/trainer";
-import type { Way } from "../navigation";
 import type { TrainSet } from "../train-state";
 import { moveExercise } from "./exercise";
 
@@ -58,10 +57,8 @@ export function takeAnswer(set: SetName) {
  * for the one hop there and given back with the exercise. Where each way back leads is the
  * history's own (navigation.ts).
  */
-export function noteTrainersRoute(left: string, next: string, way: Way): void {
+export function noteTrainersRoute(left: string, next: string): void {
   if (left === next) return;
-  // Opened anew, the weak spots start at their top; come back to, where they were left.
-  if (next === "#/weak" && way === "opened") weakPosition = null;
   const answer = answerOrigin(next) !== null;
   if (!answer) moveExercise(next);
   returning = null;
@@ -72,15 +69,4 @@ export function noteTrainersRoute(left: string, next: string, way: Way): void {
   }
   if (visit && !((visit.route === left || answerOrigin(left)) && answer))
     visit = null;
-}
-
-type WeakPosition = { days: 7 | 30; key: string; scroll: number };
-let weakPosition: WeakPosition | null = null;
-export function rememberWeak(position: WeakPosition) {
-  weakPosition = position;
-}
-export function takeWeak() {
-  const position = weakPosition;
-  weakPosition = null;
-  return position;
 }

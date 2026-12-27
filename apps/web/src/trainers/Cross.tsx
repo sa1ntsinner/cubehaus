@@ -21,23 +21,28 @@ import { replaceRoute } from "../navigation";
 import { Segmented } from "../screens/Segmented";
 import { Stepper } from "../screens/Switch";
 import { texts } from "../text";
+import { CubeRow, cubeFirst, cubeSays, nowOf } from "./CubeGuide";
+import { useComing } from "./coming";
 import {
   checkOwnCross,
-  lengthSummary,
+  lengthFigures,
   MAX_COUNT,
   type OwnCross,
   typeCount,
 } from "./cross-length";
 import { frontsFor, heldFrom, slotIn } from "./fronts";
+import { crossGoal } from "./goals";
 import { callsOn, inspectionClock, nextLimit } from "./inspection";
 import { exerciseKeys } from "./keys";
 import { crossAttempt, LOG } from "./log";
 import { MovesField } from "./MovePad";
 import { NoPlan } from "./NoPlan";
 import { Player } from "./Player";
+import { Preparing, useTask } from "./Preparing";
 import { Foot, Room } from "./Round";
 import { SetupRow } from "./Setup";
 import {
+  ENOUGH,
   FrontPick,
   howToScramble,
   InspectionChoice,
@@ -56,6 +61,7 @@ import {
   useShownTask,
   useStored,
 } from "./shared";
+import { heldMoves, useCube } from "./useCube";
 import type { CrossMode } from "./words";
 
 const MODES: readonly CrossMode[] = ["cross", "pair"];
@@ -155,7 +161,8 @@ export function Cross({
     view,
     "trainers.cross.inspection",
   );
-  const { attempts, add, rewrite } = useAttempts(app, view, LOG.cross);
+  const [byCube, setByCube] = useState(false);
+  const { attempts, add, rewrite, mark } = useAttempts(app, view, LOG.cross);
   // The front typed moves start from: found from the moves, or fixed by the person.
   const [frontChoice, setFrontChoice] = useFrontChoice(app, view);
   // The attempt kept by Y or N, with what it was made from: the person's own length may
@@ -169,8 +176,12 @@ export function Cross({
   const frontNow = view.settings.front;
   const language: "en" | "ru" = view.settings.language === "ru" ? "ru" : "en";
 
-  const [task, setTask] = useState<Task | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [drawn, setTask] = useState<Task | null>(null);
+  const [notMade, setFailed] = useState(false);
+  const [task, failed] = useTask(
+    level === null || mode === null || limit === null ? null : drawn,
+    notMade,
+  );
   const [round, setRound] = useState(0);
   const [phase, setPhase] = useState<Phase>("ready");
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -207,67 +218,94 @@ export function Cross({
     [outputs],
   );
 
+  const drawnBy = [client, level, mode, own, holdingNow, frontNow];
+  const draw = async (): Promise<Task> => {
+    if (level === null || mode === null) throw new Error("Still being read");
+    const holding = holdingWithBottom(holdingNow, own);
+    const plan = await client.cross(level, nextSeed());
+    return {
+      plan,
+      holding,
+      fronts: frontsFor(holding, frontNow),
+      answers: null,
+      pairs: null,
+      faces: holdingFaces(holding) as Record<Face, Face>,
+      scramble: scrambleFor(plan.held, holding),
+      level,
+      mode,
+    };
+  };
+  const [linked, setLinked] = useState(false);
+  const { coming, take } = useComing(
+    linked && byCube && phase === "revealed",
+    round,
+    drawnBy,
+    draw,
+  );
+  /** When a smart cube was scrambled for the round about to begin: its inspection runs. */
+  const readyAt = useRef<number | null>(null);
+  /** Scrambled out of the cube's reach: how long the plan took is not known. */
+  const unseen = useRef(false);
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: `round` asks for the next scramble.
   useEffect(() => {
     if (level === null || mode === null) return;
     let stale = false;
+    const scrambledAt = readyAt.current;
+    readyAt.current = null;
     setTask(null);
     setPhase("ready");
     setAnswer(null);
+    setByCube(false);
     setSelected(0);
     setMine(null);
     kept.current = null;
     setTyping(false);
     setOwnText("");
     setNote(null);
-    const holding = holdingWithBottom(holdingNow, own);
-    const fronts = frontsFor(holding, frontNow);
-    client.cross(level, nextSeed()).then(
-      (plan) => {
-        if (stale) return;
-        setFailed(false);
-        setTask({
-          plan,
-          holding,
-          fronts,
-          answers: null,
-          pairs: null,
-          faces: holdingFaces(holding) as Record<Face, Face>,
-          scramble: scrambleFor(plan.held, holding),
-          level,
-          mode,
-        });
-        // The answers from every front are searched while the person inspects: the
-        // scramble does not wait for them (docs/algorithm-scoring.md, "The cross").
-        void Promise.all([
-          client.answers(plan.held, holding, fronts),
-          mode === "pair"
-            ? client.fronts(
-                SLOTS.map((slot) => plan.slots[slot]),
-                holding,
-                fronts,
-              )
-            : null,
-        ]).then(
-          ([answers, pairs]) => {
-            if (stale) return;
-            setTask((was) =>
-              was?.plan === plan ? { ...was, answers, pairs } : was,
-            );
-          },
-          () => {
-            if (!stale) setFailed(true);
-          },
-        );
-      },
-      () => {
+    const begin = (task: Task) => {
+      if (stale) return;
+      const { plan, holding, fronts } = task;
+      setFailed(false);
+      setTask(task);
+      // The answers from every front are searched while the person inspects: the
+      // scramble does not wait for them (docs/algorithm-scoring.md, "The cross").
+      void Promise.all([
+        client.answers(plan.held, holding, fronts),
+        mode === "pair"
+          ? client.fronts(
+              SLOTS.map((slot) => plan.slots[slot]),
+              holding,
+              fronts,
+            )
+          : null,
+      ]).then(
+        ([answers, pairs]) => {
+          if (stale) return;
+          setTask((was) =>
+            was?.plan === plan ? { ...was, answers, pairs } : was,
+          );
+        },
+        () => {
+          if (!stale) setFailed(true);
+        },
+      );
+    };
+    const early = take(round);
+    if (early) {
+      begin(early);
+      if (scrambledAt !== null) {
+        marks.current.start = scrambledAt;
+        setPhase("inspect");
+      }
+    } else
+      draw().then(begin, () => {
         if (!stale) setFailed(true);
-      },
-    );
+      });
     return () => {
       stale = true;
     };
-  }, [client, level, mode, own, holdingNow, frontNow, round]);
+  }, [...drawnBy, round]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new choice or language loads its clips.
   useEffect(() => {
@@ -353,7 +391,23 @@ export function Cross({
   const onScreen = useShownTask(task);
   const loading = task === null;
 
-  const record = (said: Answer) => {
+  /**
+   * The cube saw a cross, not whether the eyes stayed closed: said here to have been
+   * missed, the attempt kept is written again. A second press takes that back.
+   */
+  const toggleMissed = () => {
+    const was = kept.current;
+    if (!was || !answer) return;
+    const crossSolved = !answer.cross;
+    // With the pair asked for, the cube ends at both or at neither.
+    const pairSolved = answer.pair === null ? null : crossSolved;
+    const said = { ...was.entry, crossSolved, pairSolved };
+    const { missed, grade } = crossAttempt(said, 0);
+    mark(was.attempt.id, missed, grade);
+    kept.current = { ...was, entry: said };
+    setAnswer({ cross: crossSolved, pair: pairSolved });
+  };
+  const record = (said: Answer, own: OwnCross | null = mine) => {
     if (!task) return;
     const { start, ready, done } = marks.current;
     const entry = {
@@ -361,12 +415,12 @@ export function Cross({
       scramble: task.scramble,
       cross: task.plan.cross.length,
       best: bestLength(task.plan),
-      planMs: ready - start,
+      planMs: unseen.current ? null : ready - start,
       execMs: done - ready,
       crossSolved: said.cross,
       pairSolved: said.pair,
       limit: limit ?? "15",
-      own: mine,
+      own,
     };
     const attempt = crossAttempt(entry, Date.now());
     add(attempt);
@@ -456,6 +510,7 @@ export function Cross({
     if (phase === "ready") {
       if (view.settings.calls !== "off") outputs.unlock();
       marks.current.start = at;
+      if (!cube.view) unseen.current = false;
       setPhase("inspect");
     } else if (phase === "inspect") {
       marks.current.ready = at;
@@ -472,6 +527,7 @@ export function Cross({
   const latest = useRef({
     press,
     record,
+    toggleMissed: null as (() => void) | null,
     setPhase,
     phase,
     mode: task?.mode,
@@ -483,6 +539,7 @@ export function Cross({
   latest.current = {
     press,
     record,
+    toggleMissed: byCube ? toggleMissed : null,
     setPhase,
     phase,
     mode: task?.mode,
@@ -571,6 +628,15 @@ export function Cross({
         now.openTyping();
         return;
       }
+      if (
+        now.phase === "revealed" &&
+        event.code === "KeyN" &&
+        now.toggleMissed
+      ) {
+        event.preventDefault();
+        now.toggleMissed();
+        return;
+      }
       if (now.phase !== "answer") return;
       const pair = now.mode === "pair";
       if (event.code === "KeyY" || (event.code === "Enter" && on === "page")) {
@@ -598,6 +664,55 @@ export function Cross({
     };
   }, []);
 
+  // A smart cube: the scramble's last turn begins the inspection, the first turn after it
+  // ends the plan, and the cross made ends the attempt, with its own moves.
+  const bottom = task?.faces.D;
+  const wantsPair = task?.mode === "pair";
+  const goal = useMemo(() => crossGoal(wantsPair, bottom), [wantsPair, bottom]);
+  const cube = useCube({
+    scramble: (coming ?? task)?.scramble ?? null,
+    holding: "UF",
+    goal,
+    heard: {
+      ready(at, seen) {
+        unseen.current = !seen;
+        if (phase === "ready") press(at);
+        else if (coming) {
+          readyAt.current = at;
+          press(at);
+        }
+      },
+      start(round) {
+        if (phase === "inspect") press(round.startedAt);
+      },
+      // Its inspection is over, and how long it was nobody knows: from the scramble again.
+      missed() {
+        if (phase === "inspect") setPhase("ready");
+      },
+      done(round) {
+        if (!task || latest.current.phase !== "execute" || round.late) return;
+        marks.current.done = Math.max(
+          marks.current.ready,
+          round.startedAt + round.ms,
+        );
+        const made = checkOwnCross(
+          task.plan.held,
+          task.holding,
+          heldMoves(round.moves, task.holding),
+          { listed: task.answers ?? [] },
+        );
+        const own = made.ok
+          ? { count: made.count, moves: made.moves, holding: made.holding }
+          : null;
+        if (own) setMine(own);
+        setByCube(true);
+        record({ cross: true, pair: wantsPair ? true : null }, own);
+      },
+    },
+  });
+
+  useEffect(() => setLinked(cube.link !== "none"), [cube.link]);
+
   if (failed)
     return (
       <NoPlan
@@ -611,22 +726,20 @@ export function Cross({
   if (!onScreen || level === null || mode === null || limit === null)
     return (
       <section data-part="tr-task" data-trainer="cross" data-phase="loading">
-        <p data-part="tr-note" role="status">
-          {t.loading}
-        </p>
+        <Preparing>{t.loading}</Preparing>
       </section>
     );
 
   const c = t.c;
-  // The person's own crosses against the shortest: this sitting and the last 7 days,
-  // every level and both modes, the attempts with a length only.
-  const lengths = lengthSummary(attempts ?? [], opened, Date.now());
-  const lengthLines = [
-    ...(lengths.sitting
-      ? [c.sitting(lengths.sitting.within, lengths.sitting.excess)]
-      : []),
-    ...(lengths.week ? [c.week(lengths.week.within, lengths.week.excess)] : []),
-  ];
+  // The person's own crosses against the shortest since the screen was opened, every level
+  // and both modes, the attempts with a length only.
+  const lengths = lengthFigures(
+    (attempts ?? []).filter(({ at }) => at >= opened),
+  );
+  const lengthLines =
+    lengths && lengths.count >= ENOUGH && lengths.excess >= 0.05
+      ? [c.sitting(lengths.excess)]
+      : [];
   const pairMode = onScreen.mode === "pair";
   const shown = rows[selected] ?? rows[0];
   const marked =
@@ -648,22 +761,27 @@ export function Cross({
   const slotted = rows.some((row) => row.slot !== null);
   const { start, ready, done } = marks.current;
   const said =
-    phase === "ready"
-      ? // What to do with the scramble is said until the first attempt is kept.
-        attempts?.length === 0
-        ? howToScramble(onScreen.holding, t)
-        : null
-      : phase === "inspect"
-        ? pairMode
-          ? c.say.inspectPair
-          : c.say.inspect
-        : phase === "execute"
-          ? c.say.execute
-          : phase === "answer"
-            ? pairMode
-              ? c.say.answerPair
-              : c.say.answer
-            : null;
+    phase === "ready" && cube.view
+      ? (cubeSays(cube, t) ??
+        (attempts?.length === 0 ? cubeFirst(cube.view, t, true) : null))
+      : phase === "ready"
+        ? // What to do with the scramble is said until the first attempt is kept.
+          attempts?.length === 0
+          ? howToScramble(onScreen.holding, t)
+          : null
+        : phase === "inspect"
+          ? pairMode
+            ? c.say.inspectPair
+            : c.say.inspect
+          : phase === "execute"
+            ? cube.lost
+              ? t.smart.lost
+              : c.say.execute
+            : phase === "answer"
+              ? pairMode
+                ? c.say.answerPair
+                : c.say.answer
+              : null;
   const answerWord = !answer
     ? ""
     : !answer.cross
@@ -703,7 +821,17 @@ export function Cross({
       <div data-part="tr-body" inert={loading}>
         <Room>
           <div data-part="tr-top">
-            <TaskScramble text={onScreen.scramble} loading={loading} t={t} />
+            <TaskScramble
+              text={(coming ?? onScreen).scramble}
+              loading={loading}
+              t={t}
+              now={nowOf(cube.view)}
+            />
+            {coming && (
+              <p data-part="tr-cube-says" role="status">
+                {cubeSays(cube, t) ?? "\u00a0"}
+              </p>
+            )}
           </div>
           <div data-part="tr-main">
             <div data-part="tr-left">
@@ -954,6 +1082,20 @@ export function Cross({
           </div>
         ) : (
           <div data-part="tr-actions" data-look="plates">
+            {phase === "revealed" && byCube && (
+              <button
+                type="button"
+                data-action="tr-not-solved"
+                data-look="toggle"
+                data-label={c.notSolved}
+                aria-pressed={answer?.cross === false}
+                aria-keyshortcuts="N"
+                title="N"
+                onClick={toggleMissed}
+              >
+                {c.notSolved}
+              </button>
+            )}
             <button
               key="main"
               ref={main}
@@ -1011,6 +1153,7 @@ export function Cross({
         <SetupRow label={t.x.inspection}>
           <InspectionChoice value={limit} onChange={setLimit} t={t} />
         </SetupRow>
+        <CubeRow cube={cube} t={t} />
       </Foot>
     </section>
   );

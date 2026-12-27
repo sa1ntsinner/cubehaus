@@ -15,6 +15,7 @@ import { REST_MS } from "../input/attempt";
 import { strayControl } from "../input/focus-intent";
 import { useAttemptScreen } from "../input/held-screen";
 import { ScreenKeys } from "../keys/KeyLines";
+import { actionKey, type Keymap, keysFor } from "../keys/keymap";
 import { closeLevel, levelHere, openLevel } from "../navigation";
 import { inPhoneApp } from "../phone-app";
 import { Cube3D } from "../scramble/Cube3D";
@@ -119,7 +120,9 @@ export function Practice({
   words,
   holdMs,
   running: shows,
+  keymap,
 }: {
+  keymap: Keymap;
   words: Text;
   holdMs: number;
   running: Settings["running"];
@@ -413,7 +416,7 @@ export function Practice({
       if (to) setTab(to);
       return;
     }
-    if (view === "result" && event.code === "Digit2") {
+    if (view === "result" && actionKey(keymap, "solve.plus2", event)) {
       event.preventDefault();
       if (performance.now() - stoppedAt.current >= REST_MS) penalise();
       return;
@@ -470,7 +473,11 @@ export function Practice({
               title: t("Next solve", "Следующая сборка"),
               keys: ["Space", "Enter"],
             },
-            { id: "cube.plus2", title: "+2", keys: ["Digit2"] },
+            {
+              id: "cube.plus2",
+              title: "+2",
+              keys: keysFor(keymap, "solve.plus2"),
+            },
           ]
         : view === "cube" && canConnect()
           ? [
@@ -731,7 +738,7 @@ export function Practice({
 
 function Line({ scramble, at }: { scramble: string; at?: number | undefined }) {
   return (
-    <p data-scramble="">
+    <p data-scramble="" lang="en">
       <Moves line={scramble} event="333" upto={null} now={at} />
     </p>
   );
@@ -971,7 +978,7 @@ function CubeMenu({
             {name}
             {battery !== undefined && (
               <span data-part="cube-battery" data-low={low || undefined}>
-                <svg viewBox="0 0 24 12" aria-hidden="true">
+                <svg width="24" viewBox="0 0 24 12" aria-hidden="true">
                   <rect x=".75" y=".75" width="19.5" height="10.5" rx="3" />
                   <path d="M22.5 4v4" />
                   <rect

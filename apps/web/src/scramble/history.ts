@@ -14,6 +14,8 @@ export interface ScrambleHistory {
   canStepBack(): boolean;
   /** The same for a context, without making it the one the steps act on. */
   canStepBackIn(key: string): boolean;
+  /** Makes `scramble` the one on show in a context, where it stood or as its newest. */
+  show(key: string, scramble: string): void;
   /** Whether a step forward finds a scramble already made. */
   hasNext(): boolean;
   /**
@@ -23,6 +25,8 @@ export interface ScrambleHistory {
    * the place as it was.
    */
   step(direction: -1 | 1): Promise<string | null>;
+  /** Forward one when that scramble is there already; null (and no step) when it is not. */
+  stepReady(): string | null;
 }
 
 const size = 32;
@@ -37,19 +41,29 @@ interface Context {
 
 export function createScrambleHistory(
   source: (key: string) => Promise<string>,
+  /** The next new scramble when it is made already. */
+  ready: (key: string) => string | null = () => null,
 ): ScrambleHistory {
   const contexts = new Map<string, Context>();
   let key = "";
   // Bumped on every switch, so a step that waited across one shows nothing.
   let generation = 0;
 
-  function context(): Context {
-    let found = contexts.get(key);
+  function context(of = key): Context {
+    let found = contexts.get(of);
     if (!found) {
       found = { entries: [], cursor: -1, revision: 0, pending: null };
-      contexts.set(key, found);
+      contexts.set(of, found);
     }
     return found;
+  }
+
+  function add(own: Context, scramble: string) {
+    own.entries.push(scramble);
+    if (own.entries.length > size) {
+      own.entries.shift();
+      own.cursor = Math.max(0, own.cursor - 1);
+    }
   }
 
   function fresh(own: Context, ownKey: string): Promise<string> {
@@ -57,11 +71,7 @@ export function createScrambleHistory(
     own.pending ??= source(ownKey).then(
       (value) => {
         own.pending = null;
-        own.entries.push(value);
-        if (own.entries.length > size) {
-          own.entries.shift();
-          own.cursor = Math.max(0, own.cursor - 1);
-        }
+        add(own, value);
         if (own.revision === revision) own.cursor = own.entries.length - 1;
         return value;
       },
@@ -89,9 +99,27 @@ export function createScrambleHistory(
     canStepBackIn(other) {
       return (contexts.get(other)?.cursor ?? -1) > 0;
     },
+    show(of, scramble) {
+      const own = context(of);
+      if (!own.entries.includes(scramble)) add(own, scramble);
+      own.revision++;
+      own.cursor = own.entries.lastIndexOf(scramble);
+    },
     hasNext() {
       const own = context();
       return own.cursor + 1 < own.entries.length;
+    },
+    stepReady() {
+      const own = context();
+      if (own.cursor + 1 >= own.entries.length) {
+        // One asked for and on its way comes first.
+        const value = own.pending ? null : ready(key);
+        if (value === null) return null;
+        add(own, value);
+      }
+      own.revision++;
+      own.cursor++;
+      return own.entries[own.cursor] ?? null;
     },
     async step(direction) {
       const own = context();

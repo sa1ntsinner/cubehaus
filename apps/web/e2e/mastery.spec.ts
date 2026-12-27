@@ -51,17 +51,17 @@ test("the results say of each case where it stands and why", async ({
   const table = part(page, "results-table");
   await expect(table).toBeVisible();
 
-  // What to work on first: the slowest of those still asked for, then what was never
-  // drilled, then the done; the headline names the first three with their medians.
+  // First the slowest of those still asked for, then what was never drilled, then the done.
   const names = await table
     .locator('tbody tr[data-verdict] [data-part="results-name"]')
     .allTextContents();
   expect(names).toEqual(["Y", "Aa", "Jb", "H", "Ua", "T"]);
   await expect(part(page, "results-head").locator("h2")).toHaveText(
-    "Work on Y 4.30, Aa 1.87, Jb 1.53",
+    // So few tries say of no case that it is slow: none is named.
+    "Results",
   );
   await expect(part(page, "results-summary")).toHaveText("2/6");
-  await expect(row(page, "T")).toContainText("Mastered");
+  await expect(row(page, "T")).toContainText("Solid");
   await expect(row(page, "Ua")).toContainText("Done today");
   await expect(
     row(page, "Aa").locator('[data-part="results-count"]'),
@@ -112,8 +112,11 @@ test("the drill asks only for what is not done, and says when the pool is", asyn
   page,
 }) => {
   await openDatedDrill(page, "train-mastery-last");
-  await page.clock.pauseAt(new Date(2026, 10, 22, 12, 0, 2));
+  // A slow first draw keeps the preparation line for its reading frames.
+  // Freeze the attempt clock only once the drill has taken its place.
   const drill = part(page, "train-drill");
+  await expect(drill).toHaveAttribute("data-phase", "shown");
+  await page.clock.pauseAt(new Date(2026, 10, 22, 12, 1));
   const shown = drill.and(page.locator('[data-phase="shown"]'));
   const end = page.locator('[data-part="train-empty"][data-done]');
   // Only H is left; the drill asks for nothing else until it has had its count.

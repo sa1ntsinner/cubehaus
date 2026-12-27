@@ -1,29 +1,27 @@
-import { holdingFaces } from "@cubehaus/cube/holding";
-import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import type { AppView, createAppState } from "../app-state";
 import { ScreenKeys } from "../keys/KeyLines";
 import { keysFor } from "../keys/keymap";
 import { goBack, nameHere, replaceRoute } from "../navigation";
 import { Choice } from "../screens/Choice";
-import { setMarks } from "../screens/set-pictures";
-import { Tabs } from "../screens/Tabs";
 import type { Text } from "../text";
 import type { TrainSet } from "../train-state";
 import { Attack } from "./Attack";
 import { Cross } from "./Cross";
 import { isMoreSet, moreChoices, type Way, wayOf } from "./cube-sets";
 import { isExercise } from "./exercise";
-import { exerciseName, exercisesOf, stagesOf } from "./exercises";
+import { exerciseName } from "./exercises";
 import { F2l } from "./F2l";
+import { GuideDoor } from "./GuideDoor";
 import { exerciseKeys, type KeysOf } from "./keys";
 import { Pair } from "./Pair";
 import { Predict } from "./Predict";
+import { isLook } from "./pll-lesson";
+import { lessonWords } from "./pll-lesson-words";
 import { rememberPractice } from "./practice-start";
 import { Recognise } from "./Recognise";
-import { Tools, ToolsPlace } from "./Round";
+import { Tools } from "./Round";
 import {
-  CROSS_STAGES,
-  F2L_STAGES,
   type F2lPart,
   HANDS,
   type Hand,
@@ -33,21 +31,23 @@ import {
   parseTrainersRoute,
   type Stage,
   stageOf,
-  type TrainerMode,
-  tabOf,
 } from "./route";
+import { ToolsPlace } from "./Setup";
 import { Slow } from "./Slow";
 import { useStored } from "./shared";
-import { type TrainerId, trainerWords } from "./words";
+import { trainerWords } from "./words";
 import { XCross } from "./XCross";
 import "../design/safe-area.css";
 import "../design/train.css";
 import "./trainers.css";
 import "./behavior.css";
-import { GoalBack } from "../goals/GoalBack";
+import { useGoalCount } from "../goals/GoalBack";
 import { readyLazy } from "../ready-lazy";
+import { TopRow } from "../screens/TopRow";
 import { WayBack } from "../screens/WayBack";
+import { Waits } from "../waits";
 import { practisedFrom } from "../weak/practice-return";
+import { Preparing, TaskWait } from "./Preparing";
 
 const guideScreen = readyLazy(() =>
   import("./Guide").then(({ Guide }) => Guide),
@@ -60,13 +60,21 @@ const cubeScreen = readyLazy(() =>
 );
 const OnCube = cubeScreen.Component;
 
+/** A stage's guide: the F2L parts that are its own screen have one each. */
+const guideOf = (stage: Stage) =>
+  stage === "cross" || stage === "xcross"
+    ? `#/trainers/${stage}/guide`
+    : stage === "track"
+      ? "#/trainers/pair/guide"
+      : `#/trainers/f2l/guide/${stage}`;
+
 /**
  * The trainers (DESIGN.md section 14c): planning the cross and making it without
  * looking, planning an xcross, following the first pair, PLL and OLL named at one look
  * or met on the real cube, every PLL in a row against one clock, COLL and the other algorithm sets on the real cube, and slow
  * turning to a metronome. Practice (learn/) leads to them all; an exercise's own
- * screen has one line over it: the way back, and one plate that names the exercise and
- * opens its stage's others and the guide. A wide window has room for the stages too.
+ * screen has one line over it: the way back, its name, the book of its guide and the round
+ * plate of its options. Another exercise is chosen one level up.
  */
 export function Trainers({
   app,
@@ -92,7 +100,11 @@ export function Trainers({
   const solveBack = practised && route.startsWith(practised.trainer);
   const [tools, setTools] = useState<HTMLElement | null>(null);
   const back = solveBack ? words.mark.backTo(practised.no) : undefined;
-  const ownName = exerciseName(route, t);
+  const goalCount = useGoalCount(app, view, route);
+  const look = mode === "guide" && id === "pll" ? parsed.group : null;
+  const ownName = isLook(look)
+    ? lessonWords[language].name[look]
+    : exerciseName(route, t);
   useLayoutEffect(() => {
     if (ownName && location.hash === route) nameHere(ownName);
   }, [route, ownName]);
@@ -118,23 +130,6 @@ export function Trainers({
     "coll",
     isMoreSet,
   );
-  // The part of Cross and of F2L last open, and the set F2L's Cases drill.
-  const [crossStage, setCrossStage] = useStored<Stage>(
-    app,
-    view,
-    "trainers.cross.stage",
-    "cross",
-    (value): value is Stage =>
-      (CROSS_STAGES as readonly string[]).includes(value),
-  );
-  const [f2lStage, setF2lStage] = useStored<Stage>(
-    app,
-    view,
-    "trainers.f2l.stage",
-    "first",
-    (value): value is Stage =>
-      (F2L_STAGES as readonly string[]).includes(value),
-  );
   // PLL's and OLL's hand on the cube: one-handed is its own set, its results its own.
   const [pllHand, setPllHand] = useStored<Hand>(
     app,
@@ -155,7 +150,6 @@ export function Trainers({
     storedMore && !available.includes(storedMore)
       ? (available[0] ?? null)
       : storedMore;
-  const tab = tabOf(id);
   const stage = stageOf(parsed);
   const storedWay = id === "pll" ? pllWay : id === "oll" ? ollWay : null;
   const way: Way | null =
@@ -192,65 +186,27 @@ export function Trainers({
     else if (id === "more" && !parsed.set && set)
       replaceRoute(`#/trainers/${set}/practice`);
   }, [id, mode, lastLayer, parsed.way, parsed.set, way, set]);
-  // The route the tab and the mode lead to: More opens the set last drilled.
-  const stageRoute = (each: Stage, inMode: TrainerMode) =>
-    each === "cross"
-      ? `#/trainers/cross/${inMode}`
-      : each === "xcross"
-        ? `#/trainers/xcross/${inMode}`
-        : each === "track"
-          ? `#/trainers/pair/${inMode}`
-          : `#/trainers/f2l/${inMode}/${each}`;
-  const routeOf = (each: TrainerId, inMode: TrainerMode) =>
-    each === "more"
-      ? `#/trainers/${(id === "more" ? set : null) ?? moreSet ?? "more"}/${inMode}`
-      : each === "cross"
-        ? stageRoute(
-            tab === "cross" && stage ? stage : (crossStage ?? "cross"),
-            inMode,
-          )
-        : each === "f2l"
-          ? stageRoute(
-              tab === "f2l" && stage ? stage : (f2lStage ?? "first"),
-              inMode,
-            )
-          : `#/trainers/${each}/${inMode}`;
-  // The one plate of the header: the stage's exercises, then its guide. The address is
-  // replaced, so Back, the browser's swipe and the way back all leave the exercise in one
-  // step, never walk the ones looked at on the way.
-  const exercises = exercisesOf(tab, t, view.settings.hiddenMenus, set);
-  const exercise =
-    mode === "guide"
-      ? "guide"
-      : tab === "cross"
-        ? id === "xcross"
-          ? "xcross"
-          : (parsed.group ?? "cross")
-        : tab === "f2l"
-          ? parsed.set
-            ? "cube"
-            : stage
-          : tab === "more"
-            ? set
-            : tab === "slow"
-              ? "slow"
-              : way;
-  const chooseExercise = (next: string) => {
-    if (next === "guide") {
-      replaceRoute(stage ? stageRoute(stage, "guide") : routeOf(id, "guide"));
-      return;
-    }
-    if (tab === "cross") setCrossStage(next === "xcross" ? "xcross" : "cross");
-    else if (tab === "f2l") {
-      const stage = F2L_STAGES.find((each) => each === next);
-      if (stage) setF2lStage(stage);
-    } else if (tab === "more") {
-      if (isMoreSet(next)) setMoreSet(next);
-    } else if (id === "pll" && wayOf("pll")(next)) setPllWay(next);
-    else if (id === "oll" && wayOf("oll")(next)) setOllWay(next);
-    const found = exercises.find((each) => each.id === next);
-    if (found) replaceRoute(found.route);
-  };
+  // A set's way and the set of More are the ones drilled last, however they were opened.
+  useEffect(() => {
+    if (mode !== "practice") return;
+    if (parsed.way && id === "pll" && pllWay && parsed.way !== pllWay)
+      setPllWay(parsed.way);
+    if (parsed.way && id === "oll" && ollWay && parsed.way !== ollWay)
+      setOllWay(parsed.way);
+    if (parsed.set && isMoreSet(parsed.set) && storedMore !== parsed.set)
+      setMoreSet(parsed.set);
+  }, [
+    mode,
+    id,
+    parsed.way,
+    parsed.set,
+    pllWay,
+    ollWay,
+    storedMore,
+    setPllWay,
+    setOllWay,
+    setMoreSet,
+  ]);
   useLayoutEffect(() => {
     function close(event: KeyboardEvent) {
       if (event.defaultPrevented || event.key !== "Escape") return;
@@ -310,6 +266,13 @@ export function Trainers({
               (way === "attack" || way === "predict")
             ? way
             : null;
+  const wayBack = (
+    <div data-part="trainers-way">
+      <WayBack data-action="train-close" count={goalCount}>
+        {back}
+      </WayBack>
+    </div>
+  );
   // Their code is here before anyone opens them: they come in drawn.
   useEffect(() => {
     guideScreen.warm();
@@ -325,128 +288,102 @@ export function Trainers({
         data-mode={mode}
         data-way={way ?? undefined}
       >
-        <header data-part="trainers-head" data-no-timer={apart}>
-          <div data-part="trainers-way">
-            <WayBack data-action="train-close">{back}</WayBack>
-            <GoalBack app={app} view={view} route={route} />
-          </div>
-          <h1>{exerciseName(route, t)}</h1>
-          <Tabs
-            part="trainer-tabs"
-            ids={stagesOf(view.settings.hiddenMenus, tab)}
-            selected={tab}
-            label={t.title}
-            name={(each) => t.tabShort[each] ?? t.tabs[each]}
-            href={(each) => routeOf(each, mode)}
-            choose={(each) => replaceRoute(routeOf(each, mode))}
-            item={(each) => ({
-              "data-action": "trainer",
-              "data-trainer": each,
-              // Read as shown first, so the word seen is the name heard.
-              "aria-label": t.names[each].startsWith(
-                t.tabShort[each] ?? t.tabs[each],
-              )
-                ? t.names[each]
-                : `${t.tabShort[each] ?? t.tabs[each]}, ${t.names[each]}`,
-            })}
-          />
-          {exercise && (
-            <Choice
-              value={exercise}
-              data-look="menu"
-              data-size="compact"
-              data-action="tr-exercise"
-              data-exercise={exercise}
-              aria-label={t.exercise}
-              marks={
-                tab === "more"
-                  ? setMarks(
-                      exercises.map((each) => each.id as TrainSet),
-                      holdingFaces(view.settings.holding),
-                    )
-                  : undefined
-              }
-              face={
-                <span data-part="choice-value">
-                  {tab !== "cross" && tab !== "more" && tab !== "slow" && (
-                    <span data-part="tr-exercise-stage">{t.tabs[tab]}</span>
-                  )}
-                  {exercise === "guide"
-                    ? t.modes.guide
-                    : exercises.find((each) => each.id === exercise)?.name}
-                </span>
-              }
-              onChange={chooseExercise}
-            >
-              {exercises.map((each) => (
-                <option key={each.id} value={each.id}>
-                  {each.name}
-                </option>
-              ))}
-              <option value="guide">{t.modes.guide}</option>
-            </Choice>
-          )}
-          {exercise && mode !== "guide" && <Tools at={setTools} />}
-        </header>
         {mode === "guide" ? (
-          <Suspense fallback={null}>
-            <Guide
-              id={id === "f2l" && stage === "cases" ? "f2l" : id}
-              language={language}
-              holding={view.settings.holding}
-              t={t}
+          <TopRow key={route} data-part="trainers-head">
+            {wayBack}
+          </TopRow>
+        ) : (
+          <header data-part="trainers-head" data-no-timer={apart}>
+            {wayBack}
+            <h1>
+              {lastLayer && way && way !== "predict" ? (
+                <>
+                  <span data-part="tr-exercise-stage">{t.tabs[lastLayer]}</span>{" "}
+                  {t.way[way]}
+                </>
+              ) : (
+                // `Predict PLL` names its set itself.
+                (lastLayer && way && t.way[way]) || ownName
+              )}
+            </h1>
+            <div data-part="trainers-tools" data-no-drill="">
+              {/* No guide speaks of Predict PLL yet: PLL's own is about naming a case. */}
+              {way !== "predict" && (
+                <GuideDoor
+                  route={
+                    stage
+                      ? guideOf(stage)
+                      : `#/trainers/${id === "more" ? (set ?? "more") : id}/guide`
+                  }
+                  t={t}
+                />
+              )}
+              <Tools at={setTools} />
+            </div>
+          </header>
+        )}
+        <TaskWait>
+          {mode === "guide" ? (
+            <Waits fallback={null}>
+              <Guide
+                id={id}
+                part={parsed.group}
+                language={language}
+                holding={view.settings.holding}
+                t={t}
+              />
+            </Waits>
+          ) : id === "cross" ? (
+            <Cross {...props} part={parsed.group} />
+          ) : id === "xcross" ? (
+            <XCross {...props} />
+          ) : id === "pair" ? (
+            <Pair {...props} />
+          ) : id === "slow" ? (
+            <Slow {...props} />
+          ) : id === "f2l" && !parsed.set ? (
+            <F2l
+              key={parsed.group ?? "cases"}
+              {...props}
+              part={(parsed.group ?? "cases") as F2lPart}
             />
-          </Suspense>
-        ) : id === "cross" ? (
-          <Cross {...props} part={parsed.group} />
-        ) : id === "xcross" ? (
-          <XCross {...props} />
-        ) : id === "pair" ? (
-          <Pair {...props} />
-        ) : id === "slow" ? (
-          <Slow {...props} />
-        ) : id === "f2l" && !parsed.set ? (
-          <F2l
-            key={parsed.group ?? "cases"}
-            {...props}
-            part={(parsed.group ?? "cases") as F2lPart}
-          />
-        ) : way === null || set === null ? (
-          // The remembered way or set is still being read.
-          <section data-part="tr-task" data-phase="loading" />
-        ) : way === "predict" && id === "pll" ? (
-          <Predict {...props} />
-        ) : way === "attack" && (id === "pll" || id === "oll") ? (
-          <Attack key={id} {...props} set={id} />
-        ) : way === "cube" ? (
-          <Suspense
-            fallback={
-              <section data-part="tr-task" data-phase="loading">
-                <p data-part="tr-note" data-late="" role="status">
-                  {t.loading}
-                </p>
-              </section>
-            }
-          >
-            <OnCube
-              key={set}
-              app={app}
-              view={view}
-              words={words}
-              set={set}
-              aside={handChoice}
-              t={t}
+          ) : way === null || set === null ? (
+            // The remembered way or set is still being read.
+            <section data-part="tr-task" data-phase="loading">
+              <Preparing>{way === "cube" ? t.loading : t.opening}</Preparing>
+            </section>
+          ) : way === "predict" && id === "pll" ? (
+            <Predict {...props} />
+          ) : way === "attack" && (id === "pll" || id === "oll") ? (
+            <Attack key={id} {...props} set={id} />
+          ) : way === "cube" ? (
+            <Waits
+              fallback={
+                <section data-part="tr-task" data-phase="loading">
+                  <Preparing>{t.loading}</Preparing>
+                </section>
+              }
+            >
+              <OnCube
+                key={set}
+                app={app}
+                view={view}
+                words={words}
+                set={set}
+                aside={handChoice}
+                t={t}
+                group={parsed.group}
+              />
+            </Waits>
+          ) : (
+            <Recognise
+              key={id}
+              {...props}
+              set={id as "pll" | "oll"}
               group={parsed.group}
             />
-          </Suspense>
-        ) : (
-          <Recognise
-            key={id}
-            {...props}
-            set={id as "pll" | "oll"}
-            group={parsed.group}
-          />
-        )}
+          )}
+        </TaskWait>
         {keysOf && (
           <ScreenKeys
             key={keysOf}

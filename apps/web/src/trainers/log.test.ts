@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   crossAttempt,
+  f2lAttempt,
+  f2lOrderOf,
   groupFigures,
   LOG,
   lookAttempt,
   lookGroup,
   lookPick,
+  missedOrders,
   pairAttempt,
   predictAttempt,
   progressOf,
@@ -401,5 +404,43 @@ describe("the solver's worker", () => {
     await expect(first).resolves.toMatchObject({ held: "R U" });
     client.close();
     await expect(second).rejects.toThrow("closed");
+  });
+});
+
+describe("order of the pairs: the positions that come back", () => {
+  const row = (setup: string, grade: "good" | "hard" | "again", at: number) =>
+    f2lOrderOf(
+      f2lAttempt(
+        {
+          part: "first",
+          asked: "2",
+          setup,
+          open: ["FR", "FL"],
+          picked: "FR",
+          lost: grade === "good" ? 0 : 0.6,
+          ms: 2000,
+          grade,
+        },
+        at,
+      ),
+    ) as NonNullable<ReturnType<typeof f2lOrderOf>>;
+  const back = (...rows: ReturnType<typeof row>[]) =>
+    missedOrders(rows).map((each) => each.setup);
+
+  it("a miss comes back even when it was once answered right before", () => {
+    expect(
+      back(row("R U", "good", 1), row("R U", "again", 2), row("F", "good", 3)),
+    ).toEqual(["R U"]);
+  });
+  it("answered right since, it is over; asked twice, it stands once", () => {
+    expect(
+      back(row("R U", "again", 1), row("R U", "good", 2), row("F", "good", 3)),
+    ).toEqual([]);
+    expect(
+      back(row("R U", "again", 1), row("R U", "again", 2), row("F", "hard", 3)),
+    ).toEqual(["R U"]);
+  });
+  it("the one just answered does not come straight back", () => {
+    expect(back(row("R U", "again", 1))).toEqual([]);
   });
 });

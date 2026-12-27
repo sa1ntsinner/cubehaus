@@ -7,35 +7,49 @@
 
 export type SessionEntry = { caseId: string; execMs: number; missed: boolean };
 
+/** So many clean attempts before one is called slow, and so far over their median. */
+const ENOUGH = 5;
+const SLOW = 1.2;
+
 /**
  * A sitting in three figures: how many attempts, the mean of the clean ones, and up to
- * three cases to go over again, the missed first and then the slowest by their slowest
- * attempt.
+ * three cases to go over again, the missed first and then the slowest. A case is judged by
+ * its newest attempt, so one done well since is over, and nothing is named only because
+ * something has to be last.
  */
 export function sessionSummary(entries: readonly SessionEntry[]): {
   count: number;
   mean: number | null;
   slowest: string[];
 } {
-  const clean = entries.filter((entry) => !entry.missed);
-  const worst = new Map<string, { missed: boolean; ms: number }>();
-  for (const entry of entries) {
-    const was = worst.get(entry.caseId);
-    worst.set(entry.caseId, {
-      missed: (was?.missed ?? false) || entry.missed,
-      ms: Math.max(was?.ms ?? 0, entry.missed ? 0 : entry.execMs),
-    });
-  }
-  const slowest = [...worst.entries()]
-    .sort(([, a], [, b]) => Number(b.missed) - Number(a.missed) || b.ms - a.ms)
+  const clean = entries
+    .filter((entry) => !entry.missed)
+    .map((entry) => entry.execMs)
+    .sort((a, b) => a - b);
+  const mid = clean.length >> 1;
+  const usual =
+    clean.length % 2
+      ? (clean[mid] as number)
+      : ((clean[mid - 1] ?? 0) + (clean[mid] ?? 0)) / 2;
+  const newest = new Map(entries.map((entry) => [entry.caseId, entry]));
+  const slowest = [...newest.values()]
+    .filter(
+      ({ missed, execMs }) =>
+        missed || (clean.length >= ENOUGH && execMs > usual * SLOW),
+    )
+    .sort(
+      (a, b) =>
+        Number(b.missed) - Number(a.missed) ||
+        (a.missed ? 0 : b.execMs - a.execMs),
+    )
     .slice(0, 3)
-    .map(([caseId]) => caseId);
+    .map(({ caseId }) => caseId);
   return {
     count: entries.length,
     mean:
       clean.length === 0
         ? null
-        : clean.reduce((sum, entry) => sum + entry.execMs, 0) / clean.length,
+        : clean.reduce((sum, ms) => sum + ms, 0) / clean.length,
     slowest,
   };
 }

@@ -233,6 +233,7 @@ export function Palette({
         onClose();
       }}
       open
+      aria-modal="true"
       aria-label={title}
       onBlur={keepFocusInside}
       onKeyDown={(event) => {

@@ -1,6 +1,6 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { action, chooseExercise, tourSeen } from "./helpers";
+import { action, arrived, chooseExercise, tourSeen } from "./helpers";
 
 // The way back (DESIGN.md section 17c, *The way back*): one control on every screen, and
 // the system's Back, the browser's swipe, the way back and a swipe from the left edge all
@@ -222,15 +222,26 @@ test("a set opened from Today leads back to Today", async ({ browser }) => {
   await expect(page).toHaveURL(/#\/today$/);
 });
 
-test("the ways of one exercise are not steps of the history", async ({
+test("a drill chosen on its set's page goes back there, and its guide to the drill", async ({
   browser,
 }) => {
   const page = await phone(browser);
-  await go(page, "#/trainers/pll/practice/recognise");
-  await chooseExercise(page, "attack");
-  await expect(page).toHaveURL(/#\/trainers\/pll\/practice\/attack$/);
+  await go(page, "#/train/oll/learn");
+  await go(page, "#/trainers/review/oll");
+  await page.locator('[data-exercise="cube"]').tap();
+  await expect(page).toHaveURL(/#\/trainers\/oll\/practice\/cube$/);
+  // Its book is pressed once the drill is in view, as a hand does. Pressed before that, the
+  // finger lands on the set's page, and the drill is given up.
+  await expect(page.locator("main[data-trainers]")).toBeInViewport();
+  await arrived(page);
+  await chooseExercise(page, "guide");
+  await expect(page.locator('[data-part="tr-guide"]')).toBeVisible();
   await page.goBack();
-  await onTimer(page);
+  await expect(page).toHaveURL(/#\/trainers\/oll\/practice\/cube$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/trainers\/review\/oll$/);
+  await page.goBack();
+  await expect(cases(page)).toBeVisible();
 });
 
 test("Account goes back to where it was opened: the timer, or Settings", async ({

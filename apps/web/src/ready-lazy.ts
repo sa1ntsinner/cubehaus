@@ -3,7 +3,10 @@ import {
   createElement,
   type LazyExoticComponent,
   lazy,
+  useCallback,
+  useState,
 } from "react";
+import { codeArrived } from "./waits";
 
 /** A file of the app that did not come: the network, not a fault of the screen. */
 export class NotLoaded extends Error {
@@ -14,6 +17,25 @@ export class NotLoaded extends Error {
     this.name = "NotLoaded";
     this.coming = coming;
   }
+}
+
+/**
+ * For a screen drawn from a file it asks for itself (a list of cases): handed the refusal,
+ * the screen has not opened, and that is said at once (screens/Unloaded.tsx). A fault of
+ * another kind stays one.
+ */
+export function useRefusal(): (error: unknown) => void {
+  const [, fail] = useState(0);
+  return useCallback((error: unknown) => {
+    // What the engines call a module that was refused, or answered with a page.
+    if (
+      !(error instanceof TypeError && /module|MIME type/i.test(error.message))
+    )
+      throw error;
+    fail(() => {
+      throw new NotLoaded(error);
+    });
+  }, []);
 }
 
 /** The screens whose file did not come, each with what gives it another chance. */
@@ -127,7 +149,7 @@ export function loadMs(): number {
     import.meta.env.VITE_TEST_HOOKS === "1"
       ? new URLSearchParams(location.search).get("test-load")
       : null;
-  return given ? Number(given) : 20_000;
+  return given ? Number(given) : 8000;
 }
 
 /**
@@ -144,6 +166,8 @@ export function readyLazy<Props extends object>(
   Component: ComponentType<Props>;
   warm: () => void;
   preload: () => Promise<ComponentType<Props>>;
+  /** Its code is here: it is drawn on the first try. */
+  here: () => boolean;
 } {
   let loaded: ComponentType<Props> | undefined;
   let pending: Promise<ComponentType<Props>> | undefined;
@@ -153,6 +177,7 @@ export function readyLazy<Props extends object>(
         loaded = component;
         // Refused while it was slow: the next opening has it at once.
         forget();
+        codeArrived();
         return component;
       },
       (error: unknown) => {
@@ -211,5 +236,10 @@ export function readyLazy<Props extends object>(
   const warm = () => {
     void preload().catch(() => {});
   };
-  return { Component, preload, warm };
+  return { Component, preload, warm, here: () => loaded !== undefined };
 }
+
+/** A part whose code is only ever asked for when it is opened. */
+export const later = <Props extends object>(
+  load: () => Promise<ComponentType<Props>>,
+) => readyLazy(load).Component;

@@ -51,7 +51,17 @@ test("packing is the inverse of reading", () => {
   expect(packComment("", "pll")).toBe("#pll");
   expect(packComment("slow", null)).toBe("slow");
   expect(packComment("slow", "oll")).toBe("slow\n#oll");
-  for (const comment of [null, "a", "two\nlines"])
+  for (const comment of [
+    null,
+    "a",
+    "two\nlines",
+    "#cross",
+    "\u2060#oll",
+    "a\n\u2060\u2060#lockup",
+    "timing\n#pll",
+    "\\#oll",
+    "a\n\\\\#f2l",
+  ])
     for (const mark of [null, ...SOLVE_MARKS])
       expect(readComment(packComment(comment, mark))).toEqual({
         comment,

@@ -11,6 +11,13 @@
      text size where the screen does (design/tokens.css); a segmented choice does not. */
   --ts-option: var(--ts, 1);
 }
+/* The ring round the last word may end on a part of a pixel: a pixel of room, and it is
+   never cut. */
+[data-tabs]:not([data-orientation="vertical"]) {
+  max-width: calc(100% + 2px);
+  margin-inline: -1px;
+  padding-inline: calc(var(--plate-inset) + 1px);
+}
 [data-tabs] [role="tab"] {
   --opt-pad: var(--tab-pad);
   outline-offset: -2px;

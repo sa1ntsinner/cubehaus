@@ -176,9 +176,9 @@ export async function loadNamed(words: Text): Promise<Named[]> {
   // The headings of the path's lists: `Угол в слоте`, `Corner in the slot`.
   const headings = (["f2l", "oll", "pll", "coll"] as const).map(async (set) => {
     const cases = await loadPlainSet(set);
-    // As the set's own page has them: OLL's crosses and Sunes stand under its first ten.
+    // As the set's own page has them: by its groups, the short path left out.
     const [en, ru] = [false, true].map((as) =>
-      wallGroups(set, cases, as, learnWords[as ? "ru" : "en"]),
+      wallGroups(set, cases, as, learnWords[as ? "ru" : "en"], false),
     );
     const shown = words.language === "ru" ? ru : en;
     return (shown ?? []).flatMap((group, i): Named[] => {
@@ -188,8 +188,7 @@ export async function loadNamed(words: Text): Promise<Named[]> {
       const names = [en, ru].flatMap((all) =>
         all?.[i]?.name ? [`${over}${all[i].name}`, all[i].name] : [],
       );
-      // The first ten and the first six are a lesson, found by its own name.
-      if (!first || !group.name || group.id === "2-look") return [];
+      if (!first || !group.name) return [];
       return [
         {
           set,

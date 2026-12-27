@@ -168,7 +168,7 @@ export function CasePicker({
         aria-expanded={open}
         onClick={() => setOpen(true)}
       >
-        {count === total ? words.allCases : `${words.cases} · ${count}`}
+        {count === total ? words.allCases : `${words.cases}: ${count}`}
       </button>
       {open && (
         <PickerSheet
@@ -329,6 +329,7 @@ export function PickerSheet({
       tabIndex={-1}
       data-no-timer
       open
+      aria-modal="true"
       aria-labelledby={titleId}
       onBlur={keepFocusInside}
       onKeyUp={(event) => event.stopPropagation()}
@@ -476,7 +477,7 @@ export function PickerSheet({
                     const picked = keys.filter((id) => chosen.has(id)).length;
                     return (
                       <Fragment key={label}>
-                        {heading && <h3 data-part="pair-heading">{heading}</h3>}
+                        {heading && <h2 data-part="pair-heading">{heading}</h2>}
                         <fieldset data-part="pair-row" aria-label={label}>
                           <button
                             type="button"

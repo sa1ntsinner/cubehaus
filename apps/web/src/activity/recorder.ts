@@ -1,4 +1,4 @@
-import { puzzleOf, type SetId } from "@cubehaus/algs";
+import { puzzleOf, type SetId } from "@cubehaus/algs/trainer";
 import {
   type ActivityKind,
   type ActivitySection,
@@ -12,7 +12,7 @@ import {
   type TimingMode,
 } from "@cubehaus/core";
 import type { Store, TrainerAttempt } from "@cubehaus/storage";
-import { EVERYTHING, WORST_ROUTE } from "../learn/routes";
+import { learnRoute } from "../learn/routes";
 import { LOG } from "../trainers/log";
 import { cubeSetOf, parseTrainersRoute } from "../trainers/route";
 import { runOf } from "../trainers/slow-coach";
@@ -27,7 +27,10 @@ import { runOf } from "../trainers/slow-coach";
  */
 
 type Context = { section: ActivitySection; event: string | null };
-/** How often the stretch in progress is written and other tabs' changes are read. */
+/**
+ * How often the stretch in progress is written and other tabs' changes are read. Only
+ * while something happens: a page at rest is not woken.
+ */
 const CHECKPOINT_MS = 10_000;
 /** Pointer moves are many; one a second is enough evidence of someone there. */
 const INPUT_SAMPLE_MS = 1_000;
@@ -42,9 +45,8 @@ export function activityScreen(hash: string, event: string | null): Context {
   if (!page) return { section: "timer", event };
   if (page === "trainers") {
     if (!item) return { section: "other", event: null };
-    // Practice's own screens (learn/routes.ts): the set of the worst cases is a drill.
-    if (hash === WORST_ROUTE) return { section: "drill", event: "333" };
-    if (hash === EVERYTHING) return { section: "other", event: null };
+    // Practice's own screens (learn/routes.ts).
+    if (learnRoute(hash)) return { section: "other", event: null };
     // An algorithm set drilled on the real cube is the algorithm drill's, wherever it
     // is opened: the same attempts, counted the same way.
     const cube = cubeSetOf(hash);
@@ -136,6 +138,38 @@ export function createActivityRecorder() {
   };
   const listeners = new Set<() => void>();
   const context = () => recon ?? override ?? route;
+  let mounted = false;
+  let waiting: number | undefined;
+  /** Something happened since the last checkpoint. */
+  let touched = false;
+
+  function wait() {
+    if (mounted && shown && waiting === undefined)
+      waiting = window.setTimeout(checkpoint, CHECKPOINT_MS);
+  }
+  function rest() {
+    window.clearTimeout(waiting);
+    waiting = undefined;
+  }
+  function touch() {
+    // The first touch after a rest: another window or device may have cleared the record or
+    // turned it on meanwhile, and what is done from here on belongs to the new one.
+    const rested = mounted && shown && waiting === undefined;
+    touched = true;
+    wait();
+    if (rested && store) void refresh(store).catch(() => {});
+  }
+  function checkpoint() {
+    waiting = undefined;
+    const before = written;
+    const again = touched;
+    touched = false;
+    void flush();
+    if (again && store) void refresh(store).catch(() => {});
+    // A stretch still growing (a solve under way, the minute after the last input) is
+    // written again; one that has stopped waits for the next touch.
+    if (again || written !== before) wait();
+  }
   // Epoch milliseconds from the monotonic clock, so a wall clock set back neither adds
   // nor repeats time. That clock stands still while the device sleeps (a phone locked
   // overnight, a closed lid), and a stretch dated by it would land on the day it fell
@@ -163,6 +197,7 @@ export function createActivityRecorder() {
 
   function scope(at: number) {
     const { section, event } = context();
+    touch();
     timeline?.context(at, section, event, shown);
     const source = sourceOf(section);
     if (shown && source) timeline?.timing(at, modes[source]);
@@ -222,6 +257,7 @@ export function createActivityRecorder() {
         if (db !== store || captured !== generation) return;
         pending.unshift(...closed);
         if (written === key) written = "";
+        touch();
       }
     });
     return queue;
@@ -242,9 +278,9 @@ export function createActivityRecorder() {
     generation = next.generation;
     publish(next.enabled);
     reset();
-    const waiting = early;
+    const held = early;
     early = [];
-    if (next.enabled) for (const count of waiting) count();
+    if (next.enabled) for (const count of held) count();
   }
 
   return {
@@ -260,6 +296,7 @@ export function createActivityRecorder() {
     mount() {
       const id = newId();
       writer = id;
+      mounted = true;
       const abort = new AbortController();
       // Held while this tab lives, so another tab can tell its draft is not abandoned.
       const hold = () =>
@@ -272,7 +309,10 @@ export function createActivityRecorder() {
           .catch(() => {});
       let last = -Infinity;
       const input = (event: Event) => {
-        if (!event.isTrusted || !timeline) return;
+        if (!event.isTrusted) return;
+        // With recording off too: another tab may have turned it on.
+        touch();
+        if (!timeline) return;
         const at = epoch();
         if (event.type === "pointermove" && at - last < INPUT_SAMPLE_MS) return;
         last = at;
@@ -282,12 +322,14 @@ export function createActivityRecorder() {
         const now = document.visibilityState === "visible";
         if (now === shown) return;
         shown = now;
+        if (!shown) rest();
         scope(epoch());
         if (!shown) void flush(true);
         else if (store) void refresh(store).catch(() => {});
       };
       const leave = () => {
         shown = false;
+        rest();
         scope(epoch());
         void flush(true);
       };
@@ -309,15 +351,11 @@ export function createActivityRecorder() {
       document.addEventListener("freeze", leave, { signal: abort.signal });
       window.addEventListener("pagehide", leave, { signal: abort.signal });
       window.addEventListener("pageshow", visibility, { signal: abort.signal });
-      const checkpoint = window.setInterval(() => {
-        void flush();
-        if (store) void refresh(store).catch(() => {});
-      }, CHECKPOINT_MS);
       visibility();
       return () => {
         leave();
         abort.abort();
-        clearInterval(checkpoint);
+        mounted = false;
       };
     },
     /** The open database (or none); a dead tab's stretch in progress is recovered. */
@@ -380,11 +418,14 @@ export function createActivityRecorder() {
       const mode = timingMode(state);
       if (modes[source] === mode) return;
       modes[source] = mode;
+      touch();
       if (sourceOf(context().section) === source)
         timeline?.timing(epoch(), mode);
     },
     note(kind: ActivityKind, n = 1) {
-      if (n > 0) timeline?.note(epoch(), { [kind]: n });
+      if (n <= 0) return;
+      touch();
+      timeline?.note(epoch(), { [kind]: n });
     },
     /** A solve saved from the timer (app-state add). Imports are not activity. */
     solve(solve: Pick<Solve, "input" | "timeMs">) {
@@ -395,6 +436,7 @@ export function createActivityRecorder() {
         section === "drill" ? { solves: 1, drillAttempts: 1 } : { solves: 1 };
       const count = () => {
         if (!timeline) return;
+        touch();
         const at = epoch();
         // A typed time was solved away from the app: it earns its time and preparing it.
         if (solve.input === "manual")
@@ -412,6 +454,7 @@ export function createActivityRecorder() {
     attempt(attempt: TrainerAttempt) {
       if (!timeline) return;
       const { section } = context();
+      touch();
       const at = epoch();
       // A time attack is timed on the real cube: it earns its run and getting ready for
       // it, as a solve typed in by hand does, and counts as one drill attempt.

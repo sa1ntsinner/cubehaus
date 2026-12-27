@@ -77,7 +77,7 @@ test.describe("on a phone", () => {
     });
 
   test("a finger tapping twice does one step", async ({ page }) => {
-    await page.goto(at("learn-ten", "#/trainers/worst"));
+    await page.goto(at("learn-ten", "#/train/f2l/drill/known"));
     const twice = async (name: string) => {
       const box = await action(page, name).boundingBox();
       if (!box) throw new Error(`no ${name}`);
@@ -191,7 +191,7 @@ test.describe("on a phone", () => {
   test("two buttons pressed one right after the other both hear it", async ({
     page,
   }) => {
-    await page.goto(at("learn-ten", "#/trainers/worst"));
+    await page.goto(at("learn-ten", "#/train/f2l/drill/known"));
     await action(page, "case-start").tap();
     await page.waitForTimeout(500);
     await action(page, "case-stop").tap();
@@ -251,16 +251,6 @@ test.describe("on a phone", () => {
       await action(page, "case-try").tap();
     await expect(part(page, "try-hold")).toContainText("on the left");
   });
-
-  test("the exercises that compare ways wait for half the pairs", async ({
-    page,
-  }) => {
-    const ways = part(page, "faster").locator("a");
-    await page.goto(at("learn-ten", "#/train/f2l/learn"));
-    await expect(ways).toHaveCount(1);
-    await page.goto(at("learn-known", "#/train/f2l/learn"));
-    await expect(ways.nth(1)).toBeVisible();
-  });
 });
 
 test.describe("on a phone on its side", () => {
@@ -317,11 +307,11 @@ test("one answer does not change the first screen of a person who knows it all",
   await page.goto(at("learn-known", "#/train/pll/drill"));
   await tried(page);
   await page.evaluate(() => {
-    location.hash = "#/trainers";
+    location.hash = "#/trainers/learn";
   });
-  await expect(part(page, "practice")).toHaveAttribute("data-for", /./);
-  await expect(part(page, "tower")).toBeVisible();
-  await expect(part(page, "practice-hand")).toHaveCount(0);
+  await expect(part(page, "practice")).toHaveAttribute("data-for", "expert");
+  await expect(part(page, "practice-parts")).toBeVisible();
+  await expect(action(page, "practice-go")).toHaveText("Go on with PLL");
 });
 
 test("a set's name in Find leads to the set, and a word is not found inside another", async ({

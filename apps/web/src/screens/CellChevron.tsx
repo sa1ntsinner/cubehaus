@@ -4,6 +4,7 @@ export function CellChevron({ up = false }: { up?: boolean }) {
     <svg
       data-part="cell-chevron"
       aria-hidden="true"
+      width="24"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

@@ -47,7 +47,7 @@ test("the steps of the cross are named on two lines at most, no letter alone", a
   page,
 }) => {
   await open(page, "train/cross/learn");
-  const last = page.getByText("Закрыв глаза", { exact: true });
+  const last = page.getByText("Вслепую", { exact: true });
   await expect(last).toBeVisible();
   const { height, line } = await last.evaluate((each) => ({
     height: each.getBoundingClientRect().height,
@@ -120,29 +120,26 @@ test("a new case of another puzzle can be told from its neighbours on a dark pag
   expect(contrast).toBeGreaterThan(2);
 });
 
-test("an exercise's name on the first screen breaks at a space, never inside a word", async ({
+test("an exercise's name under its picture breaks at a space, never inside a word", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 320, height: 568 });
   await page.goto(
-    "/?state=learn-known&algorithms=1&lang=ru&theme=dark#/trainers",
+    "/?state=learn-known&algorithms=1&lang=ru&theme=dark#/trainers/exercises",
   );
-  const name = part(page, "cell-word").filter({ hasText: "тайм-атака" });
-  await expect(name).toBeVisible();
-  const tops = await name.evaluate((each) => {
-    const text = document.createTreeWalker(each, NodeFilter.SHOW_TEXT);
-    while (text.nextNode()) {
-      const from = text.currentNode.textContent?.indexOf("тайм-атака") ?? -1;
-      if (from < 0) continue;
-      const range = document.createRange();
-      range.setStart(text.currentNode, from);
-      range.setEnd(text.currentNode, from + "тайм-атака".length);
-      return new Set([...range.getClientRects()].map((r) => Math.round(r.top)))
-        .size;
-    }
-    return 0;
-  });
-  expect(tops).toBe(1);
+  const names = page.locator('[data-exercise] [data-part="cell-word"]');
+  await expect(names.first()).toBeVisible();
+  const broken = await names.evaluateAll((all) =>
+    all.flatMap((each) =>
+      [...each.children]
+        .filter((word) => {
+          const line = Number.parseFloat(getComputedStyle(word).lineHeight);
+          return word.getBoundingClientRect().height > line * 1.5;
+        })
+        .map((word) => word.textContent),
+    ),
+  );
+  expect(broken).toEqual([]);
 });
 
 test("on a desktop every row of a set begins under the one above it", async ({
@@ -222,7 +219,7 @@ test.describe("on a phone's fine screen", () => {
     hasTouch: true,
     isMobile: true,
   });
-  test("the plate over an exercise has its whole name beside a long way back", async ({
+  test("the name over an exercise is whole beside a long way back", async ({
     page,
   }) => {
     await page.goto("/?state=learn-fast&algorithms=1&lang=ru#/settings");
@@ -230,19 +227,18 @@ test.describe("on a phone's fine screen", () => {
     await page.evaluate(() => {
       location.hash = "#/trainers/pair/practice";
     });
-    const name = page.locator(
-      '[data-action="tr-exercise"] [data-part="choice-value"]',
-    );
+    const name = page.locator('[data-part="trainers-head"] > h1');
     // The settings' plate comes last and takes its room from the line.
     await expect(page.locator('[data-action="tr-setup"]')).toBeVisible();
     // The least part of a pixel too little is three dots in place of the last letters.
-    const short = await name.evaluate((el) => {
-      const box = el.getBoundingClientRect().width;
-      const plate = el.closest<HTMLElement>('[data-action="tr-exercise"]');
-      if (plate) plate.style.flexShrink = "0";
-      return el.getBoundingClientRect().width - box;
+    const cut = await name.evaluate((el) => {
+      const words = document.createRange();
+      words.selectNodeContents(el);
+      return (
+        words.getBoundingClientRect().width - el.getBoundingClientRect().width
+      );
     });
-    expect(short).toBeLessThan(1 / 64);
+    expect(cut).toBeLessThan(1 / 64);
   });
 });
 
@@ -293,7 +289,7 @@ test("Practice does not wait for own algorithms that none of its pictures show",
   page.on("worker", (worker) => started.push(worker.url()));
   await page.locator('[data-action="trainers"]').first().click();
   await expect(
-    page.locator('[data-part="practice-worst"] li').first(),
+    page.locator('[data-part="practice-parts"] li').first(),
   ).toBeVisible();
   expect(started.filter((url) => url.includes("paste"))).toEqual([]);
 });
@@ -358,7 +354,7 @@ test("a key pressed as the page comes up still leads back to the timer", async (
     new MutationObserver((_, watch) => {
       if (!document.querySelector('[data-action="trainers"]')) return;
       watch.disconnect();
-      location.hash = "#/trainers/worst";
+      location.hash = "#/train/f2l/drill";
     }).observe(document, { childList: true, subtree: true });
   });
   await page.goto("/?state=learn-pairs&algorithms=1&lang=en");
@@ -398,7 +394,7 @@ for (const [where, width, height, under] of [
       page,
     }) => {
       for (const [route, button] of [
-        ["trainers", "practice-go"],
+        ["trainers/learn", "practice-go"],
         ["train/oll/drill", "case-try"],
         ["train/coll/learn", "part-go"],
         ["train/cross/learn", "part-go"],
@@ -485,27 +481,38 @@ test.describe("on an upright tablet's list", () => {
   });
 });
 
-test.describe("on a wide window", () => {
-  test.use({ viewport: { width: 1440, height: 900 }, hasTouch: false });
-
-  test("the ways to get faster begin on the edge of the cases over them", async ({
-    page,
-  }) => {
-    const left = async (name: string) =>
-      (await part(page, name).first().boundingBox())?.x ?? -1;
-    for (const set of ["zbll", "ollcp", "vls", "two-pbl", "pll"]) {
-      await open(page, `train/${set}/learn`);
-      await expect(part(page, "faster")).toBeAttached();
-      const cases = page
-        .locator('[data-part="train-learn"] :is(ul, ol):has(svg)')
-        .first();
-      await expect(cases).toBeVisible();
-      expect(
-        Math.abs(
-          ((await cases.boundingBox())?.x ?? 0) - (await left("faster")),
-        ),
-        set,
-      ).toBeLessThanOrEqual(4);
-    }
+test("a fast solver is known as one however slowly the database opens", async ({
+  page,
+}) => {
+  // The first thing asked of a database that is open waits, and all that is asked meanwhile.
+  await page.addInitScript(() => {
+    let until = 0;
+    const Real = window.Worker;
+    window.Worker = class extends Real {
+      override postMessage(message: unknown, options?: unknown) {
+        const send = () =>
+          super.postMessage(message, options as StructuredSerializeOptions);
+        if (!until && JSON.stringify(message)?.includes("keymap.v1")) {
+          until = performance.now() + 2500;
+          Object.assign(window, { waits: true });
+        }
+        const wait = until - performance.now();
+        if (wait > 0) setTimeout(send, wait);
+        else send();
+      }
+    };
   });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?state=learn-fast&algorithms=1&lang=en#/");
+  // Opened meanwhile.
+  await page.waitForFunction(() => "waits" in window);
+  await page.evaluate(() => {
+    location.hash = "#/trainers/f2l/practice";
+  });
+  await expect(
+    page.locator('[data-part="train-scramble"] [data-move]').first(),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('[data-part="train-hint"]')).not.toContainText(
+    "Scramble a solved cube",
+  );
 });

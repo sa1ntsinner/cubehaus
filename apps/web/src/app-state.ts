@@ -257,8 +257,15 @@ export function createAppState(
   {
     pageSize = defaultPageSize,
     notes = createNoteJournal(memoryStorage()),
-  }: { pageSize?: number; notes?: NoteJournal } = {},
+    drafts = createNoteJournal(memoryStorage()),
+  }: { pageSize?: number; notes?: NoteJournal; drafts?: NoteJournal } = {},
 ) {
+  // Only a new page recovers unfinished edits. Another tab opening its
+  // history must not commit what is still being typed in this tab.
+  for (const draft of drafts.all()) {
+    notes.add(draft);
+    drafts.confirm(draft);
+  }
   const history = createUndoStack();
   const activity = createActivityRecorder();
   let trackedTrainer: Store["trainer"] | undefined;
@@ -278,6 +285,14 @@ export function createAppState(
   let dbState: DbState | null = null;
   let current: Session | null = null;
   let previousId: string | null = null;
+  // The open session and the one before it as the database has them.
+  let stored: { current: string | null; previous: string | null } = {
+    current: null,
+    previous: null,
+  };
+  // The same, asked of the database and not yet answered. A history taken over from another
+  // tab may never have got it, and the person's choice is then made again.
+  let landing: { current: string; previous: string | null } | null = null;
   let settings = defaultSettings();
   let apart = false;
   // Settings stored the earlier way are moved over once, and looked at again whenever
@@ -469,6 +484,7 @@ export function createAppState(
       folders,
       current,
       previous: previousId,
+      stored,
     } = await loadSessions(db));
     knownSessions.clear();
     for (const session of sessions) knownSessions.add(session.id);
@@ -484,6 +500,7 @@ export function createAppState(
     customTheme = await loadTheme(db.settings);
     const open = current?.id;
     const loaded = await loadSessions(db);
+    stored = loaded.stored;
     sessions = loaded.sessions;
     folders = loaded.folders;
     for (const session of sessions) knownSessions.add(session.id);
@@ -515,11 +532,36 @@ export function createAppState(
     const previous =
       current && current.id !== session.id ? current.id : previousId;
     if (remember) {
-      await db.settings.setAll({
-        [currentSessionKey]: session.id,
-        ...(previous ? { [previousSessionKey]: previous } : {}),
-      });
       previousId = previous;
+      // Written only when it says something new, and not waited for: the solves show
+      // while it lands, in its turn before anything asked of the database after it.
+      if (
+        stored.current !== session.id ||
+        (previous && stored.previous !== previous)
+      ) {
+        const choice = {
+          current: session.id,
+          previous: previous ?? stored.previous,
+        };
+        const before = stored;
+        stored = choice;
+        landing = choice;
+        void db.settings
+          .setAll({
+            [currentSessionKey]: session.id,
+            ...(previous ? { [previousSessionKey]: previous } : {}),
+          })
+          .then(
+            () => {
+              if (landing === choice) landing = null;
+            },
+            (error: unknown) => {
+              if (stored === choice) stored = before;
+              // Lost with a tab that held the history: this one has it another way by now.
+              if (store === db) fail(error);
+            },
+          );
+      }
     }
     settings = loadedSettings;
     apart = loadedApart;
@@ -925,6 +967,11 @@ export function createAppState(
   /** The comments an earlier history did not take. */
   async function writeNotes(db: Store) {
     for (const note of notes.all()) {
+      if (note.repeat) {
+        await db.repeats.setComment(note.id, note.text);
+        notes.confirm(note);
+        continue;
+      }
       const solve = await db.solves.get(note.id);
       if (solve && solve.comment !== note.text)
         await db.solves.setComment(
@@ -1067,6 +1114,7 @@ export function createAppState(
   }
 
   return {
+    drafts,
     /**
      * The solves of an average, oldest first, and the number of the last of them (0 when
      * it is not known): the one ending at `solve`, or the session's best of that length.
@@ -1195,6 +1243,8 @@ export function createAppState(
         store = next.store;
         // Not into a history that goes with the page: there they wait on.
         if (next.kind === "persistent") await writeWaitingOwn(store.settings);
+        const chosen = landing;
+        landing = null;
         keymap = parseKeymap(await store.settings.get(keymapKey));
         customTheme = await loadTheme(store.settings);
         ({
@@ -1202,7 +1252,13 @@ export function createAppState(
           folders,
           current,
           previous: previousId,
+          stored,
         } = await loadSessions(store));
+        const wanted = sessions.find(({ id }) => id === chosen?.current);
+        if (chosen && wanted) {
+          current = wanted;
+          previousId = chosen.previous;
+        }
         knownSessions.clear();
         staged = null;
         stagedInSeries = false;
@@ -1407,6 +1463,7 @@ export function createAppState(
           folders,
           current,
           previous: previousId,
+          stored,
         } = await loadSessions(db));
         knownSessions.clear();
         for (const session of sessions) knownSessions.add(session.id);
@@ -1884,9 +1941,9 @@ export function createAppState(
      */
     async setComment(target: Solve, comment: string | null): Promise<boolean> {
       const next = comment === "" ? null : comment;
-      const note = { id: target.id, text: next };
       const repeated = target.repeatOf !== undefined;
-      if (!repeated) notes.add(note);
+      const note = { id: target.id, text: next, repeat: repeated };
+      notes.add(note);
       let taken = false;
       await edit(async (db) => {
         if (repeated) {
@@ -1898,6 +1955,7 @@ export function createAppState(
               undo: () => writeRepeat(db, repeat, { comment: repeat.comment }),
             });
           }
+          notes.confirm(note);
           taken = true;
           return;
         }

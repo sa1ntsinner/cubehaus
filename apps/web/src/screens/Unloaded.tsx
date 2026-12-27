@@ -1,8 +1,16 @@
-import { Component, type ReactNode } from "react";
+import {
+  Component,
+  Fragment,
+  type ReactNode,
+  startTransition,
+  useLayoutEffect,
+} from "react";
 import { browserLanguage } from "../browser-language";
-import { forgetRefused, NotLoaded } from "../ready-lazy";
+import { goBack } from "../navigation";
+import { samePlace } from "../places";
+import { forgetRefused, loadMs, NotLoaded } from "../ready-lazy";
 import { type Text, textFor } from "../text";
-import { useEscapeBack, WayBack } from "./WayBack";
+import { WayBack } from "./WayBack";
 import "../design/unloaded.css";
 
 /** Its file did not come, or it came and broke. */
@@ -12,12 +20,28 @@ type Props = {
   children: ReactNode;
   /** What is being opened. Another one gets its own chance. */
   at: string;
-  /** What stands in its place, `again` opening it once more; nothing by default. */
-  instead?: (why: Why, again: () => void) => ReactNode;
-  /** Told once, when it could not be opened. */
-  onFail?: (why: Why) => void;
+  /**
+   * What stands in its place, `again` opening it once more and `asked` while that is under
+   * way; nothing by default.
+   */
+  instead?: (why: Why, again: () => void, asked: boolean) => ReactNode;
+  /**
+   * Whether what stands unseen behind the message has something to show. With it, what
+   * comes after all takes the message's place only then (feel/screens.ts).
+   */
+  whole?: () => boolean;
+  /** Told once, when it could not be opened; `coming` where it is still on its way. */
+  onFail?: (why: Why, coming?: Promise<unknown>) => void;
 };
-type State = { at: string; failed: Why | null; tries: number };
+type State = {
+  at: string;
+  failed: Why | null;
+  tries: number;
+  /** It is drawn behind the message, unseen, until it is whole. */
+  behind: boolean;
+  asked: boolean;
+};
+const FRESH = { failed: null, tries: 0, behind: false, asked: false };
 
 const whyOf = (error: unknown): Why =>
   error instanceof NotLoaded ? "load" : "crash";
@@ -30,37 +54,83 @@ const mayReload = () =>
  * a file may not come. Without this the whole page went white, the timer with it.
  */
 export class Loaded extends Component<Props, State> {
-  override state: State = { at: this.props.at, failed: null, tries: 0 };
+  override state: State = { at: this.props.at, ...FRESH };
+  private watching = 0;
   static getDerivedStateFromError(error: unknown) {
-    return { failed: whyOf(error) };
+    return { failed: whyOf(error), behind: false, asked: false };
   }
-  static getDerivedStateFromProps({ at }: Props, state: State) {
-    return at === state.at ? null : { at, failed: null, tries: 0 };
+  static getDerivedStateFromProps({ at, whole }: Props, state: State) {
+    if (at === state.at) return null;
+    // A recovering screen can refine its own address as settings arrive.
+    // Keep its message until the task or its preparation line is visible.
+    if (whole && state.behind && samePlace(at, state.at)) return { at };
+    return { at, ...FRESH };
   }
   override componentDidCatch(error: unknown) {
     forgetRefused();
-    this.props.onFail?.(whyOf(error));
+    const coming = error instanceof NotLoaded ? error.coming : undefined;
+    this.props.onFail?.(whyOf(error), coming);
     // Slow, not lost: come after all, it opens by itself if it is still what is asked for.
     const { at } = this.state;
-    if (error instanceof NotLoaded)
-      error.coming?.then(
-        () => {
-          if (this.state.at === at && this.state.failed)
-            this.setState({ failed: null });
-        },
-        () => {},
-      );
+    coming?.then(
+      () => {
+        if (this.state.at === at && this.state.failed) this.open();
+      },
+      () => {},
+    );
   }
+  override componentDidUpdate() {
+    if (this.watching || !this.state.behind) return;
+    const look = () => {
+      const { failed, behind } = this.state;
+      this.watching = failed && behind ? requestAnimationFrame(look) : 0;
+      if (this.watching && this.props.whole?.())
+        this.setState({ failed: null, behind: false, asked: false });
+    };
+    look();
+  }
+  override componentWillUnmount() {
+    cancelAnimationFrame(this.watching);
+  }
+  private open() {
+    if (this.props.whole)
+      // Until its code is here the message is the page's.
+      startTransition(() => this.setState({ behind: true }));
+    else this.setState({ failed: null });
+  }
+  /**
+   * It is here and has nothing to show for too long (feel/screens.ts). It goes on behind
+   * the message, and takes its place once it has.
+   */
+  giveUp = () => {
+    if (!this.state.failed) this.setState({ failed: "crash", behind: true });
+  };
   /** Once more in place; if that does not help, the page as a whole (a newer build). */
   again = () => {
-    if (this.state.tries > 0 && mayReload()) location.reload();
-    else this.setState(({ tries }) => ({ failed: null, tries: tries + 1 }));
+    const { tries, asked } = this.state;
+    if (asked) return;
+    if (tries > 0 && mayReload()) {
+      location.reload();
+      return;
+    }
+    const { whole } = this.props;
+    this.setState({ tries: tries + 1, asked: whole !== undefined });
+    this.open();
+    if (whole)
+      setTimeout(() => {
+        if (this.state.tries === tries + 1) this.setState({ asked: false });
+      }, loadMs());
   };
   override render() {
-    const { failed } = this.state;
-    return failed
-      ? (this.props.instead?.(failed, this.again) ?? null)
-      : this.props.children;
+    const { failed, behind, tries, asked } = this.state;
+    return (
+      <>
+        {failed && this.props.instead?.(failed, this.again, asked)}
+        {(!failed || behind) && (
+          <Fragment key={tries}>{this.props.children}</Fragment>
+        )}
+      </>
+    );
   }
 }
 
@@ -69,12 +139,25 @@ export function Unloaded({
   words,
   why,
   again,
+  asked,
 }: {
   words: Text;
   why: Why;
   again: () => void;
+  asked: boolean;
 }) {
-  useEscapeBack();
+  // Ahead of the keys of what stands behind it, which are for nobody yet.
+  useLayoutEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if (document.querySelector('dialog[open], [data-menu="levels"]')) return;
+      const leaves = event.key === "Escape" && !event.defaultPrevented;
+      if (leaves || document.querySelector('[data-part="unloaded"] ~ main'))
+        event.stopImmediatePropagation();
+      if (leaves && !event.repeat) goBack();
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, []);
   return (
     <main data-look="page" data-part="unloaded" data-no-timer>
       <WayBack data-action="unloaded-close" />
@@ -83,6 +166,8 @@ export function Unloaded({
         type="button"
         data-look="plate"
         data-action="unloaded-again"
+        data-held={asked ? "" : undefined}
+        data-held-long={asked ? "" : undefined}
         onClick={again}
       >
         {words.unloadedAgain}

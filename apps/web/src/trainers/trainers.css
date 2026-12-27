@@ -9,9 +9,8 @@
  */
 
 /* ---- the header: one line ----
-   The way back at its left, at its right the one plate that names the exercise and opens
-   its stage's others; a wide window has the stages between the two. The exercise's name
-   is on its plate, so the title is for screen readers. */
+   The way back at its left, the exercise's name in the middle, at its right the book of its
+   guide and the round plate of its options. */
 [data-part="trainers-head"] {
   display: flex;
   align-items: center;
@@ -26,35 +25,70 @@
   gap: var(--s2);
   min-width: 0;
 }
-/* The goal this trainer was opened from: its count, a plate back to Today. */
-[data-action="train-goal"] {
+/* The goal this trainer was opened from: its count after the name of the way back, and on a
+   phone in the place of the name. */
+[data-part="train-goal"] {
+  flex: none;
+  margin-inline-start: 6px;
   font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--ink);
 }
-[data-action="train-goal"][data-done] {
+[data-part="train-goal"][data-done] {
   color: var(--pb);
 }
+@media (max-width: 699px) {
+  [data-look="back"]:has(> [data-part="train-goal"]) > [data-part="back-word"] {
+    display: none;
+  }
+  /* An exercise's name needs the line: its way back is the chevron alone in every one, and
+     the word is still read out. */
+  main[data-trainers]:not([data-mode="guide"])
+    [data-part="trainers-way"]
+    > [data-look="back"]
+    > [data-part="back-word"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
 main[data-part="train"] > [data-part="trainers-head"] > h1 {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-[data-part="trainers-head"] > [data-part="trainer-tabs"] {
-  display: none;
-}
-[data-part="trainers-head"] > [data-action="tr-exercise"] {
   flex: 0 1 auto;
   min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: calc(17px * var(--ts));
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The narrowest: a long name takes a second line before it loses its end. */
+@media (max-width: 359px) {
+  main[data-part="train"] > [data-part="trainers-head"] > h1 {
+    font-size: calc(15px * var(--ts));
+    text-wrap: balance;
+    white-space: normal;
+  }
 }
 [data-part="tr-exercise-stage"] {
-  margin-inline-end: 0.45em;
   color: var(--dim);
 }
-/* The stage's name gives way first where the line is short: the exercise is what one
-   reads. */
+[data-part="trainers-tools"] {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s1);
+}
+[data-part="trainers-tools"] > [data-action="guide-open"]:last-child,
+[data-part="trainers-tools"]:has(> [data-part="tr-tools"]:empty) {
+  /* Its glyph ends on the page's edge. */
+  margin-inline-end: -10px;
+}
 /* The narrowest phone: the foot's choice gives its padding, so the round plate stays
    beside it. */
 @media (max-width: 359px) {
@@ -80,23 +114,15 @@ main[data-part="train"] > [data-part="trainers-head"] > h1 {
     gap: var(--s2);
   }
 }
-@media (min-width: 900px) {
+/* The name in the middle of the window, whatever stands at its sides. */
+@media (min-width: 700px) {
   [data-part="trainers-head"] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   }
-  [data-part="trainers-head"] > [data-part="trainer-tabs"] {
-    display: flex;
-    justify-self: center;
-  }
-  [data-part="trainers-head"] > [data-action="tr-exercise"] {
+  [data-part="trainers-head"] > [data-part="trainers-tools"] {
     grid-column: 3;
     justify-self: end;
-    max-width: 100%;
-  }
-  /* The lit stage says it. */
-  [data-part="tr-exercise-stage"] {
-    display: none;
   }
 }
 
@@ -356,7 +382,7 @@ main[data-part="train"] > [data-part="trainers-head"] > h1 {
     }
     /* With the words over it the cube takes what is left. */
     &:has([data-part="tr-how"]) {
-      --cube: clamp(72px, calc(100dvh - 300px), 190px);
+      --cube: clamp(72px, calc(100dvh - 304px), 190px);
     }
     & [data-part="tr-own"] {
       grid-area: scramble;
@@ -383,7 +409,7 @@ main[data-part="train"] > [data-part="trainers-head"] > h1 {
     & :is([data-part="tr-pickers"], [data-part="tr-pairs"]) {
       justify-content: center;
     }
-    & [data-part="tr-stage"] > [data-part="cube-3d"] {
+    & [data-part="tr-stage"] > [data-part="cube-grip"] {
       flex: none;
       width: var(--cube);
     }
@@ -427,7 +453,7 @@ main[data-part="train"] > [data-part="trainers-head"] > h1 {
     &[data-phase="revealed"] [data-part="tr-stage"] {
       flex-direction: row;
       width: auto;
-      & > [data-part="cube-3d"] {
+      & > [data-part="cube-grip"] {
         width: var(--cube);
       }
     }
@@ -445,6 +471,105 @@ main[data-part="train"] > [data-part="trainers-head"] > h1 {
   }
   [data-trainer="pair"] [data-part="tr-aside"] {
     max-width: none;
+  }
+}
+
+/* A computer: the cube and its question beside each other, the two in the middle. */
+@media (min-width: 1100px) and (min-height: 501px) {
+  [data-trainer="pair"][data-part="tr-task"] {
+    --cube: min(340px, 35vh);
+  }
+  [data-trainer="pair"] [data-part="tr-main"] {
+    grid-template-columns: minmax(0, var(--cube)) minmax(0, 400px);
+    justify-content: center;
+    gap: var(--s7);
+  }
+  [data-trainer="pair"] [data-part="tr-left"] {
+    display: none;
+  }
+}
+
+/* A phone on its side: how the cross went stands in the empty ground left of the cube, not
+   under the plate, where the edge of the screen cut it. */
+@media (max-height: 500px) and (min-width: 700px) {
+  main
+    :is([data-trainer="cross"], [data-trainer="xcross"])[data-phase="revealed"]
+    [data-part="tr-room"] {
+    position: relative;
+    > [data-part="tr-line"] {
+      position: absolute;
+      inset: 50% auto auto var(--s5);
+      width: calc(50% - var(--cube) / 2 - var(--s5) - var(--s6));
+      transform: translateY(-50%);
+      justify-items: start;
+      > p {
+        margin-inline: 0;
+        text-align: start;
+        text-wrap: balance;
+      }
+    }
+  }
+  /* Two plates are wider than the cube: they keep clear of the answers beside it. */
+  main
+    :is([data-trainer="cross"], [data-trainer="xcross"])[data-phase="revealed"]
+    [data-part="tr-actions"]:has(> button + button) {
+    margin-inline-end: 140px;
+  }
+}
+
+/* On its side there is no room under the foot for how it goes: it was cut by the edge. */
+@media (max-height: 500px) and (min-width: 700px) {
+  :is([data-trainer="pll"], [data-trainer="oll"], [data-trainer="predict"])
+    > [data-part="tr-progress"] {
+    display: none;
+  }
+  /* What to work on begins under the screen, not at its edge. */
+  :is([data-trainer="pll"], [data-trainer="oll"])[data-part="tr-task"] {
+    min-height: calc(100dvh - 76px);
+  }
+}
+
+/* On its side the foot is one row in every exercise: the choices, then what comes next. */
+@media (max-height: 500px) and (min-width: 700px) {
+  main
+    :is(
+      [data-trainer="cross"],
+      [data-trainer="xcross"]
+    )[data-part="tr-task"]:not([data-phase="revealed"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content max-content minmax(0, 1fr);
+    align-items: center;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    column-gap: var(--s4);
+    min-height: calc(100dvh - 76px);
+    & > [data-part="tr-body"] {
+      display: contents;
+    }
+    & :is([data-part="tr-top"], [data-part="tr-main"], [data-part="tr-line"]),
+    & > [data-part="tr-progress"] {
+      grid-column: 1 / -1;
+      justify-self: center;
+    }
+    /* As wide as its widest state: the choices beside it stay where they are. */
+    & [data-part="tr-actions"] {
+      grid-area: 4 / 3;
+      justify-content: start;
+      min-width: 210px;
+      margin: 0;
+    }
+    &[data-trainer="xcross"] [data-part="tr-actions"] {
+      min-width: 332px;
+    }
+    & > [data-part="tr-options"] {
+      grid-area: 4 / 2;
+      margin: 0;
+    }
+    & > [data-part="tr-progress"] {
+      display: none;
+    }
+  }
+  [data-part="train-show"] > [data-action="tr-start"] {
+    order: 1;
   }
 }
 
@@ -474,14 +599,14 @@ main[data-part="train"] > [data-part="trainers-head"] > h1 {
   gap: var(--s2);
   min-width: 0;
 }
-[data-part="tr-stage"] > [data-part="cube-3d"],
+[data-part="tr-stage"] > [data-part="cube-grip"],
 [data-part="tr-hidden"] {
   width: 100%;
   max-width: var(--cube, 360px);
   aspect-ratio: 1;
   cursor: grab;
 }
-[data-part="tr-stage"] > [data-part="cube-3d"]:active {
+[data-part="tr-stage"] > [data-part="cube-grip"]:active {
   cursor: grabbing;
 }
 [data-part="tr-hidden"] {
@@ -582,6 +707,7 @@ main[data-part="train"] > [data-part="trainers-head"] > h1 {
   min-height: 20px;
   font-size: 14px;
   line-height: 20px;
+  text-wrap: balance;
   color: var(--dim);
 }
 /* How the first scramble is turned, and how the cube is held after it. */
@@ -716,6 +842,15 @@ main[data-part="train"] a:focus-visible {
   font-variant-numeric: tabular-nums;
   text-align: center;
   color: var(--dim);
+}
+
+[data-part="tr-progress"] b {
+  margin-inline-start: 0.35ch;
+  font-weight: 600;
+  color: var(--ink);
+}
+[data-part="tr-progress"] b + b {
+  margin-inline-start: 1.6ch;
 }
 
 /* A trainer's own figures (Cross's lengths) take a line of their own under the runs. */
@@ -1161,6 +1296,17 @@ main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
 [data-part="tr-board-cases"] {
   margin-top: var(--s6);
 }
+/* It comes with the first answer, under the foot of the window: the choices there stay. */
+@media (min-width: 700px) {
+  [data-part="tr-task"]:has(> [data-part="tr-board-cases"]) {
+    position: relative;
+    > [data-part="tr-board-cases"] {
+      position: absolute;
+      inset: 100% 0 auto;
+      padding-bottom: var(--s6);
+    }
+  }
+}
 [data-part="tr-board-cases"] > h2 {
   margin: 0 0 var(--s2);
   font-size: 15px;
@@ -1226,13 +1372,13 @@ main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
   font-size: 16px;
   line-height: 1.55;
 }
-[data-part="tr-guide"] > h2 {
+[data-part="tr-guide"] > h1 {
   margin: 0 0 var(--s3);
   font-size: 22px;
   font-weight: 600;
   line-height: 1.2;
 }
-[data-part="tr-guide"] > h3 {
+[data-part="tr-guide"] > h2 {
   margin: var(--s6) 0 var(--s2);
   font-size: var(--t-head);
   font-weight: 600;
@@ -1243,6 +1389,7 @@ main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
 [data-part="tr-guide"] > ol {
   margin: 0 0 var(--s3);
   padding-inline-start: 1.4em;
+  list-style: decimal;
 }
 [data-part="tr-guide"] > ol > li {
   margin-bottom: var(--s1);
@@ -1299,7 +1446,7 @@ main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
 [data-part="tr-table"] > section {
   margin-bottom: var(--s5);
 }
-[data-part="tr-table"] h4 {
+[data-part="tr-table"] h3 {
   margin: 0;
   font-size: 15px;
   font-weight: 600;
@@ -1527,31 +1674,101 @@ main[data-part="train"] > [data-trainer="slow"] {
   > [data-part="slow-figure"] {
   scale: 0.94;
 }
-/* The editor's caret beside the figure, lit on each tick and dimming until the next. It
-   stands outside the figure's box, so the number keeps the middle. */
-[data-part="slow-figure"] > [data-part="tr-caret"] {
+/* The beat as light: a small round lamp under the figure, in the place of its line, lit on
+   each tick and dimming until the next. It is there only while there is a beat. */
+[data-part="slow-lamp"] {
   position: absolute;
-  top: 0.08em;
-  left: calc(100% + 0.06em);
-  width: max(3px, 0.03em);
-  height: 0.76em;
-  border-radius: 999px;
-  background: var(--hue);
+  top: 5px;
+  left: calc(50% - 6px);
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
   opacity: 0.25;
 }
-[data-part="tr-caret"][data-hidden] {
-  visibility: hidden;
-}
 [data-part="slow-line"] {
+  position: relative;
   box-sizing: border-box;
-  max-width: min(100%, 40ch);
-  min-height: 2lh;
+  width: 100%;
+  max-width: 48ch;
+  min-height: 48px;
   margin: var(--s4) 0 0;
   font: 400 15px / 22px var(--font-ui);
   font-variant-numeric: tabular-nums;
   text-align: center;
   text-wrap: balance;
   color: var(--dim);
+}
+[data-part="slow-line"] > span {
+  display: block;
+}
+/* A cube tells the stops too: the place of a third line is kept. */
+[data-part="slow-line"][data-cube] {
+  min-height: 70px;
+}
+/* The narrowest: a reason is two lines there, and its place is kept too. */
+@media (max-width: 359px) {
+  [data-part="slow-line"] {
+    min-height: 70px;
+  }
+}
+/* What the figure counts belongs to it; what is said of the run stands apart. */
+[data-part="slow-line"] > span:first-of-type {
+  font-size: 17px;
+  line-height: 24px;
+  color: var(--ink);
+}
+
+/* Another pace, asked for by the runs themselves: its plate lights up in the row, with the
+   way it goes, and one press takes it. It arrives once and then stands still. */
+[data-part="slow-rates"] > [data-part="plate-list"] {
+  /* The ring of the one in use and the plate that lights up beside it stay apart. */
+  gap: 6px;
+}
+[data-part="slow-rates"] [data-part="plate-option"][data-offer] {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--ink);
+  font-weight: 600;
+  animation: slow-offer 420ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+[data-part="slow-rates"] [data-offer] {
+  position: relative;
+}
+[data-part="slow-rates"] [data-offer][data-label]::after {
+  content: "" / "";
+  display: block;
+  visibility: visible;
+  /* In the corner, so that a plate that lights up is no wider and the row stands still. */
+  position: absolute;
+  top: 4px;
+  right: 3px;
+  width: 9px;
+  height: 9px;
+  overflow: visible;
+  background: var(--accent);
+  clip-path: polygon(
+    50% 0,
+    100% 56%,
+    64% 56%,
+    64% 100%,
+    36% 100%,
+    36% 56%,
+    0 56%
+  );
+}
+[data-part="slow-rates"] [data-offer="down"][data-label]::after {
+  rotate: 180deg;
+}
+@keyframes slow-offer {
+  from {
+    background: color-mix(in srgb, var(--accent) 55%, transparent);
+    scale: 0.9;
+  }
+}
+@media (hover: hover) {
+  [data-part="slow-rates"] [data-part="plate-option"][data-offer]:hover {
+    background: color-mix(in srgb, var(--accent) 32%, transparent);
+  }
 }
 
 /* The plates (DESIGN.md section 17c): the rate a segmented choice (controls.css) with a
@@ -1564,8 +1781,8 @@ main[data-part="train"] > [data-trainer="slow"] {
   justify-content: center;
   gap: var(--s3);
 }
-/* The other rate: a plate of the track that is typed into. It takes the bright plate
-   while its rate is in use, and a plate of its own while the keys are in it. */
+/* Any other rate: a plate of the track that is typed into, on a plate of its own while the
+   keys are in it. The rate typed then stands in the row as every other does. */
 [data-part="tr-rate"] {
   box-sizing: border-box;
   flex: none;
@@ -1588,12 +1805,10 @@ main[data-part="train"] > [data-trainer="slow"] {
     background-color var(--colour-t),
     color var(--colour-t);
 }
-[data-part="tr-rate"]:is([data-on], :focus) {
+[data-part="tr-rate"]:focus {
+  background: var(--plate-step);
   color: var(--ink);
   font-weight: 600;
-}
-[data-part="tr-rate"]:focus:not([data-on]) {
-  background: var(--plate-step);
 }
 [data-part="tr-rate"]::placeholder {
   color: var(--dim);
@@ -1607,7 +1822,7 @@ main[data-part="train"] > [data-trainer="slow"] {
   outline-offset: -2px;
 }
 @media (hover: hover) {
-  [data-part="tr-rate"]:not([data-on], :focus):hover {
+  [data-part="tr-rate"]:not(:focus):hover {
     background: var(--plate-fill-hover);
     color: var(--ink);
   }
@@ -1728,11 +1943,15 @@ main[data-part="train"]:has(
     font-size: min(20vh, 15vw);
   }
   [data-part="slow-line"] {
-    min-height: 1lh;
+    min-height: 46px;
     margin-top: var(--s2);
   }
+  /* No height is left for it: the figure and its own line are what is read here. */
   [data-trainer="slow"] > [data-part="tr-progress"] {
-    margin-top: var(--s2);
+    display: none;
+  }
+  [data-part="slow-controls"] {
+    flex-wrap: nowrap;
   }
 }
 @media (max-height: 500px) and (min-width: 600px) {
@@ -1741,7 +1960,7 @@ main[data-part="train"]:has(
   main[data-part="train"]
     > [data-trainer="slow"]:has(> [data-part="tr-actions"]) {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(max-content, 1.6fr) minmax(max-content, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
     align-items: center;
     column-gap: var(--s4);
@@ -1789,6 +2008,20 @@ main[data-part="train"]:has(
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s3);
+}
+@media (max-width: 359px) {
+  /* One row on the smallest phone: a second one would take its room from the cube. */
+  [data-part="tr-length"] {
+    flex-wrap: nowrap;
+    gap: var(--s2);
+    > [data-look="plate"] {
+      min-width: 0;
+      padding-inline: var(--s2);
+    }
+    > [data-look="stepper"] > output {
+      padding-inline: 0;
+    }
+  }
 }
 /* Typing the moves: the front's square, the field and Use on one line, the move keys
    under them (X-cross: the square and the field). */
@@ -1997,5 +2230,173 @@ main[data-part="train"]:has(
     [data-part="tr-task"]
     > :is([data-part="tr-group-state"], [data-part="tr-board-cases"]) {
     order: 3;
+  }
+}
+
+/* What opens in a moment as a rule: the word comes only where it takes longer, and
+   feel/screens.ts says when (`lineWaits`). */
+[data-part="tr-note"][data-late] {
+  visibility: hidden;
+}
+/* ---- waiting for the first task ----
+   One look in every exercise: the word stands where the plate that acts will, so nothing
+   jumps when the task comes. */
+main[data-part="train"]
+  > [data-part="tr-task"][data-phase="loading"]:has(> [data-part="tr-note"]) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: calc(100dvh - 160px);
+}
+[data-part="tr-task"][data-phase="loading"] > [data-part="tr-note"] {
+  order: -1;
+  margin: auto;
+  color: var(--dim);
+}
+@media (max-width: 699px) {
+  main[data-part="train"]
+    > [data-part="tr-task"][data-phase="loading"]:has(> [data-part="tr-note"]) {
+    min-height: 0;
+  }
+  [data-part="tr-task"][data-phase="loading"] > [data-part="tr-note"] {
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    order: 1;
+    width: 100%;
+    min-height: var(--plate-h);
+    margin: auto 0 0;
+    border-radius: var(--plate-radius);
+    box-shadow: var(--plate-rim);
+    font-size: calc(15px * var(--ts, 1));
+  }
+}
+
+/* ---- a wide window: the whole of it ----
+   The task in the middle of the room there is, and the foot (the choices, how it goes) on
+   the window's own foot, in the same place in every exercise. */
+@media (min-width: 700px) and (min-height: 501px) {
+  main[data-part="train"][data-mode="practice"]:has(
+    > [data-part="tr-task"]:not([data-trainer="slow"], [data-trainer="attack"])
+  ) {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    min-height: 100dvh;
+    > [data-part="trainers-head"] {
+      flex: none;
+    }
+    > [data-part="tr-task"] {
+      flex: 1 0 auto;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    > [data-part="tr-task"] > [data-part="tr-options"] {
+      margin-top: auto;
+      padding-top: var(--s4);
+    }
+    /* A set distance down, not the middle: an answer that grows moves nothing. */
+    [data-part="f2l-stage"],
+    [data-trainer="predict"] [data-part="tr-look"] {
+      margin-top: clamp(var(--s5), 13vh, 150px);
+    }
+    [data-part="tr-task"] > [data-part="tr-look"]:first-child {
+      margin-top: clamp(var(--s5), 9vh, 150px);
+    }
+  }
+  /* The scramble at the top, the cube a set distance under it, then the word and the plate:
+     what is said, the count and the answers have their places, so none of it moves. */
+  :is([data-trainer="cross"], [data-trainer="xcross"])[data-part="tr-task"] {
+    [data-part="tr-main"] {
+      margin-block: 3dvh 0;
+    }
+    [data-part="tr-line"] {
+      min-height: 48px;
+      align-content: center;
+    }
+  }
+}
+@media (min-width: 900px) and (min-height: 501px) {
+  [data-trainer="cross"][data-part="tr-task"] {
+    --cube: min(440px, 42vh);
+  }
+  /* Its solutions are played: the row of the player has its place under the cube. */
+  [data-trainer="xcross"][data-part="tr-task"] {
+    --cube: min(400px, 33vh);
+    [data-part="tr-line"] {
+      min-height: 72px;
+    }
+    [data-part="tr-stage"] {
+      min-height: calc(var(--cube) + 52px);
+    }
+  }
+}
+@media (min-width: 700px) and (max-width: 899px) and (min-height: 501px) {
+  :is([data-trainer="cross"], [data-trainer="xcross"])[data-phase="revealed"]
+    [data-part="tr-main"][data-part] {
+    margin-top: 0;
+  }
+  [data-trainer="cross"][data-part="tr-task"]:not([data-phase="revealed"]) {
+    [data-part="tr-main"] {
+      margin-top: 3dvh;
+    }
+    [data-part="tr-aside"] {
+      display: flex;
+      justify-content: center;
+      min-height: 48px;
+    }
+  }
+  [data-trainer="xcross"][data-part="tr-task"] {
+    --cube: min(320px, 30vh);
+  }
+}
+/* The count of a case drilled by itself, apart from its name. */
+[data-part="train-only-count"] {
+  margin-inline-start: var(--s3);
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+@media (max-width: 699px) {
+  main [data-part="tr-room"]:has(> [data-part="tr-top"]) {
+    justify-content: flex-start;
+  }
+  main
+    :is([data-trainer="cross"], [data-trainer="xcross"])
+    [data-part="tr-room"]
+    > [data-part="tr-main"]
+    > [data-part="tr-stage"] {
+    margin-block: auto;
+  }
+  /* The longest thing said and the row for the count have their places from the start: the
+     cube is one size in one place until the answer. */
+  main
+    :is([data-trainer="cross"], [data-trainer="xcross"]):not(
+      [data-phase="revealed"]
+    )
+    [data-part="tr-room"]
+    > [data-part="tr-line"][data-part] {
+    display: grid;
+    align-content: center;
+    min-height: 68px;
+  }
+  main
+    [data-trainer="cross"]:not([data-phase="revealed"])
+    [data-part="tr-room"]
+    > [data-part="tr-main"]
+    > [data-part="tr-aside"] {
+    display: flex;
+    justify-content: center;
+    min-height: 48px;
+  }
+  /* Two pictures to a row are as tall as they are wide, and no taller. */
+  main[data-part="train"]
+    [data-part="rec-options"]:is([data-count="2"], [data-count="4"])
+    [data-part="rec-option"]
+    [data-part="case-diagram"] {
+    align-self: center;
+    max-height: calc(50vw - 36px);
   }
 }

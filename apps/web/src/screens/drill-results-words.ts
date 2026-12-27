@@ -36,7 +36,7 @@ const en = {
   count: (m: Mastery) =>
     m.done
       ? m.verdict === "mastered"
-        ? "Mastered"
+        ? "Solid"
         : "Done for today"
       : `${m.clean} of ${m.target} clean today`,
   columns: {
@@ -48,7 +48,7 @@ const en = {
     recog: "Recognition",
     clean: "Clean",
     trend: "Trend",
-    verdict: "Verdict",
+    verdict: "State",
   },
   sortBy: (name: string) => `Sort by ${name.toLowerCase()}`,
   verdict: {
@@ -56,10 +56,11 @@ const en = {
     new: "Not tried",
     learning: "To do today",
     today: "Done today",
-    mastered: "Mastered",
-    slipping: "Slipping",
+    mastered: "Solid",
+    slipping: "Getting rusty",
   } satisfies Record<Verdict, string>,
   trend: { faster: "faster", steady: "steady", slower: "slower" },
+  percent: (rate: number) => `${Math.round(rate * 100)}%`,
   none: "—",
   noneSaid: "no data",
   open: (label: string) => `Open ${label}`,
@@ -73,15 +74,15 @@ const en = {
           ? `${reason.clean} of ${reason.target} clean attempts since today's miss; a miss starts the count again.`
           : `${reason.clean} of ${reason.target} clean attempts today; clean is not missed and not slow for this case.`;
       case "today":
-        return `${reason.target} clean attempts today. Mastered after ${3} such days at least a week apart: ${reason.days} so far.`;
+        return `${reason.target} clean attempts today. Solid after ${3} such days at least a week apart: ${reason.days} so far.`;
       case "mastered":
         return reason.due
           ? `Enough on ${reason.days} days over ${reason.span} days with no recent miss; it is due again, so two clean attempts are asked.`
           : `Enough on ${reason.days} days over ${reason.span} days, no miss in the last ten attempts, times holding.`;
       case "missed":
-        return `Was mastered; ${reason.misses} of the last ten attempts missed.`;
+        return `Was solid; ${reason.misses} of the last ten attempts missed.`;
       case "slower":
-        return `Was mastered; the last five attempts are ${times(reason.ratio)} the time before them.`;
+        return `Was solid; the last five attempts are ${times(reason.ratio)} the time before them.`;
       case "slow-in-set":
         return `Enough days, but its median is ${times(reason.ratio)} the set's.`;
     }
@@ -89,7 +90,7 @@ const en = {
 };
 
 const ru: typeof en = {
-  angles: "По углам",
+  angles: "По ракурсам",
   results: "Результаты",
   title: "Результаты тренировки",
   close: "Тренировка",
@@ -112,7 +113,7 @@ const ru: typeof en = {
     recog: "Узнавание",
     clean: "Чисто",
     trend: "Динамика",
-    verdict: "Оценка",
+    verdict: "Состояние",
   },
   sortBy: (name) => `Сортировать: ${name.toLowerCase()}`,
   verdict: {
@@ -123,6 +124,7 @@ const ru: typeof en = {
     slipping: "Забывается",
   },
   trend: { faster: "быстрее", steady: "ровно", slower: "медленнее" },
+  percent: (rate) => `${Math.round(rate * 100)}\u00a0%`,
   none: "—",
   noneSaid: "нет данных",
   open: (label) => `Открыть ${label}`,

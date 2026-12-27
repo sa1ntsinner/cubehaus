@@ -39,6 +39,8 @@ export async function loadSessions(store: Store) {
     sessions,
     folders,
     current,
+    /** As stored, whether or not they still stand: what need not be written again. */
+    stored: { current: id, previous },
     previous:
       previous !== current.id &&
       sessions.some((session) => session.id === previous)

@@ -53,7 +53,7 @@ export function MovePad({
         2
       </button>
       <button {...key("erase")} aria-label={erase}>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
+        <svg width="24" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M9 6.5h10.5a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H9L3.5 12z" />
           <path d="m12 10 4 4m0-4-4 4" />
         </svg>

@@ -180,6 +180,41 @@ test("a second finger's swipe does not wait for the first to settle", async ({
   await context.close();
 });
 
+test("a press made right after a swipe is heard", async ({ browser }) => {
+  const { context, page, cdp } = await phone(browser, "#/train/pll/learn");
+  const order = await ids(page);
+  await list(page).nth(3).locator("button").first().tap();
+  await isCase(page, order[3]);
+  await arrived(page);
+  // The press comes in the frame the page stands still: the moment a turn's own click is
+  // waited for is not over yet.
+  await page.evaluate(() => {
+    const press = () => {
+      if (document.querySelector('[data-part="page-beside"]'))
+        return requestAnimationFrame(press);
+      const button = [
+        ...document.querySelectorAll<HTMLElement>(
+          '[data-part="train-case"] [data-action="know"][data-know="learning"]',
+        ),
+      ].at(-1);
+      const touch = { bubbles: true, isPrimary: true, clientX: 200 };
+      button?.dispatchEvent(new PointerEvent("pointerdown", touch));
+      button?.dispatchEvent(new PointerEvent("pointerup", touch));
+      button?.click();
+    };
+    addEventListener("pointerup", () => requestAnimationFrame(press), {
+      once: true,
+    });
+  });
+  await draw(cdp, ...left, { steps: 3 });
+  await isCase(page, order[4]);
+  await still(page);
+  await expect(
+    list(page).nth(4).locator('button[data-know="learning"]'),
+  ).toHaveCount(1);
+  await context.close();
+});
+
 test("the state said of a case holds on it after a swipe, and shows on the list", async ({
   browser,
 }) => {

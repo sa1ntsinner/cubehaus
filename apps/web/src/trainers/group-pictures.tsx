@@ -10,7 +10,8 @@ import { SideView } from "./SideView";
  */
 export const PLL_SIGNS: Record<PllGroup, string> = {
   epll: "BFBLRL",
-  bars: "FFFRRx",
+  bars: "FFFxxx",
+  "two-blocks": "BFFRRB",
   "diag-blocks": "FFxxRR",
   "diag-plain": "LFRBRF",
   "lights-block": "xFFRxR",

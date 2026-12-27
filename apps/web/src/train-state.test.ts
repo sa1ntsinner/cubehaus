@@ -1,5 +1,6 @@
 import {
   antiMoves,
+  cllOf,
   LEAD_LIVE_AT,
   LIST_ORDER_LIVE_AT,
   LISTS_LIVE_AT,
@@ -7,14 +8,17 @@ import {
   MAIN_BEFORE_REVIEW,
   REVIEW_LIVE_AT,
   SCORE_LIVE_AT,
+  type TrainerCaseData,
   trainerSet,
 } from "@cubehaus/algs";
 import { metricsOf } from "@cubehaus/algs/base";
 import { describe, expect, it, test } from "vitest";
 import { texts } from "./text";
 import {
+  type AlgChoices,
   caseLabels,
   caseNickname,
+  changedNow,
   chooseAlg,
   drillElapsed,
   drillStep,
@@ -26,9 +30,11 @@ import {
   learntChoices,
   memberOf,
   myAlg,
+  myAlgSince,
   ollcpGroupOf,
   otherAlgs,
   parseChoices,
+  sameClock,
   setOfSlot,
   setWord,
   showCase,
@@ -139,6 +145,29 @@ test("the algorithm chosen as mine is the one shown, the others are one tap away
     "pll/pll-T": "C D",
   });
   expect(parseChoices("nonsense")).toEqual({});
+});
+
+test("since when a case has its algorithm is kept beside the choice", () => {
+  const c = { id: "pll-T" };
+  const key = "pll/pll-T";
+  const since = (choices: AlgChoices) => myAlgSince(c, choices, "pll");
+  // Choices from before the time was kept.
+  expect([since({}), since({ [key]: "C D" })]).toEqual([undefined, undefined]);
+  const first = changedNow({}, { [key]: "C D" }, key, 1000);
+  expect([first[key], since(first)]).toEqual(["C D", 1000]);
+  // The same one chosen again changes nothing.
+  expect(since(changedNow(first, { ...first }, key, 2000))).toBe(1000);
+  // Back to the best, which is no choice; and through the text it is stored as.
+  const { [key]: _, ...none } = first;
+  const back = changedNow(first, none, key, 3000);
+  expect(since(parseChoices(JSON.stringify(back)))).toBe(3000);
+  // Another algorithm chosen in a build that does not write the time: not known.
+  expect(since({ ...first, [key]: "E F" })).toBeUndefined();
+  // Anti-CLL plays CLL's.
+  const anti = trainerSet("two-anti")[0] as TrainerCaseData;
+  const played = `two-cll/${cllOf(anti)}`;
+  const cll = changedNow({}, { [played]: "R U" }, played, 9);
+  expect(myAlgSince(anti, cll, "two-anti")).toBe(9);
 });
 
 test("a case drilled before the review changed its main algorithm keeps the one learnt", () => {
@@ -512,4 +541,49 @@ test("a drill's clock that ran through a locked phone's sleep has the sleep in i
   expect(split.result).toEqual({ recogMs: 1000, execMs: 62_000, split: true });
   const resting = showCase(true);
   expect(drillStep(resting, { type: "slept", ms: 60_000 })).toBe(resting);
+  // A look the cube did not tell stays unknown.
+  let cube = drillStep(showCase(false), {
+    type: "cubeStart",
+    at: 5000,
+    look: null,
+  });
+  cube = drillStep(cube, { type: "slept", ms: 60_000 });
+  cube = drillStep(cube, { type: "down", at: 6500 });
+  expect(cube.result).toEqual({ recogMs: null, execMs: 61_500, split: true });
+});
+
+test("a time with the recognition apart is measured only against its like", () => {
+  const by = (execMs: number, split?: boolean) => ({ execMs, split });
+  const all = [by(1900), by(1400, true), by(2000, false)];
+  expect(sameClock(all, true).map((each) => each.execMs)).toEqual([1400]);
+  expect(sameClock(all, undefined).map((each) => each.execMs)).toEqual([
+    1900, 2000,
+  ]);
+});
+
+test("a smart cube's time is the turning alone, with the look when it is known", () => {
+  const begun = (look: number | null) =>
+    drillStep(drillStep(showCase(false), { type: "shown", at: 0 }), {
+      type: "cubeStart",
+      at: 5000,
+      look,
+    });
+  expect(
+    drillStep(begun(900), { type: "cubeStop", look: 900, exec: 1200 }).result,
+  ).toEqual({ recogMs: 900, execMs: 1200, split: true });
+  // After a rest nobody knows the look: the turning is not the whole time for that.
+  expect(
+    drillStep(begun(null), { type: "cubeStop", look: null, exec: 1200 }).result,
+  ).toEqual({ recogMs: null, execMs: 1200, split: true });
+  // The cube gone on the way, a hand stops the same clock.
+  expect(drillStep(begun(900), { type: "down", at: 6500 }).result).toEqual({
+    recogMs: 900,
+    execMs: 1500,
+    split: true,
+  });
+  expect(drillStep(begun(null), { type: "down", at: 6500 }).result).toEqual({
+    recogMs: null,
+    execMs: 1500,
+    split: true,
+  });
 });

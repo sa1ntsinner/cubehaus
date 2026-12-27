@@ -14,6 +14,7 @@ import {
   useState,
 } from "react";
 import { keepPressOnMovingControl } from "../input/moving-press";
+import { setPart } from "../part-class";
 import { Clock, type ClockState, clockBox } from "./Clock";
 import { polygonPoints } from "./geometry";
 import { PictureZoom, reducedMotion, type ZoomState } from "./PictureZoom";
@@ -191,14 +192,14 @@ function playTurn(svg: SVGSVGElement, size: number, turn: Turn) {
   const path = (name: string) => {
     const one = document.createElementNS(SVG, "path");
     one.setAttribute("d", face.body);
-    one.dataset.part = name;
+    setPart(one, name);
     return one;
   };
   const group = document.createElementNS(SVG, "g");
-  group.dataset.part = "picture-turn";
+  setPart(group, "picture-turn");
   group.setAttribute("aria-hidden", "true");
   const layer = document.createElementNS(SVG, "g");
-  layer.dataset.part = "picture-layer";
+  setPart(layer, "picture-layer");
   layer.append(path("picture-body"));
   const tiles = [...svg.querySelectorAll<SVGPathElement>("[data-sticker]")];
   const sheens = svg.querySelector('[data-part="picture-sheen"]');
@@ -400,7 +401,7 @@ export function Picture({
           aria-expanded={zoom === "open"}
           onClick={onOpen}
         >
-          <span data-part="picture-art">
+          <span data-part="picture-art" draggable={false}>
             <Drawing
               drawing={drawing}
               scramble={scramble}

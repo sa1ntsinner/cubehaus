@@ -92,6 +92,7 @@ export function Help({
       }}
       data-kind={gestures ? "gestures" : "keys"}
       open
+      aria-modal="true"
       aria-labelledby={heading}
       tabIndex={-1}
       onBlur={keepFocusInside}
@@ -261,7 +262,7 @@ function KeyList({
         <h1 id={heading}>{title}</h1>
         <div data-part="keys-tools">
           <label data-look="field" data-part="keys-search">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
+            <svg width="24" viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="10.5" cy="10.5" r="6" />
               <path d="M15 15l5 5" />
             </svg>
@@ -434,7 +435,12 @@ function GestureGlyph({ kind }: { kind: GestureMark["kind"] }) {
     },
   } as const;
   return (
-    <svg data-part="gesture-mark" viewBox="0 0 24 24" aria-hidden="true">
+    <svg
+      data-part="gesture-mark"
+      width="24"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
       {kind === "tap" || kind === "hold" ? (
         <>
           <circle data-part="finger" cx="12" cy="12" r="3.25" />

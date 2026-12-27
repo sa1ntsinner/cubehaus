@@ -6,6 +6,7 @@ import { strayControl } from "../input/focus-intent";
 import { type AlgChoices, myAlg } from "../train-state";
 import { practiceSet } from "./algorithms";
 import { LOG, predictAttempt } from "./log";
+import { Preparing, useAfterLine } from "./Preparing";
 import {
   CORNERS_AFTER,
   type CornerAfter,
@@ -81,7 +82,7 @@ export function Predict({ app, view, t }: TrainerProps) {
   }, [stored, opening]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `round` asks for the next case.
-  const shown = useMemo<Shown | null>(() => {
+  const drawn = useMemo<Shown | null>(() => {
     if (!sets) return null;
     const oll = pick(sets.oll);
     const pll = pick(sets.pll);
@@ -99,6 +100,7 @@ export function Predict({ app, view, t }: TrainerProps) {
       shownAt: performance.now(),
     };
   }, [sets, round]);
+  const shown = useAfterLine(drawn);
   // The clock starts when the case is on the screen.
   useEffect(() => {
     if (shown) shown.shownAt = performance.now();
@@ -174,11 +176,9 @@ export function Predict({ app, view, t }: TrainerProps) {
 
   if (!shown)
     return (
-      <section
-        data-part="tr-task"
-        data-trainer="predict"
-        data-phase="loading"
-      ></section>
+      <section data-part="tr-task" data-trainer="predict" data-phase="loading">
+        <Preparing>{t.loading}</Preparing>
+      </section>
     );
 
   const p = t.predict;
@@ -262,14 +262,16 @@ export function Predict({ app, view, t }: TrainerProps) {
       <Foot
         label={t.setUp}
         figures={
-          <ProgressLine
-            attempts={attempts}
-            t={t}
-            say={(figures) => [
-              t.rightRate(figures.rate),
-              ...(figures.ms === null ? [] : [t.median(figures.ms)]),
-            ]}
-          />
+          attempts?.length ? (
+            <ProgressLine
+              attempts={attempts}
+              t={t}
+              say={(figures) => [
+                t.rightRate(figures.rate),
+                ...(figures.ms === null ? [] : [t.median(figures.ms)]),
+              ]}
+            />
+          ) : undefined
         }
       />
     </section>

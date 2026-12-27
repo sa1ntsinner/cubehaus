@@ -151,6 +151,25 @@
   --press-t: scale var(--press-in) var(--ease);
   scale: var(--press);
 }
+/* What opened a screen that is still on its way (feel/screens.ts): pressed until it moves.
+   The finger is gone and the wait may be long, so it stands on the pressed fill as well. */
+:is(a, button)[data-held] {
+  scale: var(--press);
+}
+:root[data-theme] :is(a, button)[data-held-long][data-held-long] {
+  /* Over the control's own colour, not in its place: a green button stays green, and its
+     words keep their contrast. */
+  --held: color-mix(in srgb, var(--ink) 16%, transparent);
+  background-image: linear-gradient(var(--held), var(--held));
+}
+:where(a, button)[data-held-long] {
+  border-radius: var(--plate-radius);
+}
+/* A link opens a screen whose file may still be on its way: until it comes the press is
+   the only answer, so it is all there in the frame of the touch. */
+:where(a[href]:is([data-action], [data-part])):active {
+  --press-in: 0ms;
+}
 
 /*
  * Sheets on a touch screen rise from the foot, as the platform's do, over a dim that
@@ -257,6 +276,23 @@ dialog[open][data-sheet-held]::backdrop {
   background: none;
   pointer-events: none;
 }
+/* What did not open in time is drawn unseen behind the message that says so, and takes its
+   place once it is whole (screens/Unloaded.tsx). */
+/* By its tag: a rule for anything at all after another has every line put into any list
+   restyle the whole page. */
+[data-part="screen-layer"] > [data-part="unloaded"] ~ main {
+  position: fixed;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+/* While it slides it is whole and opaque whatever its content is up to, and its ground
+   reaches 8 px past its left edge: the end of the spring creeps over the last pixels, and
+   the old screen is not seen beside the new one through them. */
+[data-part="screen-layer"][data-moving] {
+  background: var(--ground);
+  box-shadow: -8px 0 0 var(--ground);
+}
 @media (pointer: coarse) and (prefers-reduced-motion: no-preference) {
   [data-part="screen-layer"] > main {
     animation: none;
@@ -302,34 +338,6 @@ still-copy[front] {
 }
 
 /* A screen on its way in or out never makes the page wider than the window. */
-:root[data-nav] #root {
+#root:has(> [data-part="screen-layer"][data-moving]) {
   overflow-x: clip;
-}
-
-/* Back to the timer by the history (Back, a key) on a touch screen: the screen slides off
-   the same way, as a view transition. */
-:root[data-nav]::view-transition-old(root),
-:root[data-nav]::view-transition-new(root) {
-  animation-duration: var(--spring-sheet-ms);
-  animation-timing-function: var(--spring-sheet);
-  animation-fill-mode: both;
-  mix-blend-mode: normal;
-}
-:root[data-nav="back"]::view-transition-old(root) {
-  z-index: 1;
-  animation-name: screen-out;
-}
-:root[data-nav="back"]::view-transition-new(root) {
-  animation-name: screen-over;
-}
-@keyframes screen-out {
-  to {
-    translate: 100% 0;
-  }
-}
-@keyframes screen-over {
-  from {
-    translate: -30% 0;
-    filter: brightness(0.9);
-  }
 }

@@ -12,7 +12,6 @@ import {
   poolToday,
   recolour,
   review,
-  slotOf,
   type TrainerCaseData,
   turnScramble,
 } from "@cubehaus/algs/trainer";
@@ -53,6 +52,7 @@ import { useListKeys } from "../keys/KeyLines";
 import { Letters } from "../learn/Acts";
 import { caseView, plainMoves } from "../learn/algs";
 import { keepsTurn, thenTurn } from "../learn/case-moves";
+import { slowIn } from "../learn/slow";
 import { learnWords } from "../learn/words";
 import { NoScramble } from "../scramble/NoScramble";
 import { drawnUntil, setups } from "../scramble/setups";
@@ -65,12 +65,21 @@ import {
   type DrillEvent,
   drillStep,
   myAlg,
+  sameClock,
   showCase,
   type TrainSet,
   takeFirstCase,
   unmeasured,
 } from "../train-state";
 import { laidAt } from "../trainers/as-scrambled";
+import {
+  CubeRow,
+  cubeFirst,
+  cubeSays,
+  nowOf,
+  slipOf,
+} from "../trainers/CubeGuide";
+import type { CubeRound } from "../trainers/cube-task";
 import {
   decodeDrill,
   delayCase,
@@ -80,9 +89,11 @@ import {
   type Position,
 } from "../trainers/drill-resume";
 import { isExercise } from "../trainers/exercise";
+import { goalOf } from "../trainers/goals";
 import { LookCells } from "../trainers/LookBoard";
 import { lookFigures } from "../trainers/look-memory";
 import { lookWords } from "../trainers/look-words";
+import { Preparing, useAfterLine } from "../trainers/Preparing";
 import {
   Foot,
   Room,
@@ -92,12 +103,13 @@ import {
 } from "../trainers/Round";
 import { Setup, SetupRow } from "../trainers/Setup";
 import { takeCubeCase } from "../trainers/trainers-return";
+import { useCube } from "../trainers/useCube";
+import { trainerWords } from "../trainers/words";
 import { Alg, kindOf, startIn } from "./AlgChoice";
 import {
   Held,
   isF2l,
   isLastSlot,
-  isTwo,
   Picture,
   stickersAt,
   stickersOf,
@@ -105,7 +117,6 @@ import {
 import { DrillDigits } from "./DrillDigits";
 import { DrillResults } from "./DrillResults";
 import { resultsWords } from "./drill-results-words";
-import { isGrouped } from "./grouped-sets";
 import { Segmented } from "./Segmented";
 import { Switch } from "./Switch";
 import "../design/safe-area.css";
@@ -182,6 +193,8 @@ type Ahead = Stood & {
   later: Later[];
   by: readonly unknown[];
 };
+/** Its scramble, while the result still stands. */
+type Coming = { ahead: Ahead; scramble: string };
 type Saved = {
   attempt: TrainerAttempt;
   before: TrainerAttempt[];
@@ -219,6 +232,7 @@ export function Practice({
   rows,
   attempts,
   hold,
+  heldAs,
   learns = false,
   words,
   ru,
@@ -263,6 +277,8 @@ export function Practice({
    * it: said with a sitting's first scramble, and to a person not fluent yet with each.
    */
   hold?: string;
+  /** The same as the two faces on the top and in the front (`UF`), for a smart cube. */
+  heldAs?: string;
   /**
    * Not fluent yet: what the moves over the time are for is told, and the answer is the
    * moves for the cube in their hands, written as the case's own page writes them.
@@ -592,9 +608,23 @@ export function Practice({
     [],
   );
   const ahead = useRef<Ahead | null>(null);
+  /** The case chosen to come next, for the scramble that stands beside the result. */
+  const [chosen, setChosen] = useState<Ahead | null>(null);
+  /** That scramble, and whether a smart cube has begun it: nothing changes it then. */
+  const [coming, setComing] = useState<Coming | null>(null);
+  const comingNow = useRef(coming);
+  comingNow.current = coming;
+  const begun = useRef(false);
+  /** The case after which nothing is left for today. */
+  const [lastOf, setLastOf] = useState<Shown | null>(null);
 
   const next = useCallback(
-    async (last: string | null, skip = false) => {
+    async (
+      last: string | null,
+      skip = false,
+      /** The one a smart cube was already scrambled with. */
+      made: Coming | null = null,
+    ) => {
       // The stop stays on screen while the previous attempt and the draw settle. A case
       // skipped unattempted (→, or the slow ones asked for) need not wait for a stop.
       if (
@@ -606,6 +636,7 @@ export function Practice({
         if (!skip && last !== null && (await writes.current)) onPool?.();
         return;
       }
+      if (begun.current && !skip) made ??= comingNow.current;
       let draw = ++sequence.current;
       drawing.current = true;
       const { rows: current } = live.current;
@@ -615,9 +646,18 @@ export function Practice({
       setQueued(false);
       const early = ahead.current;
       ahead.current = null;
+      const beside = made ?? comingNow.current;
+      setComing(null);
       // What still wants drilling today, read after the last attempt is written.
       let left: Set<string> | null = null;
-      if (!within && !over.current && repeat.current.length === 0 && !restore) {
+      // What a smart cube is scrambled for stands: its first turn may follow at once.
+      if (
+        !made &&
+        !within &&
+        !over.current &&
+        repeat.current.length === 0 &&
+        !restore
+      ) {
         const written = await writes.current;
         if (draw !== sequence.current) return;
         left = leftToday(
@@ -644,7 +684,8 @@ export function Practice({
       }
       // Chosen while the answer stood, it holds if nothing it was chosen by has changed.
       const kept =
-        early &&
+        made?.ahead ??
+        (early &&
         last !== null &&
         early.after === shownRef.current &&
         early.missed === missedNow.current &&
@@ -656,7 +697,7 @@ export function Practice({
           left.has(early.picture.caseId) ||
           later.current.some((x) => x.id === early.picture.caseId))
           ? early
-          : null;
+          : null);
       let id: string | null;
       if (restore) id = restore.caseId;
       else {
@@ -665,7 +706,20 @@ export function Practice({
         id = choice.id;
         repeat.current = choice.repeat;
         setRepeating(choice.repeat.length);
-        later.current = choice.later;
+        // Put off, or taken back, since the scramble was begun.
+        const before = made?.ahead.later;
+        later.current = before
+          ? [
+              ...choice.later.filter(
+                ({ id }) =>
+                  !before.some((x) => x.id === id) ||
+                  later.current.some((x) => x.id === id),
+              ),
+              ...later.current.filter(
+                ({ id }) => !before.some((x) => x.id === id),
+              ),
+            ]
+          : choice.later;
       }
       let data = kept?.picture.data;
       if (loadCase && !kept) {
@@ -715,6 +769,12 @@ export function Practice({
           walk.current = walkPush(walk.current, entry);
         }
       };
+      // On the cube already, or shown beside the result: the same one stays.
+      const written = kept && beside?.ahead === kept ? beside.scramble : null;
+      if (written !== null) {
+        showScramble(written);
+        return;
+      }
       if (!ask) return;
       const bring = async () => {
         let scramble = setups().take(ask);
@@ -777,6 +837,7 @@ export function Practice({
         return;
       }
       setQueued(false);
+      setComing(null);
       walk.current = moved;
       sequence.current++;
       setSaved(null);
@@ -887,18 +948,26 @@ export function Practice({
     [moveDrill],
   );
 
+  const c = shown?.data ?? cases.find((x) => x.id === shown?.caseId);
+  const failed = noScramble?.picture === shown ? noScramble : null;
+  const playable = !!c && !!shown && (byPicture || shown.scramble !== null);
+  const loaded = useAfterLine(
+    playable || empty || poolDone || failed ? true : null,
+  );
+  const ready = loaded && playable;
+
   // The picture's first frame starts recognition. Keyed on the case shown only: a key
   // pressed before that frame must not cancel it.
   const shownRef = useRef(shown);
   shownRef.current = shown;
   useLayoutEffect(() => {
-    if (!shown || !byPicture) return;
+    if (!ready || !shown || !byPicture) return;
     const frame = requestAnimationFrame((at) => {
       if (shownRef.current !== shown) return;
       moveDrill(drillStep(drillNow.current, { type: "shown", at }));
     });
     return () => cancelAnimationFrame(frame);
-  }, [shown, byPicture, moveDrill]);
+  }, [ready, shown, byPicture, moveDrill]);
 
   // Writes for the attempt on screen run one after another: a quick M right after the
   // stop waits for the attempt to be stored, then marks it.
@@ -909,6 +978,7 @@ export function Practice({
   // biome-ignore lint/correctness/useExhaustiveDependencies: a case put off or the slow ones asked for change what comes next.
   useEffect(() => {
     if (drill.phase !== "stopped" || !saved || !shown) return;
+    if (begun.current) return;
     if (limit && submitted.current >= limit) return;
     let stale = false;
     const list = [...saved.before, { ...saved.attempt, missed }];
@@ -916,7 +986,12 @@ export function Practice({
       within || onlyId || over.current || repeat.current.length > 0
         ? null
         : leftToday(list, live.current.rows);
-    if (left?.size === 0 && !later.current.length) return;
+    if (left?.size === 0 && !later.current.length) {
+      setLastOf(shown);
+      ahead.current = null;
+      setComing(null);
+      return;
+    }
     const was = { repeat: repeat.current, later: later.current };
     const now = Date.now();
     const choice = choose(shown.caseId, list, left, now);
@@ -926,7 +1001,7 @@ export function Practice({
       const data = await loadCase?.(id);
       if (stale) return;
       const stood = stand(id, data, list, now);
-      ahead.current = {
+      const found: Ahead = {
         ...stood,
         ...was,
         choice,
@@ -934,6 +1009,9 @@ export function Practice({
         missed,
         by: [choose, stand],
       };
+      ahead.current = found;
+      setChosen(found);
+      setLastOf(null);
       if (stood.ask) setups().prepare(stood.ask);
       // Not loaded, it is chosen and loaded when it is wanted.
     })().catch(() => undefined);
@@ -953,7 +1031,7 @@ export function Practice({
       const grade = gradeOf(
         result.execMs,
         false,
-        before,
+        sameClock(before, result.split),
         shown.caseId,
         result.recogMs,
       );
@@ -1007,7 +1085,7 @@ export function Practice({
         : gradeOf(
             done.attempt.execMs,
             false,
-            done.before,
+            sameClock(done.before, done.attempt.split),
             done.attempt.caseId,
             done.attempt.recogMs,
           );
@@ -1049,8 +1127,6 @@ export function Practice({
       window.scrollTo({ top: bottom - window.innerHeight });
   }, [drill.phase]);
 
-  const ready = shown !== null && (byPicture || shown.scramble !== null);
-  const failed = noScramble?.picture === shown ? noScramble : null;
   const step = useCallback(
     (event: Exclude<DrillEvent, { type: "cancel" | "shown" }>) => {
       if (!ready) return;
@@ -1064,7 +1140,93 @@ export function Practice({
     [ready, save, moveDrill],
   );
 
+  // A smart cube (DESIGN.md section 14c): the scramble is followed on it, its first turn
+  // after that starts the clock and the case solved stops it.
+  const smart = trainerWords[ru ? "ru" : "en"];
+  const goal = useMemo(() => goalOf(set), [set]);
+  const [turned, setTurned] = useState<{
+    shown: Shown;
+    round: CubeRound;
+  } | null>(null);
+  // After a case the next one's scramble is followed at once: nothing is pressed, and the
+  // result stands beside it until the cube is scrambled.
+  const upcoming =
+    drill.phase === "stopped" && coming?.ahead.after === shown ? coming : null;
+  const cube = useCube({
+    scramble:
+      ready && goal && !byPicture
+        ? ((upcoming ?? shown)?.scramble ?? null)
+        : null,
+    holding: heldAs ?? "UF",
+    goal,
+    heard: {
+      ready() {
+        const made = comingNow.current;
+        if (drillNow.current.phase !== "stopped" || paused || resultsOpen)
+          return;
+        if (made && made.ahead.after === shownRef.current)
+          void next(made.ahead.after.caseId, false, made);
+      },
+      start(round) {
+        if (paused || resultsOpen) return;
+        step({ type: "cubeStart", at: round.startedAt, look: round.lookMs });
+      },
+      done(round) {
+        if (drillNow.current.phase !== "running" || !shown || round.late)
+          return;
+        setTurned({ shown, round });
+        step({ type: "cubeStop", look: round.lookMs, exec: round.ms });
+      },
+    },
+  });
+  begun.current =
+    upcoming !== null && cube.view?.phase === "setup" && cube.view.at > 0;
+  const led = goal !== null && !byPicture && cube.link !== "none";
+  useEffect(() => {
+    if (!led || drill.phase !== "stopped" || !chosen?.ask || begun.current)
+      return;
+    if (chosen.after !== shown || chosen === comingNow.current?.ahead) return;
+    let stale = false;
+    const { ask, picture } = chosen;
+    void drawnUntil(ask, () => stale).then(
+      (scramble) => {
+        if (stale || scramble === null || ahead.current !== chosen) return;
+        // Begun while this one was being made: nothing changes under the hands.
+        if (begun.current) return;
+        setComing({
+          ahead: chosen,
+          scramble: turnScramble(scramble, picture.colour),
+        });
+      },
+      // None could be made: Next asks again and says so.
+      () => undefined,
+    );
+    return () => {
+      stale = true;
+    };
+  }, [led, drill.phase, chosen, shown]);
+  // Scrambled while the results or the keys lay over the drill: the round begins now. One
+  // that was solved there too was timed by nobody, and is asked for again.
+  const stands = upcoming ? cube.view?.phase : undefined;
+  const { again } = cube;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asked when the cube or what lies over the drill changes.
+  useEffect(() => {
+    if (!upcoming || paused || resultsOpen) return;
+    if (stands === "ready")
+      void next(upcoming.ahead.after.caseId, false, upcoming);
+    else if (stands === "done") again();
+  }, [stands, paused, resultsOpen]);
+  /** The last of the cases asked for: nothing comes after it by itself. */
+  const atEnd =
+    (limit !== undefined && session.length >= limit) || lastOf === shown;
+  const asked =
+    cubeSays(cube, smart) ??
+    (cube.view && ready && summary.count === 0
+      ? cubeFirst(cube.view, smart)
+      : null);
+
   useLayoutEffect(() => {
+    if (!loaded) return;
     function keepsActivation(target: EventTarget | null) {
       return (
         target instanceof Element &&
@@ -1174,6 +1336,7 @@ export function Practice({
       window.removeEventListener("keyup", up);
     };
   }, [
+    loaded,
     drill.phase,
     byPicture,
     step,
@@ -1227,7 +1390,7 @@ export function Practice({
         learnGesture("drill");
       },
     },
-    pool.length > 0,
+    !!loaded && pool.length > 0,
   );
 
   /** The control a finger or a pointer went down on, if any. */
@@ -1331,6 +1494,7 @@ export function Practice({
           onChange={onSplit}
         />
       </SetupRow>
+      {goal && !byPicture && <CubeRow cube={cube} t={smart} />}
       {!only && tally.of > 0 && (
         <SetupRow label={rt.results}>
           <button
@@ -1347,9 +1511,11 @@ export function Practice({
     </>
   );
   // With no scramble to start on, the plate asks for one again.
+  const at = nowOf(cube.view);
+  const standing = (drill.result ? upcoming : shown)?.scramble ?? null;
   const startPlate = (
     <StartPlate
-      label={ready ? t.start : failed ? words.drill.retry : t.preparing}
+      label={ready ? t.start : words.drill.retry}
       onStart={(at, down) => {
         if (!ready && failed) failed.again();
         else step({ type: "start", down, at });
@@ -1383,14 +1549,17 @@ export function Practice({
     <div data-part="train-show" data-no-drill inert={!choosable || undefined}>
       {plate && startPlate}
       {head ?? (!only && !within && poolChoice)}
-      <Setup label={t.setUp}>
-        {setup}
-        {head && !only && !within && poolChoice && (
-          <SetupRow label={t.pool}>{poolChoice}</SetupRow>
-        )}
-        {rows1}
-      </Setup>
     </div>
+  );
+  // It stands at the head after a case too, so nothing up there comes and goes.
+  const setupPlate = !phone && (
+    <Setup label={t.setUp}>
+      {setup}
+      {head && !only && !within && poolChoice && (
+        <SetupRow label={t.pool}>{poolChoice}</SetupRow>
+      )}
+      {rows1}
+    </Setup>
   );
 
   const emptyContent = (
@@ -1413,7 +1582,6 @@ export function Practice({
     </div>
   );
 
-  const c = shown?.data ?? cases.find((x) => x.id === shown?.caseId);
   const result = drill.result;
   const answerStart =
     result && c?.algs[0] ? startIn(set, myAlg(c, choices, set)) : null;
@@ -1430,8 +1598,22 @@ export function Practice({
       ? [leadFor(answerStart, lay), answerStart.moves].join(" ").trim()
       : null;
   const laid = written && keepsTurn(set) ? plainMoves(written) : written;
+  // What the hands did against the case's algorithms, the person's own first.
+  const slip = (() => {
+    if (!c?.algs[0] || turned?.shown !== shown || !turned) return null;
+    const mine = myAlg(c, choices, set);
+    return slipOf(
+      turned.round.moves,
+      [
+        mine.moves,
+        ...c.algs.filter((one) => one !== mine).map((one) => one.moves),
+      ],
+      smart,
+    );
+  })();
   const before = saved?.before ?? attempts;
-  const typical = result && c ? caseMedian(before, c.id) : null;
+  const typical =
+    result && c ? caseMedian(sameClock(before, result.split), c.id) : null;
   const format = (ms: number) => formatTime(ms, { precision });
   const faster = result && typical !== null && result.execMs < typical;
 
@@ -1579,12 +1761,17 @@ export function Practice({
     </div>
   );
 
-  const activeContent = (
+  const activeContent = !loaded ? (
+    <section data-part="tr-task" data-trainer="cube" data-phase="loading">
+      <Preparing>{t.preparing}</Preparing>
+    </section>
+  ) : (
     <section
       ref={surface}
       data-part="train-drill"
       data-phase={drill.phase}
       data-show={byPicture ? "picture" : "scramble"}
+      data-big={isBig(set) || undefined}
       data-case-id={shown?.caseId}
       onPointerDown={pointer("down")}
       onPointerMove={(event) => {
@@ -1632,7 +1819,7 @@ export function Practice({
                   ? pictureScramble.text
                   : failed
                     ? words.noScramble
-                    : t.preparing
+                    : t.picture
               }
             >
               <Picture
@@ -1655,25 +1842,42 @@ export function Practice({
               {failed && <NoScramble words={words} again={failed.again} />}
             </p>
           )}
-          {c && shown && !byPicture && !result && (
+          {c && shown && !byPicture && (!result || (led && !atEnd)) && (
+            // After a case on a smart cube, the next one's: its place is kept until it is made.
             <p
               data-part="train-scramble"
-              data-ready={shown.scramble !== null}
-              role={shown.scramble === null ? "status" : undefined}
+              data-next={result ? "" : undefined}
+              data-ready={standing !== null}
+              role={failed ? "status" : undefined}
+              lang={failed || standing === null ? undefined : "en"}
             >
               {failed ? (
                 <NoScramble words={words} again={failed.again} />
-              ) : shown.scramble === null ? (
-                t.preparing
-              ) : (
-                shown.scramble.split(" ").map((move, i) => (
+              ) : standing === null ? null : (
+                standing.split(" ").map((move, i) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: positional moves.
                   <span key={i}>
                     {i > 0 && " "}
-                    <span data-move={kindOf(move)}>{move}</span>
+                    <span
+                      data-move={kindOf(move)}
+                      data-turned={
+                        at === undefined || i > at
+                          ? undefined
+                          : i < at
+                            ? "done"
+                            : "now"
+                      }
+                    >
+                      {move}
+                    </span>
                   </span>
                 ))
               )}
+            </p>
+          )}
+          {result && upcoming && (
+            <p data-part="tr-cube-says" role="status">
+              {asked ?? "\u00a0"}
             </p>
           )}
           <output
@@ -1689,6 +1893,11 @@ export function Practice({
               <DrillDigits drill={drill} running={running} />
             ) : (
               format(0)
+            )}
+            {counting && cube.lost && (
+              <span data-part="tr-cube-lost" role="status">
+                {smart.smart.lost}
+              </span>
             )}
           </output>
           {/* Heard once the clock stops: the case and the time, not the running figures. */}
@@ -1759,6 +1968,7 @@ export function Practice({
                   </span>
                 )}
               </p>
+              {slip && <p data-part="tr-slip">{slip}</p>}
               {laid !== null && (
                 <Letters
                   moves={laid.split(" ")}
@@ -1799,22 +2009,40 @@ export function Practice({
             // sight, take no finger either (2026-12-05: a tap on the unseen count opened
             // the results and left the clock running).
             <p data-part="train-hint" inert={counting || undefined}>
-              {learns && !byPicture && ready && summary.count === 0 && (
-                <span data-part="train-first">{t.firstScramble}</span>
+              {cube.view && (
+                // Its line is there without a word too: the time over it never moves.
+                <span
+                  data-part="tr-cube-says"
+                  data-first={summary.count === 0 || undefined}
+                  role="status"
+                >
+                  {asked ?? "\u00a0"}
+                </span>
               )}
+              {!cube.view &&
+                learns &&
+                !byPicture &&
+                ready &&
+                summary.count === 0 && (
+                  <span data-part="train-first">{t.firstScramble}</span>
+                )}
               {hold &&
                 !byPicture &&
                 ready &&
                 (learns || summary.count === 0) && (
                   <span data-part="train-hold">{hold}</span>
                 )}
-              {!phone && !split && ready && summary.count === 0 && (
-                <>
-                  <span data-input="keys">{t.holdKey}</span>
-                  {!plate && <span data-input="touch">{t.holdTouch}</span>}
-                </>
-              )}
-              {!phone && split && summary.count === 0 && (
+              {!phone &&
+                !cube.view &&
+                !split &&
+                ready &&
+                summary.count === 0 && (
+                  <>
+                    <span data-input="keys">{t.holdKey}</span>
+                    {!plate && <span data-input="touch">{t.holdTouch}</span>}
+                  </>
+                )}
+              {!phone && !cube.view && split && summary.count === 0 && (
                 <>
                   <span data-input="keys">
                     {byPicture
@@ -1863,20 +2091,18 @@ export function Practice({
         </div>
       </Room>
       {phone && hand}
-      {phone && foot}
     </section>
   );
   return (
     <>
-      {only && (
+      {loaded && only && (
         // The case it runs, in the list's words, and the plain way on to the pool.
         <p data-part="train-only">
           <span>
             {t.drillingCase(only.name)}
             {limit && (
-              <span aria-live="polite">
-                {" "}
-                · {session.length} / {limit}
+              <span aria-live="polite" data-part="train-only-count">
+                {session.length} / {limit}
               </span>
             )}
           </span>
@@ -1892,13 +2118,22 @@ export function Practice({
         </p>
       )}
 
-      {empty ? emptyContent : poolDone ? doneContent : activeContent}
-      <p data-heard role="status">
-        {poolDone ? rt.allDone : ""}
-      </p>
+      {loaded && empty
+        ? emptyContent
+        : loaded && poolDone
+          ? doneContent
+          : activeContent}
+      {/* Changing how the case is drawn must keep the setup panel and its focus. */}
+      {!empty && !poolDone && (phone ? foot : setupPlate)}
+      {loaded && (
+        <p data-heard role="status">
+          {poolDone ? rt.allDone : ""}
+        </p>
+      )}
       {resultsOpen && (
         <DrillResults
           rows={resultRows}
+          slow={slowIn({ set, cases, choices }, attempts).slow}
           t={rt}
           summary={rt.pool(tally.done, tally.of)}
           tally={tally}

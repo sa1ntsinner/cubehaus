@@ -26,15 +26,23 @@ import type { AppView, createAppState } from "../app-state";
 import { browserCallOutputs, type CallOutputs, createCaller } from "../calls";
 import { haptic } from "../feel/haptics";
 import { REST_MS } from "../input/attempt";
-import { focusControl } from "../input/focus-intent";
+import {
+  endHandBack,
+  focusControl,
+  giveKeysBack,
+  strayControl,
+  walkTo,
+} from "../input/focus-intent";
 import { useAttemptScreen, useAwake } from "../input/held-screen";
 import { bindKeyboard } from "../input/keyboard";
 import { useOver } from "../input/over";
 import { watchSleep } from "../input/slept";
+import { isTyping } from "../input/target";
 import { bindTouch } from "../input/touch";
 import { isTouchPhone, isTouchScreen } from "../input/touch-screen";
 import { ScreenKeys } from "../keys/KeyLines";
 import { actionKey, keysFor } from "../keys/keymap";
+import { isMacPlatform, keyLabel } from "../keys/label";
 import { goBack } from "../navigation";
 import { formatRunning, inspectionDisplay } from "../running";
 import { useLongScramble } from "../scramble/use-long-scramble";
@@ -193,7 +201,7 @@ export function Competition({
   current.current = run;
   const [asking, setAsking] = useState(false);
   const askingRef = useCallback((button: HTMLButtonElement | null) => {
-    if (button) focusControl(button);
+    if (button) walkTo(button);
   }, []);
   const [failed, setFailed] = useState(false);
   const unsaved = useRef(false);
@@ -443,6 +451,8 @@ export function Competition({
       ["solve.dnf", "dnf"],
     ] as const)
       if (penaltyOpen(now) && actionKey(view.keymap, id, key)) {
+        // A judge's next action ends any pending focus return from help.
+        endHandBack();
         const after = declare(now, penalty);
         change(after);
         // The buttons are not under the focus: what the solve is now is said.
@@ -487,6 +497,7 @@ export function Competition({
         startMode,
         startCode,
         handCodes: [leftCode, rightCode],
+        enterOnControl: true,
         get holdMs() {
           return holdRef.current;
         },
@@ -510,7 +521,12 @@ export function Competition({
     );
     // No Escape out of an attempt: a judge does not give the scramble back. Heard before
     // the timer's binding and the screen's own Escape, and kept from both.
-    const keepEscape = (event: KeyboardEvent) => {
+    const keepRun = (event: KeyboardEvent) => {
+      // WebKit otherwise goes back a page between solves.
+      if (event.key === "Backspace" && !isTyping(event.target)) {
+        event.preventDefault();
+        return;
+      }
       if (event.key !== "Escape") return;
       const now = machine.current;
       const busy =
@@ -523,7 +539,7 @@ export function Competition({
       event.preventDefault();
       event.stopImmediatePropagation();
     };
-    window.addEventListener("keydown", keepEscape, true);
+    window.addEventListener("keydown", keepRun, true);
     const hidden = (event: Event) => {
       if (!document.hidden) {
         // The spoken calls still ahead are placed again; one gone by stays unsaid.
@@ -545,7 +561,7 @@ export function Competition({
       awake();
       unbindKeyboard();
       unbindTouch();
-      window.removeEventListener("keydown", keepEscape, true);
+      window.removeEventListener("keydown", keepRun, true);
       document.removeEventListener("visibilitychange", hidden);
       // Leaving in the middle of an attempt: the run keeps it as begun, and taken up
       // again it is a DNF (run.ts, resume).
@@ -622,9 +638,11 @@ export function Competition({
         return;
       if (
         target?.closest?.("button, a") &&
-        !target.closest('[data-action="competition-start"]')
+        !target.closest('[data-action="competition-start"]') &&
+        !strayControl(target)
       )
         return;
+      strayControl(target)?.blur();
       event.preventDefault();
       if (chosen) start(chosen);
     }
@@ -641,7 +659,12 @@ export function Competition({
       if (event.defaultPrevented || event.repeat) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.code !== "Space" && event.key !== "Enter") return;
-      if ((event.target as Element | null)?.closest?.("button, a")) return;
+      if (
+        (event.target as Element | null)?.closest?.("button, a") &&
+        !strayControl(event.target)
+      )
+        return;
+      strayControl(event.target)?.blur();
       event.preventDefault();
       // The press that brought the results, twice: they are to be seen first.
       if (event.timeStamp - from < REST_MS) return;
@@ -714,6 +737,11 @@ export function Competition({
             )}
             onChange={(next) => {
               if (isCompetitionEvent(next)) storeEvent(next);
+            }}
+            // Opened with the mouse, the list leaves Space to the start, whatever was
+            // pressed in it.
+            onClose={() => {
+              if (strayControl(document.activeElement)) giveKeysBack();
             }}
           >
             {COMPETITION_EVENTS.map((id) => (
@@ -841,6 +869,13 @@ export function Competition({
     return "";
   })();
   const dropped = droppedOf(round, precision, format);
+  // The keys the person chose, as the timer prints them; one taken off is not printed.
+  const keyOf = (id: string) => {
+    const [key] = keysFor(view.keymap, id);
+    return key && keyLabel(key, isMacPlatform(), words.language);
+  };
+  const keyTip = (name: string, id: string) =>
+    [name, keyOf(id)].filter(Boolean).join(" · ");
 
   return (
     <main
@@ -900,7 +935,7 @@ export function Competition({
           part="comp-possible"
         />
       )}
-      <p data-heard data-part="scramble-heard">
+      <p data-heard data-part="scramble-heard" lang="en">
         {pause ? "" : (scramble ?? "")}
       </p>
       <p
@@ -974,8 +1009,8 @@ export function Competition({
             data-tone="warn"
             data-label={c.plus2}
             aria-pressed={!!newest && !newest.dnf && newest.plus2 > 0}
-            aria-keyshortcuts="2"
-            title={`${c.plus2} · 2`}
+            aria-keyshortcuts={keyOf("solve.plus2")}
+            title={keyTip(c.plus2, "solve.plus2")}
             disabled={!open}
             onClick={() =>
               current.current && change(declare(current.current, "plus2"))
@@ -991,8 +1026,8 @@ export function Competition({
             data-tone="error"
             data-label={c.dnf}
             aria-pressed={!!newest?.dnf}
-            aria-keyshortcuts="D"
-            title={`${c.dnf} · D`}
+            aria-keyshortcuts={keyOf("solve.dnf")}
+            title={keyTip(c.dnf, "solve.dnf")}
             disabled={!open}
             onClick={() =>
               current.current && change(declare(current.current, "dnf"))

@@ -208,15 +208,14 @@ dialog[data-part="welcome"]:has(li:nth-child(9)) {
 }
 
 /* Hold, let go: the ring fills while the finger stays, the finger lifts. */
-[data-mini="start"],
-[data-mini="weak"] {
+[data-mini="start"] {
   --dur: 3.2s;
   --end: 0.5;
 }
-:is([data-mini="start"], [data-mini="weak"]) [data-g="dot"] {
+[data-mini="start"] [data-g="dot"] {
   animation-name: wl-press;
 }
-:is([data-mini="start"], [data-mini="weak"]) [data-g="ring"] {
+[data-mini="start"] [data-g="ring"] {
   stroke-dasharray: 1;
   animation-name: wl-fill;
 }

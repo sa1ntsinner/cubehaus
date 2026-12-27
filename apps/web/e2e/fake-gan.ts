@@ -120,6 +120,7 @@ type Hooks = {
   fakeGan: {
     push(bytes: number[]): void;
     drop(gone: boolean): void;
+    back(): void;
     settle(pick: boolean): void;
     waiting(): boolean;
     open(): number;
@@ -130,9 +131,13 @@ type Hooks = {
 export type FakeCube = {
   /** One or more turns as written (`R`, `U2`, `F'`), `ms` of the cube's clock apart. */
   turn(moves: string, ms?: number): Promise<void>;
+  /** The same, told all at once, as a phone hands over what it held back. */
+  burst(moves: string, ms?: number): Promise<void>;
   battery(percent: number): Promise<void>;
   /** The link drops for a moment; with `gone`, the cube is out of reach from then on. */
   drop(gone?: boolean): Promise<void>;
+  /** Within reach again after `drop(true)`: the app calls it back by itself. */
+  back(): Promise<void>;
   /** With `chooser: "wait"`: the oldest chooser still open is answered. */
   choose(pick?: boolean): Promise<void>;
   /** Until a chooser is open: the app loads its driver first, a moment after the press. */
@@ -161,6 +166,8 @@ export async function fakeGan(
   const position = new Position();
   let serial = 5;
   let clock = 1000;
+  /** The turns made, by serial: a cube keeps its last and tells them when asked. */
+  const made = new Map<number, number>();
   const send = (packet: string) =>
     page.evaluate(
       (bytes) => (window as unknown as Hooks).fakeGan.push(bytes),
@@ -169,6 +176,15 @@ export async function fakeGan(
   await page.exposeFunction("fakeGanWrote", async (bytes: number[]) => {
     const asked = hex(cipher.decrypt(new Uint8Array(bytes)));
     if (asked.startsWith("dd0400ed")) await send(position.packet(serial));
+    if (asked.startsWith("d104")) {
+      const byte = (at: number) =>
+        Number.parseInt(asked.slice(at * 2, at * 2 + 2), 16);
+      const [last, count] = [byte(2), byte(4)];
+      const told = Array.from({ length: count }, (_, i) =>
+        (made.get((last - i) & 255) ?? 0).toString(16),
+      );
+      await send(`d1${two(1 + count / 2)}${two(last)}${told.join("")}`);
+    }
     if (asked.startsWith("dd0400ef")) await send(`ef0200${two(battery)}`);
   });
   await page.addInitScript(
@@ -297,6 +313,9 @@ export async function fakeGan(
           away = gone;
           for (const link of [...links]) link.lose();
         },
+        back: () => {
+          away = false;
+        },
         settle: (pick) => waiting.shift()?.(pick),
         waiting: () => waiting.length > 0,
         open: () => links.size,
@@ -336,31 +355,47 @@ export async function fakeGan(
       address: mac.split(":"),
     },
   );
+  function* packets(moves: string, ms: number) {
+    for (const move of moves.split(/\s+/).filter(Boolean)) {
+      const face = move[0] as keyof typeof CODES;
+      const back = move.endsWith("'");
+      for (let n = move.includes("2") ? 2 : 1; n > 0; n -= 1) {
+        position.turn(face, back ? 3 : 1);
+        serial = (serial + 1) & 255;
+        clock += ms;
+        made.set(serial, "DUBFLR".indexOf(face) * 2 + (back ? 1 : 0));
+        const at = new Uint8Array(4);
+        new DataView(at.buffer).setUint32(0, clock, true);
+        const code = CODES[face] + (back ? 64 : 0);
+        yield `0107${hex(at)}${two(serial)}00${two(code)}`;
+      }
+    }
+  }
   const chooserOpen = () =>
     page.waitForFunction(() => (window as unknown as Hooks).fakeGan.waiting());
   return {
     chooser: chooserOpen,
     async turn(moves, ms = 150) {
-      for (const move of moves.split(/\s+/).filter(Boolean)) {
-        const face = move[0] as keyof typeof CODES;
-        const back = move.endsWith("'");
-        for (let n = move.includes("2") ? 2 : 1; n > 0; n -= 1) {
-          position.turn(face, back ? 3 : 1);
-          serial = (serial + 1) & 255;
-          clock += ms;
-          const at = new Uint8Array(4);
-          new DataView(at.buffer).setUint32(0, clock, true);
-          const code = CODES[face] + (back ? 64 : 0);
-          await send(`0107${hex(at)}${two(serial)}00${two(code)}`);
-        }
-      }
+      for (const packet of packets(moves, ms)) await send(packet);
     },
+    burst: (moves, ms = 150) =>
+      page.evaluate(
+        (all) => {
+          for (const bytes of all)
+            (window as unknown as Hooks).fakeGan.push(bytes);
+        },
+        [...packets(moves, ms)].map((packet) => [
+          ...cipher.encrypt(fromHex(packet.padEnd(40, "0"))),
+        ]),
+      ),
     battery: (percent) => send(`ef0200${two(percent)}`),
     drop: (gone = false) =>
       page.evaluate(
         (gone) => (window as unknown as Hooks).fakeGan.drop(gone),
         gone,
       ),
+    back: () =>
+      page.evaluate(() => (window as unknown as Hooks).fakeGan.back()),
     choose: async (pick = true) => {
       await chooserOpen();
       await page.evaluate(

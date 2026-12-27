@@ -572,7 +572,7 @@ test("with the sets and exercises off, Keys and the commands offer no Practice; 
   };
   await open("Shift+Slash");
   await expect(part(page, "keys-help")).toBeVisible();
-  await expect(listed).toHaveCount(2);
+  await expect(listed).toHaveCount(1);
   await page.keyboard.press("Escape");
   await open("KeyQ");
   await expect(page).toHaveURL(/#\/trainers$/);

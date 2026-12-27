@@ -2,6 +2,7 @@ import { beforeAll, expect, test } from "vitest";
 import {
   backToTimer,
   closeLevel,
+  followTrail,
   goBack,
   goTo,
   leaveTour,
@@ -17,6 +18,7 @@ import {
   replaceRoute,
   stepBelow,
   trailHere,
+  undoOpening,
 } from "./navigation";
 import { samePlace } from "./places";
 
@@ -33,7 +35,15 @@ function fakeWindow(start = "") {
   ];
   let index = 0;
   const events: string[] = [];
+  const popped = new Set<() => void>();
   const win = {
+    document: { querySelector: () => null },
+    addEventListener(type: string, hear: () => void) {
+      if (type === "popstate") popped.add(hear);
+    },
+    removeEventListener(_: string, hear: () => void) {
+      popped.delete(hear);
+    },
     location: {
       get hash() {
         return entries[index]?.hash ?? "";
@@ -58,6 +68,7 @@ function fakeWindow(start = "") {
       go(delta: number) {
         index = Math.max(0, Math.min(entries.length - 1, index + delta));
         events.push("hashchange");
+        for (const hear of [...popped]) hear();
       },
       back() {
         this.go(-1);
@@ -108,6 +119,89 @@ test("back is the screen the person came from, one at a time", () => {
   expect(f.at()).toBe(0);
   // Nothing was added on the way: Forward still leads to all of them.
   expect(f.entries).toHaveLength(4);
+});
+
+test("a screen given up before it came leaves its place to the one it was opened from", () => {
+  const f = walk("#/trainers", "#/trainers/cross/practice");
+  undoOpening(f.win);
+  noteRoute("over", "over", [], f.win);
+  expect(f.win.location.hash).toBe("#/trainers");
+  expect(routes(f.win)).toEqual(["#/"]);
+  // What is opened next stands on the screen in view, not on the one nobody saw.
+  f.push("#/progress");
+  noteRoute("over", "over", [], f.win);
+  expect(routes(f.win)).toEqual(["#/", "#/trainers"]);
+  backToTimer(f.win);
+  expect(f.at()).toBe(0);
+});
+
+test("a screen given up over the timer leaves the timer", () => {
+  const f = walk("#/trainers");
+  undoOpening(f.win);
+  noteRoute("over", "timer", [], f.win);
+  expect(f.win.location.hash).toBe("#/");
+  f.push("#/settings");
+  noteRoute("timer", "over", [], f.win);
+  expect(stepBelow(f.win)).toEqual(TIMER);
+});
+
+test("Back after screens given up leads where it did before any of them", () => {
+  const f = walk("#/trainers");
+  const off = followTrail(f.win);
+  for (let i = 0; i < 10; i++) {
+    f.push("#/trainers/cross/practice");
+    noteRoute("over", "over", [], f.win);
+    undoOpening(f.win);
+    noteRoute("over", "over", [], f.win);
+    expect(f.win.location.hash).toBe("#/trainers");
+    expect(routes(f.win)).toEqual(["#/"]);
+  }
+  f.win.history.back();
+  expect(f.at()).toBe(0);
+  off();
+});
+
+test("the way back after a screen was given up counts its entry", () => {
+  const f = walk("#/trainers", "#/trainers/cross/practice");
+  const off = followTrail(f.win);
+  undoOpening(f.win);
+  noteRoute("over", "over", [], f.win);
+  backToTimer(f.win);
+  expect(f.at()).toBe(0);
+  off();
+});
+
+test("a tab pressed after a screen was given up stays, and what opens from it comes back to it", () => {
+  const f = walk("#/trainers/exercises", "#/trainers/cross/practice");
+  const off = followTrail(f.win);
+  undoOpening(f.win);
+  noteRoute("over", "over", [], f.win);
+  replaceRoute("#/trainers", f.win);
+  noteRoute("over", "over", [], f.win);
+  f.push("#/progress");
+  noteRoute("over", "over", [], f.win);
+  f.win.history.back();
+  noteRoute("over", "over", [], f.win);
+  expect(f.win.location.hash).toBe("#/trainers");
+  expect(f.at()).toBe(2);
+  f.win.history.back();
+  expect(f.at()).toBe(0);
+  off();
+});
+
+test("a window closed over the entry of a screen given up leaves the history alone", () => {
+  const f = walk("#/trainers", "#/trainers/cross/practice");
+  const off = followTrail(f.win);
+  undoOpening(f.win);
+  noteRoute("over", "over", [], f.win);
+  const { state } = f.win.history;
+  for (const level of [1, 2])
+    f.win.history.pushState({ ...state, cubehausWindows: level }, "");
+  f.win.history.back();
+  expect(f.at()).toBe(3);
+  f.win.history.back();
+  expect(f.at()).toBe(2);
+  off();
 });
 
 test("Back asked for before a new address is noted still goes one screen back", () => {
@@ -352,9 +446,20 @@ test("places: tabs are one, a case, a page, the account and Practice's list are 
   expect(samePlace("#/train/pll/learn", "#/train/pll/learn/c/x")).toBe(false);
   expect(samePlace("#/train", "#/train/paste")).toBe(false);
   expect(samePlace("#/trainers", "#/trainers/pll/practice")).toBe(false);
+  // The sections of Practice are one screen.
+  expect(samePlace("#/trainers", "#/trainers/exercises")).toBe(true);
+  expect(samePlace("#/trainers/exercises", "#/trainers/learn")).toBe(true);
+  expect(samePlace("#/trainers/review", "#/trainers/review/pll")).toBe(false);
   // What is opened from Find goes back to Find.
   expect(samePlace("#/trainers/all", "#/trainers/pll/practice")).toBe(false);
-  expect(samePlace("#/trainers/pll/practice", "#/trainers/cross/guide")).toBe(
-    true,
+  // A drill opens over its set's page of drills, and its guide over the drill.
+  expect(samePlace("#/trainers/review/pll", "#/trainers/pll/practice")).toBe(
+    false,
   );
+  expect(samePlace("#/trainers/pll/practice", "#/trainers/pll/guide")).toBe(
+    false,
+  );
+  expect(
+    samePlace("#/trainers/pll/practice", "#/trainers/oh-pll/practice"),
+  ).toBe(true);
 });

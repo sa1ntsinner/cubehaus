@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
+import { PLL_BOOK } from "../src/trainers/pll-book";
 import { expect, test } from "./fixtures";
 import {
   backToTheSolve,
@@ -55,9 +56,11 @@ for (const [trainer, control] of [
       location.hash = `#/trainers/${id}/practice`;
     }, trainer);
     await page.locator(control).first().click();
-    await chooseExercise(page, "guide");
-    await expect(page.locator('[data-part="tr-guide"]')).toBeVisible();
-    await page.goBack();
+    if (trainer !== "pll" || PLL_BOOK) {
+      await chooseExercise(page, "guide");
+      await expect(page.locator('[data-part="tr-guide"]')).toBeVisible();
+      await page.goBack();
+    }
     await expect(page.locator('[data-part="tr-task"]')).toHaveAttribute(
       "data-trainer",
       trainer,

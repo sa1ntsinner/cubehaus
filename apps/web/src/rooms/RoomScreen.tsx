@@ -60,7 +60,14 @@ export default function RoomScreen({
   const [asGuest, resumeGuest] = useState(false);
   const player = asGuest ? null : account;
   if (id === "practice")
-    return <Practice words={words} holdMs={holdMs} running={running} />;
+    return (
+      <Practice
+        words={words}
+        holdMs={holdMs}
+        running={running}
+        keymap={keymap}
+      />
+    );
   return (
     <Lobby
       key={player ?? ""}

@@ -27,7 +27,58 @@ export interface PageTurn {
 const CLAIM_PX = 10;
 /** Let go past this share of a step, the finger's speed counted in, the page turns. */
 const TURN_SHARE = 0.4;
+/**
+ * Px per ms over the whole stroke: at this pace it is a swipe, though it ends at rest. A
+ * page put in its place by hand is led there slower.
+ */
+const SWIPED = 0.6;
+/** Px per ms: a finger slower than this lies still, whichever way it trembles. */
+const STILL = 0.05;
 const CLICK_AFTER_MS = 400;
+
+/**
+ * Which way the page goes when the finger lets go: 1 the next, -1 the one before, 0 back
+ * to where it was. `x` is where the page stands, `from` where the finger took it, `own`
+ * how far the finger itself went and `took` in how many ms.
+ */
+export function turnAt({
+  x,
+  from,
+  own,
+  took,
+  speed,
+  width,
+}: {
+  x: number;
+  from: number;
+  own: number;
+  took: number;
+  /** Px per ms, as it was let go. */
+  speed: number;
+  width: number;
+}): -1 | 0 | 1 {
+  // A page caught on its way in stood far to one side: a whole swipe may end with it
+  // barely past the middle, and is a swipe all the same. Held still where it belongs, it
+  // was only put in its place.
+  if (from !== 0) {
+    const still = Math.abs(speed) < STILL;
+    const went = still ? own : own + projection(speed, 0.99);
+    if (
+      Math.abs(went) > width * TURN_SHARE &&
+      (still
+        ? (x * own > 0 && Math.abs(x) > width * 0.05) ||
+          Math.abs(own) > SWIPED * took
+        : Math.sign(speed) === Math.sign(own))
+    )
+      return own < 0 ? 1 : -1;
+  }
+  const heading = x + projection(speed, 0.99);
+  if (Math.abs(heading) <= width * TURN_SHARE) return 0;
+  // Drawn back past where it started is a change of mind, not a turn the other way; a
+  // page caught on its way in may well be sent on.
+  if (from === 0 && Math.sign(heading) !== Math.sign(x)) return 0;
+  return heading < 0 ? 1 : -1;
+}
 
 export function usePageTurn(
   strip: RefObject<HTMLElement | null>,
@@ -49,6 +100,8 @@ export function usePageTurn(
       from: number;
       claimed: boolean;
       armed: boolean;
+      /** When the finger came down. */
+      began: number;
       trail: { x: number; t: number }[];
     } | null = null;
     let moving: { animation: Animation; to: number } | null = null;
@@ -99,7 +152,18 @@ export function usePageTurn(
       );
     };
 
+    // The click a turn ends with is no press; a new press owns its click.
+    const swallow = (click: Event) => {
+      click.preventDefault();
+      click.stopPropagation();
+    };
+    let swallows = 0;
+    const heard = () => {
+      clearTimeout(swallows);
+      ground.removeEventListener("click", swallow, { capture: true });
+    };
     const down = (event: PointerEvent) => {
+      heard();
       if (event.pointerType === "mouse" || !event.isPrimary) return;
       if (event.clientX < EDGE_PX || !latest.current.enabled()) return;
       if (
@@ -127,6 +191,7 @@ export function usePageTurn(
         from,
         claimed: from !== 0,
         armed: false,
+        began: event.timeStamp,
         trail: [{ x: from, t: event.timeStamp }],
       };
       live(true);
@@ -176,15 +241,8 @@ export function usePageTurn(
         return;
       }
       take = null;
-      const swallow = (click: Event) => {
-        click.preventDefault();
-        click.stopPropagation();
-      };
       ground.addEventListener("click", swallow, { capture: true, once: true });
-      setTimeout(
-        () => ground.removeEventListener("click", swallow, { capture: true }),
-        CLICK_AFTER_MS,
-      );
+      swallows = window.setTimeout(heard, CLICK_AFTER_MS);
       const width = step();
       const x = Number.parseFloat(element.style.translate) || 0;
       const last = now.trail.at(-1);
@@ -195,15 +253,15 @@ export function usePageTurn(
         event.type === "pointercancel" || !fresh || !first || span <= 0
           ? 0
           : (last.x - first.x) / span;
-      const heading = x + projection(speed, 0.99);
-      const way = heading < 0 ? 1 : -1;
-      const turns =
-        Math.abs(heading) > width * TURN_SHARE &&
-        // Drawn back past where it started is a change of mind, not a turn the other way;
-        // a page caught on its way in may well be sent on.
-        (now.from !== 0 || Math.sign(heading) === Math.sign(x)) &&
-        latest.current.has(way);
-      settle(x, turns ? -way * width : 0, speed);
+      const way = turnAt({
+        x,
+        from: now.from,
+        own: event.clientX - now.x,
+        took: event.timeStamp - now.began,
+        speed,
+        width,
+      });
+      settle(x, way && latest.current.has(way) ? -way * width : 0, speed);
     };
     ground.addEventListener("pointerdown", down);
     ground.addEventListener("pointermove", move);

@@ -1,7 +1,7 @@
 import { newId } from "@cubehaus/core";
 import type { TrainerAttempt } from "@cubehaus/storage";
 import { formatRate } from "./metronome";
-import { STEADY_TICKS, ticksIn } from "./slow-coach";
+import { type Beat, ticksIn, verdictOf, writeBeat } from "./slow-coach";
 
 /**
  * What the trainers keep: one row per attempt in the algorithm trainer's own table
@@ -34,7 +34,10 @@ import { STEADY_TICKS, ticksIn } from "./slow-coach";
  * - `tr-slow`: `caseId` the rate in turns per second (`3`, `2.5`), `scramble` the
  *   scramble, `recogMs` the inspection (null without one), `execMs` the run from the
  *   release to the stop; the ticks it took follow from the two (slow-coach.ts `ticksIn`).
- *   `missed` and `grade` `again` mean the run took more than 70 ticks.
+ *   With a smart cube ` // ` and four numbers follow the scramble: the turns made, the
+ *   stops (a beat or more with no turn), the longest of them in ms and the beats that
+ *   passed with no turn (left out on rows from before 2026-12-25). `missed` and `grade`
+ *   `again` mean the beat was not kept (slow-coach.ts `verdictOf`).
  * - `tr-pll-attack`, `tr-oll-attack` (from 2026-12-15): a time attack (time-attack.ts):
  *   `caseId` the pace and the order (`all/order`, `one/shuffle`; OLL one by one only),
  *   `scramble` the cases' names without their spaces (`Aa`, `OLL21`) in the order done
@@ -90,7 +93,8 @@ export function xcrossAttempt(
     /** The holding the typed solution was read from (2026-12-16). */
     holding?: string | null;
     best: number;
-    planMs: number;
+    /** Null where the scramble was finished out of the cube's reach. */
+    planMs: number | null;
     solved: boolean;
     /** The inspection in seconds, `0` for no limit. */
     limit: string;
@@ -104,7 +108,7 @@ export function xcrossAttempt(
       mode: "scramble",
       auf: 0,
       scramble: `${entry.scramble} // ${entry.solution?.join(" ") ?? ""} // ${entry.best} // ${entry.limit}${entry.solution?.length && entry.holding ? ` // ${entry.holding}` : ""}`,
-      recogMs: Math.round(entry.planMs),
+      recogMs: entry.planMs === null ? null : Math.round(entry.planMs),
       missed: !entry.solved,
       grade: entry.solved ? "good" : "again",
     },
@@ -129,7 +133,8 @@ export function crossAttempt(
     scramble: string;
     cross: number;
     best: number;
-    planMs: number;
+    /** Null where the scramble was finished out of the cube's reach. */
+    planMs: number | null;
     execMs: number;
     crossSolved: boolean;
     /** Null when the pair was not asked for. */
@@ -157,7 +162,7 @@ export function crossAttempt(
         mode: "scramble",
         auf: 0,
         scramble: `${entry.scramble} // ${entry.cross} // ${entry.best} // ${entry.limit}${own}`,
-        recogMs: Math.round(entry.planMs),
+        recogMs: entry.planMs === null ? null : Math.round(entry.planMs),
         missed: !entry.crossSolved,
         grade: all ? "good" : entry.crossSolved ? "hard" : "again",
       },
@@ -214,6 +219,23 @@ export function f2lOrderOf(attempt: TrainerAttempt) {
     grade: attempt.grade,
     at: attempt.at,
   };
+}
+
+type F2lOrder = NonNullable<ReturnType<typeof f2lOrderOf>>;
+/**
+ * The positions to ask again, each once: missed, and not answered with the best pair
+ * since. A right answer before the miss does not count, and the position asked last is
+ * left out: its answer is still in sight.
+ */
+export function missedOrders(rows: readonly F2lOrder[]): F2lOrder[] {
+  const inOrder = [...rows].sort((a, b) => a.at - b.at);
+  const open = new Map<string, F2lOrder>();
+  for (const row of inOrder) {
+    if (row.grade === "again") open.set(row.setup, row);
+    else if (row.grade === "good") open.delete(row.setup);
+  }
+  open.delete(inOrder.at(-1)?.setup ?? "");
+  return [...open.values()];
 }
 
 export function pairAttempt(
@@ -309,10 +331,14 @@ export function slowAttempt(
     scramble: string;
     runMs: number;
     inspectionMs: number | null;
+    /** What a smart cube's turns say of the beat. */
+    beat?: Beat | undefined;
   },
   at: number,
 ): TrainerAttempt {
-  const steady = ticksIn(entry.runMs, entry.rate) <= STEADY_TICKS;
+  const ticks = ticksIn(entry.runMs, entry.rate);
+  const verdict = verdictOf({ ticks, ...entry.beat });
+  const steady = verdict === "kept" || verdict === "ahead";
   return {
     ...row(
       LOG.slow,
@@ -320,7 +346,7 @@ export function slowAttempt(
         caseId: formatRate(entry.rate),
         mode: "scramble",
         auf: 0,
-        scramble: entry.scramble,
+        scramble: entry.scramble + (entry.beat ? writeBeat(entry.beat) : ""),
         recogMs:
           entry.inspectionMs === null ? null : Math.round(entry.inspectionMs),
         missed: !steady,

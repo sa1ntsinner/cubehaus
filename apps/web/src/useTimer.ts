@@ -25,6 +25,7 @@ import {
 } from "react";
 import { browserCallOutputs, createCaller } from "./calls";
 import { haptic } from "./feel/haptics";
+import { sliding } from "./feel/screens";
 import { linkState, listenLink, stopLink } from "./hardware/link";
 import { useTimerButton } from "./input/activation";
 import { attemptStage, setAttempt } from "./input/attempt";
@@ -40,6 +41,7 @@ import { guardAppRoutes, inPhoneApp } from "./phone-app";
 import { nextDigit } from "./running";
 import { activeSplitNames, type Settings } from "./settings";
 import type { TimerSeed } from "./testing/seed";
+import { beat, readyByPress } from "./trainers/beat-audio";
 
 type SolveEffect = Extract<TimerEffect, { type: "solve" }>;
 type Source = Exclude<InputKind, "manual">;
@@ -254,6 +256,8 @@ export function useTimer(options: {
   keymap: Keymap;
   enabled: boolean;
   modal: boolean;
+  /** A comment is being written over the stage: a touch there leaves it, never a hold. */
+  writing?: boolean;
   /** Another screen stands over the timer: no key or touch reaches it, an attempt goes on. */
   asleep?: boolean;
   actions: () => readonly Action[];
@@ -525,11 +529,17 @@ export function useTimer(options: {
   }, [enabled, modal, session?.id, timer]);
 
   const asleep = options.asleep === true;
+  const writing = options.writing === true;
   const { scramble } = options;
   const cube = useSyncExternalStore(timerCube.subscribe, timerCube.read);
   const event = session?.event ?? "333";
   const inspection = options.settings.inspection === "official";
   useLayoutEffect(() => () => timerCube.detach(timer), [timer]);
+  // A cube starts an exercise with no press, and WebKit lets sound begin only in one.
+  useEffect(
+    () => readyByPress(() => beat.cube || timerCube.read().phase !== "off"),
+    [],
+  );
   useLayoutEffect(() => {
     timerCube.configure({
       timer,
@@ -573,8 +583,10 @@ export function useTimer(options: {
           return latest.current.settings.holdMs;
         },
         onHands: setHands,
-        enabled: () => latest.current.enabled,
-        asleep: () => latest.current.asleep === true,
+        enabled: () => latest.current.enabled && !sliding(),
+        asleep: () =>
+          latest.current.asleep === true ||
+          (phase() === "running" && sliding()),
         modal: () => latest.current.modal,
         inspecting: () => timer.state.inspectionStartedAt !== null,
         holding: () => isHeld(timer.state),
@@ -626,7 +638,7 @@ export function useTimer(options: {
       timer.dispatch({ type: "cancel", at: performance.now() });
   }, [asleep, timer]);
   useEffect(() => {
-    if (!enabled || modal || asleep || buttonMode) return;
+    if (!enabled || modal || writing || asleep || buttonMode) return;
     return bindTouch(
       window,
       (input) => {
@@ -646,7 +658,7 @@ export function useTimer(options: {
         whole: true,
       },
     );
-  }, [enabled, modal, asleep, outputs, timer, fromKeys, buttonMode]);
+  }, [enabled, modal, writing, asleep, outputs, timer, fromKeys, buttonMode]);
 
   /** The app is quitting: a running clock stops now and its solve is handed on. */
   const stopForQuit = useCallback(
@@ -717,6 +729,8 @@ export function useTimer(options: {
           }
         : undefined,
     bindingsFor: engine.bindingsFor,
+    /** Asked between draws: whether an attempt is under way at this moment. */
+    underWay: () => attemptStage(timer.state) !== "rest",
     cancel: () => timer.dispatch({ type: "cancel", at: performance.now() }),
     stopForQuit,
     displayMs: running || inspecting ? elapsedMs : (state.resultMs ?? 0),

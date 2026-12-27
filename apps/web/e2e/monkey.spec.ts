@@ -73,7 +73,7 @@ const routes: Record<string, string> = {
   pair: "#/trainers/pair/practice",
   "pll-look": "#/trainers/pll/practice",
   "oll-look": "#/trainers/oll/practice",
-  "pll-guide": "#/trainers/pll/guide",
+  "oll-guide": "#/trainers/oll/guide",
   slow: "#/trainers/slow/practice",
   "oll-cube": "#/trainers/oll/practice/cube",
   "more-cube": "#/trainers/two-pbl/practice",

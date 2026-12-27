@@ -25,6 +25,7 @@ import { actionKey, type Keymap, keysFor } from "../keys/keymap";
 import { inPhoneApp } from "../phone-app";
 import { Moves } from "../screens/Timer";
 import type { Text } from "../text";
+import { beat } from "../trainers/beat-audio";
 import { Ask } from "./Ask";
 import "./behavior.css";
 import { Breakdown } from "./Breakdown";
@@ -57,7 +58,8 @@ export function useRoomCube(done: boolean, practice = false) {
       if (
         practice &&
         link.current?.device &&
-        ["", "#/"].includes(location.hash)
+        (["", "#/"].includes(location.hash) ||
+          location.hash.startsWith("#/trainers"))
       )
         timerCube.adopt(link.current.device.feed);
       else link.current?.controller.abort();
@@ -384,8 +386,12 @@ export function Attempt({
         words={words}
         closeLabel={ru ? "Собирать вместе" : "Solve together"}
       />
-      <p data-scramble="">
+      <p data-scramble="" lang="en">
         <Moves line={scramble} event="333" upto={null} />
+      </p>
+      {/* The result, said once as the clock stops and again as +2 changes it. */}
+      <p data-heard role="status">
+        {result ? time(result.ms + (penalty ? 2000 : 0)) : ""}
       </p>
       {result ? (
         <>
@@ -560,6 +566,7 @@ export async function connectAttempt(
     );
     if (link.current?.controller === controller) {
       link.current.device = device;
+      beat.cube = true;
       device.refresh();
     } else device.disconnect();
   } catch (error) {

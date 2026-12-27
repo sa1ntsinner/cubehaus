@@ -8,6 +8,7 @@ export function Chevron({ down = false }: { down?: boolean }) {
     <svg
       aria-hidden="true"
       focusable="false"
+      width="24"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

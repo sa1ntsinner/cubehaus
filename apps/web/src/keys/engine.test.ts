@@ -1,5 +1,5 @@
 import type { EventId } from "@cubehaus/core";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { ACTIONS, actionsForEvent, bindActions } from "./actions";
 import { createKeyEngine, type KeyEvent, type KeyState } from "./engine";
 
@@ -202,4 +202,45 @@ test("a key of the timer at rest works after a solve as it does before one", () 
       .filter((action) => !action.when.includes("stopped"))
       .map((action) => action.id),
   ).toEqual([]);
+});
+
+test("the key that types ? is the key of the list on any layout, unless it is bound itself", () => {
+  const help = vi.fn();
+  const other = vi.fn();
+  const engine = (keys: string[]) =>
+    createKeyEngine({
+      state: () => "idle",
+      isMac: false,
+      actions: () => [
+        {
+          id: "help",
+          title: { en: "", ru: "" },
+          keys: ["Shift+Slash"],
+          when: ["idle"],
+          run: help,
+        },
+        {
+          id: "other",
+          title: { en: "", ru: "" },
+          keys,
+          when: ["idle"],
+          run: other,
+        },
+      ],
+    });
+  // The browser's own event keeps its fields on its prototype: nothing copies them.
+  const seven = Object.create({
+    code: "Digit7",
+    key: "?",
+    shiftKey: true,
+    repeat: false,
+    metaKey: false,
+    ctrlKey: false,
+    altKey: false,
+  });
+  expect(engine([]).handle(seven)).toBe(true);
+  expect(help).toHaveBeenCalledTimes(1);
+  expect(engine(["Shift+Digit7"]).handle(seven)).toBe(true);
+  expect(other).toHaveBeenCalledTimes(1);
+  expect(help).toHaveBeenCalledTimes(1);
 });

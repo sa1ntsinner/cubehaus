@@ -1,11 +1,10 @@
 import {
   levelOf,
   type Memory,
-  median,
   recallAt,
   remember,
 } from "@cubehaus/algs/memory";
-import { caseMedian } from "@cubehaus/algs/trainer";
+import type { Slow } from "./slow";
 
 /**
  * How well a person knows a thing they learn (DESIGN.md section 14c, *One state*): one of
@@ -22,6 +21,15 @@ export type Know = (typeof KNOWS)[number];
 export const isKnow = (value: unknown): value is Know =>
   (KNOWS as readonly unknown[]).includes(value);
 
+/** Which of a set's cases: those of one word, those that go slowly, those that go wrong. */
+export const TROUBLES = ["slow", "missed"] as const;
+export type Trouble = (typeof TROUBLES)[number];
+export type Only = Know | Trouble;
+export const isTrouble = (value: unknown): value is Trouble =>
+  (TROUBLES as readonly unknown[]).includes(value);
+export const isOnly = (value: unknown): value is Only =>
+  isKnow(value) || isTrouble(value);
+
 /** A word the person tapped, and when. */
 export type Said = { as: Know; at: number };
 
@@ -31,11 +39,24 @@ export type Try = {
   at: number;
   execMs: number;
   recogMs?: number | null;
+  /** The two were timed apart. */
+  split?: boolean;
   missed: boolean;
   grade?: string;
 };
 export const failed = (attempt: Pick<Try, "missed" | "grade">) =>
   attempt.missed || attempt.grade === "again";
+
+/**
+ * What an attempt took from seeing the case to the end, recognition with it where that was
+ * timed apart. Null when only the turning is known: a smart cube started that clock.
+ */
+export const wholeTime = (
+  attempt: Pick<Try, "execMs" | "recogMs" | "split">,
+): number | null =>
+  attempt.split && (attempt.recogMs ?? null) === null
+    ? null
+    : attempt.execMs + (attempt.recogMs ?? 0) || null;
 
 export type Knowledge = {
   of(id: string): Know;
@@ -63,7 +84,7 @@ export function knowledge(
     since.map((each) => ({
       item: each.caseId,
       at: each.at,
-      ms: each.execMs + (each.recogMs ?? 0) || null,
+      ms: wholeTime(each),
       wrong: failed(each),
     })),
   );
@@ -122,7 +143,7 @@ const FADED = 0.8;
  * marked and never tried, then at most two new ones; none new while more than a set of
  * marked ones still wait. What went right three times today rests. With nothing being
  * learnt, known things that have faded are asked for again; and when all is known and
- * fresh, the worst of it, then what was never tried here, then what is nearest to fading.
+ * fresh, the slow and the missed of it, then what was never tried here, then what is nearest to fading.
  * So a set is empty only when everything rests.
  */
 export function shortSet(input: {
@@ -133,10 +154,10 @@ export function shortSet(input: {
   now: number;
   learning?: number;
   fresh?: number;
-  /** The worst things of the part, the worst first. */
-  worst?: readonly string[];
-  /** Only the things of this word: chosen over the part's cases. */
-  only?: Know | null;
+  /** The things of the part that go slowly or wrong (slow.ts), those first. */
+  slow?: Slow;
+  /** Only these things: chosen over the part's cases. */
+  only?: Only | null;
 }): string[] {
   const { ids, know, today, now, only } = input;
   const room = input.learning ?? SET_LEARNING;
@@ -149,6 +170,11 @@ export function shortSet(input: {
     );
   const tried = (id: string) => know.memory(id) !== null;
   if (only) {
+    // Every one of them and nothing else, however many times it went right today.
+    if (isTrouble(only))
+      return [...(input.slow?.[only].keys() ?? [])].filter((id) =>
+        ids.includes(id),
+      );
     const mine = ids.filter((id) => know.of(id) === only);
     const still = mine.filter((id) => open.includes(id));
     // Asked for by name: rested or not, there is a set of them.
@@ -174,69 +200,16 @@ export function shortSet(input: {
           .slice(0, input.fresh ?? SET_NEW);
   const set = [...taken, ...back, ...fresh];
   if (set.length > 0) return set;
-  const worst = (input.worst ?? []).filter((id) => open.includes(id));
-  const rest = open.filter((id) => !worst.includes(id));
+  const first = [
+    ...new Set([
+      ...(input.slow?.missed.keys() ?? []),
+      ...(input.slow?.slow.keys() ?? []),
+    ]),
+  ].filter((id) => open.includes(id));
+  const rest = open.filter((id) => !first.includes(id));
   return [
-    ...worst,
+    ...first,
     ...rest.filter((id) => !tried(id)),
     ...faded(rest.filter(tried)),
   ].slice(0, room);
-}
-
-/** Attempts of a case before it can be called one of the worst. */
-const WORST_FROM = 3;
-const WINDOW = 12;
-export type Worst = {
-  id: string;
-  /** Seeing it and turning it: what it is judged by. */
-  ms: number;
-  /** The time said of it, the one the case's own page and the drill say. */
-  usual: number | null;
-  score: number;
-};
-
-/**
- * A set's cases from the worst: how much longer than the set's usual case it takes the
- * person, and how often it goes wrong (a wrong name in Recognise counts too), a miss in
- * ten weighing as a fifth more time.
- */
-export function worstOf(
-  tries: readonly Try[],
-  named: readonly Try[] = [],
-): Worst[] {
-  const by = new Map<string, Try[]>();
-  for (const each of tries)
-    by.set(each.caseId, [...(by.get(each.caseId) ?? []), each]);
-  const answers = new Map<string, Try[]>();
-  for (const each of named)
-    answers.set(each.caseId, [...(answers.get(each.caseId) ?? []), each]);
-  const rows: (Omit<Worst, "score"> & { misses: number })[] = [];
-  for (const [id, all] of by) {
-    if (all.length < WORST_FROM) continue;
-    const ms = median(
-      all
-        // Attempts of the F2L trainer have no time of their own.
-        .filter((each) => !failed(each) && each.execMs > 0)
-        .slice(-WINDOW)
-        .map((each) => each.execMs + (each.recogMs ?? 0)),
-    );
-    if (ms === null || ms === 0) continue;
-    const last = [...all, ...(answers.get(id) ?? [])]
-      .sort((a, b) => a.at - b.at)
-      .slice(-WINDOW);
-    rows.push({
-      id,
-      ms,
-      usual: caseMedian(all, id),
-      misses: last.filter(failed).length / last.length,
-    });
-  }
-  const middle = median(rows.map((row) => row.ms));
-  if (middle === null) return [];
-  return rows
-    .map(({ misses, ...row }) => ({
-      ...row,
-      score: row.ms / middle + 2 * misses,
-    }))
-    .sort((a, b) => b.score - a.score);
 }

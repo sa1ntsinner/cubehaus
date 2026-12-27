@@ -198,7 +198,7 @@ for (const { width, height } of [
 
 // A phone has no row of stages: the one plate of the header names the exercise and opens
 // the others, and it stands whole beside the way back.
-test("at 320 px in Russian, the plate that names the exercise is in sight and whole", async ({
+test("at 320 px in Russian, the name of the exercise is in sight and whole", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
@@ -213,7 +213,11 @@ test("at 320 px in Russian, the plate that names the exercise is in sight and wh
     await page.goto(`/?state=train-learn&lang=ru#/trainers/${route}`);
     // Only the part after # differs, so each exercise slides in over the last one.
     await arrived(page);
-    const plate = page.locator('[data-action="tr-exercise"]');
+    const plate = page.locator('[data-part="trainers-head"] > h1');
+    expect(
+      await plate.evaluate((el) => el.scrollWidth - el.clientWidth),
+      route,
+    ).toBeLessThanOrEqual(0);
     await expect(plate, route).toBeInViewport({ ratio: 1 });
     const { back, box } = await plate.evaluate((element) => ({
       back: [

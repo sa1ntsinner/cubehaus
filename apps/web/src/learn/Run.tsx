@@ -3,6 +3,7 @@ import { formatTime } from "@cubehaus/core";
 import { type FaceLetter, holdingFaces } from "@cubehaus/cube/holding";
 import type { TrainerAttempt } from "@cubehaus/storage";
 import {
+  type CSSProperties,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -11,6 +12,7 @@ import {
   useState,
 } from "react";
 import type { AppView } from "../app-state";
+import { strayControl } from "../input/focus-intent";
 import { asksForKeys } from "../keys/KeyLines";
 import { goBack, nameHere, replaceRoute } from "../navigation";
 import { setups, setupUsed, useSetup } from "../scramble/setups";
@@ -19,7 +21,7 @@ import { Held } from "../screens/case-picture";
 import { isGrouped } from "../screens/grouped-sets";
 import { WayBack } from "../screens/WayBack";
 import type { Text } from "../text";
-import { type AlgChoices, caseNickname } from "../train-state";
+import { type AlgChoices, caseNickname, myAlgSince } from "../train-state";
 import { caseRoute, listRoute } from "../trainers/practice-stack";
 import { trainerWords } from "../trainers/words";
 import {
@@ -44,10 +46,11 @@ import { askFor, asScrambled, caseNote, caseView } from "./algs";
 import { StepTiles } from "./CrossPart";
 import { leftHere, markHere } from "./entry-keep";
 import { Glyph } from "./Glyph";
+import { type GoOn, goOnRoute, goOnWord, readGoing } from "./go-on";
 import { HeldFor, holdingFor } from "./held-for";
 import { KeysSheet } from "./KeysSheet";
 import { changeTry, keepTry, settled, takeBackTry, tryOf } from "./keep";
-import { failed, type Know } from "./know";
+import { failed, isTrouble, type Know } from "./know";
 import { keepPlace, keepSet } from "./lesson-place";
 import { IdeaTiles } from "./Part";
 import { KeysButton } from "./PartTools";
@@ -59,8 +62,6 @@ import {
   ideaKnow,
   isIdea,
   type Lesson,
-  nextStep,
-  type PartId,
   stepMoves,
 } from "./parts";
 import { KnowPicture } from "./pictures";
@@ -76,38 +77,24 @@ import {
   reread,
   setPlan,
   wordLeft,
-  worstPlan,
 } from "./plan";
 import { type App, knowSet, readSets, type SetKnow } from "./read";
 import type { RunRoute } from "./routes";
 import { CaseStage, CrossStage, type Play, usePlay } from "./Stage";
 import { caseNameOf, firstCases, groupNameOf, titleOf } from "./sets";
-import { readStanding } from "./standing";
+import { gainOf } from "./slow";
 import { type LearnWords, learnWords } from "./words";
-import { readWorst } from "./worst";
 
-/** The worst three; with no results to judge by, the next step's own set. */
-async function pickPlan(app: App, view: AppView): Promise<Plan> {
-  const worst = await readWorst(app, view);
-  if (worst.length > 0) return worstPlan(app, view, worst);
-  const step = nextStep(await readStanding(app, view));
-  return step?.part === "cross"
-    ? crossPlan(app, view, null)
-    : setPlan(app, view, step?.part ?? "pll");
-}
 const planOf = (app: App, view: AppView, of: RunRoute): Promise<Plan> =>
   of.kind === "cross"
     ? crossPlan(app, view, of.step)
     : of.kind === "idea"
       ? ideaPlan(app, view, of.idea)
-      : of.kind === "worst"
-        ? pickPlan(app, view)
-        : setPlan(app, view, of.set, {
-            group: of.group,
-            worst: of.worst,
-            only: of.only,
-            lesson: of.lesson ?? false,
-          });
+      : setPlan(app, view, of.set, {
+          group: of.group,
+          only: of.only,
+          lesson: of.lesson ?? false,
+        });
 
 /** One answer back: the set as it was before it, and the try to be told again. */
 type Before = {
@@ -171,7 +158,7 @@ export function Run({
   /** The try taken back, until it is told again. */
   const [retold, setRetold] = useState<TrainerAttempt | null>(null);
   const [again, setAgain] = useState(0);
-  const opening = !app.trainer() && view.dbState === null;
+  const opening = view.dbState === null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: a route's set is drawn once, and again when asked for.
   useEffect(() => {
     if (opening) return;
@@ -222,13 +209,7 @@ export function Run({
   }, [app, route, plan, items, done, cube, before, skipped]);
   // Its part is the one in hand from here on, whether anything in it is answered or not.
   const part =
-    of.kind === "cross"
-      ? "cross"
-      : of.kind === "idea"
-        ? "f2l"
-        : of.kind === "set"
-          ? partOf(of.set)
-          : null;
+    of.kind === "cross" ? "cross" : of.kind === "idea" ? "f2l" : partOf(of.set);
   useEffect(() => {
     if (part) noteOpened(part, true);
   }, [part]);
@@ -281,11 +262,9 @@ export function Run({
       ? t.part.cross
       : of.kind === "idea"
         ? t.ideas[of.idea]
-        : of.kind === "worst"
-          ? t.title
-          : of.group !== null && isGrouped(of.set)
-            ? groupNameOf(of.set, of.group, words)
-            : titleOf(of.set, words);
+        : of.group !== null && isGrouped(of.set)
+          ? groupNameOf(of.set, of.group, words)
+          : titleOf(of.set, words);
   useLayoutEffect(() => {
     if (location.hash === route) nameHere(name);
   }, [route, name]);
@@ -913,9 +892,6 @@ function OneCross({
   );
 }
 
-/** The part the button leads to, and whether anything of it was begun. */
-type Next = { part: PartId; begun: boolean };
-
 /** The set is over: what became of each thing in it, and the one way on. */
 function End({
   app,
@@ -942,8 +918,9 @@ function End({
     (item): item is CaseItem => item.kind === "case",
   );
   const empty = plan.items.length === 0;
-  // On the path the way on is the next step, which stays in this part until it is done.
-  const [next, setNext] = useState<Next | null | undefined>(
+  // The way on is the one Practice itself would give; from the cases asked for by a word,
+  // the same again.
+  const [next, setNext] = useState<GoOn | null | undefined>(
     plan.part && !plan.only ? undefined : null,
   );
   // biome-ignore lint/correctness/useExhaustiveDependencies: asked once as the set ends.
@@ -951,11 +928,11 @@ function End({
     if (!plan.part || plan.only) return;
     let stale = false;
     void settled()
-      .then(() => readStanding(app, view))
-      .then((standing) => {
-        if (stale) return;
-        const step = nextStep(standing);
-        setNext(step && { part: step.part, begun: standing.begun[step.part] });
+      .then(() => readGoing(app, view))
+      .then(({ go }) => {
+        // There is nothing left of this one for today: not the same button again.
+        if (!stale)
+          setNext(empty && goOnRoute(go) === location.hash ? null : go);
       });
     return () => {
       stale = true;
@@ -971,49 +948,84 @@ function End({
   useEffect(() => {
     if (none && of.kind === "set") replaceRoute(listRoute(of.set, of.group));
   }, [none, of]);
-  const { worst } = plan;
-  const word = worst
-    ? t.practise(
-        cases
-          .map((item) => caseNameOf(item.of.labels, item.c, words))
-          .join(", "),
-      )
+  // None of them goes slowly or wrong any more: the way on is the list.
+  const cured =
+    isTrouble(plan.only) && plan.judge?.(done)[plan.only].size === 0;
+  const word = cured
+    ? t.allCases
     : plan.only
       ? t.only[plan.only]
       : next
-        ? (next.begun ? t.goOn : t.learn)[next.part]
+        ? goOnWord(next, t, words)
         : empty
           ? t.allCases
           : t.goOnSet(name);
+  // Pressed before the next step is read, the button goes there once it is.
+  const pressed = useRef(false);
   const go = () => {
-    if (next === undefined) return;
-    if (next && !worst) {
-      const to = `#/train/${next.part}/drill`;
+    if (next === undefined) {
+      pressed.current = true;
+      return;
+    }
+    if (next) {
+      const to = goOnRoute(next);
       if (location.hash === to) onAgain();
       else replaceRoute(to);
-    } else if (empty && of.kind === "set")
+    } else if ((empty || cured) && of.kind === "set")
       replaceRoute(listRoute(of.set, of.group));
     else onAgain();
   };
   const goRef = useRef(go);
   goRef.current = go;
+  useEffect(() => {
+    if (next === undefined || !pressed.current) return;
+    pressed.current = false;
+    goRef.current();
+  }, [next]);
   useLayoutEffect(() => {
     const key = (event: KeyboardEvent) => {
       if (event.key !== "Enter" && event.code !== "Space") return;
       if (event.defaultPrevented || event.repeat) return;
-      if (event.target instanceof Element && event.target.closest("a, button"))
+      const stray = strayControl(event.target);
+      if (
+        event.target instanceof Element &&
+        event.target.closest("a, button") &&
+        !stray
+      )
         return;
+      stray?.blur();
       event.preventDefault();
       goRef.current();
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
+  const { precision } = view.settings;
+  const time = (ms: number) => formatTime(ms, { precision });
   const shown = [...new Map(cases.map((item) => [item.c.id, item])).values()];
   // What was understood is the idea or the step, not the cases it was tried on.
   const pairs = of.kind === "idea" || cases[0]?.idea ? cases[0]?.of : undefined;
   const f2l = pairs && knowNow(plan, "f2l", done);
   const steps = plan.steps?.(done);
+  // Come to get faster, the person is told the times, before and now.
+  const gains = new Map(
+    (plan.only === "slow" ? shown : []).flatMap(({ key, c, of }) => {
+      const gain = gainOf(
+        plan.read.get(of.set)?.tries ?? [],
+        done,
+        c.id,
+        myAlgSince(c, of.choices, of.set),
+      );
+      return gain ? [[key, gain] as const] : [];
+    }),
+  );
+  const digits = Math.max(
+    0,
+    ...[...gains.values()].map(
+      ({ before, now }) =>
+        `${time(before)}${time(now)}`.replace(/\D/g, "").length,
+    ),
+  );
   return (
     <>
       <div data-part="run-room" data-end="">
@@ -1030,13 +1042,31 @@ function End({
           />
         )}
         {!pairs && shown.length > 0 && (
-          <ul data-part="run-end">
+          <ul
+            data-part="run-end"
+            style={
+              gains.size > 0
+                ? ({ "--digits": digits } as CSSProperties)
+                : undefined
+            }
+          >
             {shown.map((item) => {
               const { set } = item.of;
               const know = knowNow(plan, set, done).know.of(item.c.id);
+              const label = caseNameOf(item.of.labels, item.c, words);
+              const gain = gains.get(item.key);
               return (
                 <li key={item.key}>
-                  <a href={caseRoute(set, null, item.c.id)} data-know={know}>
+                  <a
+                    href={caseRoute(set, null, item.c.id)}
+                    data-know={know}
+                    aria-label={[
+                      label,
+                      gain
+                        ? t.timeWas(time(gain.before), time(gain.now))
+                        : t.know[know],
+                    ].join(", ")}
+                  >
                     <HeldFor
                       holding={view.settings.holding}
                       set={set}
@@ -1051,8 +1081,13 @@ function End({
                         know={know}
                       />
                     </HeldFor>
-                    <span>{caseNameOf(item.of.labels, item.c, words)}</span>
-                    <span data-part="run-know">{t.know[know]}</span>
+                    <span>{label}</span>
+                    {gain && (
+                      <span data-part="run-gain">
+                        <span>{time(gain.before)}</span> →{" "}
+                        <b>{time(gain.now)}</b>
+                      </span>
+                    )}
                   </a>
                 </li>
               );

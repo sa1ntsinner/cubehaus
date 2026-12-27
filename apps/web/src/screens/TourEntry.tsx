@@ -37,6 +37,7 @@ export function TourEntry({
       >
         <svg
           data-part="tour-entry-mark"
+          width="24"
           viewBox="0 0 24 24"
           aria-hidden="true"
           focusable="false"
@@ -55,7 +56,12 @@ export function TourEntry({
         title={hide}
         onClick={onHide}
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <svg
+          width="24"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+          focusable="false"
+        >
           <path d="M8 8l8 8M16 8l-8 8" />
         </svg>
       </button>

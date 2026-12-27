@@ -129,6 +129,12 @@ main[data-part="train"]:has(
 :root:not([data-keys]) [data-part="atk-how"] [data-input="keys"] {
   display: none;
 }
+/* A phone keeps the two lines' room for the result too: the cases stand still. */
+@media (max-width: 699px) {
+  [data-part="atk-stage"] > :is([data-part="atk-how"], [data-part="atk-line"]) {
+    min-height: calc(42px * var(--ts, 1));
+  }
+}
 [data-part="atk-record"] {
   color: var(--pb);
 }

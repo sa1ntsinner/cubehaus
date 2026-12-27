@@ -13,6 +13,7 @@ import {
 import type { AppState, AppView } from "../app-state";
 import { reducedMotion, SPRINGS, springCurve } from "../feel/spring";
 import { actionKey } from "../keys/keymap";
+import { typeLatin } from "../keys/latin";
 import {
   CUBES,
   draftSolve,
@@ -362,6 +363,7 @@ export function OwnRecon({
                 update({ scramble: change.currentTarget.value })
               }
               onKeyDown={(key) => {
+                typeLatin(key);
                 // Enter goes on to the time: a scramble is one line of moves.
                 if (key.key === "Enter" && !key.shiftKey) {
                   key.preventDefault();

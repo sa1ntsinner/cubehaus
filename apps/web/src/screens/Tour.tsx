@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
+import { keepFocusInside, loopTab } from "../input/tab-loop";
 import { isInteractive } from "../input/target";
 import { matchesBinding } from "../keys/engine";
 import { type Keymap, keysFor } from "../keys/keymap";
@@ -151,13 +152,18 @@ export function Tour({
 
   const go = (direction: 1 | -1) => {
     const next = stepAfter(index, steps.length, direction);
-    if (next === "done") onClose(true);
+    if (next === "done") closeRef.current(true);
     else setIndex(next);
   };
   const goRef = useRef(go);
   goRef.current = go;
   const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  // On its way out it holds nothing: the timer has the keys before the tour is gone.
+  const leaving = useRef(false);
+  closeRef.current = (finished) => {
+    leaving.current = true;
+    onClose(finished);
+  };
 
   // The part may move under the card (a scramble arriving, the screen turning): it is
   // followed each frame while the tour is open, and the state changes only when it moved.
@@ -242,11 +248,7 @@ export function Tour({
         inCard &&
         event.target instanceof Element &&
         event.target.closest("button") !== null;
-      if (
-        onButton &&
-        (event.key === "Enter" || event.key === " " || event.key === "Tab")
-      )
-        return;
+      if (onButton && (event.key === "Enter" || event.key === " ")) return;
       // Told to hold it, a person holds it: the press is the timer's.
       if (
         step === "start" &&
@@ -259,7 +261,10 @@ export function Tour({
       }
       event.stopPropagation();
       if (event.type !== "keydown") return;
-      if (event.key === "Tab") return;
+      if (event.key === "Tab") {
+        if (card.current) loopTab(card.current, event);
+        return;
+      }
       if (event.key === "Escape") {
         event.preventDefault();
         closeRef.current();
@@ -365,6 +370,9 @@ export function Tour({
       role="dialog"
       aria-modal="true"
       aria-label={words.title}
+      onBlur={(blur) => {
+        if (!leaving.current) keepFocusInside(blur);
+      }}
     >
       {/* The dim with the parts cut out of it, and a hairline round each; no pointer. */}
       <svg
@@ -449,7 +457,10 @@ export function Tour({
               type="button"
               data-action="tour-timer-only"
               data-look="plate"
-              onClick={onTimerOnly}
+              onClick={() => {
+                leaving.current = true;
+                onTimerOnly();
+              }}
             >
               {language === "ru" ? "Только таймер" : "Timer only"}
             </button>
@@ -477,7 +488,7 @@ export function Tour({
                 type="button"
                 data-action="tour-skip"
                 data-look="word"
-                onClick={() => onClose(false)}
+                onClick={() => closeRef.current(false)}
               >
                 {words.skip}
               </button>

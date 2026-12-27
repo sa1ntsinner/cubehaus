@@ -614,7 +614,11 @@ main[data-phase="holding"] > output[data-part="time"] {
   -webkit-background-clip: text;
   background-clip: text;
 }
-main > output[data-part="time"][data-penalty="plus2"] {
+main
+  > output[data-part="time"][data-penalty="plus2"]:not(:has(> [data-time-ink])),
+main > output[data-part="time"][data-penalty="plus2"] > [data-time-ink] {
+  -webkit-background-clip: text;
+  background-clip: text;
   background-image: repeating-linear-gradient(
     135deg,
     var(--hue) 0 0.05em,
@@ -692,15 +696,26 @@ main
   visibility: hidden;
 }
 [data-part="time-comment"] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: pre-wrap;
+  line-height: 22px;
   font-size: 16px;
   color: var(--dim);
   overflow-wrap: anywhere;
+}
+main[data-touch-phone] [data-part="time-comment"][data-single] {
+  -webkit-line-clamp: 1;
 }
 /* C: the comment line becomes its field, a field's plate (field.css) where the comment
    stands. */
 [data-part="time-comment-input"] {
   width: min(36ch, 80vw);
+  max-height: calc(8lh + 2 * var(--s2));
   font-size: 16px;
+  line-height: 20px;
   text-align: center;
 }
 /* Off a touch phone the comment's line is the field alone, where the comment stands. */
@@ -1406,8 +1421,8 @@ main > [data-part="hand-keys"] {
 }
 
 /* The one message a running clock lets through: a cube that is lost will not stop it. */
-main[data-phase="running"]
-  > :has(> [data-kind="cube-lost"])
+main[data-phase="running"][data-cube-lost]
+  > :is([data-part="status-line"], [data-part="message-place"])
   > :not([data-kind="cube-lost"]) {
   opacity: 0;
 }
@@ -2496,28 +2511,31 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  /* C on a touch phone (2026-11-24): one calm line just above the keys, the solve's time
-     dim at its left, the field the rest of the width inside the page margins. Until the
-     keys are up it waits unseen near the top, where iOS finds the field in view and pans
-     nothing (screens/Timer.tsx, usePhoneCommentBar). */
-  main > [data-part="time-under"] > [data-part="comment-bar"] {
+  /* C on a touch phone (2026-11-24; 2026-12-27): the comment's plate just above the keys,
+     as wide as the page inside its margins, empty or full, and as tall as its words. The
+     large time stands over it; where there is no room for that, the solve's time stands at
+     the plate's left. Until the keys are up it waits unseen near the top, where iOS finds
+     the field in view and pans nothing (screens/Timer.tsx, usePhoneCommentBar). */
+  main > [data-part="comment-bar"] {
     position: fixed;
     z-index: 2;
     inset-inline: 0;
     top: max(var(--s3), env(safe-area-inset-top));
     display: flex;
-    align-items: baseline;
+    align-items: flex-start;
     gap: var(--s3);
-    padding: var(--s2) max(var(--s4), env(safe-area-inset-right)) var(--s2)
-      max(var(--s4), env(safe-area-inset-left));
+    padding: var(--s2) var(--phone-inline);
     background: var(--ground);
+    font-size: 17px;
+    line-height: 24px;
     opacity: 0;
     pointer-events: none;
   }
-  main[data-comment-placed]
-    > [data-part="time-under"]
-    > [data-part="comment-bar"] {
+  main[data-comment-placed] > [data-part="comment-bar"] {
     top: auto;
+    box-sizing: border-box;
+    left: var(--comment-left, 0px);
+    width: var(--comment-width, 100%);
     bottom: var(
       --comment-bottom,
       var(--keyboard-inset, env(safe-area-inset-bottom))
@@ -2526,18 +2544,32 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
     pointer-events: auto;
     transition: opacity 160ms ease-out;
   }
-  [data-part="comment-bar"] > [data-part="comment-bar-time"] {
-    display: inline;
+  main[data-comment-cramped]
+    > [data-part="comment-bar"]
+    > [data-part="comment-bar-time"] {
+    display: block;
     flex: none;
+    padding-block: 10px;
     font-variant-numeric: tabular-nums;
-    font-size: 16px;
-    color: var(--dim);
+    color: var(--ink);
   }
   [data-part="comment-bar"] > [data-part="time-comment-input"] {
     flex: 1;
     min-width: 0;
     width: auto;
-    padding-block: var(--s2);
+    /* Ten lines, or what the keys leave; a longer one scrolls inside its plate. */
+    max-height: min(
+      10lh +
+      20px,
+      var(--comment-height, calc(100dvh - var(--keyboard-inset, 0px))) -
+      env(safe-area-inset-top) -
+      2 *
+      var(--s2) -
+      var(--s3)
+    );
+    padding-block: 10px;
+    font-size: inherit;
+    line-height: inherit;
     text-align: start;
   }
   /* While the line is open the status line, the file and the averages step back; the
@@ -2556,7 +2588,7 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
   main[data-comment-cramped]
     > :is(
       output[data-part="time"],
-      [data-part="time-under"] > :not([data-part="comment-bar"]),
+      [data-part="time-under"],
       [data-part="scramble"],
       [data-part="scramble-picture"]
     ) {
@@ -2572,10 +2604,9 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
   }
   main > [data-part="time-under"] {
     position: relative;
+    margin-block-start: 0;
   }
-  main[data-commenting]
-    > [data-part="time-under"]
-    > :not([data-part="comment-bar"]) {
+  main[data-commenting] > [data-part="time-under"] {
     transform: translate3d(0, var(--comment-lift, 0px), 0);
     transition: transform var(--spring-snappy-ms) var(--spring-snappy);
   }
@@ -2662,7 +2693,7 @@ main[data-touch-phone]:is([data-phase="idle"], [data-phase="stopped"]):not(
     [data-part="file"],
     [data-part="focus-history"],
     footer[data-part="status-line"]
-  ):not([data-swipe-with], [data-swipe-release]) {
+  ) {
   transition:
     opacity var(--stage-ms) ease,
     visibility 0s;
@@ -2876,6 +2907,14 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
       "status status";
     column-gap: var(--s4);
   }
+  /* Keep the box of a short time as a penalty adds a plus sign and a hold resets
+     the figure. Wider results centre on the same axis, with their own ink and swipe. */
+  main[data-touch-phone] > output[data-part="time"]:not([data-phase]) {
+    display: grid;
+    grid-template-columns: max-content;
+    justify-content: center;
+    width: 2.02em;
+  }
   /* The block's two columns: the picture as tall as the times and averages beside it,
      standing on the same foot as ao12. */
   main[data-touch-phone] > [data-part="scramble-picture"] {
@@ -3071,10 +3110,12 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
   main[data-touch-phone] {
     row-gap: var(--s1);
   }
-  main[data-touch-phone]:has(
-    > :is([data-part="focus-history"], [data-part="time-under"][data-repeat])
-  ) {
+  main[data-touch-phone][data-layout="focus"],
+  main[data-touch-phone]:has(> [data-part="time-under"][data-repeat]) {
     row-gap: 0;
+  }
+  main[data-touch-phone][data-layout="focus"] > [data-part="time-under"] {
+    margin-block-start: 1px;
   }
   main[data-touch-phone] [data-part="stats-now"] {
     --slot-block-margin: calc(-1 * var(--s1));
@@ -3433,9 +3474,6 @@ main[data-touch-phone] > [data-part="file"][data-opens] > [data-part="solves"] {
   padding-inline-start: 32px;
   pointer-events: none;
   touch-action: none;
-}
-/* biome-ignore lint/style/noDescendingSpecificity: the narrower rules above override this one on purpose */
-main[data-touch-phone] > [data-part="file"][data-more] > [data-part="solves"] {
   max-height: calc(var(--card-lines, 3) * var(--row, 27px));
   mask-image: none;
 }

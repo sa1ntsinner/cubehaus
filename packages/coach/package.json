@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./advice": "./src/solve-advice.ts",
     "./cross-order": "./src/cross-order.ts",
+    "./grip": "./src/grip.ts",
     "./history": "./src/history.ts",
     "./version": "./src/version.ts",
     "./splits": "./src/splits.ts",

@@ -67,6 +67,7 @@ test.describe("on the cube, from the keys", () => {
       "data-missed",
       "",
     );
+    const missed = [await drill(page).getAttribute("data-case-id")];
     await page.keyboard.press("Space");
     await expect(drill(page)).toHaveAttribute("data-phase", "shown");
     await expect(scramble(page)).toBeVisible({ timeout: 30_000 });
@@ -77,17 +78,22 @@ test.describe("on the cube, from the keys", () => {
     await expect(scramble(page)).toHaveText(first as string);
     await page.keyboard.press("ArrowRight");
     await expect(scramble(page)).toHaveText(second as string);
-    // Two more: the sitting's line, then S asks for its slowest again.
+    // Two more, the last one missed: it stands on a plate, and S asks for it again.
     await attempt(page);
     await page.keyboard.press("Space");
     await attempt(page);
+    await page.keyboard.press("KeyM");
+    await expect(action(page, "train-missed")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    missed.push(await drill(page).getAttribute("data-case-id"));
     await page.keyboard.press("Space");
     await expect(drill(page)).toHaveAttribute("data-phase", "shown");
     await expect(action(page, "train-repeat")).toBeVisible();
     await page.keyboard.press("KeyS");
-    await expect(page.locator('[data-part="train-session"]')).toContainText(
-      "to go",
-    );
+    await expect(drill(page)).toHaveAttribute("data-phase", "shown");
+    expect(missed).toContain(await drill(page).getAttribute("data-case-id"));
     // The case's own page knows of the same attempts.
     await page.goto("/#/train/oll/learn");
     await expect(
@@ -107,20 +113,17 @@ test.describe("on the cube, from the keys", () => {
     page,
   }) => {
     await page.goto("/#/trainers/pll/practice");
-    await expect(action(page, "tr-exercise")).toHaveAttribute(
-      "data-exercise",
-      "recognise",
-    );
+    await expect(page).toHaveURL(/#\/trainers\/pll\/practice\/recognise$/);
     await chooseExercise(page, "cube");
     await expect(drill(page)).toHaveAttribute("data-phase", "shown");
     await expect(page).toHaveURL(/#\/trainers\/pll\/practice\/cube$/);
-    // Remembered: the tab opens the drill on the cube again.
+    // Remembered: PLL without a way named opens the drill on the cube again.
     await page.goto("/#/trainers/cross/practice");
-    await page.locator('[data-action="trainer"][data-trainer="pll"]').click();
+    await page.goto("/#/trainers/pll/practice");
     await expect(page).toHaveURL(/#\/trainers\/pll\/practice\/cube$/);
     await expect(drill(page)).toBeVisible();
     // COLL is More's first set since the tabs became the stages (2026-12-16).
-    await page.locator('[data-action="trainer"][data-trainer="more"]').click();
+    await page.goto("/#/trainers/more/practice");
     await expect(page).toHaveURL(/#\/trainers\/coll\/practice$/);
     await expect(scramble(page)).toBeVisible({ timeout: 30_000 });
   });
@@ -260,9 +263,6 @@ test.describe("the inspection's length", () => {
     await expect(page.locator('[data-part="tr-verdict"]')).toContainText(
       /Plan\s[2-9]\.\d\d\ss/,
     );
-    await expect(page.locator('[data-part="tr-progress"]')).toContainText(
-      /plan\s[2-9]\.\d\d\ss/,
-    );
     // Remembered with the trainer's other choices.
     await page.reload();
     await limited("0");
@@ -283,99 +283,6 @@ test.describe("the inspection's length", () => {
   });
 });
 
-test.describe("the set's list under a finger", () => {
-  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
-
-  test("a tap on a line chooses the set and never holds or starts the clock", async ({
-    page,
-    browserName,
-  }) => {
-    test.skip(browserName === "firefox", "no touch emulation");
-    await openCube(page, "#/trainers/coll/practice");
-    const plate = page.locator('[data-action="tr-exercise"]');
-    await plate.tap();
-    const line = page.locator(
-      '[data-part="choice-list"] [role="option"][data-value="cmll"]',
-    );
-    await expect(line).toBeVisible();
-    // The plate's own press held nothing either.
-    await expect(drill(page)).toHaveAttribute("data-phase", "shown");
-    await line.scrollIntoViewIfNeeded();
-    await line.tap();
-    await expect(page).toHaveURL(/#\/trainers\/cmll\/practice/);
-    await expect(page.locator('[data-part="choice-list"]')).toHaveCount(0);
-    await expect(drill(page)).toHaveAttribute("data-phase", "shown");
-    // Nothing ran in between: no result and no attempt stands.
-    await page.waitForTimeout(600);
-    await expect(drill(page)).toHaveAttribute("data-phase", "shown");
-    await expect(page.locator('[data-part="train-result"]')).toHaveCount(0);
-    await expect(plate).toHaveAttribute("data-exercise", "cmll");
-  });
-
-  test("the list stays clear of the status bar and the home line", async ({
-    page,
-    browserName,
-  }) => {
-    test.skip(browserName === "firefox", "no touch emulation");
-    await openCube(page, "#/trainers/coll/practice");
-    // The device's own top and bottom, as the iPhone app has them (env() is 0 here).
-    await page.evaluate(() => {
-      // Through the CSSOM: the page's policy takes no inline style.
-      const sheet = new CSSStyleSheet();
-      sheet.replaceSync(
-        '[data-part="choice-layer"]{padding:59px 0 34px !important}',
-      );
-      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-    });
-    await page.locator('[data-action="tr-exercise"]').tap();
-    const list = page.locator('[data-part="choice-list"]');
-    await expect(list).toBeVisible();
-    const box = await list.boundingBox();
-    if (!box) throw new Error("no list");
-    // Under its plate at the head of the screen, and over the home line.
-    const plate = await page
-      .locator('[data-action="tr-exercise"]')
-      .boundingBox();
-    expect(box.y).toBeGreaterThanOrEqual(
-      (plate?.y ?? 0) + (plate?.height ?? 0),
-    );
-    expect(box.y + box.height).toBeLessThanOrEqual(844 - 34 - 8);
-    // Past its 120 ms arrival: the shot is of the list at rest.
-    await page.waitForTimeout(250);
-    await page.screenshot({ path: test.info().outputPath("set-list.png") });
-  });
-
-  test("a slow press on a line is still a choice, not a hold", async ({
-    page,
-    browserName,
-  }) => {
-    test.skip(browserName !== "chromium", "raw touch points");
-    await openCube(page, "#/trainers/coll/practice");
-    await page.locator('[data-action="tr-exercise"]').tap();
-    const line = page.locator(
-      '[data-part="choice-list"] [role="option"][data-value="cmll"]',
-    );
-    await expect(line).toBeVisible();
-    const box = await line.boundingBox();
-    if (!box) throw new Error("no line");
-    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    const session = await page.context().newCDPSession(page);
-    await session.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [at],
-    });
-    // Longer than the drill's hold: the old fault armed the clock here.
-    await page.waitForTimeout(700);
-    await expect(drill(page)).toHaveAttribute("data-phase", "shown");
-    await session.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [],
-    });
-    await expect(page).toHaveURL(/#\/trainers\/cmll\/practice/);
-    await expect(drill(page)).toHaveAttribute("data-phase", "shown");
-  });
-});
-
 // 2026-12-15: PLL's groups by what is seen, on the cube as in Recognise.
 test("PLL groups on the cube: a named group keeps its menu and only its cases, one choice with Recognise", async ({
   page,
@@ -384,7 +291,7 @@ test("PLL groups on the cube: a named group keeps its menu and only its cases, o
   await openCube(page, "#/trainers/pll/practice/cube/diag-plain");
   const menu = action(page, "tr-pll-group");
   await expect(menu).toBeVisible();
-  await expect(menu).toContainText("Diagonal, no blocks");
+  await expect(menu).toContainText("No block, far corners differ");
   expect(await hash()).toBe("#/trainers/pll/practice/cube/diag-plain");
   // Only the group's cases: E, V and Y.
   for (let n = 0; n < 4; n++) {

@@ -247,3 +247,16 @@ test("F2: the scrambles made ahead and not yet handed out can be read, to keep f
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(source.ahead()).toEqual({ "444": ["444#2", "444#3"] });
 });
+
+test("take hands over only a scramble already made, once, and refills", async () => {
+  const generate = fake();
+  const source = createScrambleSource(generate);
+  expect(source.take("333")).toBeNull();
+  source.prefetch("333");
+  expect(source.take("333")).toBeNull();
+  await Promise.resolve();
+  await new Promise((done) => setTimeout(done));
+  expect(source.take("333")).toBe("333#1");
+  expect(source.take("333")).toBeNull();
+  await expect(source.next("333")).resolves.toBe("333#2");
+});

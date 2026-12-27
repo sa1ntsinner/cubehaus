@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { CDPSession, Page } from "@playwright/test";
+import { PLL_BOOK } from "../src/trainers/pll-book";
 import { expect, test } from "./fixtures";
 import { backToTheSolve, chooseExercise, stubClipboard } from "./helpers";
 
@@ -34,9 +35,11 @@ for (const trainer of ["xcross", "pair", "pll", "oll"]) {
     await page.goto(
       `/?state=train-learn&test-seed=29#/trainers/${trainer}/practice`,
     );
-    await chooseExercise(page, "guide");
-    await expect(page.locator('[data-part="tr-guide"]')).toBeVisible();
-    await page.goBack();
+    if (trainer !== "pll" || PLL_BOOK) {
+      await chooseExercise(page, "guide");
+      await expect(page.locator('[data-part="tr-guide"]')).toBeVisible();
+      await page.goBack();
+    }
     await expect(page.locator('[data-part="tr-task"]')).toHaveAttribute(
       "data-phase",
       /^(ready|plan|ask)$/,

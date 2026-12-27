@@ -55,7 +55,9 @@ export type Block =
   | { h: string }
   | { p: string }
   | { steps: readonly string[] }
-  | { table: "pll" | "oll" }
+  | { table: "oll" }
+  /** The screens of a lesson (PllLesson.tsx). */
+  | { lesson: "pll" }
   | {
       example: keyof typeof EXAMPLES;
       lines: readonly (readonly [string, string])[];
@@ -70,20 +72,17 @@ const CUBEFREAK = "https://cubefreak.net/speed/cfop/cross.php";
 const ex = EXAMPLES;
 
 const enCube: readonly Block[] = [
-  {
-    p: "The scramble sets up one case of the set on your own cube, turned by a random U before and after, so you meet it from any side and finish with your own last U turn. There is no inspection and no picture: you first see the case on the cube, as in a solve.",
-  },
+  { h: "On the cube" },
   {
     steps: [
-      "Scramble your cube, eyes on the screen.",
-      "Hold [[Space or the screen|the screen]] and let go: the clock starts at your first look at the cube.",
-      "Recognise the case, solve it with the last U turn, and [[press any key or tap|tap]] to stop.",
-      "The case comes up with its picture, your algorithm and your usual time for it. [[M marks a wrong algorithm or a miss: it|A wrong algorithm or a miss can be marked: it]] does not count as a success.",
-      "[[Space brings the next scramble; ← and → walk back and forth.|Next brings the next scramble.]] After three attempts the line under the time names the slowest cases[[, and S drills them again|]].",
+      "Make the scramble on the screen without looking at the case.",
+      "Hold [[Space or the screen|the screen]], then look at the cube and let go: the clock starts.",
+      "Solve the case, with a last turn of the top if it needs one. [[Press any key or tap|Tap]] to stop.",
+      "If the algorithm went wrong, [[press M|mark the attempt]]: it is not counted as a success.",
     ],
   },
   {
-    p: "An attempt here counts for the case everywhere: its page shows the same state and the same time[[, and R opens the results|]]. It takes the cases you are learning or know, or the whole set while there are none; weak cases and those you are about to forget come more often.",
+    p: "You are asked the cases you are learning or know, the weak ones more often. If you have marked none yet, you are asked the whole set.[[ Space brings the next scramble, ← goes back, S repeats the ones named under the time.|]]",
   },
 ];
 
@@ -91,33 +90,31 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
   cross: {
     title: "Cross",
     blocks: [
-      {
-        p: "Use a real cube. You plan the whole cross in inspection and make it without looking, so your eyes are free for the first pair. Every move you still have to plan while turning costs more than a move you planned in inspection.",
-      },
+      { p: "Plan the whole cross, then make it without looking." },
       { h: "Planning" },
       {
         steps: [
-          "Find the four edges of the cross colour before you plan a single move.",
-          "Place the edges relative to each other, not to the centres: each next to its neighbours in the order the side colours go round the cube. One turn of the bottom layer at the end lines all four up with the centres.",
-          "Plan from the grip you solve in, with no rotations. Every move of the plan is one you can make from there.",
-          "Go through the whole plan once in your head before you press.",
+          "Find the four edges of the cross colour.",
+          "Place them round the bottom in the order of the centres. They need not match the centres yet: one turn of the bottom layer does that at the end.",
+          "Plan moves you can make without turning the cube in your hands.",
+          "Go through the plan once in your head.",
         ],
       },
       { h: "Making it" },
       {
-        p: "Close your eyes or look away, make the moves, then look and answer. If you peek, you will not see where the plan broke.",
+        p: "Look away, make the moves, then look at the cube and say whether the cross is solved. If an edge is wrong, find the move where you lost it.",
       },
       { h: "With the pair" },
       {
-        p: "Once the cross comes out without looking, also follow where the first pair's corner and edge go while you make the cross. Cross + pair asks about both.",
+        p: "When you can make the cross without looking, follow one F2L pair too: a corner and the edge that goes in with it. The exercise “Follow a pair” asks where both end up.",
       },
       { h: "How to practise" },
       {
         steps: [
-          "If you do not plan the whole cross yet, start at ≤5. When 9 of 10 come out solved at a level, go up one. The long ones, 7 and 8, are where the most time is lost.",
-          "While you learn, 8 to 12 seconds of inspection is normal. It comes down as planning gets quicker.",
-          "Inspection is 15 seconds, as in a competition, with the calls at 8 and 12. For a cross with its pair take 30 or 60 seconds, or no limit, where the clock counts up; I steps through them. At a limit the clock holds at zero and waits for you. The time you spent looking is kept either way, and the line under the exercise shows it.",
-          "After each attempt, play the shortest cross and compare it with yours.",
+          "If the whole cross is too much, start with crosses of five moves or fewer.",
+          "When you solve 9 of 10, take one move more.",
+          "At first look as long as you need. Then give yourself 15 seconds.[[ I changes it.|]]",
+          "After each attempt, play the shortest cross on the screen and compare it with yours.",
         ],
       },
       {
@@ -125,7 +122,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
           {
             href: CUBEFREAK,
             title: "Cubefreak: Cross",
-            note: "Cross planning, looking ahead and the X-cross.",
+            note: "Planning the cross and what comes after it.",
           },
         ],
       },
@@ -135,36 +132,33 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
     title: "X-cross",
     blocks: [
       {
-        p: "An X-cross is the cross and one F2L pair solved together. It is planned in inspection and made without a pause. The skill is seeing, before the first move, a pair that the cross moves almost solve.",
-      },
-      { h: "When it pays" },
-      {
-        p: "The shortest X-cross is never shorter than the shortest cross. On most scrambles it costs one or two moves more. One or two moves for a whole pair is a good trade; four or five is not. If no pair comes cheaply, plan a plain cross and the first pair after it.",
+        p: "An X-cross is the cross and one F2L pair solved together. Plan it whole before the first move.",
       },
       { h: "Choosing the pair" },
       {
         steps: [
-          "Plan the cross first. Know its moves before looking for a pair.",
-          "Look for a corner and an edge that are already joined, or that one cross move joins.",
-          "Prefer a pair whose slot the cross leaves free until the last moves.",
-          "Check all four pairs. The nearest pair is not always the cheapest.",
+          "Plan the cross first.",
+          "Look for a corner and an edge of one pair that stand together, or that a cross move brings together.",
+          "Take a pair whose slot the cross moves leave alone until the end.",
+          "One or two extra moves are worth a pair. Four or five are not: make the cross, then the pair.",
         ],
       },
-      { h: "Two ways to keep the pair" },
+      { h: "Keeping the pair" },
       {
-        p: "Solve it with the cross: change the order of the cross moves, or the side one cross edge is brought down on, so that the same moves carry the pair into its slot. Or keep it out of the way: move a joined pair to the top layer first, make the cross under it, then insert.",
+        steps: [
+          "Solve it with the cross. Change the order of the cross moves, or the side an edge comes down on, until they put the pair in too.",
+          "Or lift it. Move the joined pair to the top layer, make the cross, then insert the pair.",
+        ],
       },
       { h: "A pair for free" },
       {
         example: "free",
         lines: [
-          ["Hold the cross colour at the bottom and scramble", ex.free.held],
+          ["Scramble, the cross colour at the bottom", ex.free.held],
           ["Cross and the back right pair", ex.free.xcross.moves],
         ],
       },
-      {
-        p: "The five moves of the shortest cross also solve the pair. Nothing is added; it only has to be seen.",
-      },
+      { p: "These five moves are a shortest cross, and they solve the pair." },
       { h: "A pair for one move" },
       {
         example: "plus",
@@ -175,15 +169,15 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
         ],
       },
       {
-        p: "Six moves for the cross, seven for the cross with a pair. The X-cross is not the cross with a move added: it is another route.",
+        p: "The cross takes six moves, the X-cross seven. They differ from the first move.",
       },
       { h: "How to practise" },
       {
         steps: [
           "Start at Free pair with no time limit. Find the pair the cross solves.",
-          "Move to +1, then to the levels by length. Type the solution, or solve on a cube and compare.",
-          "Bring the limit down to 15 seconds only when the plans come out right. With no limit the clock counts up; I steps through the lengths. The time you looked is kept either way: the line under the exercise gives the median plan.",
-          "After each reveal, play the shortest answer and follow the two marked pieces.",
+          "Go on to +1, then to the levels by length.",
+          "When your plans come out right, set the limit to 15 seconds.[[ I changes it.|]]",
+          "After the answer, play the shortest solution and follow the two marked pieces.",
         ],
       },
       {
@@ -191,7 +185,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
           {
             href: CUBEFREAK,
             title: "Cubefreak: Cross",
-            note: "Cross planning, looking ahead and the X-cross.",
+            note: "Planning the cross and what comes after it.",
           },
         ],
       },
@@ -200,37 +194,37 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
   f2l: {
     title: "F2L",
     blocks: [
+      { h: "Cases" },
       {
-        h: "Cases",
-        p: "Each case has four slots. Pick a number to practise all four, or choose individual cards. Times are estimates for the hand you use.",
+        p: "Set up one pair on your cube and solve it. A case's number chooses it in all four slots, a card in one.",
       },
       { h: "Order" },
       {
-        p: "A position after the cross with two to four pairs left. Pick the pair you would solve first. The app then shows every open pair in its order, with its best insertion, the time it takes and what it sets up next. Picking the fastest counts as best; within 0.3 s of it, as near. A missed position comes back later.",
+        p: "The cross is made and two to four pairs are left. Pick the pair you would solve first. Then see each pair's best insertion, its time and what it sets up next. Within 0.3 s of the fastest is close. A missed position comes back.",
       },
       { h: "Free slots" },
       {
-        p: "One case with other slots still open. An open slot can be borrowed: the pair goes in through it, or a piece waits there. The answer is the fastest way with those slots open, and how much it saves over the plain insertion.",
+        p: "Find how an open slot helps this pair: the pair goes in through it, or a piece waits there. The answer shows how much time that saves.",
       },
       { h: "Keyhole" },
       {
-        p: "Positions where a keyhole (a D turn through an open slot) or a pseudo pair (two pieces from different pairs inserted together, then the D layer turned back) beats the plain way. Solve it on your cube, then compare the two side by side.",
+        p: "In a keyhole you turn D, put a piece in through an open slot and turn D back. In a pseudo pair the corner and the edge are of different pairs: they go in together, and turning D back puts them right. Solve the position on your cube, then compare the two ways.",
       },
     ],
   },
   pair: {
-    title: "The first pair",
+    title: "Follow a pair",
     blocks: [
       {
-        p: "Tracking is knowing, before the first move, where a corner and its edge will be once the cross is made. The first pair then starts without a search, even after a plain cross.",
+        p: "Before the first move, know where the corner and the edge of a pair will be after the cross.",
       },
-      { h: "The method" },
+      { h: "Following a piece" },
       {
         steps: [
-          "Plan the cross and fix its moves.",
-          "Pick one piece. Go through the cross move by move. A move changes the piece only if the piece is on the turning face.",
-          "Follow the corner first, then the edge. A corner has three stickers and is easier to keep in view.",
-          "Name the result: the place, and where one sticker faces. For a corner, use the cross colour.",
+          "Plan the cross and keep to it.",
+          "Choose one piece and go through the cross move by move. The piece moves only when a face it is on turns.",
+          "Follow the corner first, then the edge.",
+          "Name the place the piece ends in and where one sticker faces. For the corner, take the sticker of the cross colour.",
         ],
       },
       { h: "An edge followed" },
@@ -242,19 +236,19 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
         ],
       },
       {
-        p: `The edge of the back right pair starts at ${ex.plus.track.path[0]}. \`U\` takes it to ${ex.plus.track.path[1]}. The next four moves do not turn a face it is on. \`B\` takes it to ${ex.plus.track.path[6]}. After this cross the front right pair is the quickest: \`${ex.plus.after.moves}\`.`,
+        p: `The edge of the back right pair starts at ${ex.plus.track.path[0]}. \`U\` takes it to ${ex.plus.track.path[1]}. The next four moves leave it there. \`B\` takes it to ${ex.plus.track.path[6]}. After this cross the front right pair is the quickest: \`${ex.plus.after.moves}\`.`,
       },
-      { h: "Blind spots" },
+      { h: "Where to look in inspection" },
       {
-        p: "Before the first move, check the places that are hard to see during the solve: the two back slots and the bottom corners at the back. A piece found there in inspection costs nothing later.",
+        p: "Check the two back slots and the back corners at the bottom. You will not see them while you solve.",
       },
       { h: "How to practise" },
       {
         steps: [
-          "One piece: answer the place, then add the orientation.",
-          "Pair: both pieces, after the shortest cross or your own.",
-          "Best pair: decide which pair is quickest after the cross.",
-          "After the cross: one short look at the cube, then choose. This is the habit for solves where the pair was not planned.",
+          "One piece: name its place, then where it faces as well.",
+          "Pair: follow both pieces, after the shortest cross or your own.",
+          "Best pair: say which pair is the quickest after the cross.",
+          "After the cross: take one short look, then choose.",
         ],
       },
       {
@@ -262,7 +256,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
           {
             href: CUBEFREAK,
             title: "Cubefreak: Cross",
-            note: "Tracking an F2L piece during the cross.",
+            note: "Following a pair during the cross.",
           },
         ],
       },
@@ -271,42 +265,23 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
   pll: {
     title: "PLL from two sides",
     blocks: [
-      {
-        p: "A PLL can be named from the two sides already in view. Six stickers are enough: every pattern they can show belongs to exactly one case. Turning the cube to look at the other sides costs more time than any algorithm saves.",
-      },
-      { h: "What to read" },
+      { lesson: "pll" },
+      { h: "In the exercise" },
       {
         steps: [
-          "A bar: three stickers of one colour on a side.",
-          "Headlights: the two outer stickers of a side match, the middle one differs.",
-          "A block: the middle sticker matches one neighbour. Note whether the block is by the corner the sides share or at the far end.",
-          "The two far ends: one colour or not.",
-          "The odd sticker: the opposite colour of its neighbours, or a neighbouring colour.",
+          "“Practise these” on a shape’s page asks that shape alone. For all of them again choose “All cases” in the exercise.",
+          "Look-alikes: you choose among the few cases that are easy to mix up. [[Pick one by its digit, or tap it.|Tap yours.]]",
+          "After a wrong answer only the stickers that differ stay bright. Find them in the picture.",
+          "Full set: name the case among all 21. Go on to it when the look-alikes are easy.",
         ],
       },
-      { h: "The order" },
-      {
-        p: "Look for the largest shape first: a bar, then headlights, then a block. One more fact from the list above settles the case. The table shows every pattern, grouped by the shapes on the two sides.",
-      },
-      { table: "pll" },
-      { h: "How to practise" },
-      {
-        steps: [
-          "Answer without the clock in mind until the answers are right.",
-          "Look-alikes, the usual way: under the picture stand only the cases it is taken for, such as the four G perms, or Ja, Jb, Ra and Rb. [[Pick one by its digit, or tap it.|Tap yours.]] Cases you have mixed up yourself join them.",
-          "After a wrong answer, the right case and yours stay side by side, with only the stickers that differ left bright. Find them in the picture, then [[press any key|tap]].",
-          "All asks for the case among all 21, typed by name. Use it once the look-alikes are easy.",
-          "Cases that are missed or slow come back more often. The list under the exercise names them.",
-        ],
-      },
-      { h: "Solve" },
       ...enCube,
       {
         links: [
           {
             href: SARAH,
             title: "Sarah's Cubing Site: 2-Side PLL Recognition Guide",
-            note: "Recognition by corner permutation, headlights and blocks.",
+            note: "The same looks in another order.",
           },
         ],
       },
@@ -316,42 +291,36 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
     title: "OLL from one angle",
     blocks: [
       {
-        p: "An OLL case is the set of last-layer stickers that show the top colour. From one angle the top face and two side rows are in view. They are enough: no two cases look the same from any angle.",
+        p: "Read the top colour in this order, without turning the cube.",
       },
-      { h: "What to read" },
       {
         steps: [
-          "The edges on top: none (a dot), two opposite (a line), two adjacent (an L shape), or all four (a cross).",
-          "The corners on top: how many, and where.",
-          "The side rows: where the top colour shows on the front and on the right. A corner that shows it neither on top nor on a visible side shows it on a hidden one.",
+          "If all four corners show the top colour, look under All corners up.",
+          "Otherwise the edges on top: none is a dot, two opposite a line, two adjacent an L, all four a cross.",
+          "The corners on top: how many there are, and where.",
+          "The sides: where the top colour shows on them. The front is the lower edge of a picture.",
         ],
-      },
-      { h: "The groups" },
-      {
-        p: "The exercise can be limited to one group. Learn each group as shapes, not as numbers: the answer comes from the picture.",
       },
       { table: "oll" },
-      { h: "How to practise" },
+      { h: "In the exercise" },
       {
         steps: [
-          "Look-alikes, the usual way: under the picture stand only the cases with the same top, such as 18 and 19, and when the top alone is not enough their mirrors, such as 7, 8, 11 and 12. [[Pick one by its digit, or tap it.|Tap yours.]] Cases you have mixed up yourself join them.",
-          "After a wrong answer, the right case and yours stay side by side, with only the stickers that differ left bright. [[Press any key|Tap]] to go on.",
-          "All asks for the case among all 57, [[typed by number and Enter|picked by its number]].",
+          "Look-alikes: you choose among the few cases that are easy to mix up. [[Pick one by its digit, or tap it.|Tap yours.]]",
+          "After a wrong answer only the stickers that differ stay bright. Find them in the picture.",
+          "Full set: [[type the number and Enter|pick the number]] among all 57.",
         ],
       },
-      { h: "Solve" },
       ...enCube,
-      { h: "What is not here" },
-      {
-        p: "Predicting the PLL while finishing the OLL is a separate skill. This exercise does not train it.",
-      },
     ],
   },
   coll: {
     title: "COLL on the cube",
     blocks: [
       {
-        p: "COLL solves the last layer's corners in one algorithm when its edges are already oriented, so a PLL skip or an edge cycle is left. It is recognised by the corners: the shape the top colour makes, then the side stickers.",
+        p: "COLL solves the last layer's corners when its edges already show the top colour. After it only the edges are left to swap, or nothing.",
+      },
+      {
+        p: "Recognise it by the corners: first the shape the top colour makes on them, then the colours on their sides.",
       },
       ...enCube,
     ],
@@ -359,52 +328,50 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
   more: {
     title: "More sets on the cube",
     blocks: [
-      {
-        p: "Every other set is practised the same way: F2L in each slot, last slot, CMLL, one-handed PLL and OLL, the 2×2's sets, and the last steps of the 4×4 and the 5×5. Choose the set at the foot of the screen. On the 2×2, EG-2 and Anti-CLL have the same cases: learn EG-2's algorithms, or play the CLL ones you know and R2 F2 R2 after them. Anti-CLL is about two turns and 0.2 s longer on average; on S 4 and O 1 it is more than half a second.",
-      },
       ...enCube,
+      { h: "EG-2 or Anti-CLL" },
+      {
+        p: "On the 2×2 these two sets are the same cases. Learn EG-2's own algorithms, or play the CLL you know and then `R2 F2 R2`. That is about two turns and 0.2 s longer; on S 4 and O 1, more than half a second.",
+      },
     ],
   },
   slow: {
     title: "Metronome",
     blocks: [
       {
-        p: "Solve at a steady rate, one turn on each tick, with no pauses. The rate is low on purpose: while your hands make a turn, your eyes look for the next piece.",
+        p: "Make one turn on each tick and do not stop. While your hands turn, look for the next piece.",
       },
       {
         steps: [
-          "Scramble your cube.",
-          "Inspect as on the timer, then hold and let go: the beat starts on the release, and its first tick is your first turn.",
-          "[[Any key or a touch|A touch]] ends the run. The next scramble is already there.",
+          "Scramble your cube and inspect it.",
+          "Hold, then let go: the ticks start, and your first turn is on the first one.",
+          "[[Press any key or tap|Tap]] to stop.",
         ],
       },
-      { h: "The figure" },
+      { h: "The number" },
       {
-        p: "The large figure counts the ticks. A solve with no pause takes as many ticks as it has turns, about 60; every tick spent looking adds one. At one rate, fewer is better. Before the first run the rate comes from your 3×3 times in the open session, at about 60 % of your own pace.",
+        p: "It counts the ticks. With no pause there are as many as the turns you make, about 60 with CFOP. Every tick you wait adds one.",
       },
-      { h: "Going faster" },
+      { h: "The rate" },
       {
-        p: "After three runs in a row within 70 ticks, the next rate is offered under the figure[[; ↑ takes it. ↑ and ↓ change the rate, ← and → walk the scrambles, I switches inspection|, to pick in the row of rates]].",
+        p: "The first rate is about 60 % of your own pace. Five solves in a row within 70 ticks, and a faster rate lights up. If you cannot keep up, a slower one does.[[ ↑ and ↓ change the rate, ← and → walk the scrambles, I switches inspection.|]]",
       },
     ],
   },
 };
 
 const ruCube: readonly Block[] = [
-  {
-    p: "Скрамбл выставляет на вашем кубе один случай набора, повёрнутый случайным U до и после, так что случай встречается с любой стороны, а последний поворот U делаете вы сами. Инспекции и картинки нет: случай вы впервые видите на кубе, как в сборке.",
-  },
+  { h: "На кубе" },
   {
     steps: [
-      "Перемешайте куб, глядя на экран.",
-      "Зажмите [[пробел или экран|экран]] и отпустите: время пошло с первого взгляда на куб.",
-      "Узнайте случай, соберите его с последним поворотом U и [[нажмите любую клавишу или коснитесь экрана|коснитесь экрана]].",
-      "Появятся случай, его картинка, ваш алгоритм и ваше обычное время на нём. [[M отмечает неверный алгоритм или срыв|Неверный алгоритм или срыв можно отметить]]: такая попытка не засчитывается как удачная.",
-      "[[Пробел даёт следующий скрамбл, ← и → ходят назад и вперёд.|Кнопка «Дальше» даёт следующий скрамбл.]] После трёх попыток строка под временем называет самые медленные случаи[[, а S повторяет их|]].",
+      "Сделайте скрамбл с экрана, не глядя на случай.",
+      "Зажмите [[пробел или экран|экран]], потом посмотрите на куб и отпустите: время пошло.",
+      "Соберите случай, с последним поворотом верха, если он нужен. [[Нажмите любую клавишу или коснитесь экрана|Коснитесь экрана]], чтобы остановить время.",
+      "Если алгоритм сорвался, [[нажмите M|отметьте попытку]]: удачной она не считается.",
     ],
   },
   {
-    p: "Попытка здесь считается для случая везде: на его странице то же состояние и то же время[[, а R открывает результаты|]]. Выпадают случаи, которые вы учите или знаете, а пока таких нет, весь набор; слабые и те, что вот-вот забудутся, выпадают чаще.",
+    p: "Выпадают случаи, которые вы учите или знаете, слабые чаще. Если вы ещё ни одного не отметили, выпадает весь набор.[[ Пробел даёт следующий скрамбл, ← возвращает назад, S повторяет случаи, названные под временем.|]]",
   },
 ];
 
@@ -412,33 +379,31 @@ const ru: typeof en = {
   cross: {
     title: "Крест",
     blocks: [
-      {
-        p: "Возьмите настоящий куб. Вы планируете весь крест на инспекции и собираете его не глядя, а глаза в это время свободны для первой пары. Каждый ход, который вы планируете уже во время сборки, стоит дороже хода, спланированного на инспекции.",
-      },
+      { p: "Спланируйте весь крест, потом соберите его не глядя." },
       { h: "Планирование" },
       {
         steps: [
-          "Сначала найдите все четыре ребра цвета креста и только потом планируйте ходы.",
-          "Ставьте рёбра относительно друг друга, а не центров: каждое рядом с соседями, в том порядке, в каком цвета боковых сторон идут вокруг куба. В конце один поворот нижнего слоя совмещает все четыре с центрами.",
-          "Планируйте из того хвата, в котором собираете, без перехватов куба. Каждый ход плана должен делаться из этого положения.",
-          "Прежде чем нажать, пройдите весь план в уме от начала до конца.",
+          "Найдите четыре ребра цвета креста.",
+          "Ставьте их вокруг низа в том же порядке, что и центры. С центрами они пока могут не совпадать: в конце их совместит один поворот нижнего слоя.",
+          "Планируйте ходы, для которых не нужно поворачивать весь куб.",
+          "Пройдите план в уме один раз.",
         ],
       },
       { h: "Сборка" },
       {
-        p: "Закройте глаза или отведите взгляд, сделайте ходы, потом посмотрите и ответьте. Подглядев, вы не узнаете, где сломался план.",
+        p: "Отведите взгляд, сделайте ходы, потом посмотрите на куб и отметьте, собран ли крест. Если ребро не на месте, найдите ход, на котором вы его потеряли.",
       },
       { h: "С парой" },
       {
-        p: "Когда крест стабильно выходит не глядя, следите ещё и за тем, куда уходят угол и ребро первой пары, пока вы собираете крест. «Крест + пара» спрашивает об обоих.",
+        p: "Когда крест выходит не глядя, следите и за одной парой F2L: углом и ребром, которые вставляют вместе. Упражнение «Следить за парой» спрашивает, где они окажутся.",
       },
       { h: "Как тренироваться" },
       {
         steps: [
-          "Если весь крест пока не планируется, начните с уровня ≤5. Когда на уровне собираются 9 из 10, переходите на следующий. Больше всего времени теряется на длинных крестах, 7 и 8.",
-          "Пока вы учитесь, инспекция в 8–12 секунд — это нормально. Она сократится, когда планирование ускорится.",
-          "Инспекция длится 15 секунд, как на соревнованиях, с объявлениями на 8 и 12. Для креста с парой возьмите 30 или 60 секунд или инспекцию без лимита, где время идёт вверх; I переключает их. На лимите часы останавливаются на нуле и ждут вас. Время, потраченное на взгляд, сохраняется в любом случае, и строка под упражнением его показывает.",
-          "После каждой попытки проиграйте кратчайший крест и сравните со своим.",
+          "Если весь крест пока не выходит, начните с крестов в пять ходов и меньше.",
+          "Когда собираете 9 из 10, берите на ход больше.",
+          "Сначала смотрите сколько нужно. Потом дайте себе 15 секунд.[[ Её меняет I.|]]",
+          "После каждой попытки посмотрите на экране кратчайший крест и сравните со своим.",
         ],
       },
       {
@@ -446,7 +411,7 @@ const ru: typeof en = {
           {
             href: CUBEFREAK,
             title: "Cubefreak: Cross",
-            note: "Планирование креста, look-ahead и X-кросс (на английском).",
+            note: "Как планировать крест и что делать после него (на английском).",
           },
         ],
       },
@@ -456,36 +421,33 @@ const ru: typeof en = {
     title: "X-кросс",
     blocks: [
       {
-        p: "X-кросс — это крест и одна пара F2L, собранные вместе. Его планируют на инспекции и выполняют без остановки. Суть навыка — до первого хода увидеть пару, которую ходы креста почти собирают.",
-      },
-      { h: "Когда он выгоден" },
-      {
-        p: "Кратчайший X-кросс не бывает короче кратчайшего креста. На большинстве скрамблов он длиннее на один-два хода. Один-два хода за целую пару — выгодно, четыре-пять — нет. Если дешёвой пары нет, планируйте обычный крест и первую пару после него.",
+        p: "X-кросс — это крест и одна пара F2L, собранные вместе. Спланируйте его целиком до первого хода.",
       },
       { h: "Выбор пары" },
       {
         steps: [
-          "Сначала спланируйте крест. Его ходы нужно знать до поиска пары.",
-          "Ищите угол и ребро, которые уже соединены или соединяются одним ходом креста.",
-          "Выбирайте пару, слот которой крест не занимает до последних ходов.",
-          "Проверьте все четыре пары. Ближайшая не всегда самая дешёвая.",
+          "Сначала спланируйте крест.",
+          "Ищите угол и ребро одной пары, которые стоят вместе или сходятся от хода креста.",
+          "Берите пару, слот которой ходы креста не трогают до самого конца.",
+          "Один-два лишних хода за пару — выгодно. Четыре-пять — нет: соберите крест, потом пару.",
         ],
       },
-      { h: "Два способа сохранить пару" },
+      { h: "Как сохранить пару" },
       {
-        p: "Собрать её вместе с крестом: изменить порядок ходов креста или сторону, с которой опускается одно из рёбер, так, чтобы те же ходы привели пару в слот. Либо убрать её с дороги: вывести готовую пару в верхний слой, собрать под ней крест и вставить.",
+        steps: [
+          "Собрать вместе с крестом. Меняйте порядок ходов креста или сторону, по которой опускается ребро, пока они не вставят и пару.",
+          "Или поднять. Выведите готовую пару в верхний слой, соберите крест, потом вставьте её.",
+        ],
       },
-      { h: "Пара даром" },
+      { h: "Готовая пара" },
       {
         example: "free",
         lines: [
-          ["Держите цвет креста внизу и перемешайте", ex.free.held],
+          ["Скрамбл, цвет креста внизу", ex.free.held],
           ["Крест и задняя правая пара", ex.free.xcross.moves],
         ],
       },
-      {
-        p: "Пять ходов кратчайшего креста собирают и пару. Добавлять ничего не нужно — нужно только увидеть.",
-      },
+      { p: "Эти пять ходов — кратчайший крест, и они же собирают пару." },
       { h: "Пара за один ход" },
       {
         example: "plus",
@@ -496,15 +458,15 @@ const ru: typeof en = {
         ],
       },
       {
-        p: "Шесть ходов на крест, семь — на крест с парой. X-кросс здесь не крест с добавленным ходом, а другой маршрут.",
+        p: "Крест занимает шесть ходов, X-кросс семь. Они расходятся с первого хода.",
       },
       { h: "Как тренироваться" },
       {
         steps: [
-          "Начните с уровня «Пара даром» без лимита времени. Найдите пару, которую собирает крест.",
-          "Перейдите к «+1», затем к уровням по длине. Вводите решение или собирайте на кубе и сравнивайте.",
-          "Лимит 15 секунд включайте, когда планы начнут сходиться. Без лимита время идёт вверх; I переключает длину инспекции. Время взгляда сохраняется в любом случае: строка под упражнением даёт медиану плана.",
-          "После показа решений проиграйте кратчайшее и проследите за двумя выделенными деталями.",
+          "Начните с уровня «Готовая пара» без лимита времени. Найдите пару, которую собирает крест.",
+          "Переходите к «+1», потом к уровням по длине.",
+          "Когда планы начнут сходиться, поставьте лимит 15 секунд.[[ Его меняет I.|]]",
+          "После ответа посмотрите кратчайшее решение и проследите за двумя отмеченными деталями.",
         ],
       },
       {
@@ -512,7 +474,7 @@ const ru: typeof en = {
           {
             href: CUBEFREAK,
             title: "Cubefreak: Cross",
-            note: "Планирование креста, look-ahead и X-кросс (на английском).",
+            note: "Как планировать крест и что делать после него (на английском).",
           },
         ],
       },
@@ -521,37 +483,37 @@ const ru: typeof en = {
   f2l: {
     title: "F2L",
     blocks: [
+      { h: "Случаи" },
       {
-        h: "Случаи",
-        p: "Нажмите на номер, чтобы выбрать все четыре слота, или отметьте отдельные карточки. Время для каждого алгоритма рассчитано с учётом выбранной руки.",
+        p: "Поставьте на кубе одну пару и соберите её. Номер случая выбирает его во всех четырёх слотах, карточка — в одном.",
       },
       { h: "Порядок" },
       {
-        p: "Позиция после креста, осталось от двух до четырёх пар. Выберите пару, которую собрали бы первой. Затем приложение покажет все открытые пары по порядку: лучшую вставку каждой, её время и что она даёт дальше. Самая быстрая засчитывается как лучшая, в пределах 0,3 с от неё — как близкая. Ошибочная позиция вернётся позже.",
+        p: "Крест собран, осталось от двух до четырёх пар. Выберите пару, которую собрали бы первой. Потом посмотрите лучшую вставку каждой пары, её время и что она даёт дальше. В пределах 0.3 с от самой быстрой — близко. Ошибочная позиция вернётся.",
       },
       { h: "Свободные слоты" },
       {
-        p: "Один случай, другие слоты ещё открыты. Открытый слот можно занять: пара входит через него или деталь ждёт там. Ответ — самый быстрый способ с этими слотами и сколько он экономит по сравнению с обычной вставкой.",
+        p: "Найдите, чем паре поможет свободный слот: пара входит через него или деталь ждёт там. Ответ покажет, сколько времени это экономит.",
       },
       { h: "Кейхол" },
       {
-        p: "Позиции, где кейхол (поворот D через открытый слот) или псевдопара (две детали разных пар вставляются вместе, потом слой D возвращается) быстрее обычного пути. Соберите на своём кубе, затем сравните оба варианта рядом.",
+        p: "В кейхоле вы поворачиваете D, вставляете деталь через свободный слот и возвращаете D. В псевдопаре угол и ребро из разных пар: они входят вместе, а возврат D ставит их на место. Соберите позицию на своём кубе, потом сравните оба способа.",
       },
     ],
   },
   pair: {
-    title: "Первая пара",
+    title: "Следить за парой",
     blocks: [
       {
-        p: "Слежение — это умение до первого хода знать, где окажутся угол и его ребро после креста. Тогда первая пара начинается без поиска, даже после обычного креста.",
+        p: "До первого хода знайте, где окажутся угол и ребро пары после креста.",
       },
-      { h: "Метод" },
+      { h: "Как следить за деталью" },
       {
         steps: [
-          "Спланируйте крест и зафиксируйте его ходы.",
-          "Выберите одну деталь. Пройдите крест ход за ходом. Ход меняет деталь, только если она лежит на поворачиваемой грани.",
-          "Сначала ведите угол, потом ребро. У угла три наклейки, его проще держать в поле зрения.",
-          "Назовите результат: место и куда смотрит одна наклейка. Для угла — наклейка цвета креста.",
+          "Спланируйте крест и не меняйте его.",
+          "Выберите одну деталь и пройдите крест ход за ходом. Деталь двигается, только когда поворачивается грань, на которой она стоит.",
+          "Сначала ведите угол, потом ребро.",
+          "Назовите место, куда пришла деталь, и куда смотрит одна наклейка. У угла берите наклейку цвета креста.",
         ],
       },
       { h: "Пример: ребро" },
@@ -563,19 +525,19 @@ const ru: typeof en = {
         ],
       },
       {
-        p: `Ребро задней правой пары стоит на ${ex.plus.track.path[0]}. Ход \`U\` переводит его на ${ex.plus.track.path[1]}. Следующие четыре хода не поворачивают грань, на которой оно лежит. Ход \`B\` переводит его на ${ex.plus.track.path[6]}. После этого креста быстрее всего собирается передняя правая пара: \`${ex.plus.after.moves}\`.`,
+        p: `Ребро задней правой пары стоит на ${ex.plus.track.path[0]}. \`U\` переводит его на ${ex.plus.track.path[1]}. Следующие четыре хода его не трогают. \`B\` переводит его на ${ex.plus.track.path[6]}. После этого креста быстрее всего передняя правая пара: \`${ex.plus.after.moves}\`.`,
       },
-      { h: "Слепые зоны" },
+      { h: "Куда смотреть на инспекции" },
       {
-        p: "До первого хода проверьте места, которые плохо видны во время сборки: два задних слота и нижние задние углы. Деталь, найденная там на инспекции, потом не стоит ничего.",
+        p: "Проверьте два задних слота и нижние задние углы. Во время сборки вы их не увидите.",
       },
       { h: "Как тренироваться" },
       {
         steps: [
-          "Одна деталь: назовите место, затем добавьте ориентацию.",
-          "Пара: обе детали, после кратчайшего креста или своего.",
-          "Лучшая пара: решите, какую пару собрать быстрее всего после креста.",
-          "После креста: один короткий взгляд на куб, затем выбор. Это привычка для сборок, где пару не планировали.",
+          "Одна деталь: назовите её место, потом ещё и куда она смотрит.",
+          "Пара: ведите обе детали, после кратчайшего креста или своего.",
+          "Лучшая пара: скажите, какая пара быстрее всего после креста.",
+          "После креста: один короткий взгляд, потом выбор.",
         ],
       },
       {
@@ -583,7 +545,7 @@ const ru: typeof en = {
           {
             href: CUBEFREAK,
             title: "Cubefreak: Cross",
-            note: "Слежение за деталью F2L во время креста (на английском).",
+            note: "Как следить за парой во время креста (на английском).",
           },
         ],
       },
@@ -592,42 +554,23 @@ const ru: typeof en = {
   pll: {
     title: "PLL по двум сторонам",
     blocks: [
-      {
-        p: "PLL можно назвать по двум сторонам, которые уже видны. Шести наклеек достаточно: любой их рисунок принадлежит ровно одному случаю. Поворот куба ради остальных сторон стоит больше времени, чем экономит любой алгоритм.",
-      },
-      { h: "Что читать" },
+      { lesson: "pll" },
+      { h: "В упражнении" },
       {
         steps: [
-          "Полоска: три наклейки одного цвета на стороне.",
-          "Фары: две крайние наклейки стороны совпадают, средняя другая.",
-          "Блок: средняя наклейка совпадает с одной из соседних. Заметьте, где блок: у общего угла двух сторон или у дальнего края.",
-          "Две крайние наклейки: одного цвета или нет.",
-          "Лишняя наклейка: противоположного цвета к соседним или соседнего.",
+          "«Тренировать эти случаи» на странице фигуры спрашивает только её. Чтобы снова спрашивали все, выберите в упражнении «Все случаи».",
+          "«Похожие»: выбор из нескольких случаев, которые легко спутать. [[Выберите цифрой или нажатием.|Нажмите на свой.]]",
+          "После ошибки яркими остаются только наклейки, которые различаются. Найдите их на картинке.",
+          "«Весь набор»: назовите случай из всех 21. Переходите к нему, когда похожие уже не путаются.",
         ],
       },
-      { h: "Порядок" },
-      {
-        p: "Сначала ищите самую крупную фигуру: полоску, затем фары, затем блок. Ещё один признак из списка выше определяет случай. В таблице — все рисунки, сгруппированные по фигурам на двух сторонах.",
-      },
-      { table: "pll" },
-      { h: "Как тренироваться" },
-      {
-        steps: [
-          "Пока ответы не станут верными, не думайте о времени.",
-          "«Похожие», обычный способ: под картинкой только те случаи, с которыми её путают, например четыре G или Ja, Jb, Ra и Rb. [[Выберите цифрой или нажатием.|Выберите нажатием.]] Случаи, которые вы сами путали, добавляются к ним.",
-          "После ошибки верный случай и ваш стоят рядом, яркими остаются только различающиеся наклейки. Найдите их на картинке и [[нажмите любую клавишу|коснитесь экрана]].",
-          "«Все» — выбор из всех 21 случаев, название вводится с клавиатуры. Переходите к нему, когда похожие уже не путаются.",
-          "Случаи с ошибками и медленные случаи показываются чаще. Они перечислены под упражнением.",
-        ],
-      },
-      { h: "Сборка" },
       ...ruCube,
       {
         links: [
           {
             href: SARAH,
             title: "Sarah's Cubing Site: 2-Side PLL Recognition Guide",
-            note: "Узнавание по перестановке углов, фарам и блокам (на английском).",
+            note: "Те же рисунки в другом порядке (на английском).",
           },
         ],
       },
@@ -637,42 +580,36 @@ const ru: typeof en = {
     title: "OLL с одного ракурса",
     blocks: [
       {
-        p: "Случай OLL — это набор наклеек последнего слоя, которые показывают верхний цвет. С одного ракурса видны верхняя грань и два боковых ряда. Этого достаточно: ни с какого ракурса два случая не выглядят одинаково.",
+        p: "Смотрите на верхний цвет в таком порядке, не поворачивая куб.",
       },
-      { h: "Что читать" },
       {
         steps: [
-          "Рёбра наверху: ни одного (точка), два противоположных (палка), два соседних (галка) или все четыре (крест).",
-          "Углы наверху: сколько и где.",
-          "Боковые ряды: где виден верхний цвет спереди и справа. Если у угла его нет ни сверху, ни на видимой стороне, он на скрытой.",
+          "Если все четыре угла показывают верхний цвет, смотрите «Все углы вверх».",
+          "Иначе рёбра сверху: ни одного — точка, два напротив — палка, два рядом — галка, все четыре — крест.",
+          "Углы сверху: сколько их и где они.",
+          "Бока: где на них виден верхний цвет. Нижний край картинки — передняя сторона.",
         ],
-      },
-      { h: "Группы" },
-      {
-        p: "Упражнение можно ограничить одной группой. Учите группу как фигуры, а не как номера: ответ читается с картинки.",
       },
       { table: "oll" },
-      { h: "Как тренироваться" },
+      { h: "В упражнении" },
       {
         steps: [
-          "«Похожие», обычный способ: под картинкой только случаи с тем же верхом, например 18 и 19, а когда одного верха мало, и их зеркальные, например 7, 8, 11 и 12. [[Выберите цифрой или нажатием.|Выберите нажатием.]] Случаи, которые вы сами путали, добавляются к ним.",
-          "После ошибки верный случай и ваш стоят рядом, яркими остаются только различающиеся наклейки. [[Нажмите любую клавишу|Коснитесь экрана]], чтобы продолжить.",
-          "«Все» — выбор из всех 57 случаев: [[номер и Enter|по номеру]].",
+          "«Похожие»: выбор из нескольких случаев, которые легко спутать. [[Выберите цифрой или нажатием.|Нажмите на свой.]]",
+          "После ошибки яркими остаются только наклейки, которые различаются. Найдите их на картинке.",
+          "«Весь набор»: [[введите номер и Enter|выберите номер]] из всех 57.",
         ],
       },
-      { h: "Сборка" },
       ...ruCube,
-      { h: "Чего здесь нет" },
-      {
-        p: "Предсказание PLL при завершении OLL — отдельный навык. Это упражнение его не тренирует.",
-      },
     ],
   },
   coll: {
     title: "COLL на кубе",
     blocks: [
       {
-        p: "COLL собирает углы последнего слоя одним алгоритмом, когда его рёбра уже ориентированы, и остаётся PLL-скип или цикл рёбер. Случай узнают по углам: фигура верхнего цвета, затем наклейки на сторонах.",
+        p: "COLL собирает углы последнего слоя, когда его рёбра уже показывают верхний цвет. После него остаётся переставить только рёбра или ничего.",
+      },
+      {
+        p: "Узнавайте по углам: сначала фигура, которую верхний цвет образует на них, потом цвета на их боках.",
       },
       ...ruCube,
     ],
@@ -680,32 +617,33 @@ const ru: typeof en = {
   more: {
     title: "Другие наборы на кубе",
     blocks: [
-      {
-        p: "Все остальные наборы отрабатываются так же: F2L в каждом слоте, последний слот, CMLL, PLL и OLL одной рукой, наборы 2×2 и последние шаги 4×4 и 5×5. Набор выбирается внизу экрана. На 2×2 у EG-2 и Anti-CLL одни и те же случаи: можно выучить алгоритмы EG-2 или сыграть знакомый CLL и после него R2 F2 R2. Anti-CLL в среднем длиннее на два хода и на 0,2 с, а на S 4 и O 1 больше чем на полсекунды.",
-      },
       ...ruCube,
+      { h: "EG-2 или Anti-CLL" },
+      {
+        p: "На 2×2 это одни и те же случаи. Выучите алгоритмы EG-2 или сделайте знакомый CLL и после него `R2 F2 R2`. Это примерно на два хода и 0.2 с дольше, а на S 4 и O 1 больше чем на полсекунды.",
+      },
     ],
   },
   slow: {
     title: "Метроном",
     blocks: [
       {
-        p: "Собирайте в ровном темпе, один поворот на каждый щелчок, без пауз. Темп нарочно низкий: пока руки делают поворот, глаза ищут следующую деталь.",
+        p: "Делайте один поворот на каждый щелчок и не останавливайтесь. Пока руки крутят, ищите следующую деталь.",
       },
       {
         steps: [
-          "Перемешайте куб.",
-          "Проведите инспекцию, как на таймере, потом зажмите и отпустите: метроном начинает с отпускания, его первый щелчок — ваш первый поворот.",
-          "[[Любая клавиша или касание заканчивают|Касание заканчивает]] попытку. Следующий скрамбл уже на экране.",
+          "Перемешайте куб и осмотрите его.",
+          "Зажмите и отпустите: пошли щелчки, на первый из них ваш первый поворот.",
+          "[[Нажмите любую клавишу или коснитесь экрана|Коснитесь экрана]], чтобы остановить.",
         ],
       },
       { h: "Число" },
       {
-        p: "Большое число считает щелчки. Сборка без пауз занимает столько щелчков, сколько в ней поворотов, около 60; каждый щелчок, потраченный на поиск, добавляет один. На одном темпе чем меньше, тем лучше. До первой попытки темп берётся из ваших сборок 3×3 в открытой сессии: примерно 60 % вашего собственного темпа.",
+        p: "Оно считает щелчки. Без пауз их столько же, сколько ваших поворотов, при CFOP около 60. Каждый щелчок ожидания добавляет один.",
       },
-      { h: "Быстрее" },
+      { h: "Темп" },
       {
-        p: "После трёх попыток подряд не больше чем в 70 щелчков под числом появится следующий темп[[; ↑ берёт его. ↑ и ↓ меняют темп, ← и → листают скрамблы, I включает и выключает инспекцию|, его можно выбрать в ряду темпов]].",
+        p: "Первый темп — около 60 % вашего собственного. Пять сборок подряд не больше чем в 70 щелчков — и загорится темп быстрее. Если вы не успеваете, загорится медленнее.[[ ↑ и ↓ меняют темп, ← и → листают скрамблы, I включает и выключает инспекцию.|]]",
       },
     ],
   },

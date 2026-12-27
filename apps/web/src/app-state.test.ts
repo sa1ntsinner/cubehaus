@@ -1294,3 +1294,122 @@ test("the history opens whatever waits for it, at every start, and a visit witho
     await db.close();
   }
 });
+
+test("opening the history again writes nothing: the session it opens on is stored already", async () => {
+  const { db, store, app, open } = await setup();
+  try {
+    await open();
+    const session = app.view.current;
+    ok(session);
+    await app.add(solve(session, 1, 1000));
+    // What the first opening put in order is stored by now.
+    const again = createAppState(
+      createPendingJournal(memoryStorage()),
+      () => {},
+    );
+    const batch = vi.spyOn(db, "batch");
+    await again.open({ kind: "persistent", store });
+    await store.settings.get("session.current");
+    expect(again.view.current?.id).toBe(session.id);
+    expect(again.view.rows).toHaveLength(1);
+    expect(batch.mock.calls).toEqual([]);
+  } finally {
+    await db.close();
+  }
+});
+
+test("another session shows its solves without waiting for the write that remembers it", async () => {
+  const { db, store, app, open } = await setup();
+  try {
+    await open();
+    const first = app.view.current;
+    ok(first);
+    const other = await store.sessions.create({ name: "Two", event: "222" });
+    await store.solves.add(solve(other, 1, 1000));
+    await app.open({ kind: "busy" });
+    await open();
+    const setAll = store.settings.setAll;
+    let land = () => {};
+    const held = new Promise<void>((resolve) => {
+      land = resolve;
+    });
+    vi.spyOn(store.settings, "setAll").mockImplementation(async (values) => {
+      await held;
+      await setAll(values);
+    });
+    await app.selectSession(other.id);
+    expect(app.view.current?.id).toBe(other.id);
+    expect(app.view.rows).toHaveLength(1);
+    land();
+    await vi.waitFor(async () => {
+      expect(await store.settings.get("session.current")).toBe(other.id);
+      expect(await store.settings.get("session.previous")).toBe(first.id);
+    });
+  } finally {
+    await db.close();
+  }
+});
+
+test("a write that failed with the tab that held the history does not fail the one that took over", async () => {
+  const { db, store, app, open } = await setup();
+  try {
+    await open();
+    const other = await store.sessions.create({ name: "Two", event: "222" });
+    await app.open({ kind: "busy" });
+    // Through another tab, which goes away with the write still on its way.
+    const remote = createStore(db);
+    await app.open({
+      kind: "persistent",
+      store: remote,
+      remote: { close() {} },
+    });
+    let refuse = (_: Error) => {};
+    vi.spyOn(remote.settings, "setAll").mockImplementation(
+      () =>
+        new Promise((_, no) => {
+          refuse = no;
+        }),
+    );
+    await app.selectSession(other.id);
+    await open();
+    refuse(new Error("Database worker stopped"));
+    await new Promise((later) => setTimeout(later, 20));
+    expect(app.view.dbState?.kind).toBe("persistent");
+    // The session just chosen is still the one open, and the next visit opens it too.
+    expect(app.view.current?.id).toBe(other.id);
+    expect(await store.settings.get("session.current")).toBe(other.id);
+  } finally {
+    await db.close();
+  }
+});
+
+test("reopening the same tab recovers drafts by solve and repeat without changing their marks", async () => {
+  const { db, app, store, open, journal } = await setup();
+  try {
+    await open();
+    const session = app.view.current;
+    ok(session);
+    const root = solve(session, 1, 9000);
+    const repeat = solve(session, 2, 8000, { repeatOf: root.id });
+    await app.add(root);
+    await app.setMark(root, "oll");
+    await app.repeat();
+    await app.add(repeat);
+    const storage = memoryStorage();
+    const drafts = createNoteJournal(storage);
+    drafts.add({ id: root.id, text: "on first" });
+    drafts.add({ id: repeat.id, text: "on repeat", repeat: true });
+    const reopened = createAppState(journal, () => {}, {
+      drafts: createNoteJournal(storage),
+    });
+    await reopened.open({ kind: "persistent", store });
+    expect(await store.solves.get(root.id)).toMatchObject({
+      comment: "on first",
+      mark: "oll",
+    });
+    expect((await store.repeats.list(root.id))[0]?.comment).toBe("on repeat");
+    expect(drafts.all()).toEqual([]);
+  } finally {
+    await db.close();
+  }
+});

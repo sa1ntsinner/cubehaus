@@ -40,6 +40,10 @@ export function evenCells(n: number, cells: number): number {
   return even;
 }
 
+/** How many moves of `signs` letters fit on a line as wide as `letters` of them. */
+export const roomFor = (letters: number, signs: number): number =>
+  1 + Math.floor((letters - signs) / (signs + CELL_GAP[0]));
+
 /** What a letter of the moves' face takes, in ems. */
 const LETTER = 0.6;
 /** The gap after the longest name, in letters: the least there is, and with room to spare. */
@@ -54,10 +58,11 @@ const CELL_GAP = [0.55, 1.1] as const;
 export function useAlgCells(
   box: RefObject<HTMLElement | null>,
   table: Pick<AlgTable, "signs" | "rows">,
-): CSSProperties & { "--cells": number } {
-  const [{ cells, gap }, setCells] = useState({
+): { style: CSSProperties; cells: number; letters: number } {
+  const [{ cells, gap, letters }, setCells] = useState({
     cells: 8,
     gap: CELL_GAP[0] as number,
+    letters: 0,
   });
   const key = JSON.stringify(table);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key is the table.
@@ -69,17 +74,23 @@ export function useAlgCells(
       if (!row?.clientWidth) return;
       const letter = LETTER * Number.parseFloat(getComputedStyle(row).fontSize);
       // The last cell on a line needs no gap after it.
-      const room = row.clientWidth / letter - table.signs;
-      const next = cellsIn(
-        1 + Math.floor(room / (table.signs + CELL_GAP[0])),
-        table,
-      );
+      const across = row.clientWidth / letter;
+      const room = across - table.signs;
+      const next = cellsIn(roomFor(across, table.signs), table);
       const spare = room / Math.max(1, next - 1) - table.signs;
       const wide = Math.max(CELL_GAP[0], Math.min(CELL_GAP[1], spare));
       // Down to a hundredth, so the last cell still fits.
-      const to = { cells: next, gap: Math.floor(wide * 100) / 100 };
+      const to = {
+        cells: next,
+        gap: Math.floor(wide * 100) / 100,
+        letters: Math.floor(across * 100) / 100,
+      };
       setCells((was) =>
-        was.cells === to.cells && was.gap === to.gap ? was : to,
+        was.cells === to.cells &&
+        was.gap === to.gap &&
+        was.letters === to.letters
+          ? was
+          : to,
       );
     };
     measure();
@@ -88,7 +99,11 @@ export function useAlgCells(
     return () => seen.disconnect();
   }, [key]);
   return {
-    "--cells": cells,
-    "--cell": `${table.signs + gap}ch`,
-  } as CSSProperties & { "--cells": number };
+    style: {
+      "--cells": cells,
+      "--cell": `${table.signs + gap}ch`,
+    } as CSSProperties,
+    cells,
+    letters,
+  };
 }

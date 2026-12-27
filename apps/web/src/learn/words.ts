@@ -1,4 +1,5 @@
-import type { Know } from "./know";
+import type { SectionId } from "../trainers/practice-stack";
+import type { Know, Only, Trouble } from "./know";
 import type { IdeaId, Lesson, PartId } from "./parts";
 
 /** The letters of a move that turn something else than one side. */
@@ -20,10 +21,20 @@ export type Letter = (typeof LETTERS)[number];
 
 /** A set's name inside a sentence: words are written small, `PLL left hand` as it is. */
 const setInside = (name: string): string =>
-  name.replace(/^Parity\b/, "parity").replace(/^Second\b/, "the second");
+  name
+    .replace(/^Parity\b/, "parity")
+    .replace(/^Second\b/, "the second")
+    .replace(/^cross$/i, "the cross");
 
 const en = {
   title: "Practice",
+  section: {
+    learn: "Learn",
+    exercises: "Exercises",
+  } as Record<SectionId, string>,
+  /** The way to the sets beside the solve's own. */
+  moreSets: "More sets",
+  turning: "Turning",
   part: { cross: "Cross", f2l: "F2L", oll: "OLL", pll: "PLL" } as Record<
     PartId,
     string
@@ -40,7 +51,20 @@ const en = {
     new: "Learn only new ones",
     learning: "Practise what I am learning",
     known: "Practise what I know",
-  } as Record<Know, string>,
+    slow: "Practise the slow ones",
+    missed: "Practise the missed ones",
+  } as Record<Only, string>,
+  /** The cases that go slowly or wrong, where there are any (slow.ts). */
+  trouble: { slow: "Slow", missed: "Missed" } as Record<Trouble, string>,
+  /** What a slow one is slow against, and what its second figure is. */
+  against: "Against your own pace in this set",
+  missedOf: (missed: number, of: number) =>
+    `missed ${missed}\u00a0of\u00a0${of}`,
+  /** A slow case's own page: its time, what it is held against, and by how much. */
+  slowBy: (time: string, tries: number, pace: string, over: string) =>
+    `${time} over ${tries}\u00a0${tries === 1 ? "try" : "tries"}, at your pace ${pace}, +${over}`,
+  /** The end of a set of slow ones, as it is read aloud. */
+  timeWas: (before: string, now: string) => `was ${before}, now ${now}`,
   learn: {
     cross: "Learn the cross",
     f2l: "Learn F2L",
@@ -56,7 +80,6 @@ const en = {
   learnSet: (name: string) => `Learn ${setInside(name)}`,
   goOnSet: (name: string) => `Go on with ${setInside(name)}`,
   practiseSet: (name: string) => `Practise ${setInside(name)}`,
-  practise: (names: string) => `Practise ${names}`,
   tryIt: "Try it",
   again: "Again",
   skip: "Skip",
@@ -147,11 +170,11 @@ const en = {
   >,
   ideasTitle: "How a pair is made",
   lesson: {
-    put: "This corner and edge are together: a pair. Put it into the grey place at the front right. That place is called a slot.",
-    join: "Both are on top, but apart. Hide the corner, bring the edge over, and they join. Then put the pair in.",
-    out: "A corner or an edge can be stuck in the slot. Here it is the edge: take it out to the top, make the pair and put it in.",
-    oll: "The first two layers are solved. OLL makes the whole top one colour: the cross first, then the corners. To begin with, ten algorithms are enough.",
-    pll: "The top is one colour. PLL puts its pieces in their places: the corners first, then the edges. To begin with, six algorithms are enough.",
+    put: "This corner and edge are joined: they are a pair. Put it into its slot, the grey place at the front right.",
+    join: "The corner and the edge are on top, but apart. Hide the corner, bring the edge across, and they join. Then put the pair in.",
+    out: "The edge is stuck in the slot. Take it out to the top, join it to its corner and put the pair in.",
+    oll: "OLL makes the whole top one colour: first the cross, then the corners.",
+    pll: "The top is one colour, but its pieces are not in their places. PLL puts them there: first the corners, then the edges.",
   } as Record<Lesson, string>,
   crossTitle: "Steps",
   /** For a person who came with a cross: one press, and one to take it back. */
@@ -164,39 +187,39 @@ const en = {
       ? "Plan the whole cross, close your eyes and make it."
       : moves === 3
         ? `The cross: four ${colour} edges round the ${colour} centre. The other colour of each edge matches the centre beside it. Here it is three moves away.`
-        : `The cross is ${{ 4: "four", 5: "five", 6: "six" }[moves]} moves away. Here is one way to it.`,
+        : `The cross is ${{ 4: "four", 5: "five", 6: "six" }[moves]} moves away. Follow one way to it.`,
   first: { oll: "These ten first", pll: "These six first" },
+  /** Over them on the set's page, and why. */
+  startHere: {
+    oll: "Start here: ten algorithms are enough",
+    pll: "Start here: six algorithms are enough",
+  },
   firstOnly: { oll: "First ten", pll: "First six" },
-  faster: "Faster",
+  /** The way from a set's page to its drills, and the heading of theirs. */
+  drills: "Drills",
+  drillsOf: (name: string) => `${name} drills`,
   done: "Done",
   rested: "All of this went right three times today",
   find: "Find",
   findLabel: "Find a set, a case or an exercise",
   findIn: "PLL, Jb, OLL 27, time attack",
   nothing: "Nothing by that name",
-  recent: "Exercises",
   keysOpen: "Keys",
   allCases: "All cases",
   cases: "Cases",
   slot: "Slot",
   undo: "Undo",
-  markMany: "Mark many at once",
+  markMany: "Mark many",
   markWhich: "Which cases",
   markAs: "Mark them as",
   mark: (n: number) => `Mark ${n} cases`,
   marked: (n: number, know: string) => `${n} cases are now ${know}`,
   cancel: "Cancel",
-  also: "Every day",
-  weak: "Weak spots",
-  weakCases: "Weak cases",
   plan: "Plan for the day",
   keys: [
     ["1 2 3 4", "Cross, F2L, OLL, PLL"],
-    ["Q W E", "The three worst cases"],
-    ["Shift+KeyQ", "Practise the three worst cases"],
-    ["A S D F", "Your exercises"],
-    ["Z", "The set you are learning"],
-    ["Enter", "The filled button"],
+    ["Enter", "Go on"],
+    ["← →", "Previous or next section"],
     ["/", "Find a set or an exercise"],
     ["P", "Play the moves on the cube"],
     [", .", "One move back, one move on"],
@@ -208,7 +231,7 @@ const en = {
     ["N", "After a miss: skip the case"],
     ["Z", "Take the last answer back"],
     ["1 2 3", "On a case: New, Learning, Known"],
-    ["← →", "The case before, the next one"],
+    ["← →", "Previous or next case"],
     ["↑ ↓", "Another algorithm"],
     ["G", "On a part: mark many cases at once"],
     ["Esc", "Back"],
@@ -232,6 +255,12 @@ const inside = (name: string): string =>
 
 const ru: LearnWords = {
   title: "Тренировка",
+  section: {
+    learn: "Учить",
+    exercises: "Упражнения",
+  },
+  moreSets: "Другие наборы",
+  turning: "Повороты",
   part: { cross: "Крест", f2l: "F2L", oll: "OLL", pll: "PLL" },
   know: { new: "Не знаю", learning: "Учу", known: "Знаю" },
   knowCase: "Знаю ли я этот случай",
@@ -240,8 +269,16 @@ const ru: LearnWords = {
   only: {
     new: "Учить только новые",
     learning: "Повторить то, что учу",
-    known: "Повторить то, что знаю",
+    known: "Повторить знакомые",
+    slow: "Тренировать медленные",
+    missed: "Тренировать случаи с ошибками",
   },
+  trouble: { slow: "Медленные", missed: "С ошибками" },
+  against: "Медленнее вашего обычного темпа",
+  missedOf: (missed, of) => `ошибок ${missed}\u00a0из\u00a0${of}`,
+  slowBy: (time, tries, pace, over) =>
+    `${time} по ${tries}\u00a0${tries % 10 === 1 && tries % 100 !== 11 ? "попытке" : "попыткам"}, при вашем темпе ${pace}, +${over}`,
+  timeWas: (before, now) => `было ${before}, стало ${now}`,
   learn: {
     cross: "Учить крест",
     f2l: "Учить F2L",
@@ -257,7 +294,6 @@ const ru: LearnWords = {
   learnSet: (name) => `Учить ${inside(name)}`,
   goOnSet: (name) => `Продолжить ${inside(name)}`,
   practiseSet: (name) => `Тренировать ${inside(name)}`,
-  practise: (names) => `Тренировать ${inside(names)}`,
   tryIt: "Попробовать",
   again: "Ещё раз",
   skip: "Пропустить",
@@ -336,59 +372,53 @@ const ru: LearnWords = {
   ideas: { put: "Вставить", join: "Соединить", out: "Достать" },
   ideasTitle: "Как собрать пару",
   lesson: {
-    put: "Угол и ребро уже вместе: это пара. Вставьте её на серое место спереди справа. Это место называют слотом.",
-    join: "Оба наверху, но порознь. Спрячьте угол, подведите ребро, и они соединятся. Потом вставьте пару.",
-    out: "Угол или ребро бывает заперто в слоте. Здесь это ребро: достаньте его наверх, соберите пару и вставьте.",
-    oll: "Первые два слоя собраны. OLL делает весь верх одного цвета: сначала крест, потом углы. Для начала хватит десяти алгоритмов.",
-    pll: "Верх уже одного цвета. PLL ставит его детали на места: сначала углы, потом рёбра. Для начала хватит шести алгоритмов.",
+    put: "Угол и ребро соединены: это пара. Вставьте её в слот, серое место спереди справа.",
+    join: "Угол и ребро наверху, но порознь. Спрячьте угол, подведите к нему ребро, и они соединятся. Потом вставьте пару.",
+    out: "Ребро застряло в слоте. Достаньте его наверх, соедините с углом и вставьте пару.",
+    oll: "OLL делает весь верх одного цвета: сначала крест, потом углы.",
+    pll: "Верх одного цвета, но его детали не на местах. PLL ставит их на места: сначала углы, потом рёбра.",
   },
   crossTitle: "Шаги",
   crossMade: "Я уже собираю крест",
   crossKnown: "Крест теперь «Знаю»",
   step: (moves) =>
-    moves === null
-      ? "Закрыв глаза"
-      : moves > 4
-        ? `${moves} ходов`
-        : `${moves} хода`,
+    moves === null ? "Вслепую" : moves > 4 ? `${moves} ходов` : `${moves} хода`,
   stepSay: (moves, colour) =>
     moves === null
       ? "Продумайте весь крест, закройте глаза и соберите его."
       : moves === 3
         ? `Крест: четыре ${{ белый: "белых", жёлтый: "жёлтых", зелёный: "зелёных", синий: "синих", красный: "красных", оранжевый: "оранжевых" }[colour] ?? ""} ребра вокруг ${{ белый: "белого", жёлтый: "жёлтого", зелёный: "зелёного", синий: "синего", красный: "красного", оранжевый: "оранжевого" }[colour] ?? ""} центра. Второй цвет каждого ребра совпадает с центром сбоку. Здесь до креста три хода.`
-        : `До креста ${{ 4: "четыре хода", 5: "пять ходов", 6: "шесть ходов" }[moves]}. Вот один путь.`,
+        : `До креста ${{ 4: "четыре хода", 5: "пять ходов", 6: "шесть ходов" }[moves]}. Повторите один из путей.`,
   first: { oll: "Сначала эти десять", pll: "Сначала эти шесть" },
+  startHere: {
+    oll: "Начните отсюда: хватит десяти алгоритмов",
+    pll: "Начните отсюда: хватит шести алгоритмов",
+  },
   firstOnly: { oll: "Первые десять", pll: "Первые шесть" },
-  faster: "Быстрее",
+  drills: "Тренировки",
+  drillsOf: (name) => `Тренировки ${name}`,
   done: "Готово",
-  rested: "Сегодня всё это вышло по три раза",
+  rested: "Сегодня всё получилось по три раза",
   find: "Найти",
   findLabel: "Найти набор, случай или упражнение",
   findIn: "PLL, Jb, OLL 27, тайм-атака",
   nothing: "Ничего с таким названием",
-  recent: "Упражнения",
   keysOpen: "Клавиши",
   allCases: "Все случаи",
   cases: "Случаи",
   slot: "Слот",
   undo: "Отменить",
-  markMany: "Отметить сразу много",
+  markMany: "Отметить несколько",
   markWhich: "Какие случаи",
   markAs: "Отметить как",
   mark: (n) => `Отметить ${n} ${casesRu(n)}`,
   marked: (n, know) => `${n} ${casesRu(n)} теперь «${know}»`,
   cancel: "Отмена",
-  also: "На каждый день",
-  weak: "Слабые места",
-  weakCases: "Слабые случаи",
   plan: "План на день",
   keys: [
     ["1 2 3 4", "Крест, F2L, OLL, PLL"],
-    ["Q W E", "Три худших случая"],
-    ["Shift+KeyQ", "Тренировать три худших случая"],
-    ["A S D F", "Ваши упражнения"],
-    ["Z", "Набор, который учите"],
-    ["Enter", "Главная кнопка"],
+    ["Enter", "Продолжить"],
+    ["← →", "Предыдущий или следующий раздел"],
     ["/", "Найти набор или упражнение"],
     ["P", "Показать ходы на кубе"],
     [", .", "Ход назад, ход вперёд"],
@@ -400,9 +430,9 @@ const ru: LearnWords = {
     ["N", "После «не вышло»: пропустить случай"],
     ["Z", "Отменить последний ответ"],
     ["1 2 3", "В случае: не знаю, учу, знаю"],
-    ["← →", "Случай до этого, следующий"],
+    ["← →", "Предыдущий или следующий случай"],
     ["↑ ↓", "Другой алгоритм"],
-    ["G", "В разделе: отметить сразу много случаев"],
+    ["G", "В разделе: отметить сразу несколько случаев"],
     ["Esc", "Назад"],
   ],
 };

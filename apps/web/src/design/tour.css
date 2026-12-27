@@ -474,6 +474,16 @@
     animation-play-state: paused;
     animation-delay: -1.4s;
   }
+  /* Their own lengths: the page's rule (type.css) would cut them to 1 ms, and the moment
+     with them. */
+  [data-part="tour-picture"] * {
+    /* biome-ignore lint/complexity/noImportantStyles: it has to beat the reduced-motion rule in type.css */
+    animation-duration: 3.6s !important;
+  }
+  [data-part="tour-demo-hint"] {
+    /* biome-ignore lint/complexity/noImportantStyles: it has to beat the reduced-motion rule in type.css */
+    animation-duration: 2.8s !important;
+  }
   [data-part="tour-card"],
   [data-part="tour-demo-time"] {
     transition: none;

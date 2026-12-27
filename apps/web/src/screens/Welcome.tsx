@@ -39,7 +39,7 @@ export function Welcome({
     how[5],
     how[6],
     how[11],
-    ...words.gestures.algorithms.slice(0, 2).map(([gesture]) => gesture),
+    ...words.gestures.algorithms.slice(0, 1).map(([gesture]) => gesture),
   ];
   const name = words.gestures.welcome.words;
   return (
@@ -48,6 +48,7 @@ export function Welcome({
       data-part="welcome"
       data-no-timer
       open
+      aria-modal="true"
       aria-label={words.gestures.welcome.title}
       tabIndex={-1}
       onBlur={keepFocusInside}
@@ -70,8 +71,7 @@ export function Welcome({
       <ul>
         {/* Up on the time is a phone's alone (DESIGN.md section 18a). */}
         {MINIATURES.map((kind, i) =>
-          (kind === "up" && !phone) ||
-          ((kind === "weak" || kind === "case") && !practice) ? null : (
+          (kind === "up" && !phone) || (kind === "case" && !practice) ? null : (
             <li key={kind} data-mini={kind} style={{ "--i": i } as object}>
               <Glyph kind={kind} />
               <span aria-hidden="true">{name[i]}</span>
@@ -104,7 +104,6 @@ const MINIATURES = [
   "up",
   "scramble",
   "sessions",
-  "weak",
   "case",
 ] as const;
 type Kind = (typeof MINIATURES)[number];
@@ -152,18 +151,6 @@ function Glyph({ kind }: { kind: Kind }) {
             L2 D B′
           </text>
           <circle data-g="dot" data-row="old" cx="46" cy="40" r="4.5" />
-        </>
-      )}
-      {kind === "weak" && (
-        <>
-          <g transform="translate(16.4 14.4) scale(1.3)">
-            <path
-              data-g="line"
-              d="M5.25 7.25h2.5v9.5h-2.5zM16.25 7.25h2.5v9.5h-2.5zM7.75 12h8.5M3.25 10v4M20.75 10v4"
-            />
-          </g>
-          <circle data-g="ring" cx="32" cy="30" r="20" pathLength="1" />
-          <circle data-g="dot" cx="32" cy="30" r="4.5" />
         </>
       )}
       {kind === "case" && (

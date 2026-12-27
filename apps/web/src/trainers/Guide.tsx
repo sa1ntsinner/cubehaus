@@ -1,4 +1,3 @@
-import { twoSideTable } from "@cubehaus/algs/recognition";
 import {
   loadTrainerSet,
   pictureOf,
@@ -10,7 +9,9 @@ import { groupName } from "../catalogue";
 import { keysShown } from "../input/hardware-keys";
 import { CaseDiagram } from "../scramble/TrainingDiagrams";
 import { type Block, GUIDES, readFor } from "./guides";
-import { SideView } from "./SideView";
+import { PllLesson, PllLook } from "./PllLesson";
+import { isLook } from "./pll-lesson";
+import { lessonWords } from "./pll-lesson-words";
 import type { Language, TrainerId, TrainerWords } from "./words";
 
 /** Text with `moves` between backticks set as moves. */
@@ -34,19 +35,21 @@ const OLL_GROUPS = ["cross", "dot", "line", "L", "corners"] as const;
  */
 export function Guide({
   id,
+  part,
   language,
   holding,
   t,
 }: {
   id: TrainerId;
+  /** The screen of the guide's lesson, where the address names one. */
+  part: string | null;
   language: Language;
   holding: string;
   t: TrainerWords;
 }) {
   const guide = GUIDES[language][id];
-  const needs = guide.blocks.find(
-    (block): block is { table: "pll" | "oll" } => "table" in block,
-  )?.table;
+  const look = id === "pll" && isLook(part) ? part : null;
+  const needs = guide.blocks.find((block) => "table" in block)?.table;
   const [cases, setCases] = useState<readonly TrainerCaseData[] | null>(null);
   useEffect(() => {
     let stale = false;
@@ -66,7 +69,7 @@ export function Guide({
   const keys = keysShown();
   const say = (text: string) => rich(readFor(text, keys));
   const block = (each: Block, index: number) => {
-    if ("h" in each) return <h3 key={index}>{each.h}</h3>;
+    if ("h" in each) return <h2 key={index}>{each.h}</h2>;
     if ("p" in each) return <p key={index}>{say(each.p)}</p>;
     if ("steps" in each)
       return (
@@ -100,37 +103,14 @@ export function Guide({
           ))}
         </ul>
       );
+    if ("lesson" in each)
+      return <PllLesson key={index} language={language} faces={faces} />;
     if (!cases) return <div key={index} data-part="tr-table" />;
-    if (each.table === "pll")
-      return (
-        <div key={index} data-part="tr-table" data-table="pll">
-          {twoSideTable(cases).map((row) => (
-            <section key={row.family}>
-              <h4>{t.family[row.family]}</h4>
-              <p>
-                {t.cases(
-                  [...new Set(row.patterns.flatMap((p) => p.labels))].join(
-                    ", ",
-                  ),
-                )}
-              </p>
-              <ul>
-                {row.patterns.map((pattern) => (
-                  <li key={pattern.canon}>
-                    <SideView view={pattern.view} faces={faces} />
-                    <span>{pattern.labels.join(", ")}</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
-      );
     return (
       <div key={index} data-part="tr-table" data-table="oll">
         {OLL_GROUPS.map((group) => (
           <section key={group}>
-            <h4>{groupName("oll", group, language === "ru")}</h4>
+            <h3>{groupName("oll", group, language === "ru")}</h3>
             <ul>
               {cases
                 .filter((c) => c.group === group)
@@ -150,9 +130,27 @@ export function Guide({
       </div>
     );
   };
+  if (look)
+    return (
+      <article
+        key={look}
+        data-part="tr-guide"
+        data-guide={id}
+        data-look-at={look}
+      >
+        <h1>{lessonWords[language].name[look]}</h1>
+        <PllLook
+          key={look}
+          id={look}
+          language={language}
+          faces={faces}
+          colour={t.colour}
+        />
+      </article>
+    );
   return (
     <article data-part="tr-guide" data-guide={id}>
-      <h2>{guide.title}</h2>
+      <h1>{guide.title}</h1>
       {guide.blocks.map(block)}
     </article>
   );

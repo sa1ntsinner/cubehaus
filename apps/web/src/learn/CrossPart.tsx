@@ -3,12 +3,10 @@ import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import type { AppView } from "../app-state";
 import { nameHere } from "../navigation";
 import { Held } from "../screens/case-picture";
+import { TopRow } from "../screens/TopRow";
 import { WayBack } from "../screens/WayBack";
 import { textFor } from "../text";
-import { exercisesOf } from "../trainers/exercises";
-import { trainerWords } from "../trainers/words";
 import { saying } from "./cross-picture";
-import { Faster } from "./Faster";
 import { manyMarked, markMany } from "./keep";
 import type { Know, Said } from "./know";
 import { PartTools, usePartKeys } from "./PartTools";
@@ -82,24 +80,16 @@ export function CrossPart({
       >
         <div data-part="train-learn">
           <section data-part="train-cases">
-            <header data-part="part-head">
-              <div data-part="part-way">
+            <div data-part="part-head">
+              <TopRow data-part="part-way">
                 <WayBack data-action="train-close" />
                 <PartTools t={t} onKeys={keys.show} />
-              </div>
+              </TopRow>
               <div data-part="part-title">
                 <h1>{t.part.cross}</h1>
               </div>
-            </header>
+            </div>
             <StepTiles steps={knows} t={t} />
-            <section data-part="train-group" data-speed="">
-              <h2 data-part="train-group-name">{t.faster}</h2>
-              <Faster
-                of={exercisesOf("cross", trainerWords[language])
-                  // With the eyes closed it is a step, over these.
-                  .filter((each) => each.id !== "cross")}
-              />
-            </section>
             {(marked || seeing.some((know) => know !== "known")) && (
               <div data-part="wall-foot">
                 <div data-part="mark-many">
@@ -141,7 +131,7 @@ export function CrossPart({
                 data-action="part-go"
               >
                 {seeing.every((know) => know === "known")
-                  ? t.practise(t.part.cross.toLowerCase())
+                  ? t.practiseSet(t.part.cross.toLowerCase())
                   : seeing.every((know) => know === "new")
                     ? t.learn.cross
                     : t.goOn.cross}

@@ -171,8 +171,8 @@ function turnedOver(s: CubeState): Side[] | null {
  *
  * - `flip`, OLL parity: one edge pair shows a side colour on top, the other three the top
  *   colour. The corners say nothing (the usual algorithm, written in wide turns, moves and
- *   twists two of them, which the OLL after it sets right), so the picture draws the pair
- *   alone.
+ *   twists two of them, which the OLL after it sets right), so the picture draws the
+ *   edges alone.
  * - A PLL parity case: the top one colour, and the corners' and edge pairs' places an odd
  *   number of swaps apart, which no 3×3 can show.
  */
@@ -187,7 +187,9 @@ export function seenParity(s: CubeState): Seen | null {
     const cells = Array.from({ length: n * n + 4 * n }, (_, i) =>
       i < n * n ? "U" : "x",
     );
-    for (const at of TOP_PAIRS[side]) cells[at] = "x";
+    // The corners say nothing: the algorithm twists two of them.
+    for (const at of [...TOP_PAIRS[side], 0, n - 1, n * n - n, n * n - 1])
+      cells[at] = "x";
     const from = n * n + SIDES.indexOf(side) * n;
     cells[from + 1] = "U";
     cells[from + 2] = "U";

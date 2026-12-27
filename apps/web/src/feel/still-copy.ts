@@ -88,8 +88,11 @@ export interface Still {
   element: HTMLElement;
   room: HTMLElement;
   dim: HTMLElement;
-  /** Gives the copy its styles: said each time it has been put on the page. */
-  dress: () => void;
+  /**
+   * Gives the copy its styles: said each time it has been put on the page. Says whether it
+   * has them; a copy without them is not shown.
+   */
+  dress: () => boolean;
   /** What was scrolled inside the screen. */
   inner: [HTMLElement, number, number][];
   parts: number;
@@ -151,6 +154,8 @@ export function stillOf(screen: HTMLElement, doc: Document): Still | null {
   const dress = () => {
     shadow.adoptedStyleSheets = [];
     shadow.adoptedStyleSheets = sheets;
+    // Asked for, they are worked out here and now, not with a later frame.
+    return getComputedStyle(room).overflowY === "hidden";
   };
   return { element, room, dim, dress, inner, parts: live.length };
 }

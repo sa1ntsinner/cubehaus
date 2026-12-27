@@ -35,7 +35,9 @@ export function installFeel(doc: Document): void {
   doc.addEventListener(
     "keydown",
     (event) => {
-      if (!isTyping(event.target)) delete root.dataset.input;
+      // Tab leaves the field it is pressed in: what it goes to shows its ring.
+      if (event.key === "Tab" || !isTyping(event.target))
+        delete root.dataset.input;
     },
     { capture: true, passive: true },
   );

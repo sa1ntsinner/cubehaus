@@ -188,6 +188,7 @@ export function Training({
         onClose();
       }}
       open
+      aria-modal="true"
       aria-label={t.title}
       onBlur={keepFocusInside}
       onKeyDown={(event) => {

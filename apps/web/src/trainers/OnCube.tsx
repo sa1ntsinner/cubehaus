@@ -39,6 +39,7 @@ import { choicesFor, practiceSet } from "./algorithms";
 import { CasePicker, groupsOf, readPick, writePick } from "./CasePicker";
 import { exerciseCase, exerciseChoice } from "./exercise";
 import { groupAngles } from "./look-memory";
+import { Preparing } from "./Preparing";
 import { LearnedGroupMenu, usePllGroup } from "./pll-groups";
 import { SetupRow } from "./Setup";
 import type { App } from "./shared";
@@ -98,9 +99,9 @@ export function OnCube({
 }) {
   const store = app.trainer();
   const stored = app.storedSettings();
-  // Only while there is no store: it can be here a moment before the view says the database
-  // is open, and what was read from it must not go and come back.
-  const opening = !store && view.dbState === null;
+  // Until the view says so, though the store can be here a moment before: how fast the
+  // person solves is read through the view, and is asked once.
+  const opening = view.dbState === null;
   const ru = view.settings.language === "ru";
   const [cases, setCases] = useState<{
     set: TrainSet;
@@ -264,9 +265,7 @@ export function OnCube({
   if (!list || !state || (byView && choice === null))
     return (
       <section data-part="tr-task" data-trainer="cube" data-phase="loading">
-        <p data-part="tr-note" role="status">
-          {words.train.preparing}
-        </p>
+        <Preparing>{words.train.preparing}</Preparing>
       </section>
     );
   const pinned = unpin ? null : exerciseCase(set, list);
@@ -300,6 +299,7 @@ export function OnCube({
         rows={state.rows}
         attempts={state.attempts}
         hold={holdWords(holding, learnWords[ru ? "ru" : "en"])}
+        heldAs={holding}
         learns={state.learns}
         words={words}
         ru={ru}

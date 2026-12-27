@@ -45,7 +45,7 @@
 [data-part="own-time-note"] {
   min-height: 1.4em;
   margin: 0;
-  font: 400 14px / 1.4 var(--font-ui);
+  font: 400 calc(14px * var(--ts, 1)) / 1.4 var(--font-ui);
   color: var(--error);
   text-align: center;
   text-wrap: balance;
@@ -70,7 +70,7 @@
 /* The puzzle, a choice where a solve's facts stand. */
 [data-part="own-puzzle"] {
   margin: 0;
-  font: 400 14px / 1.4 var(--font-mono);
+  font: 400 calc(14px * var(--ts, 1)) / 1.4 var(--font-mono);
   color: var(--dim);
 }
 

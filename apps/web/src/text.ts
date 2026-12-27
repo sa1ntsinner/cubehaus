@@ -428,7 +428,7 @@ const en = {
     widgetRemove: "Remove from widget",
     // The drill's foot: which cases, and the panel of what is set once.
     pool: "Cases",
-    drawn: "Which",
+    drawn: "Practise",
     start: "Start",
     stop: "Stop",
     recognised: "Recognised",
@@ -514,7 +514,7 @@ const en = {
     algorithm: "Algorithm",
     setup: "Setup",
     defaultAlg: "Default",
-    preparing: "// preparing a scramble",
+    preparing: "Preparing a scramble…",
     noScramble: "Could not make a scramble. Try again",
     recognition: "recognition",
     median: "median",
@@ -523,10 +523,10 @@ const en = {
     usual: "median",
     next: "Next",
     missed: "Missed",
-    repeatSlow: "Repeat slow",
-    repeating: (n: number) => `${n} slow ${n === 1 ? "one" : "ones"} to go`,
+    repeatSlow: "Repeat",
+    repeating: (n: number) => `${n} to go`,
     // A quiet choice at the drill's foot: the first press marks the case recognised.
-    holdKey: "Hold Space, release to start",
+    holdKey: "Hold Space, let go to start",
     holdTouch: "Hold, then lift to start",
     firstScramble: "Scramble a solved cube, then solve the case it comes to",
     splitHint: {
@@ -983,7 +983,6 @@ const en = {
         "Comment",
         "Scramble",
         "Sessions",
-        "Weak cases",
         "Another case",
       ] as readonly string[],
     },
@@ -1044,16 +1043,7 @@ const en = {
       session: "Session title",
       algorithms: "Practice",
     },
-    /** The hold on the timer's Practice, with a mouse. */
-    practiceClick: [
-      "The three worst cases",
-      "Right-click Practice on the timer",
-    ] as readonly [string, string],
     algorithms: [
-      [
-        "Hold the Practice picture under the timer",
-        "Your three worst cases, or the next step",
-      ],
       ["Swipe an open case ← →", "The next case or the one before"],
       ["From a scramble: swipe ← after a case", "Next case"],
       ["From a scramble: swipe → after a case", "Missed"],
@@ -1879,7 +1869,7 @@ const ru: Text = {
     widgetShow: "Показывать в виджете",
     widgetRemove: "Убрать из виджета",
     pool: "Случаи",
-    drawn: "Какие",
+    drawn: "Что тренировать",
     start: "Старт",
     stop: "Стоп",
     recognised: "Случай узнан",
@@ -1949,20 +1939,18 @@ const ru: Text = {
     algorithm: "Алгоритм",
     setup: "Сетап",
     defaultAlg: "Обычный",
-    preparing: "// готовлю скрамбл",
+    preparing: "Готовим скрамбл…",
     noScramble: "Не удалось сделать скрамбл. Ещё раз",
     recognition: "узнавание",
     median: "медиана",
     usual: "медиана",
     next: "Дальше",
     missed: "Не вышло",
-    repeatSlow: "Повторить медленные",
-    repeating: (n: number) =>
-      `ещё ${n} ${plural(n, "медленный", "медленных", "медленных")}`,
+    repeatSlow: "Повторить",
+    repeating: (n: number) => `ещё ${n}`,
     holdKey: "Зажмите пробел и отпустите",
     holdTouch: "Зажмите экран и отпустите",
-    firstScramble:
-      "Перемешайте собранный куб и соберите случай, который выйдет",
+    firstScramble: "Сделайте скрамбл на собранном кубе и соберите случай",
     splitHint: {
       pictureKey: "Пробел, когда узнали случай, ещё раз — стоп",
       pictureTouch: "Коснитесь, когда узнали случай, ещё раз — стоп",
@@ -1977,7 +1965,7 @@ const ru: Text = {
       ["ArrowLeft", "Предыдущий скрамбл"],
       ["ArrowRight", "Следующий скрамбл"],
       ["KeyM", "Ошибка"],
-      ["KeyS", "Повторить медленные"],
+      ["KeyS", "Повторить эти случаи"],
       ["KeyR", "Результаты"],
       ["Escape", "Назад"],
       ["Shift+Slash", "Клавиши"],
@@ -2391,7 +2379,6 @@ const ru: Text = {
         "Комментарий",
         "Скрамбл",
         "Сессии",
-        "Слабые случаи",
         "Другой случай",
       ],
     },
@@ -2446,12 +2433,7 @@ const ru: Text = {
       session: "Название сессии",
       algorithms: "Тренировка",
     },
-    practiceClick: ["Три худших случая", "Правый щелчок по значку тренировки"],
     algorithms: [
-      [
-        "Зажмите значок тренировки под таймером",
-        "Три худших случая или следующий шаг",
-      ],
       ["Смахните открытый случай ← →", "Следующий случай или предыдущий"],
       ["В режиме «Скрамбл»: смахните ← после случая", "Следующий случай"],
       ["В режиме «Скрамбл»: смахните → после случая", "Не вышло"],
@@ -2838,7 +2820,6 @@ export function gestureMarks(phone: boolean, algorithms = false) {
   return algorithms
     ? [
         ...timer,
-        { kind: "hold", on: "algorithms" } as const,
         { kind: "sideways", on: "algorithms" } as const,
         { kind: "left", on: "algorithms" } as const,
         { kind: "right", on: "algorithms" } as const,

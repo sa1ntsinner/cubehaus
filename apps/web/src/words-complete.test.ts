@@ -108,13 +108,19 @@ describe("one name for one thing", () => {
     .concat(ACTIONS.flatMap(({ title }) => [title.en, title.ru]))
     .concat(screenLines());
 
+  test("another go is Try again", () => {
+    // The drill's offer of cases to repeat is no second try.
+    expect(said.filter((line) => /\bRetry\b|: Повторить$/.test(line))).toEqual([
+      "text: Повторить",
+    ]);
+  });
+
   test.each([
     ["the X-cross has a capital letter", /(?<![\p{L}\d])x-(cross|кросс)/u],
     [
       "a mistake is a mistake in the solve window, the keys and Undo",
       /\bMark: |\bNo mark\b|\bChange mark\b|Отметка: |Без отметки|Смена отметки/,
     ],
-    ["another go is Try again", /\bRetry\b|: Повторить$/],
     ["a day's plan has goals in English", /\bNo tasks\b|\bno tasks\b/],
     ["the cube is куб", /с кубиком|ход кубика|собирает кубик/],
     ["a way to practise goes by its own name", /Solve: swipe|Сборка: смахните/],
@@ -126,9 +132,8 @@ describe("one name for one thing", () => {
       "the X-cross is not also the extended cross",
       /extended cross|расширенный крест/,
     ],
-    // Вслепую is the blindfolded event's word, not the cross's (e2e/learn-walk.spec.ts).
     ["PLL is predicted, not guessed", /Угадать PLL/i],
-    ["a cross is made with the eyes closed", /Крест вслепую/i],
+    ["a cross without looking is Крест вслепую", /закрыв глаза/i],
     ["people in a room are участники", /[Ии]грок/],
     ["a round is closed, as the message says", /Завершить раунд/],
     ["a solve off its scramble is said plainly", /Вне скрамбла/],

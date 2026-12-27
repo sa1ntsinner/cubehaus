@@ -440,7 +440,7 @@ test("the 4×4 and the 5×5: parity, last two centres and last two edges, drawn 
   await expect(part(page, "train-label")).toHaveText("OLL");
 });
 
-test("Everything: every set a picture, found by a few letters and walked with the arrows", async ({
+test("Find: a set found by a few letters and walked to with the arrows", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -448,9 +448,8 @@ test("Everything: every set a picture, found by a few letters and walked with th
   const list = part(page, "everything-list");
   const field = part(page, "everything-field");
   await expect(field).toBeFocused();
-  // PLL, OLL and F2L stand among the parts of the solve; every other set is a picture.
-  const pictured = list.locator('a[href^="#/train/"]:has(svg)');
-  expect(await pictured.count()).toBeGreaterThanOrEqual(20);
+  // It only looks for what is asked.
+  await expect(list.locator("a")).toHaveCount(0);
   await page.keyboard.type("4x4 l2e");
   await expect(list.getByRole("link")).toHaveCount(1);
   await page.keyboard.press("Enter");
@@ -466,18 +465,21 @@ test("Everything: every set a picture, found by a few letters and walked with th
   await expect(page.getByText("Nothing by that name")).toBeVisible();
 });
 
-test("Everything from a 2×2 session has the 2×2's sets first", async ({
+test("The learning section in a 2×2 session has the 2×2's sets first", async ({
   page,
 }) => {
   await page.goto("/");
-  const first = part(page, "everything-list").locator("[data-section]").first();
-  await page.goto("/#/trainers/all");
-  await expect(first).toHaveAttribute("data-section", "cross");
+  const first = part(page, "learning").locator("> *").first();
+  await page.goto("/#/trainers/learn");
+  await expect(first).toHaveAttribute("data-part", "solve-parts");
   await page.goto("/#/");
   await createSession(page, "Two", "222");
   await action(page, "trainers").click();
-  await action(page, "practice-find").click();
   await expect(first).toHaveAttribute("data-section", "222");
+  await action(page, "practice-sets").click();
+  await expect(
+    part(page, "practice-puzzles").locator("[data-section]").first(),
+  ).toHaveAttribute("data-section", "222");
 });
 
 test("last slot: two inserts, each learnt and drilled", async ({ page }) => {

@@ -351,9 +351,9 @@ export function SessionGrid({
   const noticeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const dialog = useRef<HTMLDialogElement>(null);
   const grid = useRef<HTMLUListElement>(null);
-  // Whether the New session tile is out of view (many sessions): a phone then offers its
-  // + in the foot beside the way back, so a new session is never a long scroll away.
+  // A shortcut on a phone while the New session card is out of sight.
   const [addAway, setAddAway] = useState(false);
+  const folderScroll = useRef(0);
   const ghost = useRef<HTMLDivElement>(null);
   const trashTarget = useRef<HTMLParagraphElement>(null);
   const queryInput = useRef<HTMLInputElement>(null);
@@ -675,6 +675,74 @@ export function SessionGrid({
     observer.observe(list);
     return () => observer.disconnect();
   }, []);
+  // Keep the pressed card in place when closing would clamp the scroll.
+  // Give the space back once the closed grid can hold the scroll on its own.
+  useLayoutEffect(() => {
+    const sheet = dialog.current;
+    const foot = sheet?.querySelector<HTMLElement>(
+      '[data-part="switch-places"]',
+    );
+    if (!phone || !sheet || !foot) return;
+    const scroll = folderScroll.current;
+    folderScroll.current = 0;
+    if (!scroll) return;
+    const end = sheet.scrollHeight - sheet.clientHeight;
+    if (inside.length || scroll <= end) {
+      sheet.scrollTop = scroll;
+      return;
+    }
+    const margin = Number.parseFloat(getComputedStyle(foot).marginBottom);
+    foot.style.marginBottom = `${margin + scroll - end}px`;
+    sheet.scrollTop = scroll;
+    const clear = () => {
+      sheet.removeEventListener("scroll", release);
+      foot.style.removeProperty("margin-bottom");
+    };
+    const release = () => {
+      if (sheet.scrollTop <= end) clear();
+    };
+    sheet.addEventListener("scroll", release);
+    return clear;
+  }, [phone, inside]);
+  // Leave the start of the following row in view. Measure in layout coordinates:
+  // the sheet can still be rising and the following cards gliding into place.
+  useLayoutEffect(() => {
+    const sheet = dialog.current;
+    const list = grid.current;
+    const tiles = list?.querySelector<HTMLElement>(
+      '[data-part="switch-band-tiles"]',
+    );
+    const next = tiles?.parentElement?.nextElementSibling;
+    if (!phone || !sheet || !list || !tiles || !(next instanceof HTMLElement))
+      return;
+    const fit = () => {
+      const rows = Math.ceil(inside.length / columns);
+      const gap = Number.parseFloat(getComputedStyle(tiles).rowGap);
+      const foot = Number.parseFloat(getComputedStyle(sheet).paddingBottom);
+      // Keep at least a menu target visible, and a glimpse above the safe area.
+      const edge = sheet.clientHeight - Math.max(48, foot + 16);
+      const room = tiles.offsetHeight + edge - list.offsetTop - next.offsetTop;
+      const shortcut = tiles.querySelector<HTMLElement>(
+        '[data-part="switch-add"]',
+      );
+      const extra =
+        addAway && shortcut && inside.length % columns === 0
+          ? shortcut.offsetHeight + gap
+          : 0;
+      const height = Math.floor((room - extra + gap) / rows - gap);
+      tiles.style.setProperty("--folder-row", `${Math.max(52, height)}px`);
+      if (height < 112) tiles.dataset.fit = height < 76 ? "inline" : "stack";
+      else delete tiles.dataset.fit;
+      // Base the shortcut on the resting layout. Taking a row away mid-scroll
+      // would move every card below it, especially in folders with a full last row.
+      const add = list.querySelector<HTMLElement>('li[data-tile="add"]');
+      setAddAway(!!add && list.offsetTop + add.offsetTop >= sheet.clientHeight);
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(sheet);
+    return () => observer.disconnect();
+  }, [phone, columns, inside, addAway]);
   const renamingKey = renaming ? `${renaming.kind}:${renaming.id}` : null;
   useLayoutEffect(() => {
     if (renamingKey !== null) renameInput.current?.focus();
@@ -708,6 +776,7 @@ export function SessionGrid({
   const showFind = place === "list" && (finding || query !== "");
   useEffect(() => {
     const sheet = dialog.current;
+    if (phone && inside.length) return;
     const add = grid.current?.querySelector('li[data-tile="add"]');
     if (!sheet || !add || typeof IntersectionObserver === "undefined") {
       setAddAway(false);
@@ -931,10 +1000,13 @@ export function SessionGrid({
     )) {
       const parent = li.offsetParent;
       if (!(parent instanceof HTMLElement)) continue;
-      const box = parent.getBoundingClientRect();
+      const box = parent === sheet ? frame : parent.getBoundingClientRect();
+      // The footer is offset from the sheet itself. Unlike the grid, the
+      // sheet's bounding box does not move when its content scrolls.
+      const parentTop = box.top - (parent === sheet ? scroll : 0);
       const at = {
         x: box.left - frame.left + li.offsetLeft,
-        y: box.top - frame.top + li.offsetTop + scroll,
+        y: parentTop - frame.top + li.offsetTop + scroll,
       };
       const key = li.dataset.key ?? "places";
       next.set(key, at);
@@ -959,7 +1031,7 @@ export function SessionGrid({
         ? { x: 0, y: 0 }
         : {
             x: seen.left - box.left - li.offsetLeft,
-            y: seen.top - box.top - li.offsetTop,
+            y: seen.top - parentTop - li.offsetTop,
           };
       const dx = before.x + drift.x - at.x;
       const dy = before.y + drift.y - at.y;
@@ -1221,6 +1293,15 @@ export function SessionGrid({
     }
     switch (tile.kind) {
       case "folder":
+        // Keep the free space above a short grid when it grows, and vice versa.
+        if (phone && grid.current) {
+          folderScroll.current = dialog.current?.scrollTop ?? 0;
+          if (folderOpen === tile.id) setAddAway(false);
+          grid.current.style.setProperty(
+            "--folder-start",
+            getComputedStyle(grid.current).marginTop,
+          );
+        }
         setOpenFolder((now) => (now === tile.id ? null : tile.id));
         select(tile.key, false);
         return;
@@ -2323,7 +2404,12 @@ export function SessionGrid({
                 );
               }}
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <svg
+                width="24"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                focusable="false"
+              >
                 <circle cx="6" cy="12" r="1.6" />
                 <circle cx="12" cy="12" r="1.6" />
                 <circle cx="18" cy="12" r="1.6" />
@@ -2360,6 +2446,18 @@ export function SessionGrid({
             ? t.mergeQuery(merging.names)
             : null;
 
+  const shortcut = addAway && place === "list" && !showFind && (
+    <button
+      type="button"
+      data-action="switch-new-foot"
+      data-look="icon"
+      aria-label={t.newSession}
+      aria-haspopup="dialog"
+      onClick={() => goTo("new")}
+    >
+      <span aria-hidden="true">+</span>
+    </button>
+  );
   return (
     <dialog
       ref={dialog}
@@ -2428,7 +2526,12 @@ export function SessionGrid({
           title={words.backToTimer}
           onClick={() => onClose()}
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <svg
+            width="24"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            focusable="false"
+          >
             <path d="M7 7l10 10M17 7L7 17" />
           </svg>
         </button>
@@ -2443,18 +2546,7 @@ export function SessionGrid({
           {heading !== null ? words.sessions : words.backToTimer}
         </Back>
       )}
-      {addAway && place === "list" && !showFind && (
-        <button
-          type="button"
-          data-action="switch-new-foot"
-          data-look="icon"
-          aria-label={t.newSession}
-          aria-haspopup="dialog"
-          onClick={() => goTo("new")}
-        >
-          <span aria-hidden="true">+</span>
-        </button>
-      )}
+      {!inside.length && shortcut}
       {heading !== null ? (
         <p data-part="switch-find">
           {/* In the popover the corner's plate closes it: the way back to the sessions
@@ -2549,7 +2641,12 @@ export function SessionGrid({
                   {openName}
                 </button>
               )}
-              <ul data-part="switch-band-tiles">{inside.map(renderTile)}</ul>
+              <ul data-part="switch-band-tiles">
+                {inside.map(renderTile)}
+                {phone && shortcut && (
+                  <li data-part="switch-add">{shortcut}</li>
+                )}
+              </ul>
             </li>,
           ];
         })}

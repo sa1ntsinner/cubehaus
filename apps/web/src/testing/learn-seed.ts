@@ -11,6 +11,11 @@ import { CROSS_SET, CROSS_STEPS, frontRight } from "../learn/parts";
  * `learn-pairs`: the cross is made, no pair yet. `learn-ten`: a tenth day, two of F2L's
  * ideas and some of its cases, the first of OLL. `learn-fast`: a fast solver's years, all
  * of it as an older build stored it: ticks, chosen algorithms, one of his own, results, nothing else.
+ * `learn-swift`: the same fast solver, who has tried nothing here yet.
+ * `learn-missed`: the same as `learn-fast`, and the T and F perms went wrong four times
+ * of twelve. `learn-once`: six cases of OLL tried once each, one of them wrong.
+ * `learn-slow-1` to `learn-slow-6`: the same as `learn-fast` with so many slow PLLs, no two
+ * by the same time; with `-long` after it they take more than ten seconds.
  * `learn-known`: every part told to be known, and nothing tried yet.
  */
 export async function seedLearn(
@@ -74,7 +79,24 @@ export async function seedLearn(
     await store.settings.setAll(words);
     return;
   }
-  if (state !== "learn-fast") {
+  if (state === "learn-once") {
+    for (const [i, c] of (await loadTrainerSet("oll")).slice(0, 6).entries())
+      await add(
+        tried(
+          "oll",
+          c.id,
+          2400 + i * 900,
+          i === 5,
+          now - DAY / 24 + i * 60_000,
+        ),
+      );
+    return;
+  }
+  const slowOnes = /^learn-slow-([1-6])(-long)?$/.exec(state);
+  if (
+    !slowOnes &&
+    !["learn-fast", "learn-swift", "learn-missed"].includes(state)
+  ) {
     for (const step of CROSS_STEPS.slice(0, 4))
       for (let i = 0; i < 3; i++)
         await add(
@@ -112,6 +134,7 @@ export async function seedLearn(
       importHash: `learn-solve-${i}`,
     })),
   );
+  if (state === "learn-swift") return;
   const cases = async (set: "pll" | "oll" | "coll") => loadTrainerSet(set);
   const whole = async (
     set: "pll" | "oll",
@@ -120,23 +143,38 @@ export async function seedLearn(
   ) => {
     const all = await cases(set);
     for (const [i, c] of all.entries())
-      for (let turn = 0; turn < 8; turn++)
+      for (let turn = 0; turn < 12; turn++)
         await add(
           tried(
             set,
             c.id,
             msOf(c, i) + ((turn * 37) % 5) * 22,
             missedOf(c, turn),
-            now - (9 - turn) * DAY + i * 45_000,
+            now - (13 - turn) * DAY + i * 45_000,
           ),
         );
     return all;
   };
-  const slow: Record<string, number> = { Y: 2410, Aa: 2060, Jb: 1890 };
+  const slow: Record<string, number> = slowOnes
+    ? Object.fromEntries(
+        Object.entries({
+          Y: 2410,
+          Aa: 2060,
+          Jb: 1890,
+          V: 2750,
+          Na: 3180,
+          E: 2230,
+        })
+          .slice(0, Number(slowOnes[1]))
+          .map(([name, ms]) => [name, slowOnes[2] ? ms * 3 + 6000 : ms]),
+      )
+    : { Y: 2410, Aa: 2060, Jb: 1890 };
   const pll = await whole(
     "pll",
     (c, i) => slow[c.label] ?? 980 + ((i * 53) % 7) * 60,
-    (c, turn) => c.label === "Y" && turn === 5,
+    (c, turn) =>
+      (c.label === "Y" && turn === 5) ||
+      (state === "learn-missed" && /^[TF]$/.test(c.label) && turn % 3 === 1),
   );
   await whole(
     "oll",

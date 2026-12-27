@@ -1,4 +1,5 @@
 import { type CubeState, cubeState } from "@cubehaus/cube";
+import { Astray } from "../input/cube-path";
 
 /** Where a cube stands on its scramble: the move it is at, and the turn that leads back. */
 export type Guide = {
@@ -8,14 +9,6 @@ export type Guide = {
   undo?: string;
 };
 
-const OPPOSITE: Record<string, string> = {
-  U: "D",
-  D: "U",
-  R: "L",
-  L: "R",
-  F: "B",
-  B: "F",
-};
 const words = (moves: string) => moves.split(/\s+/).filter(Boolean);
 /** A turn as quarter turns of its own direction: `R2'` is `R'` twice. */
 const quarters = (move: string) => {
@@ -23,32 +16,6 @@ const quarters = (move: string) => {
   return move.includes("2") ? [one, one] : [one];
 };
 const keyOf = (state: CubeState) => Object.values(state).flat().join("");
-
-/** Turns since the cube was last on the scramble, less those taken back. */
-class Astray {
-  private kept: { face: string; n: number }[] = [];
-
-  add(quarter: string) {
-    const face = quarter[0] ?? "";
-    const n = quarter.endsWith("'") ? 3 : 1;
-    // Turns of opposite faces change places freely: R L R' is L.
-    let i = this.kept.length - 1;
-    if (this.kept[i]?.face === OPPOSITE[face]) i -= 1;
-    const same = this.kept[i];
-    if (same?.face !== face) {
-      this.kept.push({ face, n });
-      return;
-    }
-    same.n = (same.n + n) % 4;
-    if (same.n === 0) this.kept.splice(i, 1);
-  }
-
-  /** The turn that takes the last one back. */
-  undo() {
-    const last = this.kept.at(-1);
-    return last && `${last.face}${["", "'", "2", ""][last.n]}`;
-  }
-}
 
 /**
  * Follows a scramble turn by turn. `read` takes the turns made since the cube was last

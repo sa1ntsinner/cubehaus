@@ -25,7 +25,7 @@ dialog[data-part="f2l-cases"] {
 [data-part="f2l-cases-group"] {
   margin: var(--s6) 0 var(--s2);
   font-weight: 500;
-  font-size: 15px;
+  font-size: calc(15px * var(--ts, 1));
   line-height: 1.3;
   color: var(--dim);
 }
@@ -71,7 +71,7 @@ dialog[data-part="f2l-cases"] {
 }
 [data-action="f2l-case"] > span {
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: calc(13px * var(--ts, 1));
   white-space: nowrap;
   color: var(--dim);
   font-variant-numeric: tabular-nums;

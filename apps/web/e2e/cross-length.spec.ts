@@ -4,7 +4,7 @@ import { choose, enableAlgorithms, letGo } from "./helpers";
 
 // Cross (DESIGN.md section 14c): after an attempt the person may give the length of their
 // own cross, as a count (digits, or the stepper on a phone) or as the moves themselves,
-// checked on the cube model. The figures say how often it was within the shortest + 1.
+// checked on the cube model. The figures say how much longer than the shortest it was.
 const test = base.extend({
   page: async ({ page }, use) => {
     await enableAlgorithms(page);
@@ -103,10 +103,8 @@ test.describe("on a desktop", () => {
     await seedHistory(page);
     await openCross(page);
     const progress = part(page, "tr-progress");
-    // The week from the seeded rows: 8 over 7, 9 over 6, 5 over 5, 10 over 7 (the
-    // ten-day-old one and the two without a length left out): 2 of 4 within +1, +1.75.
-    await expect(progress).toContainText("7 days: 50% within +1 · +1.8 moves");
-    await expect(progress).not.toContainText("This sitting");
+    // What was done on other days is not said between two crosses.
+    await expect(progress).not.toContainText("over the shortest");
 
     await letGo(page);
     await toAnswer(page);
@@ -125,11 +123,19 @@ test.describe("on a desktop", () => {
     await expect(part(page, "tr-verdict")).toContainText(
       /^Solved\. Plan\s.*\ss, cross\s.*\ss, 8 moves\.$/,
     );
-    // The level is 7: one over the shortest.
+    // One length says nothing yet; five do. The level is 7: one over the shortest.
+    await expect(progress).not.toContainText("over the shortest");
+    for (let n = 2; n <= 5; n++) {
+      await page.keyboard.press("Space");
+      await expect(section(page)).toHaveAttribute("data-phase", "ready");
+      await toAnswer(page);
+      await page.keyboard.press("8");
+      await page.keyboard.press("y");
+      await expect(section(page)).toHaveAttribute("data-phase", "revealed");
+    }
     await expect(progress).toContainText(
-      "This sitting: 100% within +1 · +1.0 moves",
+      "On average 1.0 moves over the shortest",
     );
-    await expect(progress).toContainText("7 days: 60% within +1 · +1.6 moves");
 
     // The next one, said without a length: the figures stay as they were.
     await page.keyboard.press("Space");
@@ -140,7 +146,7 @@ test.describe("on a desktop", () => {
       /^Not solved\. Plan\s.*\ss, cross\s.*\ss\.$/,
     );
     await expect(progress).toContainText(
-      "This sitting: 100% within +1 · +1.0 moves",
+      "On average 1.0 moves over the shortest",
     );
   });
 
@@ -160,20 +166,12 @@ test.describe("on a desktop", () => {
     await expect(action(page, "tr-length")).toBeVisible();
     await page.keyboard.press("8");
     await expect(part(page, "tr-verdict")).toContainText("8 moves.");
-    await expect(progress).toContainText(
-      "This sitting: 100% within +1 · +1.0 moves",
-    );
+    await expect(progress).toHaveAttribute("data-tries", "1");
     // Changed: the same attempt, not a second one.
     await page.waitForTimeout(1600);
     await page.keyboard.press("9");
     await expect(part(page, "tr-verdict")).toContainText("9 moves.");
-    await expect(progress).toContainText(
-      "This sitting: 0% within +1 · +2.0 moves",
-    );
-    // Kept: opened again, the week counts the one attempt with its new length.
-    await page.reload();
-    await openCross(page);
-    await expect(progress).toContainText("7 days: 0% within +1 · +2.0 moves");
+    await expect(progress).toHaveAttribute("data-tries", "1");
   });
 
   test("a timer connected to the app times the cross: its release starts the cross, its stop ends it", async ({
@@ -268,7 +266,9 @@ test.describe("on a desktop", () => {
     await expect(part(page, "tr-verdict")).toHaveText(
       /^Solved\. Plan\s.*\ss, cross\s.*\ss\.$/,
     );
-    await expect(part(page, "tr-progress")).not.toContainText("within +1");
+    await expect(part(page, "tr-progress")).not.toContainText(
+      "over the shortest",
+    );
   });
 });
 
@@ -308,7 +308,7 @@ test.describe("on a phone", () => {
       await expect(section(page)).toHaveAttribute("data-phase", phase);
     }
     const stepper = action(page, "tr-length");
-    await expect(stepper.locator("output")).toHaveText("Moves");
+    await expect(stepper.locator("output")).toHaveText("Your moves");
     // From nothing, a step starts at the level's shortest (7), then goes on.
     await press(page, stepper.locator('[data-step="up"]'));
     await press(page, stepper.locator('[data-step="up"]'));

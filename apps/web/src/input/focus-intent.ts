@@ -27,6 +27,9 @@ const OVER = 'dialog, [data-part="screen-layer"]';
 // delayed focus() as keyboard navigation even after a tap on the close button.
 let pointerLast = false;
 
+/** The person's last press was a key's, not a finger's or a mouse's. */
+export const byKeyboard = () => !pointerLast;
+
 export function focusControl(control: HTMLElement) {
   // A native dialog may have already restored focus. Calling focus() again
   // cannot change :focus-visible in that case. Mark only this hand-back.
@@ -36,7 +39,12 @@ export function focusControl(control: HTMLElement) {
     control.removeAttribute("data-pointer-return");
 }
 
-const stray = new WeakSet<Element>();
+const stray = new WeakMap<Element, "escape" | "other">();
+
+/** In a round, Enter may act on the control Escape just gave the focus back to. */
+export const returnedByEscape = (target: Element) =>
+  stray.get(target) === "escape";
+
 let walkedAt = Number.NEGATIVE_INFINITY;
 let pressed: { at: number; target: Element } | null = null;
 let handedAt = Number.NEGATIVE_INFINITY;
@@ -48,8 +56,10 @@ export function installFocusIntent(doc: Document): () => void {
     if (event.target instanceof Element)
       event.target.removeAttribute("data-pointer-return");
   };
+  let escaping = false;
   const key = (event: KeyboardEvent) => {
     if (!["Shift", "Control", "Alt", "Meta"].includes(event.key)) {
+      escaping = event.key === "Escape";
       pointerLast = false;
       clearReturn(event);
     }
@@ -58,8 +68,17 @@ export function installFocusIntent(doc: Document): () => void {
   };
   const press = (event: PointerEvent) => {
     pointerLast = true;
-    if (event.target instanceof Element)
+    escaping = false;
+    if (event.target instanceof Element) {
       pressed = { at: performance.now(), target: event.target };
+      // Clicking a round control that already has focus fires no focusin.
+      const active = doc.activeElement;
+      if (
+        active?.contains(event.target) &&
+        active.closest('[data-part="competition"]')
+      )
+        stray.set(active, "other");
+    }
     // The focus this press moves is the pointer's, whatever key came just before it.
     walkedAt = Number.NEGATIVE_INFINITY;
   };
@@ -85,7 +104,7 @@ export function installFocusIntent(doc: Document): () => void {
           event.relatedTarget === null &&
           recent.target.closest(OVER) !== null &&
           !recent.target.closest(OVER)?.contains(target)));
-    if (isStray) stray.add(target);
+    if (isStray) stray.set(target, escaping ? "escape" : "other");
     else stray.delete(target);
     // A hand-back places the focus once on the page; a later move is someone else's. A
     // stop on the way inside a sheet (a window closing over another sheet that the same
@@ -93,13 +112,15 @@ export function installFocusIntent(doc: Document): () => void {
     if (!target.closest(OVER)) handedAt = Number.NEGATIVE_INFINITY;
   };
   doc.addEventListener("focusout", clearReturn, true);
-  doc.addEventListener("keydown", key, true);
+  // See Escape before a pending screen consumes it at the window.
+  const keys = doc.defaultView ?? doc;
+  keys.addEventListener("keydown", key as EventListener, true);
   doc.addEventListener("pointerdown", press, true);
   doc.addEventListener("close", closed, true);
   doc.addEventListener("focusin", focus, true);
   return () => {
     doc.removeEventListener("focusout", clearReturn, true);
-    doc.removeEventListener("keydown", key, true);
+    keys.removeEventListener("keydown", key as EventListener, true);
     doc.removeEventListener("pointerdown", press, true);
     doc.removeEventListener("close", closed, true);
     doc.removeEventListener("focusin", focus, true);
@@ -121,6 +142,12 @@ export function strayControl(target: EventTarget | null): HTMLElement | null {
   return control;
 }
 
+/** The focus is on `control` by the person's keys: Space and Enter are the control's own. */
+export function walkTo(control: HTMLElement) {
+  focusControl(control);
+  stray.delete(control);
+}
+
 /**
  * The focus is about to be handed back by something this module cannot hear close: a
  * layer whose own Escape handler stops the key before it gets here (the enlarged picture).
@@ -140,6 +167,16 @@ export function handBack() {
 export function endHandBack() {
   pressed = null;
   handedAt = Number.NEGATIVE_INFINITY;
+}
+
+/**
+ * After a choice from a menu beside the round: its keys (Space, the digits) are the
+ * round's again. In the panel behind the round plate they stay with the panel.
+ */
+export function giveKeysBack() {
+  const at = document.activeElement;
+  if (at instanceof HTMLElement && !at.closest('[data-part="tr-setup-panel"]'))
+    at.blur();
 }
 
 /** For tests: forget the last key, press and hand-back. */

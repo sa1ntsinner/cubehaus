@@ -1,10 +1,5 @@
 import { expect, test } from "vitest";
-import {
-  beginExercise,
-  exerciseChoice,
-  exercisePair,
-  moveExercise,
-} from "./exercise";
+import { beginExercise, exerciseChoice, moveExercise } from "./exercise";
 import { resumeRoute } from "./practice-start";
 
 test("the shortcut only opens visible, valid practice routes", () => {
@@ -46,15 +41,4 @@ test("one-off choices survive canonicalisation but expire on leaving", () => {
   expect(exerciseChoice("trainers.pll.group")).toBe("bars");
   moveExercise("#/trainers/oll/practice");
   expect(exerciseChoice("trainers.pll.group")).toBeUndefined();
-});
-
-test("keeps only the confused pair for this visit, in catalogue order", () => {
-  const all = [{ id: "g" }, { id: "b" }, { id: "a" }];
-  const route = "#/trainers/pll/practice/recognise";
-  beginExercise(`${route}/all`, [], ["a", "b"]);
-  moveExercise(route);
-  expect(exercisePair(all)).toEqual(all.slice(1));
-  expect(exercisePair(all.slice(0, 2))).toBeNull();
-  moveExercise("#/weak");
-  expect(exercisePair(all)).toBeNull();
 });

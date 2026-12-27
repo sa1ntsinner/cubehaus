@@ -4,9 +4,10 @@ import { expect, test } from "./fixtures";
 import { drillBy } from "./helpers";
 
 /**
- * The moves that bring a cube to a case are an ordinary random scramble, wherever they are
- * shown: played on a model, they leave the case that the moves of the page solve; they are
- * another scramble each time; and until one is there the page says so.
+ * The moves that bring a cube to a case in a try or a drill are an ordinary random
+ * scramble: played on a model, they leave the case that the moves of the page solve; they
+ * are another scramble each time; and until one is there the page says so. A case's page
+ * teaches: its set-up is the fewest moves there are, and always the same.
  */
 const at = (hash: string, state = "learn-ten", language = "en") =>
   `/?state=${state}&algorithms=1&lang=${language}&theme=dark${hash}`;
@@ -144,6 +145,89 @@ test("each try has a scramble of its own; the page loaded again keeps the one in
   expect(await scramble(page)).not.toBe(first);
 });
 
+test("a case's page has the fewest moves to it on one line, the same every time, and copies them; its tries are random", async ({
+  page,
+  browserName,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const lead = setup(page);
+  for (const [hash, most, made] of [
+    ["f2l/learn/c/f2l-0081", 6, lower],
+    ["oll/learn/c/oll-00112220", 11, top],
+    ["pll/learn/c/pll-03210132", 14, solved],
+    ["coll/learn/c/coll-01320012", 13, top],
+  ] as const) {
+    await page.goto("about:blank");
+    await page.goto(at(`#/train/${hash}`, "learn-fast"));
+    const algs = part(page, "train-case").locator('[data-action="train-alg"]');
+    await expect(algs.first()).toBeVisible();
+    // There at once: nothing is prepared for it.
+    const moves = (await lead.getAttribute("data-value")) ?? "";
+    const turns = moves.split(" ");
+    expect(turns.length, `${hash}: ${moves}`).toBeLessThanOrEqual(most);
+    expect(turns.every((turn) => /^[UDLRFB][2']?$/.test(turn))).toBe(true);
+    const answer = (await algs.first().getAttribute("data-value")) ?? "";
+    expect(
+      ["", "U", "U2", "U'"].some((turn) =>
+        ["", "U", "U2", "U'"].some((end) =>
+          made(cubeState(3, `${moves} ${turn} ${answer} ${end}`)),
+        ),
+      ),
+      `${moves} then ${answer}`,
+    ).toBe(true);
+    if (turns.length <= 12)
+      await expect
+        .poll(() =>
+          lead
+            .locator("[data-cells] > span")
+            .evaluateAll(
+              (all) =>
+                new Set(
+                  all.map((each) =>
+                    Math.round(each.getBoundingClientRect().top),
+                  ),
+                ).size,
+            ),
+        )
+        .toBe(1);
+    await page.reload();
+    await expect(lead).toHaveAttribute("data-value", moves);
+  }
+  await page.goto(at("#/train/f2l/learn/c/f2l-0081", "learn-fast"));
+  const moves = (await lead.getAttribute("data-value")) ?? "";
+  if (browserName === "chromium") {
+    await page
+      .context()
+      .grantPermissions(["clipboard-read", "clipboard-write"]);
+    await lead.click();
+    await expect(lead.locator('[role="status"]')).not.toBeEmpty();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      moves,
+    );
+  }
+  // Another of its algorithms: the picture stands as it did, and so do the moves to it.
+  const other = part(page, "train-case")
+    .locator('[data-action="train-alg"]')
+    .nth(2);
+  await other.click();
+  await expect(other).toHaveAttribute("aria-checked", "true");
+  await expect(lead).toHaveAttribute("data-value", moves);
+  const tries: string[] = [];
+  for (let n = 0; n < 2; n++) {
+    if (await action(page, "case-try").isVisible())
+      await action(page, "case-try").click();
+    tries.push(await scramble(page));
+    await action(page, "case-start").click();
+    await page.waitForTimeout(150);
+    await action(page, "case-stop").click();
+    await page.waitForTimeout(400);
+    await action(page, "case-worked").click();
+  }
+  expect(tries[0]).toMatch(TURNS[3] as RegExp);
+  expect(tries[1]).toMatch(TURNS[3] as RegExp);
+  expect(tries[0]).not.toBe(tries[1]);
+});
+
 test("until the scramble is there the page says so, nothing starts, and no other moves stand in for it", async ({
   page,
 }) => {
@@ -157,7 +241,7 @@ test("until the scramble is there the page says so, nothing starts, and no other
   });
   await page.goto(at("#/train/pll/learn/c/pll-03210132", "learn-ten"));
   await action(page, "case-try").click();
-  await expect(part(page, "train-setup")).toHaveText("// preparing a scramble");
+  await expect(part(page, "train-setup")).toHaveText("Preparing a scramble…");
   const start = action(page, "case-start").or(action(page, "case-done"));
   await expect(start).toBeDisabled();
   await page.keyboard.press("Enter");
@@ -219,13 +303,13 @@ test("a case come back to after its scramble failed is being asked for again, no
   const open = part(page, "train-case");
   await expect(open).toHaveAttribute("data-case-id", "pll-01231032");
   await action(page, "case-try").click();
-  await expect(part(page, "train-setup")).toHaveText("// preparing a scramble");
+  await expect(part(page, "train-setup")).toHaveText("Preparing a scramble…");
   await page.evaluate(() => {
     location.hash = "#/train/pll/learn/c/pll-03210132";
   });
   await expect(open).toHaveAttribute("data-case-id", "pll-03210132");
   await action(page, "case-try").click();
-  await expect(part(page, "train-setup")).toHaveText("// preparing a scramble");
+  await expect(part(page, "train-setup")).toHaveText("Preparing a scramble…");
 });
 
 test("the drill by picture says that its scramble could not be made, and a press brings one", async ({
@@ -275,6 +359,7 @@ for (const [width, height] of [
     test("with no scramble to start on, the drill's plate asks for one again", async ({
       page,
     }) => {
+      await page.setViewportSize({ width, height });
       await page.route(/training-work-/, (route) => route.abort());
       await page.goto(at("#/trainers/pll/practice/cube"));
       const start = action(page, "tr-start");
@@ -338,7 +423,7 @@ test("in the F2L exercise the next scramble is there with its case; when it is l
   await expect(moves).toHaveText(TURNS[3] as RegExp);
   await action(page, "f2l-show").click();
   await action(page, "f2l-good").click();
-  await expect(part(page, "tr-note")).toHaveText("// preparing a scramble");
+  await expect(part(page, "tr-note")).toHaveText("Preparing a scramble…");
   await expect(action(page, "f2l-good")).toHaveCount(0);
 });
 

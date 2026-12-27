@@ -35,9 +35,7 @@ import {
 import {
   type ComponentType,
   type CSSProperties,
-  createElement,
   type ReactNode,
-  Suspense,
   startTransition,
   useCallback,
   useEffect,
@@ -57,7 +55,7 @@ import { DesktopEndFoot, DesktopEndLine, useEndFoot } from "./DesktopEnd";
 import { DbFailure } from "./db/DbFailure";
 import { replayDrillChanges } from "./db/drill-journal";
 import { backupDue } from "./db/native";
-import { createNoteJournal } from "./db/notes";
+import { createNoteJournal, type Note } from "./db/notes";
 import { openDatabase } from "./db/open";
 import {
   createPendingJournal,
@@ -73,9 +71,17 @@ import { tellDesktopLanguage } from "./desktop-language";
 import { followDesktopQuit } from "./desktop-quit";
 import { inMacDesktopApp, writeDesktopWidgetSnapshot } from "./desktop-widgets";
 import { allowHaptics } from "./feel/haptics";
-import { heldTo } from "./feel/hold";
 import { leavePopover } from "./feel/popover";
-import { leaveScreen, screenArrived, screenShown } from "./feel/screens";
+import {
+  changeScreen,
+  heedPresses,
+  onTooLate,
+  openingUndone,
+  screenArrived,
+  screenLayer,
+  screenShown,
+  wholeBehind,
+} from "./feel/screens";
 import { leaveSheet } from "./feel/sheet";
 import type { Start } from "./feel/unfold";
 import {
@@ -84,6 +90,7 @@ import {
   readLearned,
   writeLearned,
 } from "./first-minute";
+import { firstScramble } from "./first-scramble";
 import { type Box, freeGround } from "./free-ground";
 import { canFullscreen, toggleFullscreen } from "./fullscreen";
 import type { GestureId } from "./gesture-hints";
@@ -98,6 +105,7 @@ import {
   onAttempt,
   SWIPE_AFTER_STOP_MS,
   setAttempt,
+  settled,
 } from "./input/attempt";
 import { dropDigits, holdDigits } from "./input/early-key";
 import { handBack } from "./input/focus-intent";
@@ -119,7 +127,8 @@ import {
   resolveBindings,
 } from "./keys/keymap";
 import { isMacPlatform, keyLabel } from "./keys/label";
-import { learnRoute, WORST_ROUTE } from "./learn/routes";
+import { listsAhead } from "./learn/lists-ahead";
+import { isLearns } from "./learn/routes";
 import { learnWords } from "./learn/words";
 import { practiceShown } from "./menu-visibility";
 import {
@@ -152,7 +161,7 @@ import {
   writeWidgetSnapshot,
 } from "./phone-app";
 import { parentsOf, samePlace } from "./places";
-import { readyLazy } from "./ready-lazy";
+import { later, readyLazy } from "./ready-lazy";
 import { useSiteMove } from "./SiteMove";
 import {
   aheadKey,
@@ -162,6 +171,7 @@ import {
   warmEvents,
 } from "./scramble/ahead";
 import { type CrossLengths, createCrossClient } from "./scramble/cross-client";
+import { fitNewScrambles } from "./scramble/fit-scramble";
 import { createScrambleHistory } from "./scramble/history";
 import { reducedMotion, type ZoomState } from "./scramble/PictureZoom";
 import { pictureSupport } from "./scramble/picture";
@@ -216,7 +226,7 @@ import {
 } from "./tour";
 import { tourWords } from "./tour-words";
 import { setWord } from "./train-state";
-import { routeSet } from "./trainers/practice-stack";
+import { routeSet, sectionAt } from "./trainers/practice-stack";
 import { noteTrainersRoute } from "./trainers/trainers-return";
 import { createUndoPress, type UndoTurn } from "./undo";
 import { sessionTimerConfig, useTimer } from "./useTimer";
@@ -228,6 +238,7 @@ import {
   VIEW_PARTS,
   type ViewSizes,
 } from "./view-size";
+import { useArrivals, Waits } from "./waits";
 import { keepAwake } from "./wake-lock";
 import {
   notePracticeRoute,
@@ -236,7 +247,6 @@ import {
   trainerOf,
 } from "./weak/practice-return";
 import type { NamedCase } from "./weak/spots";
-import { weakWords } from "./weak/words";
 import {
   keepWidgetSnapshot,
   WIDGET_SET_KEY,
@@ -253,20 +263,16 @@ function warm<P extends object>(load: () => Promise<ComponentType<P>>) {
   const { Component, preload } = readyLazy(load);
   return [Component, preload] as const;
 }
-/** The same, loaded when it is first opened. */
-const later = <P extends object>(load: () => Promise<ComponentType<P>>) =>
-  readyLazy(load).Component;
 const [Help, warmHelp] = warm(() =>
   import("./keys/Help").then(({ Help }) => Help),
 );
 const [Palette, warmPalette] = warm(() =>
   import("./keys/Palette").then(({ Palette }) => Palette),
 );
-// Fetched as a finger comes down on a phone's last times, so the sheet a pull raises is
-// there by the time the pull is one (screens/SolveList.tsx).
-const loadSolveHistory = () => import("./screens/SolveHistory");
-const SolveHistory = later(() =>
-  loadSolveHistory().then((m) => m.SolveHistory),
+// Asked for again as a finger comes down on a phone's last times, so the sheet a pull
+// raises is there by the time the pull is one (screens/SolveList.tsx).
+const [SolveHistory, loadSolveHistory] = warm(() =>
+  import("./screens/SolveHistory").then(({ SolveHistory }) => SolveHistory),
 );
 // A line of the file opens its solve at once: the window's code is there before a press.
 const [SolveWindow, warmSolve] = warm(() =>
@@ -280,6 +286,18 @@ import { count, countRoute } from "./usage/count";
 const [AverageWindow, warmAverage] = warm(() =>
   import("./screens/AverageWindow").then(({ AverageWindow }) => AverageWindow),
 );
+/**
+ * Every file the page asks for is on the device: in the iPhone app, or where the page came
+ * from its offline copy.
+ */
+const keptHere = () =>
+  inPhoneApp() ||
+  (typeof navigator !== "undefined" && !!navigator.serviceWorker?.controller);
+/** Reading code ahead takes the page a moment: never in an attempt or right after one. */
+function whenAtRest(run: () => void): void {
+  if (settled()) run();
+  else setTimeout(() => whenAtRest(run), 500);
+}
 // A long scramble part by part, from the glyph under it.
 const ScrambleReading = later(() =>
   import("./screens/ScrambleReading").then((m) => m.ScrambleReading),
@@ -294,17 +312,14 @@ const [SessionGrid, warmGrid] = warm(() =>
 const [SessionSwitch, warmSwitch] = warm(() =>
   import("./screens/SessionSwitch").then(({ SessionSwitch }) => SessionSwitch),
 );
-if (typeof window !== "undefined")
-  window.setTimeout(() => {
-    for (const start of [
-      warmGrid,
-      warmSwitch,
-      warmPalette,
-      warmHelp,
-      warmSolve,
-    ])
-      void start().catch(() => {});
-  }, 0);
+const sheets = () => {
+  for (const start of [warmGrid, warmSwitch, warmPalette, warmHelp])
+    void start().catch(() => {});
+};
+// On the device already, they are asked for as soon as the timer is drawn (App below), so
+// they are there for the first key. Not before: the first draw waits for every style sheet
+// the page has asked for by then (main.tsx), and one of these lost would shut the app.
+if (!keptHere()) void firstScramble.then(sheets);
 // The timer's F2L case sheet: the cases' data and pictures load when it opens.
 const F2lCases = later(() =>
   import("./screens/F2lCases").then((m) => m.F2lCases),
@@ -312,24 +327,19 @@ const F2lCases = later(() =>
 const Training = later(() =>
   import("./scramble/Training").then((m) => m.Training),
 );
-const learnScreen = readyLazy(() => import("./learn").then((m) => m.Learn));
+// Practice draws its first screen from the lists of cases: they are asked for with its
+// code, not by it once it is here.
+const learnScreen = readyLazy(() => {
+  listsAhead();
+  return import("./learn").then((m) => m.Learn);
+});
 const Learn = learnScreen.Component;
 const loadLearn = learnScreen.warm;
-/** Practice held on the timer: its first set at once (learn/Run.tsx). */
-const practiceHeld = (() => {
-  const held = heldTo(() => {
-    location.hash = WORST_ROUTE;
-  });
-  return {
-    ...held,
-    onPointerDown: (down: Parameters<typeof held.onPointerDown>[0]) => {
-      loadLearn();
-      held.onPointerDown(down);
-    },
-  };
-})();
 // Many algorithms pasted at once (`#/train/paste`, or `…/paste/<set>/<case>` from a case).
-const Paste = later(() => import("./paste/Paste").then((m) => m.Paste));
+const pasteScreen = readyLazy(() =>
+  import("./paste/Paste").then((m) => m.Paste),
+);
+const Paste = pasteScreen.Component;
 // The trainers (xcross, first pair, PLL and OLL at one look) and their solver load when
 // one is opened.
 const trainersScreen = readyLazy(() =>
@@ -349,9 +359,10 @@ const Tour = later(() => import("./screens/Tour").then((m) => m.Tour));
 // The competition run (#/competition): loaded when it is opened.
 import { clearExpired as clearExpiredRooms } from "./rooms/recovery";
 
-const RoomScreen = later(() =>
+const roomScreen = readyLazy(() =>
   import("./rooms/RoomScreen").then((m) => m.default),
 );
+const RoomScreen = roomScreen.Component;
 const roomRoute = /^#\/rooms(?:\/[^/]*)?$/;
 const roomTitle = (route: string, words: Text): string =>
   route === "#/rooms/practice"
@@ -359,18 +370,21 @@ const roomTitle = (route: string, words: Text): string =>
     : words.language === "ru"
       ? "Собирать вместе"
       : "Solve together";
-const Competition = later(() =>
+const competitionScreen = readyLazy(() =>
   import("./competition/Competition").then((m) => m.Competition),
 );
-const SiteMoveReceiver = later(() =>
+const Competition = competitionScreen.Component;
+const moveScreen = readyLazy(() =>
   import("./screens/SiteMoveReceiver").then((m) => m.default),
 );
+const SiteMoveReceiver = moveScreen.Component;
 const HardwareLine = later(() =>
   import("./hardware/HardwareLine").then((m) => m.HardwareLine),
 );
-const Capture = later(() =>
+const captureScreen = readyLazy(() =>
   import("./hardware/Capture").then((m) => m.Capture),
 );
+const Capture = captureScreen.Component;
 const Settings = settingsScreen.Component;
 const progressScreen = readyLazy(() =>
   import("./screens/Progress").then(({ Progress }) => Progress),
@@ -383,8 +397,6 @@ const todayScreen = readyLazy(() =>
 );
 const loadToday = todayScreen.warm;
 const Today = todayScreen.Component;
-// Weak spots: loaded when opened (from Today, or its address).
-const Weak = later(() => import("./weak/Weak").then((m) => m.Weak));
 // The profile, People and someone's profile: loaded when one is opened.
 const SocialScreens = later(() =>
   import("./social/Screens").then((m) => m.SocialScreens),
@@ -412,8 +424,7 @@ export function App({
       document.removeEventListener("visibilitychange", sweep);
     };
   }, []);
-  // Back to the timer, it wakes as the screen starts to leave, not when it has gone: a
-  // Space pressed while Settings slides off times the solve instead of being lost.
+  // Navigation shortcuts wake during Back. Timing waits for the slide to end.
   const [waking, setWaking] = useState(false);
   // The address the page came up on: a key can change it before it is marked.
   const [opened] = useState(() => location.hash);
@@ -448,7 +459,17 @@ export function App({
     };
     const journal = createPendingJournal(storage);
     const notes = createNoteJournal(storage);
-    return { app: createAppState(journal, setSnapshot, { notes }), journal };
+    let tab: JournalStorage;
+    try {
+      tab = fixtureStorage ?? window.sessionStorage;
+    } catch {
+      tab = memoryStorage();
+    }
+    const drafts = createNoteJournal(tab, "cubehaus.comment-draft.");
+    return {
+      app: createAppState(journal, setSnapshot, { notes, drafts }),
+      journal,
+    };
   });
   const [account] = useState(() =>
     createAccountClient(
@@ -468,34 +489,79 @@ export function App({
     seed && !baseView.current
       ? { ...baseView, settings: seed.settings }
       : baseView;
+  const historyHere = view.current !== null;
+  // What a line or an average opens is there as soon as there is one to press.
+  const solvesHere = view.rows.length > 0;
+  const windows = useCallback(() => {
+    for (const start of [warmSolve, warmAverage, loadSolveHistory])
+      void start().catch(() => {});
+  }, []);
+  useLayoutEffect(() => {
+    if (!solvesHere) return;
+    // Over a connection the first scramble comes before what nobody has asked for yet.
+    if (keptHere()) windows();
+    else void firstScramble.then(windows);
+  }, [solvesHere, windows]);
+  useEffect(() => {
+    if (keptHere()) sheets();
+  }, []);
   const warmProgress =
     !view.settings.minimalToolbar &&
     !view.settings.hiddenMenus.includes("progress");
   const warmToday =
     !view.settings.minimalToolbar &&
     !view.settings.hiddenMenus.includes("today");
-  // In the app the code is a file on the phone: no press waits for it. A page on the web
+  // In the app, or on a page kept for offline use, the code is a file on the device: no
+  // press waits for it. A page on the web the first time
   // fetches Practice when the finger reaches their pictures, or when one of
   // the two is open and the other may be next.
   const warmTrain =
-    view.settings.algorithms && (inPhoneApp() || screenOf(route) === "train");
+    view.settings.algorithms && (keptHere() || screenOf(route) === "train");
+  // Practice itself, and the lists its first screen is drawn from, come ahead everywhere
+  // its picture stands: pressed, it opens whole.
+  const warmPractice =
+    warmTrain ||
+    (view.settings.algorithms &&
+      !view.settings.minimalToolbar &&
+      practiceShown(view.settings.hiddenMenus));
   useEffect(() => {
+    if (!warmPractice || !keptHere()) return;
+    let gone = false;
+    void firstScramble.then(() => whenAtRest(() => !gone && loadLearn()));
+    return () => {
+      gone = true;
+    };
+  }, [warmPractice]);
+  useEffect(() => {
+    // Nothing to open before the history is here, and on a slow connection it comes
+    // later for every file fetched beside it.
+    if (!historyHere) return;
     const load = () => {
+      windows();
       loadSettings();
       if (warmProgress) loadProgress();
       if (warmToday) loadToday();
-      if (warmTrain) {
-        loadTrainers();
-        loadLearn();
-      }
+      if (warmPractice) loadLearn();
+      if (warmTrain) loadTrainers();
     };
-    if (typeof requestIdleCallback !== "function") {
-      const later = setTimeout(load, 3000);
-      return () => clearTimeout(later);
-    }
-    const idle = requestIdleCallback(load, { timeout: 10_000 });
-    return () => cancelIdleCallback(idle);
-  }, [warmProgress, warmToday, warmTrain]);
+    const calm = () => whenAtRest(() => !gone && load());
+    const idles = typeof requestIdleCallback === "function";
+    let idle = 0;
+    let gone = false;
+    void firstScramble.then(() => {
+      if (gone) return;
+      if (idles) idle = requestIdleCallback(calm, { timeout: 10_000 });
+      // No word for idle here: three seconds after the page opened, however long the
+      // history and the scramble took of them.
+      else
+        idle = window.setTimeout(calm, Math.max(0, 3000 - performance.now()));
+    });
+    return () => {
+      gone = true;
+      if (idles) cancelIdleCallback(idle);
+      else clearTimeout(idle);
+    };
+  }, [historyHere, windows, warmProgress, warmToday, warmPractice, warmTrain]);
   useEffect(() => {
     if (waitForRoute) return;
     let active = true;
@@ -785,6 +851,7 @@ export function App({
     // Each entry a screen over the timer stands on knows the screens under it, so its way
     // back goes back in the history to the one it was opened from (navigation.ts).
     noteRoute(null, layerOf(shown), parentsOf(shown));
+    // What is shown late (a slide has to end first) is the address as it is by then.
     const setRoute = (next: string) =>
       setShown({ route: next, trail: trailHere() });
     count("open");
@@ -794,22 +861,23 @@ export function App({
       const from = layerOf(shown);
       const to = layerOf(next);
       const same = screenOf(shown) === screenOf(next);
-      const way = noteRoute(from, to, [], window, samePlace);
-      noteTrainersRoute(shown, next, way);
+      noteRoute(from, to, [], window, samePlace);
+      noteTrainersRoute(shown, next);
       noteTour(shown, next);
       notePracticeRoute(shown, next);
       noteGoalRoute(next);
       shown = next;
-      if (same) {
+      if (openingUndone()) {
+        // Something else was pressed before it came: the screen in view stays, and hears
+        // the press.
+        if (to === "timer") returnTo = true;
+        setWaking(false);
         setRoute(next);
         return;
       }
-      if (to === "timer") returnTo = true;
-      // Back from a screen over the timer: it slides off unless it already has
-      // (feel/screens.ts). Onto one, it slides in once it is on the page (ScreenLayer).
-      if (from === "over" && to === "timer") {
-        // The leaving screen's control (its way back) lets go of the keyboard at once, so
-        // a Space during the slide reaches the timer instead of that control.
+      const back = from === "over" && to === "timer";
+      if (back) {
+        returnTo = true;
         const active = document.activeElement;
         if (
           active instanceof HTMLElement &&
@@ -817,11 +885,16 @@ export function App({
         )
           active.blur();
         setWaking(true);
-        leaveScreen(() => startTransition(() => setRoute(next)));
-      } else {
-        setWaking(false);
-        startTransition(() => setRoute(next));
       }
+      changeScreen((overTimer) => {
+        // Commit the uncovered timer before a replacement can suspend on its code.
+        if (overTimer || back)
+          flushSync(() => setRoute(to === "timer" ? next : TIMER));
+        setWaking(false);
+        if (back) return;
+        if (same && codeHere(next)) setRoute(next);
+        else startTransition(() => setRoute(next));
+      }, back);
     };
     window.addEventListener("hashchange", update);
     update();
@@ -907,6 +980,15 @@ export function App({
   const putTourOff = () => {
     if (tourFirst) keepTour();
     leaveTheTour();
+  };
+  /** It did not come in time. Come after all, it opens for whoever only waited for it. */
+  const tourLate = (_: unknown, coming?: Promise<unknown>) => {
+    putTourOff();
+    ifOnlyWaiting(coming, () => {
+      const timer = layerOf(location.hash) === "timer";
+      if (timer && !attemptOn() && !document.querySelector("dialog[open]"))
+        location.hash = "#/tour";
+    });
   };
   const leaveTheTour = () => {
     markTourSeen(deviceStorage());
@@ -997,12 +1079,20 @@ export function App({
     window.dispatchEvent(new HashChangeEvent("hashchange"));
   }, [trainRoute, trainEnabled, dbKind, view.current]);
   const routeScreen = trainRoute && !trainEnabled ? "timer" : screenOf(route);
-  const page = route === "#/capture" || route === "#/move";
+  // A page of its own, without the timer: until its code is here the timer stays in sight.
+  const apart =
+    route === "#/capture"
+      ? captureScreen
+      : route === "#/move"
+        ? moveScreen
+        : null;
+  const page = apart?.here() ?? false;
+  useArrivals(apart !== null && !page);
   // An unrecognized address still displays the timer. The activity record follows
   // that screen, while the routes that open a sheet keep their own context.
   const timerScreen =
     routeScreen === "timer" &&
-    !page &&
+    !apart &&
     !touring &&
     route !== "#/commands" &&
     route !== "#/drills";
@@ -1016,7 +1106,30 @@ export function App({
   );
   // The screen in view is on the page: a move waiting for it can play (feel/screens.ts).
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs each time the screen or its level changes.
-  useLayoutEffect(() => screenShown(), [routeScreen, trail]);
+  useLayoutEffect(() => screenShown(), [routeScreen, trail, page]);
+  const opening = useRef<Loaded>(null);
+  useLayoutEffect(() => onTooLate(() => opening.current?.giveUp()), []);
+  const keysNow = useRef(view.keymap);
+  keysNow.current = view.keymap;
+  useLayoutEffect(
+    () =>
+      heedPresses(
+        (key) =>
+          // On the way to Practice a digit names a part there (early-key.ts) and Enter is
+          // its one filled button: neither is the timer's.
+          !(
+            /^(?:Digit\d|Enter)$/.test(key.code) &&
+            screenOf(location.hash) === "train"
+          ) && ACTIONS.some(({ id }) => actionKey(keysNow.current, id, key)),
+        // The digit waits until Practice is in view (learn/Home.tsx); the search is one
+        // more screen asked for.
+        ({ key, code }) =>
+          sectionAt(location.hash) !== undefined &&
+          (key === "/" || /^(?:Digit\d|Slash)$/.test(code)),
+        flushSync,
+      ),
+    [],
+  );
   const heading =
     route === "#/capture"
       ? hardwareWords(language).capture.title
@@ -1037,11 +1150,9 @@ export function App({
                   : routeScreen === "#/competition"
                     ? competitionWords[words.language === "ru" ? "ru" : "en"]
                         .title
-                    : routeScreen === "#/weak"
-                      ? weakWords[words.language === "ru" ? "ru" : "en"].title
-                      : routeScreen === "train"
-                        ? words.train.trainers
-                        : null;
+                    : routeScreen === "train"
+                      ? words.train.trainers
+                      : null;
   useLayoutEffect(() => {
     document.title = heading ? `${heading} · cubehaus` : "cubehaus";
   }, [heading]);
@@ -1063,7 +1174,7 @@ export function App({
   // timer stays mounted under Settings, Progress and Practice, asleep: it keeps its
   // state (an attempt, inspection, the scramble) and a finger can pull the screen off it
   // (feel/screens.ts).
-  const over = routeScreen !== "timer";
+  const over = routeScreen !== "timer" || (apart !== null && !page);
   // Keys reach it again as soon as the screen starts to leave (see `waking`); the focus,
   // the dim and the layer's look follow the screen itself, so the slide is unchanged.
   const asleep = over && !waking;
@@ -1073,7 +1184,7 @@ export function App({
   // The code of the levels under the screen in view is here before anyone goes back.
   useEffect(() => {
     for (const { route: under } of trail.steps)
-      if (under.startsWith("#/trainers") && !learnRoute(under)) loadTrainers();
+      if (under.startsWith("#/trainers") && !isLearns(under)) loadTrainers();
       else if (under.startsWith("#/train")) loadLearn();
       else if (under.startsWith("#/settings")) loadSettings();
       else if (under === "#/today") loadToday();
@@ -1084,7 +1195,6 @@ export function App({
     const { route: to } = step;
     if (to === TIMER) return words.backToTimer;
     if (to === "#/today") return todayWords[ru ? "ru" : "en"].title;
-    if (to === "#/weak") return weakWords[ru ? "ru" : "en"].title;
     if (to === "#/progress") return words.progress.title;
     if (to === "#/competition") return competitionWords[ru ? "ru" : "en"].title;
     if (to.startsWith("#/rooms")) return roomTitle(to, words);
@@ -1100,8 +1210,7 @@ export function App({
         ? pages[at as keyof typeof pages]
         : words.settings.title;
     }
-    if (to === "#/trainers" || to === "#/trainers/")
-      return words.train.trainers;
+    if (sectionAt(to) !== undefined) return words.train.trainers;
     // A list by its set, a case by its name, an exercise by its own.
     if (step.name) return step.name;
     if (to.startsWith("#/train/paste")) return words.paste.title;
@@ -1111,7 +1220,7 @@ export function App({
   };
   const ways = { trail, nameOf };
   return (
-    <Suspense fallback={null}>
+    <Waits fallback={null}>
       {!page && (
         <div
           data-part="timer-layer"
@@ -1149,9 +1258,9 @@ export function App({
             <TourOnItsWay keymap={view.keymap} onPress={putTourOff} />
           )}
           {touring && view.current !== null && (
-            <Loaded at="tour" onFail={putTourOff}>
+            <Loaded at="tour" onFail={tourLate}>
               {/* On its way it holds back nothing: the timer stands without it. */}
-              <Suspense
+              <Waits
                 fallback={
                   <TourOnItsWay keymap={view.keymap} onPress={putTourOff} />
                 }
@@ -1173,30 +1282,40 @@ export function App({
                   }
                   onClose={closeTour}
                 />
-              </Suspense>
+              </Waits>
             </Loaded>
           )}
         </div>
       )}
       {(page || over) && (
-        <div data-part={page ? undefined : "screen-layer"}>
-          <Suspense fallback={null}>
+        <div
+          ref={page ? undefined : screenLayer}
+          data-part={page ? undefined : "screen-layer"}
+        >
+          <Waits fallback={null}>
             <TrailContext.Provider value={ways}>
               <Loaded
+                ref={opening}
                 at={route}
-                instead={(why, again) => (
-                  <Unloaded words={words} why={why} again={again} />
+                whole={wholeBehind}
+                instead={(why, again, asked) => (
+                  <Unloaded
+                    words={words}
+                    why={why}
+                    again={again}
+                    asked={asked}
+                  />
                 )}
               >
                 {screen()}
               </Loaded>
             </TrailContext.Provider>
             {!page && <Arrived />}
-          </Suspense>
+          </Waits>
         </div>
       )}
       <SourceChoice client={account} language={language} />
-    </Suspense>
+    </Waits>
   );
   function screen() {
     if (route === "#/capture") return <Capture language={language} />;
@@ -1217,7 +1336,6 @@ export function App({
       );
     if (route === "#/competition")
       return <Competition app={app} view={view} words={words} />;
-    if (route === "#/weak") return <Weak app={app} view={view} />;
     if (route === "#/progress")
       return (
         <Progress
@@ -1240,14 +1358,16 @@ export function App({
           stats={localStats}
         />
       );
-    if (trainRoute && trainEnabled)
-      return route.startsWith("#/trainers") && !learnRoute(route) ? (
+    if (trainRoute && trainEnabled) {
+      const code = practiceCode(route);
+      return code === trainersScreen ? (
         <Trainers app={app} view={view} words={words} route={route} />
-      ) : route.startsWith("#/train/paste") ? (
+      ) : code === pasteScreen ? (
         <Paste app={app} view={view} words={words} route={route} />
       ) : (
         <Learn app={app} view={view} words={words} route={route} />
       );
+    }
     return (
       <Settings
         app={app}
@@ -1302,6 +1422,30 @@ function TourOnItsWay({
     return stop;
   }, []);
   return null;
+}
+
+/**
+ * What did not open in time has come after all: `open` runs for whoever has done nothing
+ * since. After any press the person is with something else, and nothing opens unasked.
+ */
+function ifOnlyWaiting(
+  coming: Promise<unknown> | undefined,
+  open: () => void,
+): void {
+  if (!coming) return;
+  const off = () => {
+    window.removeEventListener("pointerdown", off, true);
+    window.removeEventListener("keydown", off, true);
+    left = true;
+  };
+  let left = false;
+  window.addEventListener("pointerdown", off, true);
+  window.addEventListener("keydown", off, true);
+  void coming.then(() => {
+    if (left) return;
+    off();
+    open();
+  }, off);
 }
 
 /** Says when the screen over the timer is on the page, its code loaded (feel/screens.ts). */
@@ -1398,9 +1542,25 @@ function layerOf(route: string): Screen {
   return screenOf(route) === "timer" ? "timer" : "over";
 }
 
+/** Which of Practice's three files a route is drawn from. */
+const practiceCode = (route: string) =>
+  route.startsWith("#/trainers") && !isLearns(route)
+    ? trainersScreen
+    : route.startsWith("#/train/paste")
+      ? pasteScreen
+      : learnScreen;
+/** Whether what a route shows is here, for the screens that share a name (`screenOf`). */
+function codeHere(route: string): boolean {
+  if (screenOf(route) === "train") return practiceCode(route).here();
+  if (roomRoute.test(route)) return roomScreen.here();
+  return route !== "#/competition" || competitionScreen.here();
+}
+
 function screenOf(route: string) {
   if (roomRoute.test(route)) return "#/competition";
   if (route === "#/train" || route.startsWith("#/train/")) return "train";
+  // The weak spots of an older build: Practice (learn/routes.ts, `aliasOf`).
+  if (/^#\/weak(\/|$)/.test(route)) return "train";
   if (route === "#/trainers" || route.startsWith("#/trainers/")) return "train";
   if (route.startsWith("#/settings/")) return "#/settings";
   if (
@@ -1414,8 +1574,7 @@ function screenOf(route: string) {
     route === "#/progress" ||
     route === "#/settings" ||
     route === "#/today" ||
-    route === "#/competition" ||
-    route === "#/weak"
+    route === "#/competition"
   )
     return route;
   return "timer";
@@ -1530,17 +1689,25 @@ function TimerPage({
   const isMulti = kind === "multi";
   const entry = kind !== "time" || view.settings.entry === "typing";
   const words = textFor(view.settings.language);
-  const [multiConfig, setMultiConfig] = useState<{
-    sessionId: string;
-    count: number;
-  }>();
+  // Each Multi-Blind session has its own count and its own time waiting for its result:
+  // another session timed, saved or set to another count takes neither away.
+  const [multiCounts, setMultiCounts] = useState<Record<string, number>>({});
   const cubes =
-    isMulti && multiConfig?.sessionId === sessionId
-      ? (multiConfig?.count ?? 2)
-      : seed?.state === "mbld"
-        ? 3
-        : 2;
-  const [timedMulti, setTimedMulti] = useState<Solve | null>(null);
+    (isMulti && sessionId ? multiCounts[sessionId] : undefined) ??
+    (seed?.state === "mbld" ? 3 : 2);
+  const setCubes = (id: string, count: number) =>
+    setMultiCounts((all) => ({ ...all, [id]: count }));
+  const [timedMultis, setTimedMultis] = useState<Record<string, Solve>>({});
+  const timedMulti = (sessionId && timedMultis[sessionId]) || null;
+  const keepMulti = useCallback(
+    (solve: Solve) =>
+      setTimedMultis((all) => ({ ...all, [solve.sessionId]: solve })),
+    [],
+  );
+  const dropMulti = useCallback(
+    (id: string) => setTimedMultis(({ [id]: _, ...others }) => others),
+    [],
+  );
   const [fixed] = useState(() =>
     import.meta.env.VITE_TEST_HOOKS === "1"
       ? new URLSearchParams(location.search).get("test-scramble")
@@ -1703,17 +1870,20 @@ function TimerPage({
   const group = isMulti ? `${sessionId}:${cubes}` : "";
   // The drill is part of the key: each keeps its own scrambles, and one asked for under
   // another drill never shows under this one.
-  const historyKey = JSON.stringify([
-    event,
-    isMulti ? cubes : null,
-    drill ? JSON.stringify(drill) : null,
-    view.settings.holding,
-  ]);
+  const multiKey = (count: number | null) =>
+    JSON.stringify([
+      event,
+      count,
+      drill ? JSON.stringify(drill) : null,
+      // A Multi-Blind session keeps its own scrambles, whichever way the cube is held.
+      isMulti ? sessionId : view.settings.holding,
+    ]);
+  const historyKey = multiKey(isMulti ? cubes : null);
   const currentKey = useRef(historyKey);
   currentKey.current = historyKey;
   // ← and → go back and forward through the scrambles of this puzzle (and Multi count).
-  const [history] = useState(() =>
-    createScrambleHistory(async (key) => {
+  const [history] = useState(() => {
+    const make = async (key: string) => {
       const [event, cubes, drill] = JSON.parse(key) as [
         EventId,
         number | null,
@@ -1754,21 +1924,52 @@ function TimerPage({
         throw new Error("The drill changed");
       }
       return source.next(aheadKey(event, cubes));
-    }),
-  );
+    };
+    return createScrambleHistory(make, (key) => {
+      const [event, cubes, drill] = JSON.parse(key) as [
+        EventId,
+        number | null,
+        string | null,
+        string,
+      ];
+      return drill ? null : source.take(aheadKey(event, cubes));
+    });
+  });
   const request = useRef(0);
+  /** Whether an attempt is under way on the timer, by hand or on the phone's pad. */
+  const underWay = useRef((): boolean => false);
+  /** What came for the last step while an attempt was under way. */
+  const heldBack = useRef<{ id: number; next: typeof prepared } | null>(null);
   const failNext = useRef(seed?.state === "scramble-failed");
   const awaitingSeed = seed && dbKind === undefined;
   /**
    * Shows the scramble before or after this one; false when there is none before. A step
    * the person asked for (`keepShown`) leaves the scramble on screen until the next one
-   * is made, instead of the waiting line; a solve takes the scramble shown when it starts.
+   * is made, instead of the waiting line; a solve takes the scramble shown when it starts,
+   * and that one stays on screen under it: what comes meanwhile waits for its end.
    */
   const stepScramble = useCallback(
     (direction: -1 | 1, keepShown = false): boolean => {
       history.reset(historyKey);
       if (direction === -1 && !history.canStepBack()) return false;
+      const came = heldBack.current;
+      heldBack.current = null;
+      // The step after a solve is to the scramble that came during it.
+      if (
+        direction === 1 &&
+        came?.id === request.current &&
+        came.next?.value != null
+      ) {
+        setPrepared(came.next);
+        return true;
+      }
       const id = ++request.current;
+      const show = (value: string | null) => {
+        const next = { key: historyKey, event, group, value, pending: false };
+        if (underWay.current()) heldBack.current = { id, next };
+        // On screen before the next press is read: the timer takes what is shown.
+        else flushSync(() => setPrepared(next));
+      };
       if (direction === 1 && failNext.current) {
         failNext.current = false;
         setPrepared({
@@ -1778,6 +1979,25 @@ function TimerPage({
           value: null,
           pending: false,
         });
+        return true;
+      }
+      // Made already, the next scramble is on show in the same frame as the step: at a
+      // stop the line and the picture never go and come back.
+      const ready = direction === 1 ? history.stepReady() : null;
+      if (ready !== null) {
+        traceScramble("step", id, direction);
+        const next = {
+          key: historyKey,
+          event,
+          group,
+          value: ready,
+          pending: false,
+        };
+        // A step that lands after the next hold has begun waits like any other.
+        const held = underWay.current();
+        traceScramble("stepped", id, held ? "held back" : "shown");
+        if (held) heldBack.current = { id, next };
+        else setPrepared(next);
         return true;
       }
       // A step within the kept scrambles is ready at once; a new one shows the wait,
@@ -1804,25 +2024,11 @@ function TimerPage({
                 ? "shown"
                 : `dropped for ${request.current}`,
           );
-          if (id === request.current && value !== null)
-            setPrepared({
-              key: historyKey,
-              event,
-              group,
-              value,
-              pending: false,
-            });
+          if (id === request.current && value !== null) show(value);
         },
         () => {
           traceScramble("failed", id);
-          if (id === request.current)
-            setPrepared({
-              key: historyKey,
-              event,
-              group,
-              value: null,
-              pending: false,
-            });
+          if (id === request.current) show(null);
         },
       );
       return true;
@@ -1908,7 +2114,7 @@ function TimerPage({
           : drill
             ? { ...timed, drill }
             : timed;
-      if (solve.event === "333mbf") setTimedMulti(null);
+      if (solve.event === "333mbf") dropMulti(solve.sessionId);
       setRecent(solve);
       void app.add(solve).then(() => {
         setRecent((item) => (item?.id === solve.id ? null : item));
@@ -1918,7 +2124,7 @@ function TimerPage({
       if (event === solve.event && (!entry || sessionId === solve.sessionId))
         nextScramble();
     },
-    [app, assigner, drilled, entry, event, nextScramble, sessionId],
+    [app, assigner, drilled, dropMulti, entry, event, nextScramble, sessionId],
   );
 
   // Back on screen, the queue made ahead fills again (nothing is made while hidden).
@@ -1997,8 +2203,8 @@ function TimerPage({
       );
   }, [crossColour, scramble, view.repeat, inPlay, words]);
   const measuredMs =
-    timedMulti?.sessionId === sessionId && timedMulti?.scramble === scramble
-      ? timedMulti?.timeMs
+    timedMulti && timedMulti.scramble === scramble
+      ? timedMulti.timeMs
       : undefined;
   const quietCancel = useRef(false);
   // The choosing drill always inspects: the choice is made in inspection.
@@ -2018,7 +2224,7 @@ function TimerPage({
       }
       if (solve.event === "333mbf") {
         if (solve.sessionId === sessionId && solve.scramble === scramble)
-          setTimedMulti(solve);
+          keepMulti(solve);
       } else {
         save(solve);
         // Its advice is worked out now, so its window opens with the summary. The window's
@@ -2029,8 +2235,41 @@ function TimerPage({
         );
       }
     },
-    [app, choosing, nextScramble, save, scramble, sessionId, view.settings],
+    [
+      app,
+      choosing,
+      keepMulti,
+      nextScramble,
+      save,
+      scramble,
+      sessionId,
+      view.settings,
+    ],
   );
+  /**
+   * A solve let go comes back. A Multi-Blind time goes to the form, which waits for its
+   * count: its cubes and their scrambles come back with it, whatever is on show by now.
+   */
+  const bringBack = (solve: Solve) => {
+    if (solve.event !== "333mbf") {
+      onTimedSolve(solve);
+      return;
+    }
+    if (solve.sessionId !== sessionId) return;
+    const count = solve.scramble.split("\n").length;
+    const key = multiKey(count);
+    history.show(key, solve.scramble);
+    request.current++;
+    setCubes(sessionId, count);
+    setPrepared({
+      key,
+      event: solve.event,
+      group: `${sessionId}:${count}`,
+      value: solve.scramble,
+      pending: false,
+    });
+    keepMulti(solve);
+  };
   const timerEnabled =
     !drillBlocked &&
     (!entry || (isMulti && scramble !== null && measuredMs === undefined));
@@ -2251,6 +2490,8 @@ function TimerPage({
     return () => document.removeEventListener("pointerdown", press, true);
   }, [modal]);
   const [notice, setNotice] = useState<string | null>(null);
+  const noticeNow = useRef(notice);
+  noticeNow.current = notice;
   // The web's line about keeping the history has something to say: the account's waits.
   const [safetySaid, setSafetySaid] = useState(false);
   // On a phone, which of the lines about where the solves are kept has its place.
@@ -2282,8 +2523,49 @@ function TimerPage({
     )
       pendingSizes.current = null;
   }, [shownSizes]);
-  // The solve whose comment line is a field (C), by its row.
+  // A cube can take the field off screen without a blur. Keep the words
+  // and the solve they belong to together until the edit ends.
   const [commenting, setCommenting] = useState<Solve | null>(null);
+  const draft = useRef<{ solve: Solve; note: Note } | null>(null);
+  const changeComment = (text: string) => {
+    if (!commenting) return;
+    if (text === (commenting.comment ?? "")) {
+      if (draft.current) app.drafts.confirm(draft.current.note);
+      draft.current = null;
+      return;
+    }
+    const note = {
+      id: commenting.id,
+      text: text.trim() || null,
+      repeat: commenting.repeatOf !== undefined,
+    };
+    draft.current = { solve: commenting, note };
+    app.drafts.add(note);
+  };
+  const finishComment = useCallback(
+    (keep = true) => {
+      const dirty = draft.current;
+      draft.current = null;
+      setCommenting(null);
+      if (!dirty) return;
+      if (keep) void app.setComment(dirty.solve, dirty.note.text);
+      app.drafts.confirm(dirty.note);
+    },
+    [app],
+  );
+  useLayoutEffect(() => {
+    if (!commenting) return;
+    const hide = () => finishComment();
+    const visibility = () => {
+      if (document.visibilityState === "hidden") hide();
+    };
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("pagehide", hide);
+    return () => {
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pagehide", hide);
+    };
+  }, [commenting, finishComment]);
   const [feedback, setFeedback] = useState<{
     reason: string;
     key: number;
@@ -2356,6 +2638,11 @@ function TimerPage({
     root: string | undefined;
   } | null>(null);
   const lost = letGo && letGo.root === repeated ? letGo : null;
+  const letSolveGo = (solve: Solve | null, lost = false) => {
+    setCutOff(lost);
+    setDiscarded(solve);
+    setLost(solve && { solve, at: performance.now(), root: repeated });
+  };
   useEffect(() => {
     // Lost with its timer, the hands may still be on the cube: it is said until the next
     // attempt begins.
@@ -2370,11 +2657,7 @@ function TimerPage({
       setLost(null);
       onTimedSolve(solve);
     },
-    onDiscarded: (solve, lost) => {
-      setCutOff(lost);
-      setDiscarded(solve);
-      setLost(solve && { solve, at: performance.now(), root: repeated });
-    },
+    onDiscarded: letSolveGo,
     onEffect: (effect) => {
       // A colour picked in the choosing drill ends inspection; that says nothing.
       if (effect.type === "inspectionCancelled" && quietCancel.current) {
@@ -2400,6 +2683,7 @@ function TimerPage({
         )) ||
       zoom === "open" ||
       statPicker,
+    writing: commenting !== null,
     asleep,
     actions: () => (hostPad.attempt.current ? [] : actionsRef.current),
     seed: seed?.timer,
@@ -2465,10 +2749,21 @@ function TimerPage({
     setAttempt(remoteStage);
     return () => setAttempt("rest");
   }, [remoteStage, asleep]);
+  underWay.current = () =>
+    scramble !== null && (remoteStage !== "rest" || timer.underWay());
+  // The attempt is over and nothing stepped on from it (a hold let go too soon): what came
+  // meanwhile is shown now. A Multi-Blind attempt is over once its result is written.
+  useLayoutEffect(() => {
+    const came = heldBack.current;
+    if (!came || measuredMs !== undefined || underWay.current()) return;
+    heldBack.current = null;
+    if (came.id === request.current) setPrepared(came.next);
+  });
   // What is open as an attempt begins closes at once. A window already on its way out has
   // given the keys back, and goes on leaving.
   const overtake = useRef(() => {});
   overtake.current = () => {
+    if (commenting) finishComment();
     if (modal !== null && !solveLeaving) closeNow.current();
     setZoom((current) => (current === "open" ? null : current));
   };
@@ -2742,9 +3037,11 @@ function TimerPage({
   const newestSolve = view.rows[0]?.solve;
   // A past solve on show (↑ ↓, or picked in the file) takes every edit; else the newest.
   const shownSolve = view.shown?.solve;
+  const passing = useRef(0);
   // What the timer itself shows of a past solve: nothing while that solve is only open
   // in its window over the live timer.
   const peeking =
+    passing.current > 0 ||
     modal === "history" ||
     (modal === "solve" && solveFrom === "live") ||
     (modal === "average" && averagePeek);
@@ -2812,6 +3109,17 @@ function TimerPage({
             };
           })()
         : null;
+  /**
+   * A solve opened over the live timer is picked just before its window is there, and let
+   * go just after it has gone, later still behind a write: its scramble never stands on the
+   * timer in between, where a hold would begin on it and time the live one.
+   */
+  const pass = (going: Promise<unknown>) => {
+    passing.current++;
+    void going.finally(() => {
+      passing.current--;
+    });
+  };
   const openSolve = (
     id: string,
     opener?: HTMLElement | null,
@@ -2827,7 +3135,7 @@ function TimerPage({
     solveEditing.current = editing;
     repeating.current = false;
     void warmAverage();
-    void app.showSolve(id).then(() => {
+    const shown = app.showSolve(id).then(() => {
       setSolveFrom(from);
       // A pressed line gave the keys back to the timer already; they return there.
       openDialog(
@@ -2835,6 +3143,7 @@ function TimerPage({
         (byPointer ? timerPage.current : opener) ?? undefined,
       );
     });
+    if (from === "live") pass(shown);
   };
   // A reconstruction of the person's own scramble becomes a solve of the session of its
   // cube (the open one when it is that cube), and opens in its window once it is stored.
@@ -2936,7 +3245,7 @@ function TimerPage({
     if (repeating.current) dialogOpener.current = null;
     else {
       if (line) dialogOpener.current = line;
-      if (solveFrom === "live") void app.live();
+      if (solveFrom === "live") pass(app.live());
     }
     repeating.current = false;
     solveOpener.current = null;
@@ -3211,8 +3520,12 @@ function TimerPage({
     else unavailable(by < 0 ? words.repeat.first : words.repeat.last);
   };
   const navigateScramble = (direction: -1 | 1) => {
-    traceScramble("press", direction, canStepScramble ? "taken" : "refused");
-    if (!canStepScramble) return;
+    // The timer itself is asked, not the last drawing: a quick swipe lets go before the
+    // end of the hold its touch began is drawn, and was lost.
+    const taken =
+      !underWay.current() && zoom === null && measuredMs === undefined;
+    traceScramble("press", direction, taken ? "taken" : "refused");
+    if (!taken) return;
     // ← → leave the repeated scramble for the one that was waiting.
     if (repeat) {
       void app.leaveRepeat();
@@ -3318,36 +3631,35 @@ function TimerPage({
     },
     enabled: () =>
       gestureReady() && editable && !!target && view.selected.size === 0,
-    // Down, the time comes over what stands under it: its averages and notes go down with
-    // it as its own, and the file steps back as the finger comes (DESIGN.md section 18a).
-    companions: (direction) => {
-      if (direction !== "down") return [];
-      const part = (name: string) =>
-        timerPage.current?.querySelector<HTMLElement>(
-          `:scope > [data-part="${name}"]`,
-        );
-      const under = [part("time-under"), part("stats")].filter(
-        (element): element is HTMLElement =>
-          !!element && element.offsetHeight > 0,
+    limits: (at) => {
+      const room = {
+        up: Infinity,
+        down: Infinity,
+        left: Infinity,
+        right: Infinity,
+      };
+      const leave = (direction: keyof typeof room, gap: number) => {
+        // Ignore parts on the other side. Leave eight pixels clear, and
+        // keep the time still if there isn't room for even a small dip.
+        if (gap <= -at.height / 2) return;
+        room[direction] = Math.min(room[direction], gap < 12 ? 0 : gap - 8);
+      };
+      const neighbours = timerPage.current?.querySelectorAll<HTMLElement>(
+        ':scope > :is([data-part="scramble"], [data-part="scramble-picture"], [data-part="time-under"], [data-part="stats"], [data-part="file"], [data-part="focus-history"], [data-part="hand-keys"], [data-part="message-place"], footer)',
       );
-      const file = part("file");
-      // Where the picture stands close under them (a small phone), they are gone by the
-      // time they would reach it.
-      const foot = Math.max(
-        0,
-        ...under.map((element) => element.getBoundingClientRect().bottom),
-      );
-      const pictureTop =
-        part("scramble-picture")?.getBoundingClientRect().top ?? 0;
-      const room = pictureTop - foot;
-      const fade =
-        foot > 0 && room >= 0 && room < 96
-          ? { fadePx: Math.max(24, room) }
-          : {};
-      return [
-        ...under.map((element) => ({ element, follow: 1, ...fade })),
-        ...(file ? [{ element: file, follow: 0.25, fadePx: 40 }] : []),
-      ];
+      for (const part of neighbours ?? []) {
+        const box = part.getBoundingClientRect();
+        if (box.width < 2 || box.height < 2) continue;
+        if (box.left < at.right && box.right > at.left) {
+          leave("up", at.top - box.bottom);
+          leave("down", box.top - at.bottom);
+        }
+        if (box.top < at.bottom && box.bottom > at.top) {
+          leave("left", at.left - box.right);
+          leave("right", box.left - at.right);
+        }
+      }
+      return room;
     },
     word: (direction) => {
       if (direction === "up") return words.comment;
@@ -3504,7 +3816,7 @@ function TimerPage({
           bringBack({ solve }) {
             setLost(null);
             setDiscarded(null);
-            onTimedSolve(solve);
+            bringBack(solve);
             setHeard(words.spokenUndone);
           },
           undo: () =>
@@ -3794,11 +4106,9 @@ function TimerPage({
   if (view.settings.algorithms) {
     handlers.practice = () => {
       holdDigits("#/trainers");
+      openingPractice();
       void learnScreen.preload().catch(dropDigits);
       location.hash = "#/trainers";
-    };
-    handlers["practice.run"] = () => {
-      location.hash = WORST_ROUTE;
     };
   }
   // Only where the browser has a fullscreen: elsewhere the key and its line in Keys go.
@@ -4003,8 +4313,6 @@ function TimerPage({
           {view.settings.algorithms &&
             practiceShown(view.settings.hiddenMenus) && (
               // One place to learn and to practise (DESIGN.md section 14c).
-              // Held, it goes straight to the set Practice would begin with: for a fast
-              // solver the three worst cases, one press from the timer.
               <a
                 href="#/trainers"
                 data-action="trainers"
@@ -4012,8 +4320,9 @@ function TimerPage({
                 title={navTip(words.train.trainers, "practice")}
                 draggable={false}
                 onPointerEnter={openingPractice}
+                onPointerDown={openingPractice}
+                onKeyDown={openingPractice}
                 onFocus={openingPractice}
-                {...practiceHeld}
               >
                 <NavIcon name="trainers" />
               </a>
@@ -4124,7 +4433,12 @@ function TimerPage({
   useEffect(() => {
     if (begun && cutOff) setDiscarded(null);
   }, [begun, cutOff]);
-  const discardShown = discarded !== null && lost !== null && !undoDelete;
+  const discardShown =
+    discarded !== null &&
+    lost !== null &&
+    !undoDelete &&
+    // A Multi-Blind time comes back to its own session's form alone.
+    (discarded.event !== "333mbf" || discarded.sessionId === sessionId);
   // Stands for as long as the clock waits for the person's own stop.
   const cubeLost =
     timer.cube.phase === "interrupted" && state.phase === "running";
@@ -4252,7 +4566,7 @@ function TimerPage({
             onClick={() => {
               setDiscarded(null);
               setLost(null);
-              onTimedSolve(discarded);
+              bringBack(discarded);
             }}
           >
             {words.undo}
@@ -4308,6 +4622,7 @@ function TimerPage({
   return (
     <main
       ref={timerPage}
+      data-cube-lost={noticeShown && cubeLost ? "" : undefined}
       data-timer-surface={timerEnabled ? "" : undefined}
       data-reload-safe={
         reloadSafe && view.unsaved === 0 && dbKind === "persistent"
@@ -4544,10 +4859,9 @@ function TimerPage({
             : undefined
         }
         commenting={commenting ?? undefined}
-        onCommentDone={(comment) => {
-          setCommenting(null);
-          if (comment !== undefined && commenting)
-            void app.setComment(commenting, comment);
+        onCommentChange={changeComment}
+        onCommentDone={(keep) => {
+          finishComment(keep);
           timerPage.current?.focus({ preventScroll: true });
         }}
         feedback={feedback}
@@ -4702,12 +5016,24 @@ function TimerPage({
       )}
       <Loaded
         at={modal ?? ""}
-        onFail={(why) => {
+        onFail={(why, coming) => {
+          const said = why === "load" ? words.unloaded : words.notOpened;
+          const opener = dialogOpener.current;
           closeDialog();
-          setNotice(why === "load" ? words.unloaded : words.notOpened);
+          setNotice(said);
+          // Come while that still stands there, it opens as it was asked for.
+          ifOnlyWaiting(coming, () => {
+            if (noticeNow.current !== said) return;
+            setNotice(null);
+            dialogOpener.current = opener;
+            setMoveOpen(moveOpen);
+            setAverage(average);
+            setHistoryUnder(historyUnder);
+            setModal(modal);
+          });
         }}
       >
-        <Suspense
+        <Waits
           fallback={modal === "palette" ? <EarlyTyping into={early} /> : null}
         >
           {modal === "palette" && (
@@ -4978,7 +5304,7 @@ function TimerPage({
               }
             />
           )}
-        </Suspense>
+        </Waits>
       </Loaded>
       {entry && session && !stageSolve && (
         <Entry
@@ -4994,11 +5320,15 @@ function TimerPage({
             isMulti
               ? {
                   attempted: cubes,
-                  setAttempted: (count) =>
-                    setMultiConfig({ sessionId: session.id, count }),
+                  setAttempted: (count) => setCubes(session.id, count),
                   locked: timerActive || measuredMs !== undefined,
                   measuredMs,
-                  discard: () => setTimedMulti(null),
+                  // Let go as a solve is with Escape: Undo brings it back.
+                  discard: () => {
+                    if (!timedMulti) return;
+                    letSolveGo(timedMulti);
+                    dropMulti(session.id);
+                  },
                 }
               : undefined
           }
@@ -5130,7 +5460,9 @@ function TimerPage({
               : undefined
           }
         />
+        {/* With the session's button, not before it: it stands over that line. */}
         {tourEntry &&
+          view.current !== null &&
           !view.settings.minimalToolbar &&
           !timerActive &&
           !inspecting && (
@@ -5225,12 +5557,12 @@ function TimerPage({
           !hint &&
           (view.settings.timerInput !== "keys" ? (
             <Loaded at="hardware">
-              <Suspense fallback={null}>
+              <Waits fallback={null}>
                 <HardwareLine
                   input={view.settings.timerInput}
                   language={view.settings.language}
                 />
-              </Suspense>
+              </Waits>
             </Loaded>
           ) : (
             <PadLine host={hostPad} language={view.settings.language} />
@@ -5347,6 +5679,7 @@ function StandingPlace({
     const main = element?.parentElement;
     if (!element || !main) return;
     const measure = () => {
+      fitNewScrambles();
       const lines = [...element.children] as HTMLElement[];
       let stands: HTMLElement | undefined;
       if (lines.length === 0) {
@@ -5364,6 +5697,7 @@ function StandingPlace({
       );
       if (!wide && matchMedia("(orientation: landscape)").matches) {
         element.style.removeProperty("top");
+        element.style.removeProperty("grid-row-start");
         // Between the session's plate and the pictures, whatever the session is called:
         // the sides are counted from the row's own edges, as the place's are.
         const foot = main.querySelector<HTMLElement>(":scope > footer");
@@ -5462,10 +5796,18 @@ function StandingPlace({
         const height = stands?.offsetHeight ?? 0;
         const spare = (free: number) =>
           LINE_GAP + Math.min(LINE_REST - LINE_GAP, Math.max(0, free - height));
-        element.style.top =
-          height <= over || over >= below
-            ? `${figure.offsetTop - spare(over) - height}px`
-            : `${under + spare(below)}px`;
+        // The phone's grid gaps change as the bars move. Anchor to the time row
+        // so the line follows even before the next resize measurement.
+        const before = height <= over || over >= below;
+        const follow = !wide && before && figure.tagName === "OUTPUT";
+        element.style.gridRowStart = follow ? "time" : "";
+        // The figure sits just below the row edge to centre its digits.
+        const top = follow
+          ? Number.parseFloat(getComputedStyle(figure).top) || 0
+          : figure.offsetTop;
+        element.style.top = before
+          ? `${top - spare(over) - height}px`
+          : `${under + spare(below)}px`;
         const free = ground as ReturnType<typeof freeGround>;
         if (free) {
           element.style.top = `${free.top}px`;

@@ -55,7 +55,7 @@ export const SET_PICTURES: Partial<
   // The same case as EG-2's, with the two corners marked that change places after CLL.
   "two-anti": ["two-anti-0321476521210000", "LLRRUUFFUUBBBFRLFBLR"],
   // One edge flipped: a 3×3 never shows it.
-  "four-parity": ["four-parity-flip", "UUUUUUUUUUUUUxxUxUUxxxxxxxxxxxxx"],
+  "four-parity": ["four-parity-flip", "xUUxUUUUUUUUxxxxxUUxxxxxxxxxxxxx"],
   "four-l2c": ["four-l2c-FUUF-FUFU", "xxxxxUFxxFUxxxxxxxxxxFUxxFUxxxxx"],
   "four-l2e": ["four-l2e-acbddbca", "xBFxxxxxxxxxxUUxxFBxxxxxxUUxxxxx"],
   "five-l2c": [

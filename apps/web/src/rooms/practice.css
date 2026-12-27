@@ -111,10 +111,9 @@ main[data-part="cube-room"]:is([data-view="result"], [data-view="review"]) {
 [data-part="cube-picture"] > div {
   width: min(100cqw, 100cqh, 420px);
 }
-[data-part="cube-picture"] [data-part="cube-3d"] {
+[data-part="cube-picture"] [data-part="cube-grip"] {
   width: 100%;
   aspect-ratio: 1;
-  touch-action: none;
 }
 
 /* ---- the plate under it: the turn to make, or what the connection says ---- */

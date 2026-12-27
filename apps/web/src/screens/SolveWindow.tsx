@@ -50,7 +50,7 @@ import { markTip } from "./MarkRow";
 import { PopMenu } from "./PopMenu";
 import { ReconEditor, ReconTotals } from "./Reconstruction";
 import { ShareButton } from "./ShareButton";
-import { Moves, noteOf, SplitLine, solveDate } from "./Timer";
+import { COMMENT_LIMIT, Moves, noteOf, SplitLine, solveDate } from "./Timer";
 import { isSheet, useWindowShell } from "./window-shell";
 import "../design/solve-window.css";
 import "../design/solve-plate.css";
@@ -1315,6 +1315,7 @@ function Plate({
               >
                 <svg
                   aria-hidden="true"
+                  width="24"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
@@ -1651,7 +1652,7 @@ function Comment({
         autoComplete="off"
         autoCapitalize="sentences"
         enterKeyHint="done"
-        maxLength={500}
+        maxLength={COMMENT_LIMIT}
         value={value}
         onChange={(change) => {
           const { value: text } = change.currentTarget;

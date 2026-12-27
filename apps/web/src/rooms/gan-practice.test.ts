@@ -13,6 +13,7 @@ const practice = (ru: boolean) =>
       words: textFor(ru ? "ru" : "en"),
       holdMs: 0,
       running: "seconds",
+      keymap: {},
     }),
   );
 

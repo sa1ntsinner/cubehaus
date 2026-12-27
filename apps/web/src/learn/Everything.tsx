@@ -1,27 +1,15 @@
 import { holdingFaces } from "@cubehaus/cube/holding";
-import {
-  type PointerEvent as ReactPointerEvent,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AppView } from "../app-state";
-import { inMacDesktopApp } from "../desktop-widgets";
-import { haptic } from "../feel/haptics";
 import { nameHere } from "../navigation";
-import { inPhoneApp } from "../phone-app";
 import { Held } from "../screens/case-picture";
-import { SetPicture } from "../screens/set-pictures";
+import { TopRow } from "../screens/TopRow";
 import { useEscapeBack, WayBack } from "../screens/WayBack";
 import { type Text, texts } from "../text";
 import type { TrainSet } from "../train-state";
 import { trainerWords } from "../trainers/words";
-import { WIDGET_SET_KEY, widgetsChanged } from "../widget-snapshot";
 import { keepWordHere, wordHere } from "./entry-keep";
-import { type Entry, everythingIn, findIn, withAlso } from "./exercise-list";
+import { everythingIn, findIn, withAlso } from "./exercise-list";
 import {
   casesNamed,
   type FoundLook,
@@ -34,6 +22,7 @@ import { openAt } from "./Part";
 import { KnowPicture } from "./pictures";
 import { type App, useRead } from "./read";
 import { EVERYTHING } from "./routes";
+import { SetTile, useWidgetSet } from "./SetTile";
 import { learnWords } from "./words";
 
 /** What was looked for, kept with the entry: Back from a thing found finds it still there. */
@@ -44,14 +33,10 @@ let namedKept: {
   all: Awaited<ReturnType<typeof loadNamed>>;
 } | null = null;
 
-/** The sets the home screen's widget can show: those that load whole. */
-const hasWidget = (set: TrainSet) => !["vls", "zbll", "sb"].includes(set);
-const widgetSetOf = (set: TrainSet): string => (set === "ollcp" ? "oll" : set);
-
 /**
- * Everything there is to learn and practise, with a field that finds it by name
- * (DESIGN.md section 14c): the sets of every puzzle and every exercise, each a picture
- * and a name. With a keyboard the field has the caret at once and Enter opens the first.
+ * Find: every set, exercise and case by its name (DESIGN.md section 14c). Nothing is listed
+ * before something is typed: the sections of Practice hold it all in its place. With a
+ * keyboard the field has the caret at once and Enter opens the first.
  */
 export function Everything({
   app,
@@ -84,12 +69,12 @@ export function Everything({
       inWords(language === "ru" ? "en" : "ru"),
     );
   }, [language, words, view.settings.hiddenMenus, timed]);
-  const found = findIn(sections, typed);
+  const asked = typed.trim() !== "";
+  const found = asked ? findIn(sections, typed) : [];
   // The cases themselves are found by name too; they load with the first letter.
   const [named, setNamed] = useState<Awaited<
     ReturnType<typeof loadNamed>
   > | null>(() => (namedKept?.words === words ? namedKept.all : null));
-  const asked = typed.trim() !== "";
   useEffect(() => {
     if (!asked || named) return;
     let stale = false;
@@ -118,83 +103,7 @@ export function Everything({
     field.current?.select();
   }, []);
 
-  // The phone's and the Mac's widget shows one set: a long press on it chooses it.
-  const stored = app.storedSettings();
-  const widgets = inPhoneApp() || inMacDesktopApp();
-  const [widget, setWidget] = useState<string | null>(null);
-  const [menu, setMenu] = useState<TrainSet | null>(null);
-  const swallow = useRef(false);
-  useEffect(() => {
-    if (!widgets || !stored) return;
-    let stale = false;
-    void stored.get(WIDGET_SET_KEY).then((value) => {
-      if (!stale) setWidget(value || null);
-    });
-    return () => {
-      stale = true;
-    };
-  }, [widgets, stored]);
-  function press(set: TrainSet, down: ReactPointerEvent) {
-    const { clientX, clientY, pointerId } = down;
-    const stop = () => {
-      clearTimeout(timer);
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", stop);
-      window.removeEventListener("pointercancel", stop);
-    };
-    const move = (event: PointerEvent) => {
-      if (
-        event.pointerId === pointerId &&
-        Math.hypot(event.clientX - clientX, event.clientY - clientY) > 8
-      )
-        stop();
-    };
-    // As long as a session tile's press.
-    const timer = setTimeout(() => {
-      stop();
-      swallow.current = true;
-      haptic("lift");
-      setMenu(set);
-    }, 450);
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", stop);
-    window.addEventListener("pointercancel", stop);
-  }
-  // The menu stays on screen (moved in from a side), and a press elsewhere closes it.
-  const menuBox = useCallback((element: HTMLElement | null) => {
-    if (!element) return;
-    const box = element.getBoundingClientRect();
-    const margin = 8;
-    const shift =
-      box.left < margin
-        ? margin - box.left
-        : box.right > innerWidth - margin
-          ? innerWidth - margin - box.right
-          : 0;
-    if (shift) element.style.setProperty("--shift", `${shift}px`);
-  }, []);
-  useEffect(() => {
-    if (menu === null) return;
-    const close = (event: PointerEvent) => {
-      if (
-        event.target instanceof Element &&
-        event.target.closest('[data-part="switch-menu"]')
-      )
-        return;
-      setMenu(null);
-      swallow.current = false;
-    };
-    // After the press that opened it has ended.
-    const armed = setTimeout(
-      () => window.addEventListener("pointerdown", close),
-      0,
-    );
-    return () => {
-      clearTimeout(armed);
-      window.removeEventListener("pointerdown", close);
-    };
-  }, [menu]);
-
+  const widget = useWidgetSet(app);
   /** The arrows go by the picture: along a row, and to the nearest one above or below. */
   const arrows = (event: React.KeyboardEvent) => {
     const links = [
@@ -238,54 +147,46 @@ export function Everything({
     next.focus();
   };
 
-  const tile = (entry: Entry) => {
-    const set = entry.set as TrainSet;
-    const pressed = widgets && hasWidget(set) ? set : null;
-    return (
-      <li key={entry.id}>
-        <a
-          href={entry.route}
-          data-entry={entry.id}
-          data-set={set}
-          draggable={false}
-          onPointerDown={pressed ? (event) => press(pressed, event) : undefined}
-          onClick={(event) => {
-            if (!swallow.current) return;
-            swallow.current = false;
-            event.preventDefault();
-          }}
-        >
-          <span data-part="cell-picture">
-            <SetPicture set={set} />
-          </span>
-          <span data-part="cell-word">{entry.name}</span>
-        </a>
-        {pressed && menu === pressed && (
-          <span data-part="switch-menu" role="menu" ref={menuBox}>
-            <button
-              type="button"
-              role="menuitem"
-              data-action="train-widget"
-              onClick={() => {
-                const of = widgetSetOf(pressed);
-                const next = widget === of ? null : of;
-                setMenu(null);
-                swallow.current = false;
-                setWidget(next);
-                void stored
-                  ?.set(WIDGET_SET_KEY, next ?? "")
-                  .then(widgetsChanged);
-              }}
+  // The very name of a screen comes before the cases and headings that share it: `Cross`.
+  const said = typed.trim().toLowerCase();
+  const whole = found.some(({ name, entries }) =>
+    [name, ...entries.flatMap((entry) => [entry.name, entry.also])].some(
+      (each) => each?.toLowerCase() === said,
+    ),
+  );
+  const theCases = cases.length > 0 && (
+    <section data-section="cases">
+      <h2>{t.cases}</h2>
+      <ul data-row="">
+        {cases.map((each) => (
+          <li key={`${each.route}/${each.name}`}>
+            <a
+              href={each.route}
+              data-entry={each.route}
+              data-case-id={each.ids.length > 1 ? undefined : each.c.id}
+              onClick={() => each.group && openAt(each.of, each.group)}
             >
-              {widget === widgetSetOf(pressed)
-                ? words.train.widgetRemove
-                : words.train.widgetShow}
-            </button>
-          </span>
-        )}
-      </li>
-    );
-  };
+              <span data-part="cell-picture">
+                <HeldFor
+                  holding={view.settings.holding}
+                  set={each.set}
+                  cross={look?.get(each.of)?.cross ?? null}
+                >
+                  <KnowPicture
+                    set={each.set}
+                    c={each.c}
+                    {...lookOf(each, look as FoundLook)}
+                    small
+                  />
+                </HeldFor>
+              </span>
+              <span data-part="cell-word">{each.name}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 
   return (
     <Held.Provider value={faces}>
@@ -296,9 +197,9 @@ export function Everything({
         onKeyDown={arrows}
         onClickCapture={() => keepWordHere(LOOKED, typed)}
       >
-        <header data-part="part-way">
+        <TopRow data-part="part-way">
           <WayBack data-action="train-close" />
-        </header>
+        </TopRow>
         <h1>{t.find}</h1>
         <input
           ref={field}
@@ -310,42 +211,10 @@ export function Everything({
           onChange={(event) => setTyped(event.currentTarget.value)}
         />
         <div ref={list} data-part="everything-list">
-          {ready && found.length === 0 && cases.length === 0 && (
+          {asked && ready && found.length === 0 && cases.length === 0 && (
             <p role="status">{t.nothing}</p>
           )}
-          {cases.length > 0 && (
-            <section data-section="cases">
-              <h2>{t.cases}</h2>
-              <ul data-row="">
-                {cases.map((each) => (
-                  <li key={`${each.route}/${each.name}`}>
-                    <a
-                      href={each.route}
-                      data-entry={each.route}
-                      data-case-id={each.ids.length > 1 ? undefined : each.c.id}
-                      onClick={() => each.group && openAt(each.of, each.group)}
-                    >
-                      <span data-part="cell-picture">
-                        <HeldFor
-                          holding={view.settings.holding}
-                          set={each.set}
-                          cross={look?.get(each.of)?.cross ?? null}
-                        >
-                          <KnowPicture
-                            set={each.set}
-                            c={each.c}
-                            {...lookOf(each, look as FoundLook)}
-                            small
-                          />
-                        </HeldFor>
-                      </span>
-                      <span data-part="cell-word">{each.name}</span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+          {!whole && theCases}
           {found.map((section) => {
             const sets = section.entries.filter((entry) => entry.set !== null);
             const rest = section.entries.filter((entry) => entry.set === null);
@@ -368,11 +237,24 @@ export function Everything({
                   </ul>
                 )}
                 {sets.length > 0 && (
-                  <ul data-row="">{sets.map((entry) => tile(entry))}</ul>
+                  <ul data-row="">
+                    {sets.map((entry) => (
+                      <SetTile
+                        key={entry.id}
+                        id={entry.id}
+                        set={entry.set as TrainSet}
+                        route={entry.route}
+                        name={entry.name}
+                        widget={widget}
+                        words={words}
+                      />
+                    ))}
+                  </ul>
                 )}
               </section>
             );
           })}
+          {whole && theCases}
         </div>
       </main>
     </Held.Provider>

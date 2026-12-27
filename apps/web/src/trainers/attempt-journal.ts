@@ -10,6 +10,9 @@ type Kept = Pick<
   "getItem" | "setItem" | "removeItem" | "key" | "length"
 >;
 
+export const isKeptAttempt = (key: string | null): boolean =>
+  key?.startsWith(PREFIX) ?? false;
+
 const storage = (): Kept | null => {
   try {
     return globalThis.localStorage ?? null;

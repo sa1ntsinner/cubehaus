@@ -263,23 +263,31 @@ export function pickNext(input: {
   const longest = (list: readonly string[]) =>
     list.reduce((best, item) => (since(item) > since(best) ? item : best));
 
-  const missed = known.filter((item) => memory.get(item)?.lastWrong);
-  if (missed.length > 0) return longest(missed);
   const overdue = known.filter((item) => since(item) >= SWEEP * items.length);
   if (overdue.length > 0) return longest(overdue);
+  const wrong = (item: string | undefined) =>
+    item !== undefined && memory.get(item)?.lastWrong === true;
+  const missed = known.filter(wrong);
+  // Cases that never go right would shut the rest out: every other draw is another's.
+  if (
+    missed.length > 0 &&
+    (missed.length === from.length || !wrong(history.at(-1)))
+  )
+    return longest(missed);
+  const others = known.filter((item) => !wrong(item));
   const pickFresh = () =>
     fresh[Math.min(fresh.length - 1, Math.floor(rng() * fresh.length))];
   if (
     fresh.length > 0 &&
-    (known.length === 0 || history.length - lastNew >= newEvery)
+    (others.length === 0 || history.length - lastNew >= newEvery)
   )
     return pickFresh() as string;
-  if (known.length === 0) return (pickFresh() ?? from[0]) as string;
-  const weights = known.map((item) => needOf(memory.get(item) as Memory, now));
+  if (others.length === 0) return (pickFresh() ?? from[0]) as string;
+  const weights = others.map((item) => needOf(memory.get(item) as Memory, now));
   let at = rng() * weights.reduce((sum, w) => sum + w, 0);
-  for (let i = 0; i < known.length; i++) {
+  for (let i = 0; i < others.length; i++) {
     at -= weights[i] as number;
-    if (at < 0) return known[i] as string;
+    if (at < 0) return others[i] as string;
   }
-  return known.at(-1) as string;
+  return others.at(-1) as string;
 }

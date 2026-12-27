@@ -1,8 +1,9 @@
-import { penaltyOf } from "@cubehaus/core";
+import { penaltyOf, type Solve } from "@cubehaus/core";
 import {
   type ComponentProps,
   type CSSProperties,
   type KeyboardEvent,
+  memo,
   useCallback,
   useEffect,
   useId,
@@ -37,6 +38,8 @@ import { historyColumns, historyValues } from "./history-columns";
 
 /** Lines built beyond the ones in view, either side. */
 const OVERSCAN = 12;
+/** Lines come and go in runs of this many, so most frames of a scroll build nothing. */
+const RUN = 8;
 
 /** The lines' height with a pointer when no file is on screen to take it from. */
 const FILE_LINE = 29;
@@ -46,8 +49,18 @@ const LEAST = 400;
 /** The time and what stands under it, out of the list's way (design/history.css). */
 const stepAside = (by: number) => {
   const main = document.querySelector<HTMLElement>("main[data-timer-surface]");
-  if (by < 0) main?.style.setProperty("--history-aside", `${by}px`);
-  else main?.style.removeProperty("--history-aside");
+  if (!main) return;
+  if (by < 0) {
+    main.dataset.historyAside = "";
+    main.style.setProperty("--history-aside", `${by}px`);
+    return;
+  }
+  main.style.removeProperty("--history-aside");
+  // Back in its place (240 ms), it is the timer's own again.
+  setTimeout(() => {
+    if (!main.style.getPropertyValue("--history-aside"))
+      delete main.dataset.historyAside;
+  }, 300);
 };
 
 /**
@@ -96,6 +109,16 @@ function foldOf(dialog: HTMLElement, phone: boolean): Fold {
       b,
     };
   };
+  // Measured on its newest lines, then put back where it was scrolled. Read before
+  // anything is written: a read after a write has the browser style the page once more.
+  const scroller = dialog.querySelector<HTMLElement>(
+    '[data-part="history-scroll"]',
+  );
+  const away = scroller && dialog.style.getPropertyValue("--dock") !== "";
+  const kept = scroller?.scrollTop ?? 0;
+  // Opened from a file scrolled back, the list opens at the same solves; the file waits
+  // under it on its newest again, which is where it folds to.
+  const back = !phone && !away && list ? list.scrollTop : 0;
   // The figures at the size they have on the timer: kept with a pointer, grown from on a
   // phone.
   const folded = file?.querySelector('[data-part="solve-time"]');
@@ -110,15 +133,6 @@ function foldOf(dialog: HTMLElement, phone: boolean): Fold {
     if (phone) dialog.style.setProperty("--time-fold", `${size / 18 / type}`);
     else dialog.style.setProperty("--time-size", `${size}px`);
   const middle = (box: DOMRect) => box.top + box.height / 2;
-  // Measured on its newest lines, then put back where it was scrolled.
-  const scroller = dialog.querySelector<HTMLElement>(
-    '[data-part="history-scroll"]',
-  );
-  const away = scroller && dialog.style.getPropertyValue("--dock") !== "";
-  // Opened from a file scrolled back, the list opens at the same solves; the file waits
-  // under it on its newest again, which is where it folds to.
-  const back = !phone && !away && list ? list.scrollTop : 0;
-  const kept = scroller?.scrollTop ?? 0;
   const toNewest = () => {
     if (scroller) scroller.scrollTop = phone ? 0 : scroller.scrollHeight;
   };
@@ -262,11 +276,14 @@ export function SolveHistory({
   }, [open]);
   const [query, setQuery] = useState("");
   const searching = readQuery(query) !== null;
-  // Every solve of the session, newest first, while a query asks for some; read again
-  // when the solves change (a penalty, a mark or a delete made in the solve window).
+  // Every solve of the session, newest first, from the press on the field on, or from the
+  // first letter; read again when the solves change (a penalty, a mark or a delete made in
+  // the solve window). The keys take longer to come up than a long history to be read.
+  const [asked, setAsked] = useState(false);
+  const wanted = asked || searching;
   const [all, setAll] = useState<readonly SolveRow[] | null>(null);
   useEffect(() => {
-    if (!searching) return;
+    if (!wanted) return;
     let stale = false;
     void app.page(view, 0, view.stats.count).then((rows) => {
       if (!stale && rows) setAll(rows);
@@ -274,7 +291,7 @@ export function SolveHistory({
     return () => {
       stale = true;
     };
-  }, [app, view, searching]);
+  }, [app, view, wanted]);
   const precision = view.settings.precision;
   const found = useMemo(
     () => (searching && all ? findSolves(all, query, precision) : null),
@@ -286,7 +303,7 @@ export function SolveHistory({
   const clear = () => {
     setQuery("");
     foundScroll.current = null;
-    setAll(null);
+    if (!asked) setAll(null);
     field.current?.focus({ preventScroll: true });
   };
 
@@ -347,6 +364,8 @@ export function SolveHistory({
     // It folds onto the newest times, so the whole session is back under it.
     stepAside(0);
     setQuery("");
+    // Caught on its way and pulled up again, it reads them anew.
+    setAsked(false);
     setAll(null);
     fold.current?.shut(byPointer);
   }, []);
@@ -400,7 +419,7 @@ export function SolveHistory({
         <h1 id={heading}>{view.current?.name ?? words.solveHistory}</h1>
         <header data-part="history-head">
           <label data-look="field" data-part="history-find">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
+            <svg width="24" viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="10.5" cy="10.5" r="6" />
               <path d="M15 15l5 5" />
             </svg>
@@ -418,8 +437,9 @@ export function SolveHistory({
                 const value = change.currentTarget.value;
                 setQuery(value);
                 foundScroll.current = null;
-                if (readQuery(value) === null) setAll(null);
+                if (!asked && readQuery(value) === null) setAll(null);
               }}
+              onPointerDown={() => setAsked(true)}
               onKeyDown={(down) => {
                 // Escape empties the field first; on an empty one it closes the list.
                 if (down.key === "Escape" && query) {
@@ -547,7 +567,145 @@ function dayOf(at: number, language: "en" | "ru") {
   ).format(date);
 }
 
-const dayKey = (at: number) => new Date(at).toDateString();
+const sameDay = (a: number, b: number) =>
+  Math.abs(a - b) < 26 * 3_600_000 &&
+  new Date(a).getDate() === new Date(b).getDate();
+
+/** The same solve read again (a page read twice gives new objects): nothing to redraw. */
+export function sameSolve(a: Solve, b: Solve): boolean {
+  if (a === b) return true;
+  const keys = Object.keys(a) as (keyof Solve)[];
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => Object.is(a[key], b[key]))
+  );
+}
+
+/** One line; drawn again only when something it shows has changed. */
+const Line = memo(
+  function Line({
+    solve,
+    no,
+    ao5,
+    ao12,
+    index,
+    top,
+    height,
+    startsDay,
+    record,
+    shown,
+    stop,
+    position,
+    count,
+    columns,
+    precision,
+    words,
+    onOpen,
+    onWalk,
+    onStop,
+  }: {
+    solve: Solve;
+    no: number;
+    ao5: number;
+    ao12: number;
+    index: number;
+    top: number;
+    height: number;
+    startsDay: boolean;
+    record: boolean;
+    shown: boolean;
+    /** The one line Tab stops at. */
+    stop: boolean;
+    position: number;
+    count: number;
+    columns: ReturnType<typeof historyColumns>;
+    precision: AppView["settings"]["precision"];
+    words: Text;
+    onOpen(id: string, line: HTMLElement): void;
+    onWalk(key: KeyboardEvent<HTMLElement>): void;
+    onStop(id: string): void;
+  }) {
+    const stats = historyValues(columns, ao5, ao12, precision);
+    const result = formatFileResult(solve, precision);
+    const mark = solve.mark ? words.mark.names[solve.mark] : null;
+    const day = dayOf(solve.startedAt, words.language);
+    const clock =
+      columns === "clock"
+        ? dateFormat(words.locale, {
+            hour: "2-digit",
+            minute: "2-digit",
+            hourCycle: "h23",
+          }).format(solve.startedAt)
+        : null;
+    const summary = [
+      no,
+      spokenResult(solve, precision),
+      startsDay ? day : null,
+      clock,
+      ...stats.map((value, i) =>
+        value === "—" ? null : `${i ? words.ao12 : words.ao5} ${value}`,
+      ),
+      mark,
+      solve.comment,
+    ]
+      .filter(Boolean)
+      .join(", ");
+    const note = [mark, solve.comment?.trim()].filter(Boolean).join(" · ");
+    return (
+      <li
+        data-solve-id={solve.id}
+        data-index={index}
+        data-penalty={penaltyOf(solve)}
+        data-plus2={solve.plus2}
+        data-record={record || undefined}
+        data-shown={shown || undefined}
+        aria-posinset={position}
+        aria-setsize={count}
+        style={
+          {
+            height,
+            top,
+            "--i": index,
+          } as CSSProperties
+        }
+      >
+        <button
+          type="button"
+          data-action="history-show"
+          tabIndex={stop ? 0 : -1}
+          onFocus={() => onStop(solve.id)}
+          aria-label={summary}
+          title={solveTip(solve, words, precision)}
+          aria-haspopup="dialog"
+          onKeyDown={onWalk}
+          onClick={(click) => onOpen(solve.id, click.currentTarget)}
+        >
+          <span data-part="history-no">{no}</span>
+          {startsDay && <span data-part="history-day">{day}</span>}
+          <span data-part="history-comment">{note}</span>
+          {columns === "clock" ? (
+            <span data-part="history-clock">{clock}</span>
+          ) : (
+            <span data-part="history-ao5">{stats[0]}</span>
+          )}
+          {columns === "both" && (
+            <span data-part="history-ao12">{stats[1]}</span>
+          )}
+          <span data-part="history-time">{result}</span>
+        </button>
+      </li>
+    );
+  },
+  (was, now) => {
+    const { solve: a, ...before } = was;
+    const { solve: b, ...after } = now;
+    return (
+      (Object.keys(after) as (keyof typeof after)[]).every((key) =>
+        Object.is(before[key], after[key]),
+      ) && sameSolve(a, b)
+    );
+  },
+);
 
 function Lines({
   app,
@@ -608,11 +766,10 @@ function Lines({
     const bottom = Math.ceil(
       (element.scrollTop + element.clientHeight) / rowHeight,
     );
-    const first = Math.max(0, (newestFirst ? top : count - bottom) - OVERSCAN);
-    const last = Math.min(
-      count,
-      (newestFirst ? bottom : count - top) + OVERSCAN,
-    );
+    const from = (newestFirst ? top : count - bottom) - OVERSCAN;
+    const to = (newestFirst ? bottom : count - top) + OVERSCAN;
+    const first = Math.max(0, Math.floor(from / RUN) * RUN);
+    const last = Math.min(count, Math.ceil(to / RUN) * RUN);
     setRange((was) =>
       was.first === first && was.last === last ? was : { first, last },
     );
@@ -681,19 +838,34 @@ function Lines({
   const lines = rows
     .map((row, offset) => ({ row, index: loaded.first + offset }))
     .filter(({ index }) => index >= range.first && index < range.last);
+  // One stop of Tab for the whole list: the line last walked to, else the one marked. Once
+  // both are scrolled away it is a line in the middle of what is drawn, so Tab goes to what
+  // is looked at; at the newest end it is the newest.
+  const [stop, setStop] = useState<string | null>(null);
+  const near = lines[range.first === 0 ? 0 : lines.length >> 1];
+  const stopId = (
+    lines.find(({ row }) => row.solve.id === stop) ??
+    lines.find(({ row }) => row.solve.id === markId) ??
+    near
+  )?.row.solve.id;
   // ↑ ↓ walk the lines, as they do in the file.
-  const walk = (key: KeyboardEvent<HTMLElement>) => {
-    const step = key.key === "ArrowDown" ? 1 : key.key === "ArrowUp" ? -1 : 0;
-    const line = (key.target as Element).closest<HTMLElement>("li[data-index]");
-    if (!step || !line) return;
-    key.preventDefault();
-    const index = Number(line.dataset.index) + (newestFirst ? step : -step);
-    const next = scroller.current?.querySelector<HTMLElement>(
-      `li[data-index="${index}"] > button`,
-    );
-    next?.focus();
-    next?.scrollIntoView({ block: "nearest" });
-  };
+  const walk = useCallback(
+    (key: KeyboardEvent<HTMLElement>) => {
+      const step = key.key === "ArrowDown" ? 1 : key.key === "ArrowUp" ? -1 : 0;
+      const line = (key.target as Element).closest<HTMLElement>(
+        "li[data-index]",
+      );
+      if (!step || !line) return;
+      key.preventDefault();
+      const index = Number(line.dataset.index) + (newestFirst ? step : -step);
+      const next = scroller.current?.querySelector<HTMLElement>(
+        `li[data-index="${index}"] > button`,
+      );
+      next?.focus();
+      next?.scrollIntoView({ block: "nearest" });
+    },
+    [newestFirst],
+  );
   return (
     <div
       ref={scroller}
@@ -719,77 +891,30 @@ function Lines({
           // The day stands on the first line of each day, going down.
           const above = rows[index - loaded.first + (newestFirst ? -1 : 1)];
           const startsDay =
-            !above || dayKey(above.solve.startedAt) !== dayKey(solve.startedAt);
-          const stats = historyValues(columns, ao5, ao12, precision);
-          const result = formatFileResult(solve, precision);
-          const mark = solve.mark ? words.mark.names[solve.mark] : null;
-          const day = dayOf(solve.startedAt, words.language);
-          const clock =
-            columns === "clock"
-              ? dateFormat(words.locale, {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                  hourCycle: "h23",
-                }).format(solve.startedAt)
-              : null;
-          const summary = [
-            no,
-            spokenResult(solve, precision),
-            startsDay ? day : null,
-            clock,
-            ...stats.map((value, i) =>
-              value === "—" ? null : `${i ? words.ao12 : words.ao5} ${value}`,
-            ),
-            mark,
-            solve.comment,
-          ]
-            .filter(Boolean)
-            .join(", ");
-          const note = [mark, solve.comment?.trim()]
-            .filter(Boolean)
-            .join(" · ");
+            !above || !sameDay(above.solve.startedAt, solve.startedAt);
           return (
-            <li
+            <Line
               key={solve.id}
-              data-solve-id={solve.id}
-              data-index={index}
-              data-penalty={penaltyOf(solve)}
-              data-plus2={solve.plus2}
-              data-record={isSessionBest(solve, view) || undefined}
-              data-shown={solve.id === markId || undefined}
-              aria-posinset={found ? count - index : no}
-              aria-setsize={count}
-              style={
-                {
-                  height: rowHeight,
-                  top: (newestFirst ? index : count - 1 - index) * rowHeight,
-                  "--i": index,
-                } as CSSProperties
-              }
-            >
-              <button
-                type="button"
-                data-action="history-show"
-                aria-label={summary}
-                title={solveTip(solve, words, precision)}
-                aria-haspopup="dialog"
-                onKeyDown={walk}
-                onClick={(click) => onOpen(solve.id, click.currentTarget)}
-              >
-                <span data-part="history-no">{no}</span>
-                {startsDay && <span data-part="history-day">{day}</span>}
-                <span data-part="history-comment">{note}</span>
-                {columns === "clock" ? (
-                  <span data-part="history-clock">{clock}</span>
-                ) : (
-                  <span data-part="history-ao5">{stats[0]}</span>
-                )}
-                {columns === "both" && (
-                  <span data-part="history-ao12">{stats[1]}</span>
-                )}
-                <span data-part="history-time">{result}</span>
-              </button>
-            </li>
+              solve={solve}
+              no={no}
+              ao5={ao5}
+              ao12={ao12}
+              index={index}
+              top={(newestFirst ? index : count - 1 - index) * rowHeight}
+              height={rowHeight}
+              startsDay={startsDay}
+              record={isSessionBest(solve, view)}
+              shown={solve.id === markId}
+              stop={solve.id === stopId}
+              position={found ? count - index : no}
+              count={count}
+              columns={columns}
+              precision={precision}
+              words={words}
+              onOpen={onOpen}
+              onWalk={walk}
+              onStop={setStop}
+            />
           );
         })}
       </ol>

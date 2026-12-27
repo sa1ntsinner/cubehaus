@@ -193,7 +193,7 @@ li[data-row="view"] > [data-action="switch-pick"]::before {
   color: var(--ink);
 }
 [data-part="switch-note"] {
-  font-size: 15px;
+  font-size: calc(15px * var(--ts, 1));
   color: var(--gutter);
 }
 [data-part="switch-last"] {
@@ -201,7 +201,7 @@ li[data-row="view"] > [data-action="switch-pick"]::before {
   margin-inline-start: auto;
   padding-inline-start: var(--s4);
   font-variant-numeric: tabular-nums;
-  font-size: 15px;
+  font-size: calc(15px * var(--ts, 1));
   color: var(--gutter);
   white-space: nowrap;
 }
@@ -216,7 +216,7 @@ li[data-row="trashed"][data-selected] > [data-action="switch-pick"]::before {
   margin-inline-start: auto;
   padding-inline-start: var(--s4);
   font-variant-numeric: tabular-nums;
-  font-size: 15px;
+  font-size: calc(15px * var(--ts, 1));
   color: var(--gutter);
 }
 li[data-depth="1"] > [data-action="switch-pick"] {
@@ -247,14 +247,14 @@ li[data-row="trashed"] [data-part="switch-note"] {
   flex: none;
   margin-inline-start: auto;
   padding-inline-start: var(--s4);
-  font-size: 15px;
+  font-size: calc(15px * var(--ts, 1));
   color: var(--gutter);
   white-space: nowrap;
 }
 /* The lead column in the rows' own size (1.1 × 19px), so the words line up with names. */
 [data-part="switch-foot"] {
   margin-block: var(--s4) 0;
-  font-size: 15px;
+  font-size: calc(15px * var(--ts, 1));
   color: var(--gutter);
 }
 /* Empty trash under the trash's note, and its question once asked, set as the app's other
@@ -269,7 +269,7 @@ li[data-row="trashed"] [data-part="switch-note"] {
   margin: var(--s4) 0 0;
   padding: 0;
   border: 0;
-  font-size: 15px;
+  font-size: calc(15px * var(--ts, 1));
 }
 /* Floated, the legend is a plain line of the row: the question over its two words. */
 [data-part="switch-empty-trash"] > legend {
@@ -325,7 +325,7 @@ dialog[data-part="switch"][data-dragging]
     calc(var(--s3) + 21px + var(--s2));
   border-top: 1px solid var(--line);
   background: var(--ground);
-  font-size: 15px;
+  font-size: calc(15px * var(--ts, 1));
   color: var(--dim);
   animation: sheet-in 110ms var(--ease);
 }
@@ -359,7 +359,7 @@ dialog[data-part="switch"]:has(
   height: var(--row);
   padding-inline: var(--s3);
   font-family: var(--font-mono);
-  font-size: 15px;
+  font-size: calc(15px * var(--ts, 1));
   color: var(--dim);
 }
 @media (hover: hover) {
@@ -426,7 +426,7 @@ li:is([data-selected], :focus-within, [data-menu])
 }
 [data-part="switch-menu"] > button {
   min-height: var(--row);
-  font-size: 15px;
+  font-size: calc(15px * var(--ts, 1));
   color: var(--dim);
 }
 @media (hover: hover) {
@@ -517,10 +517,10 @@ li[data-depth="1"] > [data-part="switch-rename"] {
   [data-part="switch-note"],
   [data-part="switch-foot"],
   [data-part="switch-left"] {
-    font-size: 16px;
+    font-size: calc(16px * var(--ts, 1));
   }
   [data-part="switch-empty-trash"] {
-    font-size: 16px;
+    font-size: calc(16px * var(--ts, 1));
   }
   /* On a phone the actions stand one a line, each a finger tall. */
   [data-part="switch-menu"] {
@@ -530,7 +530,7 @@ li[data-depth="1"] > [data-part="switch-rename"] {
   }
   [data-part="switch-menu"] > button {
     min-height: 44px;
-    font-size: 16px;
+    font-size: calc(16px * var(--ts, 1));
     text-align: start;
   }
 }

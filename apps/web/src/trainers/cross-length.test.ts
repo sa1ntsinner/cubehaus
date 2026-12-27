@@ -18,10 +18,8 @@ import {
   checkOwnCross,
   crossLengths,
   lengthFigures,
-  lengthSummary,
   longPlansByOptimum,
   typeCount,
-  weekStart,
 } from "./cross-length";
 import { crossAttempt, LOG } from "./log";
 
@@ -123,49 +121,6 @@ describe("the two figures", () => {
         old(5, 7),
       ]),
     ).toEqual({ count: 4, within: 0.5, excess: (0 + 1 + 3 + 3) / 4 });
-  });
-
-  it("splits this sitting from the last seven local days", () => {
-    const now = new Date(2026, 11, 10, 15, 0).getTime();
-    const sat = new Date(2026, 11, 10, 14, 30).getTime();
-    const day = 24 * 3600 * 1000;
-    const rows = [
-      // Eight local days ago: outside the week.
-      attempt(new Date(2026, 11, 3, 23, 59).getTime(), 7, {
-        count: 12,
-        moves: null,
-      }),
-      // The first moment of the week.
-      attempt(new Date(2026, 11, 4, 0, 0).getTime(), 7, {
-        count: 8,
-        moves: null,
-      }),
-      attempt(now - 2 * day, 6, { count: 9, moves: null }),
-      old(sat + 1000, 7),
-      attempt(sat + 2000, 7, { count: 7, moves: null }),
-      attempt(sat + 3000, 7, { count: 9, moves: null }),
-    ];
-    expect(weekStart(now)).toBe(new Date(2026, 11, 4, 0, 0).getTime());
-    const { sitting, week } = lengthSummary(rows, sat, now);
-    expect(sitting).toEqual({ count: 2, within: 0.5, excess: 1 });
-    expect(week).toEqual({
-      count: 4,
-      within: 0.5,
-      excess: (1 + 3 + 0 + 2) / 4,
-    });
-    expect(lengthSummary([old(sat + 1, 7)], sat, now)).toEqual({
-      sitting: null,
-      week: null,
-    });
-  });
-
-  it("finds the week's start across a change of clocks", () => {
-    // Whatever the zone, the week starts at a local midnight six days before today.
-    const start = new Date(weekStart(new Date(2026, 2, 31, 1, 0).getTime()));
-    expect([start.getFullYear(), start.getMonth(), start.getDate()]).toEqual([
-      2026, 2, 25,
-    ]);
-    expect([start.getHours(), start.getMinutes()]).toEqual([0, 0]);
   });
 });
 

@@ -2,6 +2,7 @@ import type { Store, TrainerAttempt } from "@cubehaus/storage";
 import { useEffect, useState } from "react";
 import type { AppView, createAppState } from "../app-state";
 import { replayDrillChanges } from "../db/drill-journal";
+import { useRefusal } from "../ready-lazy";
 import { LOG } from "../trainers/log";
 import { type Knowledge, knowledge, type Said } from "./know";
 import { readWords } from "./know-store";
@@ -32,23 +33,48 @@ const FLUENT_SETS = ["f2l", "f2l-left", "f2l-back", "f2l-back-left", CROSS_SET];
 const storeOf = (view: AppView): Store | null =>
   view.dbState && "store" in view.dbState ? view.dbState.store : null;
 
-/** The median of the last fifty 3×3 solves of the session last used; null under twelve. */
+/**
+ * The median of about the last fifty 3×3 solves, of the sessions last used; null under
+ * twelve. A session begun today does not make a beginner of anybody.
+ */
 async function readPace(store: Store): Promise<number | null> {
   const rows = await store.sessions.switchRows();
-  const last = rows
+  const used = rows
     .filter((row) => row.event === "333" && row.last)
-    .sort((a, b) => (b.last?.startedAt ?? 0) - (a.last?.startedAt ?? 0))[0];
-  if (!last) return null;
-  const times = (await store.solves.page(last.id, { limit: PACE_OF }))
-    .filter((solve) => !solve.dnf)
-    .map((solve) => solve.timeMs + solve.plus2 * 2000)
-    .sort((a, b) => a - b);
+    .sort((a, b) => (b.last?.startedAt ?? 0) - (a.last?.startedAt ?? 0));
+  const times: number[] = [];
+  for (const { id } of used) {
+    if (times.length >= PACE_OF) break;
+    const solves = await store.solves.page(id, {
+      limit: PACE_OF - times.length,
+    });
+    for (const solve of solves)
+      if (!solve.dnf) times.push(solve.timeMs + solve.plus2 * 2000);
+  }
+  times.sort((a, b) => a - b);
   return times.length < 12 ? null : (times[times.length >> 1] as number);
+}
+
+/** Every timed 3×3 solve there is, of all sessions: when it was made and its time (ms). */
+export async function solvesOf333(
+  view: AppView,
+): Promise<{ at: number; ms: number }[]> {
+  const store = storeOf(view);
+  if (!store) return [];
+  const rows = await store.sessions.switchRows();
+  const all = await Promise.all(
+    rows
+      .filter((row) => row.event === "333" && row.last)
+      .map((row) => store.solves.series(row.id)),
+  );
+  return all.flatMap(({ values, startedAt }) =>
+    Array.from(startedAt, (at, i) => ({ at, ms: values[i] ?? Number.NaN })),
+  );
 }
 
 let pace: { store: Store; at: number; ms: Promise<number | null> } | null =
   null;
-function paceNow(view: AppView): Promise<number | null> {
+export function paceNow(view: AppView): Promise<number | null> {
   const store = storeOf(view);
   if (!store) return Promise.resolve(null);
   if (pace?.store !== store || Date.now() - pace.at > 60_000)
@@ -202,22 +228,29 @@ export function useRead<T>(
   key: string,
   read: () => Promise<T>,
 ): [T | null, () => void] {
-  const opening = app.trainer() === null && view.dbState === null;
+  const opening = view.dbState === null;
   const store = storeOf(view);
   keepFor(store);
   const [value, setValue] = useState<{ key: string; of: T } | null>(() =>
     kept.has(key) ? { key, of: kept.get(key) as T } : null,
   );
   const [again, setAgain] = useState(0);
+  const refused = useRefusal();
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` names what `read` reads.
   useEffect(() => {
     if (opening) return;
     let stale = false;
-    void (begun<T>(key) ?? read()).then((of) => {
-      if (stale) return;
-      kept.set(key, of);
-      setValue({ key, of });
-    });
+    void (begun<T>(key) ?? read()).then(
+      (of) => {
+        if (stale) return;
+        kept.set(key, of);
+        setValue({ key, of });
+      },
+      (error: unknown) => {
+        // What was read before stands.
+        if (!stale && !kept.has(key)) refused(error);
+      },
+    );
     return () => {
       stale = true;
     };

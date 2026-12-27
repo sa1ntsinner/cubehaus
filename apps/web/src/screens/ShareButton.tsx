@@ -49,7 +49,12 @@ export function ShareButton({
 /** The head's one icon: hand the result on, copy it, or the tick once it is copied. */
 export function HandIcon({ kind }: { kind: "share" | "copy" | "done" }) {
   return (
-    <svg data-part="hand-icon" viewBox="0 0 24 24" aria-hidden="true">
+    <svg
+      data-part="hand-icon"
+      width="24"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
       {kind === "share" ? (
         <>
           <path d="M12 3.5v11" />

@@ -24,17 +24,18 @@ export function loadSeed(
     if (!count) return undefined;
     // The measured reload follows the regular startup path, including its
     // database open. Provisioning runs only on the first visit in this tab.
-    const grouped = params.get("history") === "grouped";
-    if (sessionStorage.getItem(performanceSeedKey(count, grouped)) === "ready")
+    const asked = params.get("history");
+    const history = asked === "grouped" || asked === "heavy" ? asked : "single";
+    if (sessionStorage.getItem(performanceSeedKey(count, history)) === "ready")
       return undefined;
-    return import("./performance-seed").then(
-      async ({ provisionPerformanceSeed, provisionGroupedPerformanceSeed }) => {
-        await (grouped
-          ? provisionGroupedPerformanceSeed(count)
-          : provisionPerformanceSeed(count));
-        return undefined;
-      },
-    );
+    return import("./performance-seed").then(async (seeds) => {
+      if (history === "grouped")
+        await seeds.provisionGroupedPerformanceSeed(count);
+      else if (history === "heavy")
+        await seeds.provisionHeavySeed(count, Date.now());
+      else await seeds.provisionPerformanceSeed(count);
+      return undefined;
+    });
   }
   return import("./seed").then(({ openSeed, parseSeed }) => {
     const seed = parseSeed(search);

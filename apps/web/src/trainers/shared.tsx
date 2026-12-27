@@ -3,13 +3,25 @@ import { type CrossColour, isCrossColour } from "@cubehaus/core";
 import type { Face } from "@cubehaus/cube";
 import { holdingFaces } from "@cubehaus/cube/holding";
 import type { TrainerAttempt } from "@cubehaus/storage";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { AppView, createAppState } from "../app-state";
 import { f2lCrossKey, holdingFor } from "../learn/held-for";
 import { isFluent } from "../learn/read";
 import { Choice } from "../screens/Choice";
 import { Moves } from "../screens/Timer";
-import { dropAttempt, keepAttempt, waitingAttempts } from "./attempt-journal";
+import {
+  dropAttempt,
+  isKeptAttempt,
+  keepAttempt,
+  waitingAttempts,
+} from "./attempt-journal";
 import { exerciseChoice } from "./exercise";
 import { choiceHolding, type FrontChoice, isFrontChoice } from "./fronts";
 import {
@@ -18,7 +30,7 @@ import {
   isInspectionLimit,
 } from "./inspection";
 import { type Figures, type LogSet, progressOf } from "./log";
-import { createPlanClient, type PlanClient } from "./plan-client";
+import { createPlanKeeper, type PlanClient } from "./plan-client";
 import { seeded } from "./plan-work";
 import type { TrainerWords } from "./words";
 
@@ -46,23 +58,18 @@ export const chance: () => number = fixed ?? Math.random;
 export const nextSeed = (): number | undefined =>
   testSeed === null ? undefined : drawn++;
 
-/** The solver's worker, started with the first trainer that asks and ended with it. */
+const solver = createPlanKeeper(
+  () =>
+    new Worker(new URL("./plan-worker.ts", import.meta.url), {
+      type: "module",
+    }),
+);
+
+/** The solver's worker, started with the first trainer that asks and kept for the next. */
 export function usePlanClient(): PlanClient {
-  const client = useRef<PlanClient | null>(null);
-  client.current ??= createPlanClient(
-    () =>
-      new Worker(new URL("./plan-worker.ts", import.meta.url), {
-        type: "module",
-      }),
-  );
-  useEffect(
-    () => () => {
-      client.current?.close();
-      client.current = null;
-    },
-    [],
-  );
-  return client.current;
+  // Let go before the next exercise asks, which it does as it is laid out.
+  useLayoutEffect(() => solver.use(), []);
+  return solver.client;
 }
 
 /** Writes a choice, and drops it from the journal once the database has it. */
@@ -146,6 +153,18 @@ export function useStored<T extends string>(
       stale = true;
     };
   }, [stored, opening]);
+  // Another tab beside this one: its choice passes through localStorage on its way.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: as above.
+  useEffect(() => {
+    const elsewhere = (event: StorageEvent) => {
+      if (event.key !== journal || event.newValue === null) return;
+      if (!valid(event.newValue)) return;
+      edits.current++;
+      setValue(event.newValue);
+    };
+    window.addEventListener("storage", elsewhere);
+    return () => window.removeEventListener("storage", elsewhere);
+  }, [journal]);
   const choose = useCallback(
     (next: T) => {
       edits.current++;
@@ -169,6 +188,26 @@ export function useAttempts(app: App, view: AppView, set: LogSet) {
   const opening = view.dbState === null;
   const [attempts, setAttempts] = useState<TrainerAttempt[] | null>(null);
   const duringLoad = useRef<TrainerAttempt[] | null>(null);
+  // Back from another tab, where the same exercise may have gone on: read again.
+  const [looked, setLooked] = useState(0);
+  useEffect(() => {
+    const seen = () => {
+      if (!document.hidden) setLooked((n) => n + 1);
+    };
+    // In a window beside this one nothing is hidden: an answer stored there is told of by
+    // the entry it leaves in localStorage.
+    const elsewhere = (event: StorageEvent) => {
+      if (isKeptAttempt(event.key) && event.newValue === null)
+        setLooked((n) => n + 1);
+    };
+    document.addEventListener("visibilitychange", seen);
+    window.addEventListener("storage", elsewhere);
+    return () => {
+      document.removeEventListener("visibilitychange", seen);
+      window.removeEventListener("storage", elsewhere);
+    };
+  }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `looked` asks for the list again.
   useEffect(() => {
     let stale = false;
     if (!store) {
@@ -196,7 +235,8 @@ export function useAttempts(app: App, view: AppView, set: LogSet) {
       }
       // X-cross and First Pair can be answered before the history comes back.
       if (added.length === 0) {
-        setAttempts(found);
+        const list = found;
+        setAttempts((was) => (was?.length === list.length ? was : list));
         return;
       }
       const missing = new Set(added.map((attempt) => attempt.id));
@@ -210,7 +250,7 @@ export function useAttempts(app: App, view: AppView, set: LogSet) {
       stale = true;
       duringLoad.current = null;
     };
-  }, [store, set, opening]);
+  }, [store, set, opening, looked]);
   const add = useCallback(
     (attempt: TrainerAttempt) => {
       duringLoad.current?.push(attempt);
@@ -242,7 +282,25 @@ export function useAttempts(app: App, view: AppView, set: LogSet) {
     },
     [store],
   );
-  return { attempts, add, rewrite, kept: store !== null };
+  /** An attempt kept already, said to have gone otherwise. */
+  const mark = useCallback(
+    (id: string, missed: boolean, grade: TrainerAttempt["grade"]) => {
+      const loading = duringLoad.current;
+      if (loading)
+        loading.forEach((attempt, index) => {
+          if (attempt.id === id) loading[index] = { ...attempt, missed, grade };
+        });
+      setAttempts(
+        (was) =>
+          was?.map((attempt) =>
+            attempt.id === id ? { ...attempt, missed, grade } : attempt,
+          ) ?? was,
+      );
+      void store?.markAttempt(id, { missed, grade }).catch(() => {});
+    },
+    [store],
+  );
+  return { attempts, add, rewrite, mark, kept: store !== null };
 }
 
 /** A colour as a small sticker, named for a screen reader. */
@@ -255,10 +313,17 @@ export function Swatch({ face, name }: { face: Face; name?: string }) {
   );
 }
 
-/** How it is going, in one line: the last twenty. */
-// The dot keeps to the figure after it: a line never ends in a dot.
-const DOT = " ·\u00a0";
+/** One figure of how it is going: its name, quiet, and the figure in the ink. */
+export const Figure = ({ name, value }: { name: string; value: string }) => (
+  <span data-part="tr-figure">
+    {name} <b>{value}</b>
+  </span>
+);
 
+/** Fewer attempts than this say nothing of how it is going. */
+export const ENOUGH = 5;
+
+/** How it is going, in one line: the last twenty, each figure apart from the next. */
 export function ProgressLine({
   attempts,
   caseId,
@@ -275,13 +340,25 @@ export function ProgressLine({
 }) {
   if (!attempts) return <p data-part="tr-progress" />;
   const { recent } = progressOf(attempts, caseId);
-  if (!recent) return <p data-part="tr-progress" />;
+  const said = recent && recent.count >= ENOUGH ? recent : null;
   return (
-    <p data-part="tr-progress">
-      <span>
-        {t.recent(recent.count)}: {say(recent).join(DOT)}
-      </span>
-      {more.length > 0 && <span data-part="tr-progress-break" />}
+    <p
+      data-part="tr-progress"
+      data-tries={recent?.count}
+      data-right={recent ? Math.round(recent.rate * 100) : undefined}
+    >
+      {said && (
+        <span>
+          {t.recent(said.count)}:
+          {say(said).map((figure) => (
+            <Fragment key={figure}>
+              {" "}
+              <b>{figure}</b>
+            </Fragment>
+          ))}
+        </span>
+      )}
+      {said && more.length > 0 && <span data-part="tr-progress-break" />}
       {more.map((line) => (
         <span key={line} data-part="tr-progress-more">
           {line}
@@ -312,10 +389,13 @@ export function TaskScramble({
   text,
   loading,
   t,
+  now,
 }: {
   text: string;
   loading: boolean;
   t: TrainerWords;
+  /** The move to make next, on a connected cube. */
+  now?: number | undefined;
 }) {
   // Each move in its kind's colour, by the timer's own rule (`Moves`, DESIGN.md section 4).
   return loading ? (
@@ -325,8 +405,8 @@ export function TaskScramble({
       </span>
     </p>
   ) : (
-    <p data-part="tr-scramble">
-      <Moves line={text} event="333" upto={null} />
+    <p data-part="tr-scramble" lang="en">
+      <Moves line={text} event="333" upto={null} now={now} />
     </p>
   );
 }
@@ -344,22 +424,23 @@ export const howToScramble = (holding: string, t: TrainerWords): string => {
 };
 
 /** The cube as F2L is held: the person's own way, on the cross colour chosen for F2L. */
-export function useF2lHolding(app: App, view: AppView): string {
-  const stored = app.storedSettings();
-  const [cross, setCross] = useState<CrossColour | null>(null);
-  useEffect(() => {
-    let stale = false;
-    stored
-      ?.get(f2lCrossKey)
-      .then((of) => {
-        if (!stale && isCrossColour(of)) setCross(of);
-      })
-      .catch(() => {});
-    return () => {
-      stale = true;
-    };
-  }, [stored]);
-  return holdingFor(view.settings.holding, "f2l", cross);
+export function useF2lHolding(app: App, view: AppView) {
+  const [cross] = useStored<CrossColour | "own">(
+    app,
+    view,
+    f2lCrossKey,
+    "own",
+    (value): value is CrossColour | "own" =>
+      value === "own" || isCrossColour(value),
+  );
+  return {
+    holding: holdingFor(
+      view.settings.holding,
+      "f2l",
+      cross === "own" ? null : cross,
+    ),
+    loaded: cross !== null,
+  };
 }
 
 /**

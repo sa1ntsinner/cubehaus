@@ -1,16 +1,22 @@
 import {
+  createContext,
   type KeyboardEvent,
   type ReactNode,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import "./setup.css";
 
+/** The header's place for the round plate, at its right in every exercise and window. */
+export const ToolsPlace = createContext<HTMLElement | null>(null);
+
 /**
- * What is set once for an exercise, behind one round plate at its foot (DESIGN.md
- * section 14c): the hand, the slots, the clock. The screen keeps the one choice changed
+ * What is set once for an exercise, behind one round plate at the top right
+ * (DESIGN.md section 14c): the hand, the slots, the clock. The screen keeps the one choice changed
  * between rounds; the rest stands in this panel, a name and its control on each line. On
  * a phone it lies along the screen's foot, with a pointer it grows out of its plate.
  *
@@ -24,6 +30,7 @@ export function Setup({
   label: string;
   children: ReactNode;
 }) {
+  const place = useContext(ToolsPlace);
   const [open, setOpen] = useState(false);
   const plate = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -37,7 +44,7 @@ export function Setup({
     const at = panel.current;
     const from = plate.current;
     if (!open || !at || !from) return;
-    const place = () => {
+    const lay = () => {
       const box = from.getBoundingClientRect();
       const width = at.offsetWidth;
       const room = document.documentElement.clientWidth;
@@ -55,12 +62,12 @@ export function Setup({
       );
       at.style.setProperty("--at-origin", `${middle - left}px`);
     };
-    place();
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
+    lay();
+    window.addEventListener("resize", lay);
+    window.addEventListener("scroll", lay, true);
     return () => {
-      window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", lay);
+      window.removeEventListener("scroll", lay, true);
     };
   }, [open]);
   useEffect(() => {
@@ -83,7 +90,7 @@ export function Setup({
     key.preventDefault();
     close(true);
   };
-  return (
+  const all = (
     <>
       <button
         ref={plate}
@@ -122,6 +129,7 @@ export function Setup({
       )}
     </>
   );
+  return place ? createPortal(all, place) : all;
 }
 
 /** One line of the panel: its name at the left, its control at the right. */
@@ -142,6 +150,7 @@ export function SetupRow({
 
 const Sliders = () => (
   <svg
+    width="24"
     viewBox="0 0 24 24"
     aria-hidden="true"
     focusable="false"

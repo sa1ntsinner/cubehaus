@@ -8,7 +8,9 @@ import type { EventId } from "./events";
 export const SOLVE_MARKS = ["cross", "f2l", "oll", "pll", "lockup"] as const;
 export type SolveMark = (typeof SOLVE_MARKS)[number];
 
-const markLine = /(?:^|\n)#(cross|f2l|oll|pll|lockup)$/;
+// Without a real mark after it, quote a literal mark line with a word joiner.
+// Quote any existing joiners too so the operation is reversible.
+const markLine = /(^|\n)(\u2060*)#(cross|f2l|oll|pll|lockup)$/;
 
 export const isSolveMark = (value: unknown): value is SolveMark =>
   (SOLVE_MARKS as readonly unknown[]).includes(value);
@@ -26,10 +28,14 @@ export function readComment(raw: string | null): {
   if (raw === null) return { comment: null, mark: null };
   const found = markLine.exec(raw);
   if (!found) return { comment: raw, mark: null };
+  if (found[2]) {
+    const at = found.index + (found[1]?.length ?? 0);
+    return { comment: raw.slice(0, at) + raw.slice(at + 1), mark: null };
+  }
   const comment = raw.slice(0, found.index);
   return {
     comment: comment === "" ? null : comment,
-    mark: found[1] as SolveMark,
+    mark: found[3] as SolveMark,
   };
 }
 
@@ -39,7 +45,7 @@ export function packComment(
   mark: SolveMark | null,
 ): string | null {
   const words = comment === "" ? null : comment;
-  if (mark === null) return words;
+  if (mark === null) return words?.replace(markLine, "$1\u2060$2#$3") ?? null;
   return words === null ? `#${mark}` : `${words}\n#${mark}`;
 }
 

@@ -153,7 +153,7 @@ fieldset[data-part="training-kinds"] {
   min-width: 0;
   max-width: 360px;
   margin-inline-end: var(--s2);
-  font-size: 15px;
+  font-size: calc(15px * var(--ts, 1));
 }
 [data-part="training-empty"] {
   margin: var(--s3) 0 0;
@@ -176,7 +176,7 @@ fieldset[data-part="training-kinds"] {
   padding: var(--s2) var(--s1);
   border-radius: 12px;
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: calc(13px * var(--ts, 1));
   color: var(--dim);
   transition:
     background-color var(--colour-t),

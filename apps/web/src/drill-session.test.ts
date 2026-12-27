@@ -76,15 +76,33 @@ describe("sessionSummary", () => {
     ]);
     expect(summary.count).toBe(6);
     expect(summary.mean).toBe((1000 + 3000 + 2000 + 2500 + 1500) / 5);
-    expect(summary.slowest).toEqual(["c", "b", "d"]);
+    // 2.5 s against a middle of 2 s is slow; 2 s is not.
+    expect(summary.slowest).toEqual(["c", "b"]);
   });
-  it("judges a case by its slowest attempt and lists it once", () => {
-    const summary = sessionSummary([
-      { caseId: "a", execMs: 4000, missed: false },
-      { caseId: "a", execMs: 1000, missed: false },
-      { caseId: "b", execMs: 2000, missed: false },
-    ]);
-    expect(summary.slowest).toEqual(["a", "b"]);
+  const by = (caseId: string, execMs: number, missed = false) => ({
+    caseId,
+    execMs,
+    missed,
+  });
+  it("names nothing while every case goes alike, and no slow one before five", () => {
+    const alike = [1000, 1050, 1100, 980, 1020, 1150].map((ms, i) =>
+      by(`${i}`, ms),
+    );
+    expect(sessionSummary(alike).slowest).toEqual([]);
+    expect(
+      sessionSummary([by("a", 1000), by("b", 1000), by("c", 4000)]).slowest,
+    ).toEqual([]);
+  });
+  it("judges a case by its newest attempt: done well since, it is over", () => {
+    const rest = ["b", "c", "d", "e"].map((id) => by(id, 1000));
+    expect(sessionSummary([by("a", 4000), ...rest]).slowest).toEqual(["a"]);
+    expect(
+      sessionSummary([by("a", 4000), ...rest, by("a", 1000)]).slowest,
+    ).toEqual([]);
+    expect(
+      sessionSummary([by("a", 900, true), ...rest, by("a", 1000)]).slowest,
+    ).toEqual([]);
+    expect(sessionSummary([by("a", 900, true)]).slowest).toEqual(["a"]);
   });
 });
 

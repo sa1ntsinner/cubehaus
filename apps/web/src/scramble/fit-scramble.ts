@@ -51,6 +51,18 @@ function fitLines(line: HTMLElement, moves: HTMLElement): void {
   }
 }
 
+/** Scrambles just put on the page, their letters not fitted yet. */
+const unfitted = new Set<HTMLElement>();
+
+/**
+ * Fits what is new. Whoever measures the page around a scramble calls this first: measured
+ * before, a scramble a line too long would push the time away for one frame.
+ */
+export function fitNewScrambles(): void {
+  for (const line of unfitted) fitScramble(line);
+  unfitted.clear();
+}
+
 /** Keeps the scramble on show fitted: a new scramble, puzzle or size, and a new width. */
 export function useFittedScramble(
   line: RefObject<HTMLElement | null>,
@@ -61,12 +73,21 @@ export function useFittedScramble(
   useLayoutEffect(() => {
     const element = line.current;
     if (!element || scramble === null) return;
-    const fit = () => fitScramble(element);
-    fit();
-    const watch = new ResizeObserver(fit);
+    unfitted.add(element);
+    // Observed anew, the line is reported before this frame is painted, with the page laid
+    // out once for everything that changed with it. Fitting here as well would lay it out
+    // on its own first, in the middle of a stop.
+    let first = true;
+    const watch = new ResizeObserver(() => {
+      // The first report: already fitted when the page around it was measured before.
+      if (first) fitNewScrambles();
+      else fitScramble(element);
+      first = false;
+    });
     watch.observe(element);
     return () => {
       watch.disconnect();
+      unfitted.delete(element);
       element.style.removeProperty("--fit");
     };
   }, [line, scramble, size]);

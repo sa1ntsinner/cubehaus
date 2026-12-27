@@ -13,10 +13,11 @@ const part = (page: Page, name: string) =>
 const caseOpen = (page: Page) => part(page, "train-case").locator("h2");
 const scrolled = (page: Page) =>
   page.evaluate(() => Math.round(document.scrollingElement?.scrollTop ?? 0));
-const openPractice = async (page: Page, state: string) => {
+const openPractice = async (page: Page, state: string, section = "learn") => {
   await page.goto(at(state));
   await action(page, "trainers").click();
   await expect(part(page, "practice")).toHaveAttribute("data-for", /./);
+  await page.locator(`[role="tab"][data-section="${section}"]`).click();
 };
 /** Nothing moves: the screen has slid in and the copy under it has gone. */
 const still = (page: Page) =>
@@ -71,19 +72,21 @@ for (const [where, use] of [
   test.describe(where, () => {
     test.use(use);
 
-    test("from the first screen: the worst case and the set in hand go back to it", async ({
+    test("from the other sets: the set, then their page, then Practice", async ({
       page,
     }) => {
       await openPractice(page, "learn-fast");
-      for (const tile of ["practice-worst", "practice-hand"]) {
-        await part(page, tile).locator("li a").first().click();
-        await expect(caseOpen(page)).toBeVisible();
-        await still(page);
-        await page.goBack();
-        await expect(page).toHaveURL(/#\/trainers$/);
-        await expect(part(page, tile)).toBeVisible();
-        await still(page);
-      }
+      await action(page, "practice-sets").click();
+      await expect(page).toHaveURL(/#\/trainers\/sets$/);
+      await page.locator('[data-entry="coll"]').click();
+      await expect(part(page, "part-title").locator("h1")).toHaveText("COLL");
+      await still(page);
+      await page.goBack();
+      await expect(part(page, "sets")).toBeVisible();
+      await still(page);
+      await page.goBack();
+      await expect(part(page, "practice-parts")).toBeVisible();
+      await still(page);
       await page.goBack();
       await expect(part(page, "practice")).toHaveCount(0);
       await expect(page).not.toHaveURL(/#\/tr/);
@@ -114,8 +117,8 @@ for (const [where, use] of [
       }
       // Beside the list a case is no screen of its own: Back leaves the page.
       await page.goBack();
-      await expect(page).toHaveURL(/#\/trainers$/);
-      await expect(part(page, "practice-worst")).toBeVisible();
+      await expect(page).toHaveURL(/#\/trainers(\/learn)?$/);
+      await expect(part(page, "practice-parts")).toBeVisible();
       await still(page);
       await page.goBack();
       await expect(part(page, "practice")).toHaveCount(0);
@@ -164,19 +167,24 @@ for (const [where, use] of [
       await still(page);
       // Opened anew it asks anew.
       await page.goBack();
-      await expect(part(page, "practice-worst")).toBeVisible();
+      await expect(part(page, "practice-parts")).toBeVisible();
       await still(page);
       await action(page, "practice-find").click();
       await expect(field).toHaveValue("");
     });
 
-    test("from Find through a set of groups: each level back at its place", async ({
+    test("from the other sets through a set of groups: each level back at its place", async ({
       page,
     }) => {
       await openPractice(page, "learn-fast");
-      await action(page, "practice-find").click();
-      const set = '[data-part="everything-list"] a[data-set="zbll"]';
-      const find = await down(page, set);
+      await action(page, "practice-sets").click();
+      await expect(part(page, "sets")).toBeVisible();
+      await still(page);
+      const set = '[data-part="sets"] a[data-set="zbll"]';
+      // Its row is near the top: a little of the page is enough to tell its place by.
+      await page.evaluate(() => scrollTo(0, 60));
+      await page.waitForTimeout(100);
+      const find = await scrolled(page);
       await page.locator(set).click();
       await still(page);
       await page.locator('[data-group="pi"] button').click();
@@ -201,19 +209,19 @@ for (const [where, use] of [
       await expect(page.locator('[data-group="pi"]')).toBeVisible();
       await still(page);
       await page.goBack();
-      await expect(part(page, "everything-field")).toBeVisible();
+      await expect(part(page, "sets")).toBeVisible();
       await expect.poll(() => scrolled(page)).toBe(find);
       await still(page);
       expect(await scrolled(page)).toBe(find);
     });
 
-    test("from the timer's picture: a case looked up in a set goes back to the set as it stood", async ({
+    test("a case looked up in a set goes back to the set as it stood", async ({
       page,
     }) => {
       await page.goto(at("learn-pairs"));
       await expect(action(page, "trainers")).toBeVisible();
-      // Before there are worst cases the held picture starts the next step.
-      await page.keyboard.press("Shift+Q");
+      await action(page, "trainers").click();
+      await action(page, "practice-go").click();
       const progress = part(page, "run-progress");
       await expect(progress).toHaveAttribute("aria-valuenow", "0");
       const yes = async () => {
@@ -240,7 +248,7 @@ for (const [where, use] of [
       await still(page);
       await page.goBack();
       await expect(part(page, "run-progress")).toHaveCount(0);
-      await expect(page).not.toHaveURL(/#\/tr/);
+      await expect(part(page, "practice")).toBeVisible();
     });
   });
 
@@ -276,18 +284,28 @@ test("an address of an older build opens what it named, one step from where that
   for (const [old, now, over] of [
     ["#/train", "#/trainers", null],
     ["#/train/an-old-name", "#/trainers", null],
-    ["#/train/pll", "#/train/pll/learn", "#/trainers"],
-    ["#/train/f2l", "#/train/f2l/learn", "#/trainers"],
-    ["#/train/coll", "#/train/coll/learn", "#/trainers"],
-    ["#/train/oll/learn", "#/train/oll/learn", "#/trainers"],
+    ["#/train/pll", "#/train/pll/learn", "#/trainers/learn"],
+    ["#/train/f2l", "#/train/f2l/learn", "#/trainers/learn"],
+    ["#/train/coll", "#/train/coll/learn", "#/trainers/learn"],
+    ["#/train/oll/learn", "#/train/oll/learn", "#/trainers/learn"],
     ["#/train/zbll/learn/t", "#/train/zbll/learn/t", "#/train/zbll/learn"],
     ["#/train/zbll/drill/t", "#/train/zbll/drill/t", "#/train/zbll/learn/t"],
-    ["#/train/oll/drill", "#/train/oll/drill", "#/trainers"],
-    ["#/train/oll/review", "#/train/oll/review", "#/trainers"],
+    ["#/train/oll/drill", "#/train/oll/drill", "#/trainers/learn"],
+    ["#/train/oll/review", "#/train/oll/review", "#/trainers/learn"],
     [`#/train/pll/learn/c/${id}`, null, "#/train/pll/learn"],
     [`#/train/pll/drill/c/${id}`, null, "#/train/pll/learn"],
-    ["#/trainers/xcross/practice", "#/trainers/xcross/practice", "#/trainers"],
-    ["#/trainers/cross/guide", "#/trainers/cross/guide", "#/trainers"],
+    [
+      "#/trainers/xcross/practice",
+      "#/trainers/xcross/practice",
+      "#/trainers/exercises",
+    ],
+    [
+      "#/trainers/cross/guide",
+      "#/trainers/cross/guide",
+      "#/trainers/exercises",
+    ],
+    ["#/trainers/oll/guide", "#/trainers/oll/guide", "#/trainers/review/oll"],
+    ["#/trainers/review/pll", "#/trainers/review/pll", "#/train/pll/learn"],
   ] as const) {
     await page.goto("about:blank");
     await page.goto(at("learn-ten", old));
@@ -335,5 +353,5 @@ test("Back pressed as soon as a page opened by its address is seen goes one step
   await page.goBack();
   await expect
     .poll(() => page.evaluate(() => location.hash || location.href))
-    .toBe("#/trainers");
+    .toBe("#/trainers/learn");
 });

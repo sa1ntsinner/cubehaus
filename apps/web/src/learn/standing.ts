@@ -78,6 +78,8 @@ function readTried(
 }
 
 export type Standings = Standing & {
+  /** When something of the path was tried, marked or begun last; null for never. */
+  at: number | null;
   /** How far each part is coloured in. */
   share: Record<PartId, number>;
   /** Whether anything of a part has been begun. */
@@ -143,6 +145,7 @@ export async function readStanding(
     pairs,
     oll: ollAt,
     pll: pllAt,
+    at: now?.at ?? null,
     hand: now && {
       part: now.part,
       first: "first" in now ? now.first : firstOf(now.part),

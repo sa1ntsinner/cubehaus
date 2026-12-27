@@ -1,6 +1,6 @@
 /*
  * Input behaviour, not appearance. Owned by the engineer.
- * The timing surface must not pan, zoom, select text or open the iOS
+ * The timing surface must not pan, select text or open the iOS
  * long-press callout: each of these cancels a held touch with pointercancel.
  */
 [data-timer-surface] {
@@ -25,7 +25,7 @@
   -webkit-touch-callout: default;
 }
 
-/* Text the mouse may select (the scramble) is still the timer's under a finger. */
+/* The ground beside the moves still takes a hold. */
 @media (pointer: coarse) {
   [data-no-timer="mouse"] {
     touch-action: none;
@@ -62,8 +62,7 @@
   -webkit-touch-callout: none;
 }
 
-/* Practice under the timer takes a held press as well (feel/hold.ts): its link opens no
-   preview under the finger, which would cancel the hold. */
+/* A finger resting on Practice under the timer opens no preview of a page over it. */
 [data-action="trainers"] {
   user-select: none;
   -webkit-user-select: none;
@@ -82,6 +81,8 @@ body {
  */
 html {
   overflow-x: clip;
+  /* Pinching needs permission up to the root. Lists keep their vertical scroll. */
+  touch-action: pan-y;
 }
 
 /*
@@ -267,37 +268,80 @@ main:is([data-phase="holding"], [data-phase="ready"], [data-phase="running"])
   -webkit-touch-callout: none;
 }
 
-/*
- * A control is pressed, not read: on a touch screen a long press on a button or a word
- * that acts selects no text and opens no callout, in the browser as in the app.
- */
-@media (pointer: coarse) {
-  :is(button, [role="tab"], a[href]:is([data-action], [data-part])) {
-    user-select: none;
-    -webkit-user-select: none;
-    -webkit-touch-callout: none;
-  }
-}
-
-/*
- * The phone app (apps/mobile) is an app, not a page: a long press anywhere selects no text
- * and opens no callout. Fields that take text and the copyable version keep both.
- */
-html[data-shell="phone"] body * {
+/* The grip takes rotation and the double tap that returns a cube home.
+   A drawing inside a control leaves every press to the control. */
+[data-part="cube-grip"] {
+  display: block;
+  position: relative;
+  /* The drag is the cube's: the page does not scroll and nothing is picked under it. */
+  touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
-html[data-shell="phone"]
-  :is(input, textarea, [contenteditable="true"], [data-part="version-value"]) {
-  user-select: text;
-  -webkit-user-select: text;
-  -webkit-touch-callout: default;
+[data-part="cube-grip"] > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+[data-part="cube-grip"] > canvas,
+svg:is(
+  [data-part="picture-drawing"],
+  [data-part="picture-sheen-layer"],
+  [data-part="case-diagram"]
+) {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* Only fields and Practice algorithms take selection and callouts on touch screens. Keep this
+   above each part's own rules, including the mouse's selectable scrambles. */
+@media (pointer: coarse) {
+  html:root,
+  html:root body,
+  html:root body *:not(#cubehaus) {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-user-drag: none;
+  }
+  html:root
+    :is(
+      input:not(
+        [type="checkbox"],
+        [type="radio"],
+        [type="range"],
+        [type="color"],
+        [type="file"],
+        [type="button"],
+        [type="submit"],
+        [type="reset"]
+      ),
+      textarea,
+      [contenteditable="true"],
+      [contenteditable=""],
+      [contenteditable="plaintext-only"],
+      [data-part="train-alg"][data-copyable],
+      [data-part="train-alg"][data-copyable] :not([data-heard])
+    ):not(#cubehaus) {
+    user-select: text;
+    -webkit-user-select: text;
+    -webkit-touch-callout: default;
+  }
 }
 
 /* The phone time claims both axes, even when a gesture starts beside the figure. */
 main[data-touch-phone] > output[data-part="time"] {
   touch-action: none;
+}
+/* The result gives way as a hold starts. Keep the contact on the timer. */
+main[data-touch-phone] > output[data-part="time"] > [data-time-ink] {
+  pointer-events: none;
 }
 main[data-touch-phone] {
   overscroll-behavior: none;

@@ -16,6 +16,8 @@ export type Generate<K extends string = EventId> = (key: K) => Promise<string>;
 export interface ScrambleSource<K extends string = EventId> {
   /** The oldest scramble made ahead for `key`, else a new one; then refills. */
   next(key: K): Promise<string>;
+  /** The oldest scramble made ahead for `key` when it is there already, else null. */
+  take(key: K): string | null;
   /** Fills `key`'s queue to its depth, unless nothing may be made ahead now. */
   prefetch(key: K): void;
   /** The scrambles made ahead and not yet handed out, oldest first, by key. */
@@ -108,6 +110,16 @@ export function createScrambleSource<K extends string = EventId>(
     return scramble;
   }
 
+  function take(event: K): string | null {
+    const queue = queueFor(event);
+    const value = queue[0] && made.get(queue[0]);
+    if (value === undefined) return null;
+    queue.shift();
+    options?.onAhead?.(ahead());
+    prefetch(event);
+    return value;
+  }
+
   function ahead(): Partial<Record<K, string[]>> {
     const out: Partial<Record<K, string[]>> = {};
     for (const [key, queue] of queues) {
@@ -120,5 +132,5 @@ export function createScrambleSource<K extends string = EventId>(
     return out;
   }
 
-  return { next, prefetch, ahead };
+  return { next, take, prefetch, ahead };
 }

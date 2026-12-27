@@ -7,7 +7,10 @@ test("a queued checkpoint cannot bring back a stretch deleted by sync", async ()
   const db = createNodeDb(":memory:");
   const recorder = createActivityRecorder();
   vi.stubGlobal("navigator", {});
-  vi.stubGlobal("window", Object.assign(new EventTarget(), { setInterval }));
+  vi.stubGlobal(
+    "window",
+    Object.assign(new EventTarget(), { setTimeout, clearTimeout }),
+  );
   vi.stubGlobal(
     "document",
     Object.assign(new EventTarget(), { visibilityState: "visible" }),
@@ -67,10 +70,11 @@ test("practice after the device slept is dated by the wall clock", async () => {
   vi.stubGlobal(
     "window",
     Object.assign(new EventTarget(), {
-      setInterval: (run: () => void) => {
+      setTimeout: (run: () => void) => {
         tick = run;
-        return 0;
+        return 1;
       },
+      clearTimeout: () => {},
     }),
   );
   const page = Object.assign(new EventTarget(), {
@@ -127,6 +131,121 @@ test("practice after the device slept is dated by the wall clock", async () => {
   }
 });
 
+test("nothing wakes the page once the practice has been written, until it is touched again", async () => {
+  vi.useFakeTimers();
+  const db = createNodeDb(":memory:");
+  vi.stubGlobal("navigator", {});
+  vi.stubGlobal(
+    "window",
+    // The names it may wait by, whichever it uses.
+    Object.assign(new EventTarget(), {
+      setTimeout,
+      clearTimeout,
+      setInterval,
+      clearInterval,
+    }),
+  );
+  const page = Object.assign(new EventTarget(), {
+    visibilityState: "visible",
+  });
+  vi.stubGlobal("document", page);
+  const recorder = createActivityRecorder();
+  const stop = recorder.mount();
+  try {
+    await migrate(db);
+    const store = createActivityStore(db);
+    let reads = 0;
+    let writes = 0;
+    await recorder.connect({
+      ...store,
+      state: () => {
+        reads++;
+        return store.state();
+      },
+      write: (...args) => {
+        writes++;
+        return store.write(...args);
+      },
+    });
+    recorder.timing("timer", { phase: "running", inspectionStartedAt: null });
+    await vi.advanceTimersByTimeAsync(15_000);
+    recorder.timing("timer", { phase: "stopped", inspectionStartedAt: null });
+    recorder.solve({ input: "keyboard", timeMs: 15_000 });
+    // Written while it is going on, without anyone leaving the page.
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(await store.read()).toMatchObject([{ counts: { solves: 1 } }]);
+
+    reads = 0;
+    writes = 0;
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect({ reads, writes, waiting: vi.getTimerCount() }).toEqual({
+      reads: 0,
+      writes: 0,
+      waiting: 0,
+    });
+
+    recorder.solve({ input: "keyboard", timeMs: 9_000 });
+    await vi.advanceTimersByTimeAsync(20_000);
+    const rows = await store.read();
+    expect(rows.reduce((sum, row) => sum + (row.counts.solves ?? 0), 0)).toBe(
+      2,
+    );
+
+    // A hidden page waits for nothing either.
+    page.visibilityState = "hidden";
+    page.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    stop();
+    await recorder.connect(undefined);
+    await db.close();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
+for (const what of ["cleared", "turned on"] as const)
+  test(`practice right after the record was ${what} elsewhere counts, on a page that was at rest`, async () => {
+    vi.useFakeTimers();
+    const db = createNodeDb(":memory:");
+    vi.stubGlobal("navigator", {});
+    vi.stubGlobal(
+      "window",
+      Object.assign(new EventTarget(), { setTimeout, clearTimeout }),
+    );
+    vi.stubGlobal(
+      "document",
+      Object.assign(new EventTarget(), { visibilityState: "visible" }),
+    );
+    const recorder = createActivityRecorder();
+    const stop = recorder.mount();
+    try {
+      await migrate(db);
+      const store = createActivityStore(db);
+      if (what === "turned on") await store.enable(false);
+      await recorder.connect(store);
+      await vi.advanceTimersByTimeAsync(300_000);
+      if (what === "turned on") await store.enable(true);
+      else await store.clear();
+      await vi.advanceTimersByTimeAsync(300_000);
+      recorder.timing("timer", { phase: "running", inspectionStartedAt: null });
+      await vi.advanceTimersByTimeAsync(8_000);
+      recorder.timing("timer", { phase: "stopped", inspectionStartedAt: null });
+      recorder.solve({ input: "keyboard", timeMs: 8_000 });
+      await vi.advanceTimersByTimeAsync(120_000);
+      const rows = await store.read();
+      expect(rows).toMatchObject([{ counts: { solves: 1 } }]);
+      expect(rows[0]?.activeMs).toBeGreaterThanOrEqual(8_000);
+    } finally {
+      stop();
+      await recorder.connect(undefined);
+      await db.close();
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
 test("a competition run is timed practice, as the timer's solves are", () => {
   expect(activityScreen("#/competition", "333")).toEqual({
     section: "timer",
@@ -141,7 +260,10 @@ test("a PLL time attack earns its run and getting ready for it, as one drill att
   vi.spyOn(Date, "now").mockImplementation(() => wall - 1_000 + mono);
   vi.stubGlobal("performance", { timeOrigin: wall - 1_000, now: () => mono });
   vi.stubGlobal("navigator", {});
-  vi.stubGlobal("window", Object.assign(new EventTarget(), { setInterval }));
+  vi.stubGlobal(
+    "window",
+    Object.assign(new EventTarget(), { setTimeout, clearTimeout }),
+  );
   vi.stubGlobal(
     "document",
     Object.assign(new EventTarget(), { visibilityState: "visible" }),
@@ -187,7 +309,10 @@ test("a PLL predicted counts right or wrong, as a PLL named at a look", async ()
   vi.spyOn(Date, "now").mockImplementation(() => wall - 1_000 + mono);
   vi.stubGlobal("performance", { timeOrigin: wall - 1_000, now: () => mono });
   vi.stubGlobal("navigator", {});
-  vi.stubGlobal("window", Object.assign(new EventTarget(), { setInterval }));
+  vi.stubGlobal(
+    "window",
+    Object.assign(new EventTarget(), { setTimeout, clearTimeout }),
+  );
   vi.stubGlobal(
     "document",
     Object.assign(new EventTarget(), { visibilityState: "visible" }),
@@ -234,7 +359,10 @@ test("a PLL predicted counts right or wrong, as a PLL named at a look", async ()
 
 test("a solve timed while the database opens counts once recording is known to be on", async () => {
   vi.stubGlobal("navigator", {});
-  vi.stubGlobal("window", Object.assign(new EventTarget(), { setInterval }));
+  vi.stubGlobal(
+    "window",
+    Object.assign(new EventTarget(), { setTimeout, clearTimeout }),
+  );
   vi.stubGlobal(
     "document",
     Object.assign(new EventTarget(), { visibilityState: "visible" }),
@@ -273,7 +401,8 @@ test("a solve timed while the database opens counts once recording is known to b
 test("choosing an exercise does not count as cross practice", () => {
   expect(activityScreen("#/trainers", null).section).toBe("other");
   expect(activityScreen("#/trainers/all", null).section).toBe("other");
-  expect(activityScreen("#/trainers/worst", null).section).toBe("drill");
+  expect(activityScreen("#/trainers/review/pll", null).section).toBe("other");
+  expect(activityScreen("#/trainers/sets", null).section).toBe("other");
   expect(activityScreen("#/train/pll/drill", null).section).toBe("drill");
   expect(activityScreen("#/train/cross/learn", null)).toEqual({
     section: "algorithms",

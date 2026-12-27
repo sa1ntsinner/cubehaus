@@ -164,7 +164,7 @@ export async function seedWeak(store: Store, state: string, sessionId: string) {
     : [
         // [set, shown, taken for, right, wrong, group]
         ["pll", pllId("Ga"), pllId("Gc"), 8, 6, undefined],
-        ["pll", pllId("Aa"), pllId("Ab"), 9, 4, "bars"],
+        ["pll", pllId("Aa"), pllId("Ab"), 9, 4, "two-blocks"],
         ["pll", pllId("T"), pllId("Ja"), 14, 1, undefined],
         ["oll", ollId("OLL 33"), ollId("OLL 45"), 7, 5, undefined],
         ["oll", ollId("OLL 21"), ollId("OLL 22"), 12, 0, undefined],

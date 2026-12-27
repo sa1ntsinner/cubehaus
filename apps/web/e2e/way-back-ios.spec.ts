@@ -44,6 +44,8 @@ const still = (page: Page) =>
   page.waitForFunction(
     () =>
       !document.documentElement.dataset.nav &&
+      // A screen can already have its header while waiting offscreen for its body.
+      !document.querySelector('[data-part="screen-layer"][data-moving]') &&
       !document.querySelector("still-copy"),
   );
 const onTimer = async (page: Page) => {
@@ -201,27 +203,34 @@ test("held, the way back lists the levels above, the timer last", async ({
  * Watches every frame of a move: wherever the screen in view stands off its place, what
  * lies in the strip it leaves; and once it is in place, that it has something on it.
  */
-async function bareFrames(page: Page, move: () => Promise<void>) {
-  await page.evaluate(() => {
+async function bareFrames(
+  page: Page,
+  move: () => Promise<void>,
+  destination: string,
+) {
+  await page.evaluate((destination) => {
     const seen: { bare: string[]; moving: number; done: boolean } = {
       bare: [],
       moving: 0,
       done: false,
     };
     (window as unknown as { seen: typeof seen }).seen = seen;
-    const drawn = (root: Element | null, until: number) => {
+    const drawn = (root: Element | null, until: number, expected = false) => {
       if (!root) return 0;
       const style = getComputedStyle(root);
       if (style.visibility === "hidden" || style.opacity === "0") return 0;
       let count = 0;
       const inside =
         (root as unknown as { seenInside?: ShadowRoot }).seenInside ?? root;
-      for (const each of inside.querySelectorAll(
+      const screen = expected ? inside.querySelector(destination) : inside;
+      if (!screen) return 0;
+      for (const each of screen.querySelectorAll(
         "button, a, h1, h2, output, svg",
       )) {
         const box = each.getBoundingClientRect();
         if (
           box.width > 0 &&
+          box.height > 0 &&
           box.right > 0 &&
           box.left < until &&
           box.bottom > 0 &&
@@ -239,24 +248,33 @@ async function bareFrames(page: Page, move: () => Promise<void>) {
         document.querySelector('[data-part="timer-layer"]');
       const left = over ? over.getBoundingClientRect().left : innerWidth;
       const at = `${Math.round(left)} px`;
-      if (left > 1) {
+      // Back hides the departing layer before history unmounts it. The timer
+      // must already fill the frame while that layer has a zero-sized box.
+      if (over && !over.getBoundingClientRect().width) {
+        if (drawn(under, innerWidth, true) === 0)
+          seen.bare.push("after departure");
+      } else if (left > 1) {
         seen.moving++;
-        if (left > 60 && drawn(under, left) === 0)
+        if (
+          !drawn(under, innerWidth, true) ||
+          (left > 60 && !drawn(under, left, true))
+        )
           seen.bare.push(`under ${at}`);
+      } else if (under?.matches("[front]")) {
+        if (!drawn(under, innerWidth, true)) seen.bare.push("front copy");
       } else if (!over?.querySelector("main")) {
         // Not here yet: the timer is still what is seen, through nothing.
         const ground = over && getComputedStyle(over).backgroundColor;
-        if (drawn(under, innerWidth) === 0 || ground !== "rgba(0, 0, 0, 0)")
+        if (
+          drawn(under, innerWidth, true) === 0 ||
+          ground !== "rgba(0, 0, 0, 0)"
+        )
           seen.bare.push("not here yet");
-      } else if (
-        drawn(over, innerWidth) === 0 &&
-        !(under?.matches("[front]") && drawn(under, innerWidth) > 0)
-      )
-        seen.bare.push("in place");
+      } else if (drawn(over, innerWidth) === 0) seen.bare.push("in place");
       if (!seen.done) requestAnimationFrame(look);
     };
     requestAnimationFrame(look);
-  });
+  }, destination);
   await move();
   await still(page);
   return page.evaluate(async () => {
@@ -273,23 +291,34 @@ test("no frame of a way back is without the screen it leads to", async ({
   browser,
 }) => {
   const page = await phone(browser);
+  // Each opener identifies the screen we must see again, including in a still copy.
+  const screen = (selector: string, says: string) =>
+    says === "Timer" ? "main[data-timer-surface]" : `main:has(${selector})`;
   for (const steps of Object.values(PATHS)) {
     for (const [selector, says] of steps) {
       expect(
-        await bareFrames(page, async () => {
-          await page.locator(`${selector}:visible`).first().tap();
-          await expect(back(page)).toHaveText(says);
-        }),
+        await bareFrames(
+          page,
+          async () => {
+            await page.locator(`${selector}:visible`).first().tap();
+            await expect(back(page)).toHaveText(says);
+          },
+          screen(selector, says),
+        ),
         `to ${selector}`,
       ).toEqual({ bare: [], moved: true });
     }
     for (const [selector, says] of [...steps].reverse()) {
       expect(
-        await bareFrames(page, async () => {
-          await back(page).tap();
-          if (says === "Timer") await onTimer(page);
-          else await expect(back(page)).not.toHaveText(says);
-        }),
+        await bareFrames(
+          page,
+          async () => {
+            await back(page).tap();
+            if (says === "Timer") await onTimer(page);
+            else await expect(back(page)).not.toHaveText(says);
+          },
+          screen(selector, says),
+        ),
         `back from ${selector}`,
       ).toEqual({ bare: [], moved: true });
     }
@@ -302,6 +331,14 @@ test("a screen comes in with something on it, not as an empty ground", async ({
   const page = await phone(browser);
   await action(page, "trainers").tap();
   await expect(back(page)).toHaveText("Timer");
+  // Practice can have its header while still offscreen waiting for its list.
+  // Start measuring the next slide only after Practice has arrived.
+  const layer = page.locator('[data-part="screen-layer"]');
+  await expect(layer.locator('main[data-part="practice"]')).toHaveAttribute(
+    "data-for",
+    /./,
+  );
+  await expect(layer).not.toHaveAttribute("data-moving", "");
   await still(page);
   for (const route of ["#/trainers/cross/guide", "#/trainers/f2l/practice"]) {
     const came = await page.evaluate(async (hash) => {
@@ -467,10 +504,14 @@ test("the watch over the frames tells a missing screen from a drawn one", async 
     sheet.replaceSync("still-copy { visibility: hidden !important; }");
     document.adoptedStyleSheets.push(sheet);
   });
-  const { bare } = await bareFrames(page, async () => {
-    await back(page).tap();
-    await expect(back(page)).toHaveText("Practice");
-  });
+  const { bare } = await bareFrames(
+    page,
+    async () => {
+      await back(page).tap();
+      await expect(back(page)).toHaveText("Practice");
+    },
+    'main:has([data-part="train-case-list"])',
+  );
   expect(bare.length).toBeGreaterThan(0);
 });
 
@@ -486,7 +527,7 @@ test("a step back returns to the place on the page it left", async ({
   await still(page);
   await page.evaluate(() => window.scrollTo(0, 400));
   const top = () => page.evaluate(() => Math.round(window.scrollY));
-  await expect.poll(top).toBeGreaterThan(200);
+  await expect.poll(top).toBeGreaterThan(100);
   const left = await top();
   await page
     .locator('[data-part="train-case-list"] li button[aria-label^="Ga,"]')

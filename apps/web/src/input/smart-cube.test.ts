@@ -440,3 +440,48 @@ test("a late pairing cannot replace a cancelled connection", async () => {
     open.mockRestore();
   }
 });
+
+test("a lent cube is the exercise's alone and the timer's again after it", async () => {
+  const { cube, move, timer } = await setup();
+  const turns: string[] = [];
+  const back = cube.lend({
+    move: (turn) => turns.push(turn.move),
+    changed() {},
+  });
+  move("R", 100, 500);
+  move("U", 200, 600);
+  expect(turns).toEqual(["R", "U"]);
+  expect(timer.state.phase).toBe("idle");
+  back();
+  expect(cube.read().phase).toBe("matched");
+  move("D", 300, 700);
+  expect(turns).toHaveLength(2);
+  expect(cube.correction()).toEqual(["D'"]);
+});
+
+test("an exercise shown beneath for a moment gives the cube back to the one it was taken from", async () => {
+  const { cube, move } = await setup();
+  const heard: string[] = [];
+  const borrower = (name: string) => ({
+    move: () => void heard.push(name),
+    changed: (feed: unknown) => void (feed && heard.push(`${name} has it`)),
+  });
+  const first = cube.lend(borrower("first"));
+  const second = cube.lend(borrower("second"));
+  move("R", 100, 500);
+  second();
+  move("U", 200, 600);
+  expect(heard).toEqual([
+    "first has it",
+    "second has it",
+    "second",
+    "first has it",
+    "first",
+  ]);
+  // Left while another is over it, it does not come back.
+  const over = cube.lend(borrower("over"));
+  first();
+  over();
+  move("U'", 300, 700);
+  expect(heard.at(-1)).toBe("over has it");
+});

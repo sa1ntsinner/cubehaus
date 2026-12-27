@@ -124,7 +124,7 @@ export function profilePage(
       : "";
 
   const calendar = model.calendar
-    ? `<section data-part="profile-days"><h2>${safe(words.days)}</h2><div><svg data-part="profile-calendar" role="img" aria-label="${safe(words.calendar)}" viewBox="0 0 ${model.calendar.width} ${model.calendar.height}">${model.calendar.months
+    ? `<section data-part="profile-days"><h2>${safe(words.days)}</h2><div><svg data-part="profile-calendar" role="img" aria-label="${safe(words.calendar(model.calendar.active))}" viewBox="0 0 ${model.calendar.width} ${model.calendar.height}">${model.calendar.months
         .map(({ x, name }) => `<text x="${x}" y="9">${safe(name)}</text>`)
         .join("")}${model.calendar.cells
         .map(

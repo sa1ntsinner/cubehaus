@@ -1,0 +1,23 @@
+/* The top row of a long page (TopRow.tsx): over what scrolls under it, away on the way down. */
+[data-look="top-row"] {
+  position: sticky;
+  z-index: 6;
+  top: env(safe-area-inset-top);
+  /* To the edges of the window: what scrolls under it does not show beside it. */
+  margin-inline: calc(-1 * var(--page-pad));
+  padding-inline: var(--page-pad);
+  background: var(--ground);
+  transition: transform 180ms var(--ease);
+}
+[data-look="top-row"][data-off]:not(:has(:focus-visible)) {
+  transform: translateY(calc(-100% - env(safe-area-inset-top)));
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-look="top-row"] {
+    transition: none;
+  }
+}
+/* A control reached by the keyboard is brought to a stop under the row, not behind it. */
+main:has([data-look="top-row"]) :is(a, button, input, [tabindex]) {
+  scroll-margin-top: calc(52px + env(safe-area-inset-top));
+}

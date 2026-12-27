@@ -116,7 +116,7 @@ export function ProfileView({
             <svg
               data-part="profile-calendar"
               role="img"
-              aria-label={view.calendar}
+              aria-label={view.calendar(model.calendar.active)}
               viewBox={`0 0 ${model.calendar.width} ${model.calendar.height}`}
             >
               {model.calendar.months.map(({ x, name }) => (

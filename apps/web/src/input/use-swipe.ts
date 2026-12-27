@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useRef } from "react";
 import { haptic } from "../feel/haptics";
 import { SPRINGS, springCurve } from "../feel/spring";
+import { setPart } from "../part-class";
 import { attemptOn, onAttempt } from "./attempt";
 import {
   type Direction,
@@ -9,6 +10,7 @@ import {
   type SwipeOffset,
   type SwipeOutput,
   type SwipeState,
+  slowed,
   startSwipe,
 } from "./swipe";
 
@@ -16,8 +18,8 @@ import {
  * A touch swipe on one element (input/swipe.ts decides). While the finger is on it the
  * element follows through `translate3d` (`--swipe-x`, `--swipe-y`, design/gestures.css),
  * the action's word stands in the space it leaves, and `data-armed` says that letting go
- * would act. Let go short, it springs back. Parts in the way of a direction go with the
- * finger too (`companions`): none of them leaves at once.
+ * would act. Let go short, it springs back. Nothing else on the screen moves, fades or is
+ * covered: the way it has in a direction ends before the next part (`limits`).
  *
  * Touches that begin at the screen's side edges, its top or the home indicator's band
  * are left to the system (back swipe, notification pull, home).
@@ -51,26 +53,12 @@ export interface SwipeBinding {
    * travel, its steps stay): the subject itself when left out.
    */
   travels?(subject: HTMLElement): HTMLElement | null;
-  /**
-   * What stands in the way of a direction, or belongs to the part: it goes with the
-   * finger, each at its own share of the distance, and comes back with it.
-   */
-  companions?(
-    direction: Direction,
-    subject: HTMLElement,
-  ): readonly SwipeCompanion[];
+  /** Measure all directions at rest, before a timer hold can hide the notes. */
+  limits?(rest: DOMRect): Record<Direction, number>;
   /** How far the part travels per pixel of finger (a tile in a tight grid: less). */
   travel?: number;
   /** Where the word stands: in the room the part leaves (default), or just above it. */
   wordAt?: "beside" | "above";
-}
-
-export interface SwipeCompanion {
-  element: HTMLElement;
-  /** Its travel per pixel of the part's own: 1 keeps it glued to the part. */
-  follow: number;
-  /** It is gone once the part has come this far, and fades on the way there. */
-  fadePx?: number;
 }
 
 /** System edges: the back swipe's band at either side, the top, the home indicator. */
@@ -79,8 +67,6 @@ const TOP_PX = 24;
 const BOTTOM_PX = 24;
 /** How long the click after a swipe is swallowed. */
 const CLICK_AFTER_MS = 600;
-/** A companion let go is back in its place by then (design/gestures.css). */
-const RELEASE_MS = springCurve(SPRINGS.snappy).duration + 40;
 /** Down: the figure sinks this much further as it fades. */
 const SINK_PX = 28;
 const SINK_MS = 120;
@@ -128,8 +114,7 @@ export function useSwipe(
     // What the touch under way is about, and the part of it that moves.
     let subject: HTMLElement = element;
     let mover: HTMLElement = element;
-    const held = new Map<HTMLElement, SwipeCompanion>();
-    let heldFor: Direction | null = null;
+    let limits: Record<Direction, number> | undefined;
 
     type Tracking = Extract<SwipeOutput, { type: "claim" | "move" }>;
     let pending: Tracking | null = null;
@@ -153,7 +138,7 @@ export function useSwipe(
       }
       if (!word) {
         word = document.createElement("span");
-        word.dataset.part = "swipe-word";
+        setPart(word, "swipe-word");
         word.setAttribute("aria-hidden", "true");
         document.body.append(word);
       }
@@ -201,7 +186,12 @@ export function useSwipe(
       pending = null;
       if (!output) return;
       const travel = still ? 0 : (latest.current.travel ?? 1);
-      painted = { x: output.offset.x * travel, y: output.offset.y * travel };
+      const limit =
+        output.direction && limits ? limits[output.direction] : Infinity;
+      painted = {
+        x: slowed(output.offset.x * travel, limit),
+        y: slowed(output.offset.y * travel, limit),
+      };
       place(output.direction, output.armed);
       mover.setAttribute("data-swiping", "");
       mover.removeAttribute("data-swipe-settling");
@@ -210,7 +200,6 @@ export function useSwipe(
         if (shown.id === "nudge") shown.cancel();
       mover.style.setProperty("--swipe-x", `${painted.x}px`);
       mover.style.setProperty("--swipe-y", `${painted.y}px`);
-      accompany(output.direction);
       if (output.direction) subject.dataset.swipeDirection = output.direction;
       else subject.removeAttribute("data-swipe-direction");
       // Past the point where letting go acts: felt once each time it is crossed.
@@ -218,50 +207,7 @@ export function useSwipe(
       subject.toggleAttribute("data-armed", output.armed);
     };
 
-    /** Lets a companion go: back to its own place and strength, eased unless `at once`. */
-    const release = (part: HTMLElement, settle: boolean) => {
-      held.delete(part);
-      part.removeAttribute("data-swipe-with");
-      if (settle && !still) {
-        part.setAttribute("data-swipe-release", "");
-        setTimeout(() => {
-          if (!part.hasAttribute("data-swipe-with"))
-            part.removeAttribute("data-swipe-release");
-        }, RELEASE_MS);
-      } else part.removeAttribute("data-swipe-release");
-      part.style.removeProperty("transform");
-      part.style.removeProperty("opacity");
-    };
-
-    /** The parts in the way of this direction go with the finger: one write each. */
-    const accompany = (direction: Direction | null) => {
-      if (direction !== heldFor) {
-        heldFor = direction;
-        const wanted =
-          direction && !still
-            ? (latest.current.companions?.(direction, subject) ?? [])
-            : [];
-        for (const part of [...held.keys()])
-          if (!wanted.some((one) => one.element === part)) release(part, true);
-        for (const one of wanted) {
-          held.set(one.element, one);
-          one.element.setAttribute("data-swipe-with", "");
-          one.element.removeAttribute("data-swipe-release");
-        }
-      }
-      const vertical = direction === "up" || direction === "down";
-      const distance = vertical ? painted.y : painted.x;
-      for (const { element: part, follow, fadePx } of held.values()) {
-        const by = distance * follow;
-        part.style.transform = vertical ? translate(0, by) : translate(by, 0);
-        if (fadePx)
-          part.style.opacity = String(
-            Math.max(0, 1 - Math.abs(distance) / fadePx),
-          );
-      }
-    };
-
-    const reset = (settle: boolean, settleCompanions = settle) => {
+    const reset = (settle: boolean) => {
       if (frame) cancelAnimationFrame(frame);
       frame = 0;
       pending = null;
@@ -273,8 +219,6 @@ export function useSwipe(
       subject.removeAttribute("data-swipe-direction");
       mover.style.removeProperty("--swipe-x");
       mover.style.removeProperty("--swipe-y");
-      heldFor = null;
-      for (const part of [...held.keys()]) release(part, settleCompanions);
       place(null, false);
     };
 
@@ -293,29 +237,17 @@ export function useSwipe(
       const departure = sign * (edge + 8);
       const from = translate(painted.x, painted.y);
       // Down, the way out leads over the file and the picture: the figure goes on a
-      // little and fades instead, and what it took along (its averages) goes with it;
-      // the new figure then comes down into its place with them.
+      // little, no further than it may, and fades there; the new one comes down into place.
       const sinks = direction === "down";
-      const riders = sinks
-        ? [...held.values()]
-            .filter(({ follow }) => follow === 1)
-            .map(({ element: part }) => part)
-        : [];
-      const sinking = riders.map((part) =>
-        part.animate(
-          [
-            { transform: from, opacity: 1 },
-            { transform: translate(0, painted.y + SINK_PX), opacity: 0 },
-          ],
-          { duration: SINK_MS, easing: "ease-out", fill: "forwards" },
-        ),
+      const sink = Math.max(
+        0,
+        Math.min(SINK_PX, (limits?.down ?? Infinity) - painted.y),
       );
-      const landing: Animation[] = [];
       const out = sinks
         ? copy.animate(
             [
               { transform: from, opacity: 1 },
-              { transform: translate(0, painted.y + SINK_PX), opacity: 0 },
+              { transform: translate(0, painted.y + sink), opacity: 0 },
             ],
             { duration: SINK_MS, easing: "ease-out", fill: "forwards" },
           )
@@ -340,13 +272,11 @@ export function useSwipe(
         copy.remove();
         out.cancel();
         arrival?.cancel();
-        for (const one of [...sinking, ...landing]) one.cancel();
         original.removeAttribute("data-swipe-committing");
         original.removeAttribute("data-swipe-direction");
         clearSlide = null;
       };
-      for (const part of riders) release(part, false);
-      reset(false, true);
+      reset(false);
       original.dataset.swipeDirection = direction;
       // Invoke in pointerup so iOS lets the comment action focus its text field.
       const action = latest.current.onCommit(direction, original);
@@ -385,24 +315,6 @@ export function useSwipe(
             ],
             { duration: 120, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
           );
-          for (const one of sinking) one.cancel();
-          // The parts as they are now: a note the change brought lands with the rest.
-          const landed = sinks
-            ? (latest.current.companions?.(direction, original) ?? [])
-                .filter(({ follow }) => follow === 1)
-                .map(({ element: part }) => part)
-            : [];
-          for (const part of landed)
-            if (part.isConnected)
-              landing.push(
-                part.animate(
-                  [
-                    { transform: translate(0, entry), opacity: 0 },
-                    { transform: translate(0, 0), opacity: 1 },
-                  ],
-                  { duration: 120, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
-                ),
-              );
           return arrival.finished.then(() => {
             if (clearSlide === cleanup) cleanup();
           });
@@ -422,7 +334,7 @@ export function useSwipe(
         vertical ? translate(0, by) : translate(by, 0);
       const stood = vertical ? painted.y : painted.x;
       const copy = old.cloneNode(true) as HTMLElement;
-      copy.dataset.part = "swipe-leaving";
+      setPart(copy, "swipe-leaving");
       copy.setAttribute("aria-hidden", "true");
       for (const name of ["data-swiping", "data-swipe-settling", "id"])
         copy.removeAttribute(name);
@@ -447,7 +359,7 @@ export function useSwipe(
         old.style.removeProperty("opacity");
         clearSlide = null;
       };
-      reset(false, true);
+      reset(false);
       const action = latest.current.onCommit(direction, original);
       const cleanup = clearSlide;
       void out.finished.then(() => copy.remove()).catch(() => {});
@@ -563,7 +475,11 @@ export function useSwipe(
         mover = latest.current.travels?.(subject) ?? subject;
         // Still springing back from the last swipe: it is home at once, and measured there.
         mover.removeAttribute("data-swipe-settling");
-        box = mover.getBoundingClientRect();
+        // The timer keeps a fixed box. Its word and departing copy follow the digits.
+        box = (
+          mover.querySelector("[data-time-ink]") ?? mover
+        ).getBoundingClientRect();
+        limits = latest.current.limits?.(box);
         viewport = { width: window.innerWidth, height: window.innerHeight };
         painted = { x: 0, y: 0 };
       }
@@ -636,10 +552,12 @@ const translate = (x: number, y: number) => `translate3d(${x}px, ${y}px, 0)`;
 /** Freeze the old figure's ink and metrics while React renders the new result. */
 function resultCopy(subject: HTMLElement, box: DOMRect): HTMLElement {
   const copy = document.createElement("span");
-  copy.dataset.part = "swipe-departure";
+  setPart(copy, "swipe-departure");
   copy.setAttribute("aria-hidden", "true");
   copy.textContent = subject.textContent;
-  const style = getComputedStyle(subject);
+  const style = getComputedStyle(
+    subject.querySelector("[data-time-ink]") ?? subject,
+  );
   for (const property of [
     "font-family",
     "font-size",

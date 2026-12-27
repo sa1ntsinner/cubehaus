@@ -32,6 +32,7 @@ import {
 } from "react";
 import type { AppState } from "../app-state";
 import { haptic, readyHaptic } from "../feel/haptics";
+import { latinLetter } from "../keys/latin";
 import { notRead } from "../own-recon";
 import {
   type Edit,
@@ -822,7 +823,36 @@ export function ReconEditor({
         />
       </header>
 
-      <div data-part="recon-stage">
+      <div
+        data-part="recon-stage"
+        onPointerDown={(event) => {
+          // Return a mouse drag to the same caret without cancelling the press.
+          const editor = field.current;
+          if (
+            event.pointerType !== "mouse" ||
+            !editor ||
+            document.activeElement !== editor ||
+            !(event.target instanceof Element) ||
+            !event.target.hasPointerCapture(event.pointerId) ||
+            !event.target.matches('[data-part="cube-grip"]')
+          )
+            return;
+          const { selectionStart, selectionEnd, selectionDirection } = editor;
+          event.target.addEventListener(
+            "lostpointercapture",
+            () => {
+              if (!document.activeElement?.contains(editor)) return;
+              editor.focus({ preventScroll: true });
+              editor.setSelectionRange(
+                selectionStart,
+                selectionEnd,
+                selectionDirection,
+              );
+            },
+            { once: true },
+          );
+        }}
+      >
         <Cube3D
           size={size}
           scramble={solve.scramble}
@@ -854,7 +884,7 @@ export function ReconEditor({
                 moveTo(atCaret - 1);
               }}
             >
-              <svg viewBox="0 0 20 20" aria-hidden="true">
+              <svg width="20" viewBox="0 0 20 20" aria-hidden="true">
                 <path d="M12.5 4.5 7 10l5.5 5.5" />
               </svg>
             </button>
@@ -866,7 +896,7 @@ export function ReconEditor({
               aria-disabled={total === 0 || undefined}
               onClick={() => play()}
             >
-              <svg viewBox="0 0 20 20" aria-hidden="true" data-fill>
+              <svg width="20" viewBox="0 0 20 20" aria-hidden="true" data-fill>
                 {playing ? (
                   <path d="M6 4.5h2.6v11H6zM11.4 4.5H14v11h-2.6z" />
                 ) : ended ? (
@@ -887,7 +917,7 @@ export function ReconEditor({
                 moveTo(atCaret + 1);
               }}
             >
-              <svg viewBox="0 0 20 20" aria-hidden="true">
+              <svg width="20" viewBox="0 0 20 20" aria-hidden="true">
                 <path d="M7.5 4.5 13 10l-5.5 5.5" />
               </svg>
             </button>
@@ -1072,7 +1102,7 @@ export function ReconEditor({
                   apply(
                     labelLine(text, caretLine, stepName(offered, language)),
                   );
-                } else if (mod && key.key.toLowerCase() === "z") {
+                } else if (mod && latinLetter(key)?.toLowerCase() === "z") {
                   key.preventDefault();
                   key.stopPropagation();
                   const redo = key.shiftKey;
@@ -1163,7 +1193,11 @@ export function ReconEditor({
         </div>
 
         {touch && !system && (
-          <fieldset data-part="recon-pad" aria-label={words.recon.pad}>
+          <fieldset
+            data-part="recon-pad"
+            data-slices={size % 2 === 1 ? "" : undefined}
+            aria-label={words.recon.pad}
+          >
             {FACE_KEYS.map((key) => (
               <button key={key} {...keyProps(key)}>
                 {key}
@@ -1196,19 +1230,19 @@ export function ReconEditor({
               onPointerDown={(down) => down.preventDefault()}
               onClick={toggleSystem}
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
+              <svg width="24" viewBox="0 0 24 24" aria-hidden="true">
                 <rect x="3" y="6.5" width="18" height="11" rx="2.5" />
                 <path d="M7 10h.01M10.3 10h.01M13.7 10h.01M17 10h.01M8.5 14h7" />
               </svg>
             </button>
             <button {...keyProps("erase", words.recon.erase)}>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
+              <svg width="24" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M9 6.5h10.5a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H9L3.5 12z" />
                 <path d="m12 10 4 4m0-4-4 4" />
               </svg>
             </button>
             <button {...keyProps("step", words.recon.newStep)}>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
+              <svg width="24" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M19 6.5v5a2.5 2.5 0 0 1-2.5 2.5H6m3.5-3.5L6 14l3.5 3.5" />
               </svg>
             </button>

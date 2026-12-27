@@ -71,13 +71,9 @@ test("PLL offers a time attack among its exercises, at its own address", async (
   await expect(part(page, "atk-time")).toHaveAttribute("data-look", "empty");
   // OLL has a time attack too.
   await page.evaluate(() => {
-    location.hash = "#/trainers/oll/practice";
+    location.hash = "#/trainers/review/oll";
   });
-  await page.locator('[data-action="tr-exercise"]').click();
-  await expect(
-    page.locator('[data-part="choice-list"] [data-value="attack"]'),
-  ).toBeVisible();
-  await page.keyboard.press("Escape");
+  await expect(page.locator('[data-exercise="attack"]')).toBeVisible();
   // The way is remembered: PLL opens on it again.
   await page.evaluate(() => {
     location.hash = "#/trainers/pll/practice";

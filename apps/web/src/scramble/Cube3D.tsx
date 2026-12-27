@@ -512,14 +512,9 @@ export function Cube3D({
     return Math.max(40, side * 0.3);
   };
   return (
-    <canvas
-      key={plain ? "2d" : "webgl"}
-      ref={canvas}
-      data-part="cube-3d"
-      role="img"
-      aria-label={label}
-      // The press is the cube's: the text keeps its caret and nothing is picked.
-      onMouseDown={(down) => down.preventDefault()}
+    <span
+      data-part="cube-grip"
+      draggable={false}
       data-locked={locked || undefined}
       onPointerDown={(down) => {
         if (locked || down.button !== 0 || drag.current) return;
@@ -613,6 +608,16 @@ export function Cube3D({
       onLostPointerCapture={() => {
         drag.current = null;
       }}
-    />
+    >
+      <canvas
+        key={plain ? "2d" : "webgl"}
+        ref={canvas}
+        data-part="cube-3d"
+        data-locked={locked || undefined}
+        role="img"
+        aria-label={label}
+        draggable={false}
+      />
+    </span>
   );
 }

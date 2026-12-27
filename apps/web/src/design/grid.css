@@ -14,7 +14,7 @@ dialog[data-part="switch"][data-layout="grid"] {
   --glyph: 88px;
   --column: 720px;
   --tile-ground: var(--ground);
-  font-size: 15px;
+  font-size: calc(15px * var(--ts, 1));
 }
 /* The + of the phone's foot band (below) has no place on a pointer's screen. */
 [data-action="switch-new-foot"] {
@@ -36,7 +36,7 @@ dialog[data-part="switch"][data-layout="grid"]
     --tile: 164px;
     --glyph: 108px;
     --column: 860px;
-    font-size: 17px;
+    font-size: calc(17px * var(--ts, 1));
   }
 }
 /* Vertically, a short grid stands a little above the middle of a tall window rather than
@@ -384,7 +384,7 @@ path[data-glyph][data-pen="open"] {
   min-height: var(--menu-item-h);
   padding: 0 var(--s3);
   border-radius: var(--menu-item-radius);
-  font-size: 15px;
+  font-size: calc(15px * var(--ts, 1));
   color: var(--dim);
   justify-content: flex-start;
   text-align: start;
@@ -413,7 +413,7 @@ path[data-glyph][data-pen="open"] {
   margin: 0;
   padding: var(--s2) var(--s3) var(--s1);
   color: var(--ink);
-  font-size: 15px;
+  font-size: calc(15px * var(--ts, 1));
   line-height: 1.35;
   text-align: start;
 }
@@ -443,7 +443,7 @@ path[data-glyph][data-pen="open"] {
 [data-action="switch-folder-name"] {
   min-height: 32px;
   padding: 0 var(--s3);
-  font-size: 15px;
+  font-size: calc(15px * var(--ts, 1));
   font-weight: 600;
   color: var(--dim);
   cursor: text;
@@ -577,7 +577,7 @@ dialog[data-onto] [data-part="switch-ghost"] > [data-part="tile-picture"] {
   padding-bottom: env(safe-area-inset-bottom);
   border-top: 1px solid var(--line);
   background: var(--ground);
-  font-size: 15px;
+  font-size: calc(15px * var(--ts, 1));
   color: var(--dim);
   animation: sheet-in 110ms var(--ease);
   transition:
@@ -623,7 +623,7 @@ dialog[data-part="switch"][data-layout="grid"]
   dialog[data-part="switch"][data-layout="grid"] {
     --tile: 84px;
     --glyph: 56px;
-    font-size: 15px;
+    font-size: calc(15px * var(--ts, 1));
     padding-top: calc(
       var(--page-top) +
       44px +
@@ -633,7 +633,7 @@ dialog[data-part="switch"][data-layout="grid"]
   }
   dialog[data-layout="grid"]:not([data-searching]):not([data-view])
     > [data-part="switch-grid"] {
-    margin-top: auto;
+    margin-top: var(--folder-start, auto);
   }
   /* Four to a row leaves a name 86 px: at 14 px, and with the tile's whole width, a long
      word fits whole (`Тренировка` in 600 took 89 px at 15 and broke inside). */
@@ -735,9 +735,17 @@ dialog[data-layout="grid"] li > [data-action="switch-pick"]::before {
     top: calc(var(--s3) + env(safe-area-inset-top));
     left: max(var(--phone-inline), env(safe-area-inset-left));
   }
-  /* With the New session tile scrolled away, its + stands in the same band at the right,
-     where the thumb is: a round icon plate, as tall as the way back's plate across the
-     band (a bare glyph beside a plate read as two kinds of control in one row). */
+  /* An open folder takes the shortcut with it, in its last row. */
+  [data-part="switch-add"] {
+    grid-column: -2;
+    place-self: end;
+  }
+  [data-part="switch-add"] > [data-action="switch-new-foot"] {
+    display: inline-grid;
+    width: var(--plate-h-compact);
+    font: 300 24px / 1 var(--font-ui);
+  }
+  /* Without a folder the shortcut keeps its usual place at the foot. */
   dialog[data-part="switch"][data-layout="grid"]
     > [data-action="switch-new-foot"] {
     display: inline-grid;
@@ -1047,7 +1055,7 @@ dialog[data-part="switch"][data-anchored] {
   background: var(--pop-ground);
   box-shadow: var(--pop-shadow);
   transform-origin: var(--pop-origin);
-  font-size: 15px;
+  font-size: calc(15px * var(--ts, 1));
   animation: none;
   scrollbar-width: thin;
 }
@@ -1139,7 +1147,7 @@ dialog[data-part="switch"][data-anchored] > label[data-part="switch-find"] {
   box-shadow: 0 0 0 var(--s3) var(--pop-ground);
 }
 dialog[data-part="switch"][data-anchored] [data-part="switch-foot"] {
-  font-size: 14px;
+  font-size: calc(14px * var(--ts, 1));
 }
 @media (forced-colors: active) {
   dialog[data-part="switch"][data-anchored] {
@@ -1189,6 +1197,33 @@ dialog[data-part="switch"][data-anchored] [data-part="switch-foot"] {
   dialog[data-cards] [data-action="switch-more"] {
     inset-block: 2px auto;
     margin-block: 0;
+  }
+  /* Only the rows inside the folder give up room, first around the picture,
+     then by putting the picture beside the name. The menu stays a 44px target. */
+  dialog[data-cards] [data-fit] [data-action="switch-pick"] {
+    --glyph: clamp(24px, var(--folder-row) - 52px, 40px);
+    padding-block: var(--s1);
+    gap: 2px;
+    min-height: var(--folder-row);
+    justify-content: space-evenly;
+  }
+  dialog[data-cards] [data-fit="inline"] [data-action="switch-pick"] {
+    --glyph: 20px;
+    display: grid;
+    grid-template-columns: var(--glyph) minmax(0, 1fr);
+    align-items: center;
+    padding-inline: var(--s2);
+    column-gap: var(--s1);
+  }
+  dialog[data-cards] [data-fit="inline"] [data-part="switch-text"] {
+    display: contents;
+  }
+  dialog[data-cards] [data-fit="inline"] [data-part="switch-label"] {
+    margin-right: 36px;
+    font-size: 15px;
+  }
+  dialog[data-cards] [data-fit="inline"] [data-part="switch-figures"] {
+    grid-column: 1 / -1;
   }
   dialog[data-cards] li[data-renaming] {
     min-height: 88px;

@@ -15,6 +15,7 @@ import { fmClock } from "../entry-clock";
 import { watchSleep } from "../input/slept";
 import { isTouchPhone } from "../input/touch-screen";
 import { actionKey, type Keymap } from "../keys/keymap";
+import { typeLatin } from "../keys/latin";
 import type { Text } from "../text";
 
 type MultiFields = { solved: string; attempted: number };
@@ -258,6 +259,11 @@ export function Entry({
     fieldRef.current?.focus({ preventScroll: true });
   }, [checking]);
   const measuredMs = multi?.measuredMs;
+  // A time just measured, or brought back by Undo, is the one in the field, not what was
+  // typed there before it.
+  useEffect(() => {
+    if (measuredMs !== undefined) setValue(null);
+  }, [measuredMs]);
   const input =
     value ?? (measuredMs === undefined ? "" : (measuredMs / 1000).toFixed(3));
   const attemptedInput = multi?.locked ? String(multi.attempted) : attempted;
@@ -405,6 +411,7 @@ export function Entry({
           ? ({ currentTarget }) => updateCaret(currentTarget)
           : undefined
       }
+      onKeyDown={kind === "moves" ? typeLatin : undefined}
       onChange={(event) => {
         setValue(event.currentTarget.value);
         if (kind === "time" && !(event.nativeEvent as InputEvent).isComposing)
@@ -439,7 +446,8 @@ export function Entry({
           onUndo &&
           !input &&
           !solved &&
-          event.target === fieldRef.current &&
+          // From any empty field of a Multi-Blind: Escape leaves the keys in the count's.
+          (event.target === fieldRef.current || (!!multi && !countChanged)) &&
           actionKey(keymap ?? {}, "undo", event)
         ) {
           event.preventDefault();

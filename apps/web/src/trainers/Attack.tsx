@@ -40,6 +40,7 @@ import { Foot, StartPlate, usePhone, useSideways } from "./Round";
 import { SetupRow } from "./Setup";
 import { chance, type TrainerProps, useAttempts, useStored } from "./shared";
 import "./attack.css";
+import { Preparing, useAfterLine } from "./Preparing";
 import {
   type AttackRun,
   type AttackSet,
@@ -260,7 +261,9 @@ export function Attack({
   const [rightCode = ""] = keysFor(view.keymap, "timer.handRight");
   const holdRef = useRef(holdMs);
   holdRef.current = holdMs;
-  const loaded = order !== null && pace !== null && deck !== null;
+  const loaded =
+    useAfterLine(order === null || pace === null || !cases ? null : deck) !==
+    null;
   // Bound before the screen is painted: a key that follows the first frame is heard.
   useLayoutEffect(() => {
     if (!loaded) return;
@@ -356,7 +359,9 @@ export function Attack({
   };
   if (!loaded || !cases || order === null || pace === null || deck === null)
     return (
-      <section data-part="tr-task" data-trainer="attack" data-phase="loading" />
+      <section data-part="tr-task" data-trainer="attack" data-phase="loading">
+        <Preparing>{t.opening}</Preparing>
+      </section>
     );
 
   const running = phase === "running";

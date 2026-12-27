@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { PLL_BOOK } from "../src/trainers/pll-book";
 import { test as base, expect } from "./fixtures";
 import {
   choose,
@@ -200,8 +201,9 @@ test.describe("on a desktop", () => {
     // After going from trainer to trainer, Escape is still the way to the timer.
     await open(page, "pll");
     await open(page, "oll", "guide");
+    // A guide is a page over the exercise it was opened from.
     await page.keyboard.press("Escape");
-    await expect(part(page, "everything")).toBeVisible();
+    await expect(task(page, "pll")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(part(page, "practice")).toBeVisible();
     await page.keyboard.press("Escape");
@@ -222,8 +224,6 @@ test.describe("on a desktop", () => {
     await expect(part(page, "practice")).toBeVisible();
     await openExercise(page, "cross-cross");
     await expect(task(page, "cross")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(part(page, "everything")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(part(page, "practice")).toBeVisible();
     await page.keyboard.press("Escape");
@@ -373,8 +373,10 @@ test.describe("on a desktop", () => {
     await expect(part(page, "tr-step")).toHaveText(
       new RegExp(`^1\\s*/\\s*${lengths[0]}$`),
     );
-    await expect(part(page, "tr-progress")).toContainText("100% solved");
-    await expect(part(page, "tr-progress")).toContainText("plan");
+    await expect(part(page, "tr-progress")).toHaveAttribute(
+      "data-right",
+      "100",
+    );
 
     // The next scramble, and a miss said with N. A button of the player keeps its own
     // Space while it has the focus.
@@ -388,7 +390,7 @@ test.describe("on a desktop", () => {
     }
     await page.keyboard.press("n");
     await expect(part(page, "tr-verdict")).toContainText("Not solved.");
-    await expect(part(page, "tr-progress")).toContainText("50% solved");
+    await expect(part(page, "tr-progress")).toHaveAttribute("data-right", "50");
 
     // A level is kept.
     await level(page, "five");
@@ -463,12 +465,12 @@ test.describe("on a desktop", () => {
     await action(page, "tr-later").click();
     await expect(part(page, "tr-step")).toHaveText(/^1\s*\//);
     // The mode is its own line of figures.
-    await expect(part(page, "tr-progress")).toContainText("100% solved");
-    await page.reload();
-    await expect(action(page, "tr-exercise")).toHaveAttribute(
-      "data-exercise",
-      "pair",
+    await expect(part(page, "tr-progress")).toHaveAttribute(
+      "data-right",
+      "100",
     );
+    await page.reload();
+    await expect(section).toHaveAttribute("data-mode", "pair");
   });
 
   test("xcross: a typed solution is checked, the answers play on the cube, and the level is kept", async ({
@@ -504,7 +506,10 @@ test.describe("on a desktop", () => {
     await expect(part(page, "tr-step")).toHaveText(/^1\s*\/\s*\d+$/);
     await action(page, "tr-earlier").click();
     await expect(part(page, "tr-step")).toHaveText(/^0\s*\/\s*\d+$/);
-    await expect(part(page, "tr-progress")).toContainText("100%");
+    await expect(part(page, "tr-progress")).toHaveAttribute(
+      "data-right",
+      "100",
+    );
 
     await action(page, "tr-next").click();
     await expect(section).toHaveAttribute("data-phase", "ready");
@@ -551,7 +556,7 @@ test.describe("on a desktop", () => {
     // No limit: the clock counts the seconds spent up (it showed nothing before 2026-12-08).
     await expect(part(page, "tr-clock")).toHaveAttribute("data-up", "true");
     await expect(part(page, "tr-clock")).toHaveText(/^\d+$/);
-    await expect(part(page, "tr-progress")).not.toBeEmpty();
+    await expect(part(page, "tr-progress")).toHaveAttribute("data-tries", /./);
   });
 
   test("a trainer's level survives a reload right after it is chosen", async ({
@@ -633,7 +638,10 @@ test.describe("on a desktop", () => {
     await action(page, "tr-primary").click();
     await expect(section).toHaveAttribute("data-phase", "revealed");
     await expect(action(page, "tr-worked")).toHaveCount(0);
-    await expect(part(page, "tr-progress")).toContainText("100% right");
+    await expect(part(page, "tr-progress")).toHaveAttribute(
+      "data-right",
+      "100",
+    );
     const shown = await part(page, "tr-scramble").textContent();
     await action(page, "tr-next").click();
     await expect(part(page, "tr-scramble")).not.toHaveText(shown as string);
@@ -644,8 +652,8 @@ test.describe("on a desktop", () => {
         `[data-action="tr-worth"][data-value="${next ? "plus" : "xcross"}"]`,
       )
       .click();
-    await expect(part(page, "tr-said").first()).toContainText("Not this one.");
-    await expect(part(page, "tr-progress")).toContainText("50% right");
+    await expect(part(page, "tr-said").first()).toContainText("Wrong.");
+    await expect(part(page, "tr-progress")).toHaveAttribute("data-right", "50");
   });
 
   test("xcross, Worth it? from the keys: X or C answers, the keys are named, Space goes on", async ({
@@ -659,7 +667,7 @@ test.describe("on a desktop", () => {
     await letGo(page);
     await page.keyboard.press("Space");
     await expect(part(page, "tr-keys")).toHaveText(
-      "X for the X-cross, C for cross + 1",
+      "X for X-cross, C for cross + 1",
     );
     await letGo(page);
     const pays = (await section.getAttribute("data-test-worth")) === "true";
@@ -674,7 +682,7 @@ test.describe("on a desktop", () => {
     await page.keyboard.press("Space");
     const next = (await section.getAttribute("data-test-worth")) === "true";
     await page.keyboard.press(next ? "c" : "x");
-    await expect(part(page, "tr-said").first()).toContainText("Not this one.");
+    await expect(part(page, "tr-said").first()).toContainText("Wrong.");
   });
 
   test("xcross, Worth it?: Space after Space gives no answer", async ({
@@ -702,7 +710,7 @@ test.describe("on a desktop", () => {
     await page.keyboard.press("Space");
     await expect(action(page, "tr-worth").first()).toBeFocused();
     await page.keyboard.press("x");
-    await expect(part(page, "tr-progress")).toContainText("% right");
+    await expect(part(page, "tr-progress")).toHaveAttribute("data-tries", "1");
   });
 
   for (const [trainer, how] of [
@@ -846,7 +854,10 @@ test.describe("on a desktop", () => {
     else await place(page, answer.edge, answer.edgeFacing, "edge");
     await action(page, "tr-primary").click();
     await expect(section).toHaveAttribute("data-phase", "revealed");
-    await expect(part(page, "tr-progress")).toContainText("100%");
+    await expect(part(page, "tr-progress")).toHaveAttribute(
+      "data-right",
+      "100",
+    );
     await expect(action(page, "tr-play")).toBeVisible();
 
     // The pair: the corner right, the edge in the right place turned the other way.
@@ -980,7 +991,7 @@ test.describe("on a desktop", () => {
       (check as HTMLButtonElement).click();
       (check as HTMLButtonElement).click();
     });
-    await expect(part(page, "tr-progress")).toContainText("Last 1:");
+    await expect(part(page, "tr-progress")).toHaveAttribute("data-tries", "1");
   });
 
   test("two answers to the same X-cross log one attempt", async ({ page }) => {
@@ -991,7 +1002,7 @@ test.describe("on a desktop", () => {
       (worked as HTMLButtonElement).click();
       (worked as HTMLButtonElement).click();
     });
-    await expect(part(page, "tr-progress")).toContainText("Last 1:");
+    await expect(part(page, "tr-progress")).toHaveAttribute("data-tries", "1");
   });
 
   test("xcross keeps a new attempt when history arrives after the answer", async ({
@@ -1042,13 +1053,13 @@ test.describe("on a desktop", () => {
     });
     await open(page, "xcross");
     await xcrossByEntry(page, (best) => part(page, "tr-field").fill(best));
-    await expect(part(page, "tr-progress")).toContainText("Last 1:");
+    await expect(part(page, "tr-progress")).toHaveAttribute("data-tries", "1");
     await page.evaluate(() => {
       (
         window as unknown as { loadTrainerHistory(): void }
       ).loadTrainerHistory();
     });
-    await expect(part(page, "tr-progress")).toContainText("Last 2: 50%");
+    await expect(part(page, "tr-progress")).toHaveAttribute("data-tries", "2");
   });
 
   test("PLL at one look: typed by name, a wrong answer is explained and leads to the case", async ({
@@ -1096,7 +1107,8 @@ test.describe("on a desktop", () => {
     await expect(part(page, "tr-whole")).toBeVisible();
     // Nothing under the picture moved.
     expect(await stand()).toEqual(box);
-    await expect(part(page, "tr-board-cases")).toContainText(now);
+    // Two answers say nothing yet of the times.
+    await expect(part(page, "tr-board-cases")).toHaveCount(0);
 
     await action(page, "tr-open-case").click();
     await expect(page).toHaveURL(/#\/train\/pll\/learn/);
@@ -1156,7 +1168,10 @@ test.describe("on a desktop", () => {
     });
     await page.reload();
     await expect(action(page, "tr-answer")).toHaveCount(7);
-    await expect(part(page, "tr-progress")).toContainText("100%");
+    await expect(part(page, "tr-progress")).toHaveAttribute(
+      "data-right",
+      "100",
+    );
   });
 
   test("OLL discards a partial number when the group changes", async ({
@@ -1194,7 +1209,7 @@ test.describe("on a desktop", () => {
       tiles.find((tile) => tile.dataset.case === right)?.click();
     });
     await expect(section).toHaveAttribute("data-phase", "wrong");
-    await expect(part(page, "tr-progress")).toContainText("0%");
+    await expect(part(page, "tr-progress")).toHaveAttribute("data-right", "0");
   });
 
   for (const [set, count] of [
@@ -1319,7 +1334,10 @@ test.describe("on a desktop", () => {
       await page.keyboard.press("Space");
       await expect(section).toHaveAttribute("data-phase", "ask");
       // The case picked is remembered with the miss.
-      await expect(part(page, "tr-progress")).toContainText("50%");
+      await expect(part(page, "tr-progress")).toHaveAttribute(
+        "data-right",
+        "50",
+      );
     });
 
   test("look-alikes: Space and the digits act on the round after a click", async ({
@@ -1358,12 +1376,11 @@ test.describe("on a desktop", () => {
     const section = task(page, "pll");
     await expect(section).toHaveAttribute("data-phase", "ask");
     await expect(section).toHaveAttribute("data-group", "all");
-    // The menu with keys alone: All, EPLL, 3×1 or two 2×1, Diagonal with blocks, Diagonal
-    // without blocks.
+    // The menu with keys alone: All, then the eleven shapes as the lesson has them.
     const menu = action(page, "tr-pll-group");
     await menu.focus();
     await page.keyboard.press("Enter");
-    for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("End");
     await page.keyboard.press("Enter");
     await expect(section).toHaveAttribute("data-group", "diag-plain");
     await expect(section).toHaveAttribute("data-phase", "ask");
@@ -1384,18 +1401,17 @@ test.describe("on a desktop", () => {
     await expect(section).toHaveAttribute("data-phase", "wrong");
     const path = part(page, "tr-path");
     await expect(path.locator('[data-part="tr-path-step"]').first()).toHaveText(
-      "Corners match on each side? on neither, outer corners differ",
+      "Do the corners match on each side? on neither, the far corners differ",
     );
     await expect(path.locator('[data-part="tr-path-step"]').nth(1)).toHaveText(
-      "Diagonal CP: how many 2×1 blocks? none",
+      "How many blocks? none",
     );
     await expect(part(page, "tr-path-leaf")).toHaveText(now);
     await page.waitForTimeout(400);
     await page.keyboard.press("Space");
     await expect(section).toHaveAttribute("data-phase", "ask");
     await expect(part(page, "tr-path")).toHaveCount(0);
-    await expect(part(page, "tr-progress")).toContainText("50% right");
-    await expect(part(page, "tr-progress")).toContainText("mean");
+    await expect(part(page, "tr-progress")).toHaveAttribute("data-right", "50");
 
     // Kept over a reload; All has its own figures, which these answers are not in.
     await page.reload();
@@ -1418,14 +1434,12 @@ test.describe("on a desktop", () => {
       timeout: 30_000,
     });
     expect(await hash()).toBe(`${base}/pair`);
-    // The plate changes what is trained and the address with it, with no new step back.
-    const steps = await page.evaluate(() => history.length);
+    // The address changes what is trained.
     await chooseExercise(page, "cross");
     await expect(section).toHaveAttribute("data-mode", "cross", {
       timeout: 30_000,
     });
     await expect.poll(hash).toBe(base);
-    expect(await page.evaluate(() => history.length)).toBe(steps);
     await chooseExercise(page, "pair");
     await expect.poll(hash).toBe(`${base}/pair`);
     // The address without it, as before: what was trained last, and it is named.
@@ -1525,26 +1539,68 @@ test.describe("on a desktop", () => {
   test("each trainer has a guide, in English and in Russian", async ({
     page,
   }) => {
-    for (const id of ["cross", "xcross", "pair", "pll", "oll"]) {
+    for (const id of [
+      "cross",
+      "xcross",
+      "pair",
+      ...(PLL_BOOK ? ["pll"] : []),
+      "oll",
+    ]) {
       await open(page, id, "guide");
       const guide = page.locator(`[data-part="tr-guide"][data-guide="${id}"]`);
-      await expect(guide.locator("h2").first()).toBeVisible();
-      expect(await guide.locator("p").count()).toBeGreaterThan(2);
+      await expect(guide.locator("h1")).toBeVisible();
+      expect(await guide.locator("p").count()).toBeGreaterThan(0);
+      // OLL's guide alone leads to no other site.
+      if (id === "oll") continue;
+      const link = guide.locator('[data-part="tr-links"] a').first();
+      await expect(link).toHaveAttribute("target", "_blank");
+      await expect(link).toHaveAttribute("href", /^https:\/\//);
     }
-    await open(page, "pll", "guide");
-    const table = page.locator('[data-part="tr-table"][data-table="pll"]');
-    await expect(table.locator('[data-part="side-view"]')).toHaveCount(71);
-    const link = page.locator('[data-part="tr-links"] a').first();
-    await expect(link).toHaveAttribute("target", "_blank");
-    await expect(link).toHaveAttribute("href", /^https:\/\//);
     await chooseExercise(page, "recognise");
-    await expect(task(page, "pll")).toBeVisible();
+    await expect(task(page, "oll")).toBeVisible();
 
     await page.goto("/?state=train-learn&lang=ru#/trainers/xcross/guide");
-    await expect(page.locator("h1")).toHaveText("X-кросс");
-    await expect(page.locator('[data-part="tr-guide"] h2').first()).toHaveText(
+    await expect(page.locator('[data-part="tr-guide"] h1')).toHaveText(
       "X-кросс",
     );
+  });
+
+  test("PLL is taught a shape to a screen: from the first question to its pictures, the next one and the exercise that asks it", async ({
+    page,
+  }) => {
+    test.skip(!PLL_BOOK, "The book is not shown yet (trainers/pll-book.ts)");
+    await page.goto("/?state=learn-fast#/train/pll/learn");
+    await action(page, "guide-open").press("Enter");
+    await expect(page).toHaveURL(/#\/trainers\/pll\/guide$/);
+    await expect(page.locator("[data-part=looks] a")).toHaveCount(11);
+    await page.locator('a[data-look-at="lights-block"]').press("Enter");
+    const guide = part(page, "tr-guide");
+    await expect(guide).toHaveAttribute("data-look-at", "lights-block");
+    await expect(guide.locator("h1")).toHaveText("Headlights and a block");
+    await expect(
+      guide.locator('[data-part="look-parts"] li > span'),
+    ).toHaveText([
+      "T",
+      "T",
+      "Rb, left",
+      "Ra, right",
+      "Ab, left",
+      "Aa, right",
+      "Gc, left",
+      "Ga, right",
+    ]);
+    await action(page, "look-next").press("Enter");
+    await expect(guide).toHaveAttribute("data-look-at", "lights-opposite");
+    // The next shape took the last one's place: one step back is the list.
+    await action(page, "train-close").press("Enter");
+    await expect(page).toHaveURL(/#\/trainers\/pll\/guide$/);
+    await page.locator('a[data-look-at="far-plain"]').press("Enter");
+    await expect(action(page, "look-next")).toHaveCount(0);
+    await action(page, "look-practise").press("Enter");
+    await expect(page).toHaveURL(
+      /#\/trainers\/pll\/practice\/recognise\/diag-plain$/,
+    );
+    await expect(task(page, "pll")).toHaveAttribute("data-phase", "ask");
   });
 });
 
@@ -1564,7 +1620,7 @@ test.describe("on a phone", () => {
       ["xcross", "practice"],
       ["pll", "practice"],
       ["oll", "practice"],
-      ["pll", "guide"],
+      [PLL_BOOK ? "pll" : "oll", "guide"],
       ["xcross", "guide"],
     ] as const) {
       await open(page, id, mode);
@@ -1594,15 +1650,13 @@ test.describe("on a phone", () => {
     await expect(task(page, "cross")).toBeVisible();
     // The first pair's tracking is one of F2L's exercises.
     await action(page, "train-close").tap();
-    await page.locator('[data-entry="f2l-track"]').tap();
+    await page.locator('[data-exercise="f2l-track"]').tap();
     await expect(task(page, "pair")).toHaveAttribute("data-phase", "plan");
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth,
       ),
     ).toBeLessThanOrEqual(0);
-    await action(page, "train-close").tap();
-    await expect(part(page, "everything")).toBeVisible();
     await action(page, "train-close").tap();
     await expect(part(page, "practice")).toBeVisible();
     await page.keyboard.press("Escape");
@@ -1654,8 +1708,9 @@ test.describe("on a phone", () => {
     await expect(part(page, "tr-verdict")).toContainText("Not solved.");
     // On a phone the figures stand behind the head's round plate.
     await inSetup(page, (panel) =>
-      expect(panel.locator('[data-part="tr-progress"]')).toContainText(
-        "0% solved",
+      expect(panel.locator('[data-part="tr-progress"]')).toHaveAttribute(
+        "data-right",
+        "0",
       ),
     );
     await action(page, "tr-primary").tap();
@@ -1842,6 +1897,54 @@ const figure = (page: Page) => part(page, "slow-figure");
 const scrambleText = (page: Page) =>
   page.locator('[data-trainer="slow"] [data-part="scramble-heard"]');
 
+const rates = (page: Page) => page.locator('[data-action="tr-rate"]');
+const offered = (page: Page) => page.locator("[data-offer]");
+/** The pace on offer has finished lighting up. */
+const lit = (page: Page) =>
+  expect
+    .poll(() =>
+      offered(page).evaluate(
+        (plate) =>
+          plate.getAnimations().filter((each) => each.playState === "running")
+            .length,
+      ),
+    )
+    .toBe(0);
+/** Runs already made at `rate`, a minute apart and the last a minute ago, by their ticks. */
+async function ranBefore(
+  page: Page,
+  rate: number,
+  ticks: readonly number[],
+  name = "run",
+) {
+  if (page.url() === "about:blank") await page.goto("/");
+  await page.evaluate(
+    ([rate, ticks, name]) => {
+      for (const [n, count] of ticks.entries()) {
+        const id = `${name}-${ticks.length}-${n}`;
+        // Kept as a page that closed too early keeps them (attempt-journal.ts).
+        localStorage.setItem(
+          `cubehaus.pending-attempt.${id}`,
+          JSON.stringify({
+            id,
+            setId: "tr-slow",
+            caseId: String(rate),
+            mode: "scramble",
+            auf: 0,
+            scramble: "R U R' U'",
+            recogMs: null,
+            execMs: Math.round(((count - 0.5) * 1000) / rate),
+            missed: count > 70,
+            grade: count > 70 ? "again" : "good",
+            at: Date.now() - (ticks.length - n) * 60_000,
+          }),
+        );
+      }
+    },
+    [rate, ticks, name] as const,
+  );
+}
+
 /** One run from the keyboard alone, with inspection: Space, hold, let go, a key to stop. */
 async function keyboardRun(page: Page, ms = 400) {
   const section = slow(page);
@@ -1945,7 +2048,7 @@ test.describe("slow turning", () => {
     await expect(field).not.toBeFocused();
     await expect(section).toHaveAttribute("data-rate", "3");
   });
-  test("from the keyboard alone, as the timer: inspection, hold, the beat from the release, any key stops, the next scramble waits; twice and more, and the next rate is offered", async ({
+  test("from the keyboard alone, as the timer: inspection, hold, the beat from the release, any key stops, the next scramble waits; twice and more", async ({
     page,
   }) => {
     await page.goto("/");
@@ -1956,7 +2059,9 @@ test.describe("slow turning", () => {
     await expect(section).toHaveAttribute("data-inspection", "on");
     await expect(section).toHaveAttribute("data-rate", "3");
     await expect(figure(page)).toHaveAttribute("data-look", "empty");
-    await expect(part(page, "slow-line")).toHaveText("Press Space");
+    await expect(part(page, "slow-line")).toHaveText(
+      "3 turns per secondPress Space",
+    );
 
     // The first run, with the beat checked while it runs.
     await page.keyboard.down("Space");
@@ -1977,20 +2082,13 @@ test.describe("slow turning", () => {
     const placed = (await beat(page)).ticks.length;
     await page.waitForTimeout(500);
     expect((await beat(page)).ticks.length).toBe(placed);
-    await expect(part(page, "slow-line")).toContainText("ticks at 3 TPS");
+    await expect(part(page, "slow-line")).toHaveText(/^ticks in \d\.\d\d\ss$/);
 
     // The second and third straight after, with nothing pressed between.
     await keyboardRun(page);
     await keyboardRun(page);
-    // Three runs in a row kept to the beat: the next rate is offered, and ↑ takes it.
-    await expect(part(page, "slow-line")).toContainText("try 3.5");
-    await page.keyboard.press("ArrowUp");
-    await expect(section).toHaveAttribute("data-rate", "3.5");
-    await expect(part(page, "slow-line")).not.toContainText("try");
-    // Nothing run at 3.5 yet: the line says nothing of it.
-    await expect(part(page, "tr-progress")).toHaveText("");
-    await page.keyboard.press("ArrowDown");
-    await expect(part(page, "tr-progress")).toContainText("3 TPS · median");
+    // Runs of a second or two are no solves: they ask for no other pace.
+    await expect(offered(page)).toHaveCount(0);
 
     // → and ← walk the scrambles while nothing runs.
     const now = await scrambleText(page).textContent();
@@ -2008,6 +2106,149 @@ test.describe("slow turning", () => {
     await expect(page.locator("main[data-part='train']")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.locator("main[data-part='train']")).toHaveCount(0);
+  });
+
+  test("five runs that keep the beat light up the next pace: one key takes it, and going back does not light it again", async ({
+    page,
+  }) => {
+    await ranBefore(page, 3, [66, 64, 68, 62]);
+    await open(page, "slow");
+    const section = slow(page);
+    await expect(figure(page)).toHaveText("62");
+    // The figures at this pace, each by its name.
+    await expect(part(page, "tr-progress")).toHaveText("Median 65Best 62");
+    await expect(offered(page)).toHaveCount(0);
+    await expect(rates(page)).toHaveText(["2", "2.5", "3", "3.5", "4"]);
+    const places = async () => {
+      const all = await rates(page).all();
+      return Promise.all(all.map((plate) => plate.boundingBox()));
+    };
+    const before = await places();
+
+    await ranBefore(page, 3, [65], "last");
+    await page.reload();
+    await expect(offered(page)).toHaveText("3.5");
+    await expect(offered(page)).toHaveAttribute("data-offer", "up");
+    // It lights a plate that stood there already, and says why, not what to do.
+    await lit(page);
+    expect(await places()).toEqual(before);
+    await expect(part(page, "slow-line").locator("span").last()).toHaveText(
+      "Five in a row within 70 ticks",
+    );
+    await page.keyboard.press("ArrowUp");
+    await expect(section).toHaveAttribute("data-rate", "3.5");
+    await expect(offered(page)).toHaveCount(0);
+    await expect(part(page, "slow-line")).not.toContainText("Five");
+    // The row did not move under the finger.
+    await expect(rates(page)).toHaveText(["2", "2.5", "3", "3.5", "4"]);
+    // Nothing run at 3.5 yet: nothing is said of it.
+    await expect(part(page, "tr-progress")).toHaveText("");
+    await page.keyboard.press("ArrowDown");
+    await expect(section).toHaveAttribute("data-rate", "3");
+    await expect(part(page, "tr-progress")).toContainText("Median 65");
+    await expect(offered(page)).toHaveCount(0);
+    await page.reload();
+    await expect(slow(page)).toHaveAttribute("data-rate", "3");
+    await expect(figure(page)).toHaveText("65");
+    await expect(offered(page)).toHaveCount(0);
+  });
+
+  test("a beat that keeps getting away lights up the slower pace, and one press takes it", async ({
+    page,
+  }) => {
+    // The first two of a sitting are cold and count for nothing.
+    await ranBefore(page, 3, [88, 90, 86, 95, 74, 91, 92]);
+    await open(page, "slow");
+    await expect(offered(page)).toHaveText("2.5");
+    await expect(offered(page)).toHaveAttribute("data-offer", "down");
+    await expect(part(page, "slow-line").locator("span").last()).toHaveText(
+      "4 of the last 5 over 82 ticks",
+    );
+    await offered(page).click();
+    await expect(slow(page)).toHaveAttribute("data-rate", "2.5");
+    await expect(offered(page)).toHaveCount(0);
+    // Space is the run's again.
+    await keyboardRun(page);
+  });
+
+  test("a pace on offer outlives a run let go of, is passed over by the next solve, and stays so after a reload", async ({
+    page,
+  }) => {
+    await ranBefore(page, 3, [66, 64, 68, 62, 65]);
+    await open(page, "slow");
+    await expect(offered(page)).toHaveText("3.5");
+    await keyboardRun(page);
+    await expect(offered(page)).toHaveText("3.5");
+    // Why it is lit was said of the run that lit it, not of this one.
+    await expect(part(page, "slow-line")).toHaveText(/^ticks? in \d\.\d\d\ss$/);
+    await expect(
+      slow(page).locator('[data-part="time-said"]'),
+    ).not.toContainText("Five");
+    await page.reload();
+    await expect(offered(page)).toHaveText("3.5");
+    // A sixth that kept the beat, at the same pace.
+    await ranBefore(page, 3, [63], "sixth");
+    await page.reload();
+    await expect(figure(page)).toHaveAttribute("data-look", "result");
+    await expect(offered(page)).toHaveCount(0);
+  });
+
+  test("a run's result is said once, whether the pace it lights up is taken or not", async ({
+    page,
+  }) => {
+    await ranBefore(page, 5, [66, 64, 68, 62]);
+    await open(page, "slow");
+    await part(page, "tr-rate").fill("5");
+    await part(page, "tr-rate").press("Enter");
+    await expect(slow(page)).toHaveAttribute("data-rate", "5");
+    await page.evaluate(() => {
+      const told: string[] = [];
+      Object.assign(window, { told });
+      const line = document.querySelector(
+        '[data-trainer="slow"] [data-part="time-said"]',
+      );
+      if (line)
+        new MutationObserver(() => {
+          if (line.textContent) told.push(line.textContent);
+        }).observe(line, {
+          childList: true,
+          characterData: true,
+          subtree: true,
+        });
+    });
+    const told = () =>
+      page.evaluate(() => (window as unknown as { told: string[] }).told);
+    // Fifty-nine ticks at 5 a second: the fifth in a row that keeps the beat.
+    await keyboardRun(page, 11_800);
+    await expect(offered(page)).toHaveText("5.5");
+    await expect.poll(async () => (await told()).length).toBe(1);
+    expect((await told())[0]).toContain("Five in a row within 70 ticks");
+    await offered(page).click();
+    await expect(slow(page)).toHaveAttribute("data-rate", "5.5");
+    await page.waitForTimeout(500);
+    expect(await told()).toHaveLength(1);
+  });
+
+  test("two windows beside each other show the same pace, runs and answered offer", async ({
+    page,
+    context,
+  }) => {
+    await ranBefore(page, 3, [66, 64, 68, 62, 65]);
+    await open(page, "slow");
+    await expect(offered(page)).toHaveText("3.5");
+    const beside = await context.newPage();
+    await beside.goto(page.url());
+    await expect(offered(beside)).toHaveText("3.5");
+    await page.keyboard.press("ArrowUp");
+    await expect(slow(beside)).toHaveAttribute("data-rate", "3.5");
+    await expect(offered(beside)).toHaveCount(0);
+    await expect(figure(beside)).toHaveText("65");
+    await keyboardRun(page);
+    await expect(figure(page)).not.toHaveText("65");
+    await expect(figure(beside)).toHaveText(
+      (await figure(page).textContent()) as string,
+    );
+    await beside.close();
   });
 
   test("a clicked button never keeps Space: after a rate, the next scramble or inspection's plate, Space acts on the run", async ({
@@ -2049,12 +2290,15 @@ test.describe("slow turning", () => {
     await field.fill("2,5");
     await field.press("Enter");
     await expect(section).toHaveAttribute("data-rate", "2.5");
-    await expect(field).toHaveValue("2.5");
-    await expect(field).toHaveAttribute("data-custom", "true");
+    // It stands in the row with the others, and the field is free for another.
+    await expect(field).toHaveValue("");
+    await expect(
+      page.locator('[data-action="tr-rate"][data-rate="2.5"]'),
+    ).toHaveAttribute("aria-checked", "true");
     await keyboardRun(page);
 
-    // The tabs and the trainer's name, clicked: Space is still the run's.
-    await page.locator('[data-action="trainer"][data-trainer="slow"]').click();
+    // The exercise's name, clicked: Space is still the run's.
+    await page.locator('[data-part="trainers-head"] > h1').click();
     await keyboardRun(page);
   });
 
@@ -2070,7 +2314,6 @@ test.describe("slow turning", () => {
     await page.mouse.move(box.x - 160, box.y + box.height / 2);
 
     for (const [open, over] of [
-      ["tr-exercise", '[data-part="choice-list"]'],
       ["tr-setup", '[data-action="slow-inspection"]'],
     ] as const) {
       await page.locator(`[data-action="${open}"]`).click();
@@ -2111,7 +2354,7 @@ test.describe("slow turning", () => {
     await expect(section).toHaveAttribute("data-phase", "idle");
     await page.keyboard.press("KeyI");
     await expect(section).toHaveAttribute("data-inspection", "off");
-    await expect(part(page, "slow-line")).toHaveText(
+    await expect(part(page, "slow-line")).toContainText(
       "Hold Space, let go to start",
     );
     await page.keyboard.press("ArrowUp");
@@ -2149,12 +2392,11 @@ test.describe("slow turning", () => {
     await open(page, "slow");
     // Five solves of about a tenth of a second: the fastest suggestion there is.
     await expect(slow(page)).toHaveAttribute("data-rate", "6");
-    await expect(part(page, "slow-line")).toContainText(
-      "6 TPS, from your 3×3 times",
-    );
+    await expect(
+      page.locator('[data-action="tr-rate"][data-rate="6"]'),
+    ).toHaveAttribute("aria-checked", "true");
     await page.keyboard.press("ArrowDown");
     await expect(slow(page)).toHaveAttribute("data-rate", "5.5");
-    await expect(part(page, "slow-line")).not.toContainText("from your");
   });
 
   test.describe("on a phone", () => {
@@ -2179,8 +2421,8 @@ test.describe("slow turning", () => {
             expect(box?.height, name).toBeGreaterThanOrEqual(44);
             expect(box?.width, name).toBeGreaterThanOrEqual(44);
           }
-          await page.locator('[data-action="tr-rate"][data-rate="5"]').tap();
-          await expect(section).toHaveAttribute("data-rate", "5");
+          await page.locator('[data-action="tr-rate"][data-rate="4"]').tap();
+          await expect(section).toHaveAttribute("data-rate", "4");
           expect(
             await page.evaluate(
               () => document.documentElement.scrollWidth - window.innerWidth,
@@ -2193,7 +2435,7 @@ test.describe("slow turning", () => {
           // A hold past the hold time, let go: the run and its beat.
           await holdFinger(page, figure(page), 600);
           await expect(section).toHaveAttribute("data-phase", "running");
-          await runsAt(page, 5);
+          await runsAt(page, 4);
           await holdFinger(page, figure(page), 30);
           await expect(figure(page)).toHaveAttribute("data-look", "result");
           expect(
@@ -2202,20 +2444,49 @@ test.describe("slow turning", () => {
             ),
           ).toBeLessThanOrEqual(0);
           await page.reload();
-          await expect(slow(page)).toHaveAttribute("data-rate", "5");
+          await expect(slow(page)).toHaveAttribute("data-rate", "4");
+        });
+
+        test("a pace on offer fits the smallest phone, in the place it had before", async ({
+          page,
+        }) => {
+          await page.setViewportSize({ width: 320, height: 568 });
+          await ranBefore(page, 3, [66, 64, 68, 62]);
+          await open(page, "slow");
+          const plate = page.locator(
+            '[data-action="tr-rate"][data-rate="3.5"]',
+          );
+          await expect(figure(page)).toHaveText("62");
+          const before = await plate.boundingBox();
+          await ranBefore(page, 3, [65], "last");
+          await page.reload();
+          await expect(plate).toHaveAttribute("data-offer", "up");
+          await expect(plate).toBeInViewport({ ratio: 1 });
+          await lit(page);
+          expect((await plate.boundingBox())?.x).toBe(before?.x);
+          expect((await plate.boundingBox())?.width).toBe(before?.width);
+          expect(
+            await part(page, "slow-rates").evaluate((row) =>
+              [row, ...row.querySelectorAll("*")].every(
+                (each) =>
+                  getComputedStyle(each).overflowX !== "auto" ||
+                  each.scrollWidth <= each.clientWidth,
+              ),
+            ),
+          ).toBe(true);
         });
       });
     }
   });
 });
 
-test("PLL by angle: what to work on lists each case's angles, once for each look", async ({
+test("PLL by angle: the person's times list each case's angles, once for each look", async ({
   page,
 }) => {
   await page.goto("/?state=train-angles#/trainers/pll/practice");
   await expect(task(page, "pll")).toHaveAttribute("data-phase", "ask");
   const board = part(page, "tr-board-cases");
-  await expect(board.locator("h2")).toHaveText("What to work on");
+  await expect(board.locator("h2")).toHaveText("Your times");
   // The seeded person is slowest on Ga from the back: it is listed, its back angle marked.
   const ga = board.locator('li[data-case="Ga"]');
   await expect(ga.locator('[data-part="tr-case-looks"] > li')).toHaveCount(4);
@@ -2283,13 +2554,15 @@ test("opened from another screen, the way back names it and leads there over the
       location.hash = "#/trainers/cross/practice";
     });
     await expect(close).toHaveText(word);
-    // Another trainer and its guide: still the same way back.
-    await page.locator('[data-action="trainer"][data-trainer="pll"]').click();
-    await expect(page.locator('main[data-trainers="pll"]')).toBeVisible();
+    // Its guide is a page over it: Back from there is the exercise, with the same way back.
     await chooseExercise(page, "guide");
     // The screen shows the guide once the address change is heard.
     await expect(
-      page.locator('main[data-trainers="pll"][data-mode="guide"]'),
+      page.locator('main[data-trainers="cross"][data-mode="guide"]'),
+    ).toBeVisible();
+    await page.goBack();
+    await expect(
+      page.locator('main[data-trainers="cross"][data-mode="practice"]'),
     ).toBeVisible();
     await expect(close).toHaveText(word);
     if (from === "#/today") await close.click();
@@ -2308,10 +2581,9 @@ test("opened from another screen, the way back names it and leads there over the
   // Opened from Practice an exercise stands on it, and Practice on the timer.
   await action(page, "trainers").click();
   await openExercise(page, "cross-cross");
-  await expect(close).toHaveText("Find");
+  await expect(close).toHaveText("Practice");
   await close.click();
-  await page.goBack();
-  await expect(page).toHaveURL(/#\/trainers$/);
+  await expect(part(page, "practice")).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/#\/$|\/$/);
 });

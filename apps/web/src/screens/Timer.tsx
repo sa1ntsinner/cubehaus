@@ -32,7 +32,7 @@ import { useScrub } from "../input/use-scrub";
 import { dateFormat, dayAndTime } from "../intl";
 import type { Keymap } from "../keys/keymap";
 import { formatRunning, inspectionDisplay } from "../running";
-import { useFittedScramble } from "../scramble/fit-scramble";
+import { fitNewScrambles, useFittedScramble } from "../scramble/fit-scramble";
 import { Picture } from "../scramble/Picture.tsx";
 import type { ZoomState } from "../scramble/PictureZoom";
 import {
@@ -70,18 +70,33 @@ export function usePhoneTimeLayout(
     const scrambleSelector = ':scope > [data-part="scramble"]';
     const fileSelector = ':scope > [data-part="file"]';
     const statsSelector = ':scope > [data-part="stats"]';
+    const noteSelector = ':scope > [data-part="time-under"]';
+    const below = [
+      fileSelector,
+      statsSelector,
+      ':scope > [data-part="focus-history"]',
+      ':scope > [data-part="scramble-picture"]',
+      ":scope > footer",
+    ].join(", ");
     // The card of last times gives way to a large timer line by line, whole lines only.
-    const crowded = (file: HTMLElement, lines: number) => {
-      const time = main.querySelector<HTMLElement>(selector);
+    const crowded = (file: HTMLElement, lines: number, noteBottom: number) => {
+      const more = file.hasAttribute("data-more");
+      if (!more && !noteBottom) return false;
       const box = file.getBoundingClientRect();
       // Where the top of a card of so many lines would be: worked out from its foot, which stays, and
       // never tried on the page. Trying it moved what is measured here, and the card then
       // changed its size back and forth every frame (320 px, 2026-12-22).
-      const row = file
-        .querySelector("li[data-solve-id]")
-        ?.getBoundingClientRect().height;
+      const solves = file.querySelectorAll("li[data-solve-id]");
+      const row = solves[0]?.getBoundingClientRect().height;
       const fileTop = row ? box.bottom - lines * row - 12 : box.top;
-      const figure = time?.getBoundingClientRect();
+      if (
+        innerHeight > innerWidth &&
+        solves.length >= lines &&
+        noteBottom >= fileTop
+      )
+        return true;
+      if (!more) return false;
+      const figure = main.querySelector(selector)?.getBoundingClientRect();
       if (
         figure &&
         figure.bottom > fileTop + 0.5 &&
@@ -102,18 +117,49 @@ export function usePhoneTimeLayout(
     };
     const measure = () => {
       const file = main.querySelector<HTMLElement>(fileSelector);
+      fitNewScrambles();
+      const note = main.querySelector(noteSelector);
+      const comment = note?.querySelector<HTMLElement>(
+        '[data-part="time-comment"]',
+      );
+      // Fit the foot with one line. A second line left over from a taller
+      // viewport would push the foot off screen and lift the time with it.
+      const upright = innerHeight > innerWidth;
+      comment?.toggleAttribute("data-single", upright);
       place();
-      if (!file) return;
-      const lines =
-        !file.hasAttribute("data-more") || !crowded(file, 3)
-          ? ""
-          : crowded(file, 2)
-            ? "1"
-            : "2";
-      if (lines === file.style.getPropertyValue("--card-lines")) return;
-      if (lines) file.style.setProperty("--card-lines", lines);
-      else file.style.removeProperty("--card-lines");
-      place();
+      const line = comment
+        ? Number.parseFloat(getComputedStyle(comment).lineHeight)
+        : 0;
+      const top = comment?.getBoundingClientRect().top ?? 0;
+      const bottom = comment
+        ? top + line
+        : (note
+            ?.querySelector('[data-part="time-note"]')
+            ?.getBoundingClientRect().bottom ?? 0);
+      if (file) {
+        // Keep the grid's normal gap above the plate when a row can give way.
+        const edge = bottom
+          ? bottom + Number.parseFloat(getComputedStyle(main).rowGap)
+          : 0;
+        const lines = crowded(file, 2, edge)
+          ? "1"
+          : crowded(file, 3, edge)
+            ? "2"
+            : "";
+        if (lines !== file.style.getPropertyValue("--card-lines")) {
+          if (lines) file.style.setProperty("--card-lines", lines);
+          else file.style.removeProperty("--card-lines");
+          place();
+        }
+      }
+      if (comment && upright) {
+        let end = innerHeight;
+        for (const part of main.querySelectorAll(below)) {
+          const box = part.getBoundingClientRect();
+          if (box.height) end = Math.min(end, box.top);
+        }
+        if (end - top > 2 * line) comment.removeAttribute("data-single");
+      }
     };
     const place = () => {
       // On its side the averages close the file at the left edge: their figures stand on
@@ -173,20 +219,34 @@ export function usePhoneTimeLayout(
           `${Math.max(0, room - over)}px`,
         );
     };
-    const resize = new ResizeObserver(measure);
+    // A resize may change the number of visible rows, resizing the file itself.
+    // Let the observer finish delivering this layout before writing the next.
+    let frame = 0;
+    const resize = new ResizeObserver(() => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        measure();
+      });
+    });
     const watch = () => {
+      children.disconnect();
+      children.observe(main, { childList: true });
+      const note = main.querySelector(noteSelector);
+      if (note) children.observe(note, { childList: true });
       resize.disconnect();
       resize.observe(main);
       for (const part of main.querySelectorAll(
-        `${selector}, ${scrambleSelector}, ${fileSelector}, ${statsSelector}, :scope > footer`,
+        `${selector}, ${scrambleSelector}, ${noteSelector} > [data-part="time-note"], ${below}`,
       ))
         resize.observe(part);
+      // New notes must fit before their first paint.
       measure();
     };
-    watch();
     const children = new MutationObserver(watch);
-    children.observe(main, { childList: true });
+    watch();
     return () => {
+      cancelAnimationFrame(frame);
       resize.disconnect();
       children.disconnect();
       const file = main.querySelector<HTMLElement>(fileSelector);
@@ -204,7 +264,8 @@ export function usePhoneTimeLayout(
  * come up, so iOS finds the field in view and pans nothing; then it stands just above the
  * keys (`data-comment-placed`). Where the figure would reach that line, the figure and its
  * notes rise once (`--comment-lift`); where even that leaves no room (a phone on its side)
- * they step out (`data-comment-cramped`), and the line's own time stands for them.
+ * they step out (`data-comment-cramped`), and the line's own time stands for them. The
+ * line grows with its words, so it is placed again whenever its size changes.
  */
 export function usePhoneCommentBar(
   page: RefObject<HTMLElement | null>,
@@ -220,10 +281,14 @@ export function usePhoneCommentBar(
         root.style.getPropertyValue("--keyboard-inset"),
       );
       // What the keys, or a hardware keyboard's bar alone, cover at the foot.
-      const covered =
-        viewport && Math.abs(viewport.scale - 1) < 0.01
-          ? Math.round(root.clientHeight - viewport.height - viewport.offsetTop)
-          : 0;
+      const covered = viewport
+        ? Math.round(root.clientHeight - viewport.height - viewport.offsetTop)
+        : 0;
+      if (viewport) {
+        main.style.setProperty("--comment-height", `${viewport.height}px`);
+        main.style.setProperty("--comment-left", `${viewport.offsetLeft}px`);
+        main.style.setProperty("--comment-width", `${viewport.width}px`);
+      }
       if (covered > 0)
         main.style.setProperty("--comment-bottom", `${covered}px`);
       else main.style.removeProperty("--comment-bottom");
@@ -270,7 +335,7 @@ export function usePhoneCommentBar(
         if (part.offsetHeight) {
           const box = part.getBoundingClientRect();
           if (box.top < top) above = Math.max(above, box.bottom);
-          if (covered > 0 && box.bottom > barTop) coveredScramble = true;
+          if (box.bottom > barTop) coveredScramble = true;
         }
       main.toggleAttribute(
         "data-comment-lifted",
@@ -282,9 +347,13 @@ export function usePhoneCommentBar(
     viewport?.addEventListener("scroll", update);
     // A hardware keyboard brings no keys up: the line takes its place anyway.
     const fallback = window.setTimeout(() => place(true), 900);
+    const grown = new ResizeObserver(update);
+    const line = main.querySelector('[data-part="comment-bar"]');
+    if (line) grown.observe(line);
     update();
     return () => {
       window.clearTimeout(fallback);
+      grown.disconnect();
       viewport?.removeEventListener("resize", update);
       viewport?.removeEventListener("scroll", update);
       main.removeAttribute("data-comment-placed");
@@ -292,6 +361,9 @@ export function usePhoneCommentBar(
       main.removeAttribute("data-comment-lifted");
       main.style.removeProperty("--comment-lift");
       main.style.removeProperty("--comment-bottom");
+      main.style.removeProperty("--comment-height");
+      main.style.removeProperty("--comment-left");
+      main.style.removeProperty("--comment-width");
     };
   }, [page, active]);
 }
@@ -338,6 +410,7 @@ export function Timer({
   precision = 2,
   shownNo,
   commenting,
+  onCommentChange,
   onCommentDone,
   marks,
   feedback = null,
@@ -406,8 +479,8 @@ export function Timer({
   shownNo?: number;
   /** C: the comment line under the time is a field. */
   commenting?: Solve | undefined;
-  /** The field's end: the text to keep (empty clears it), or undefined to leave it. */
-  onCommentDone?: (comment: string | undefined) => void;
+  onCommentChange?: (text: string) => void;
+  onCommentDone?: (keep: boolean) => void;
   /** What cost the solve on show its time: one quiet word under the time (MarkRow.tsx). */
   marks?: TimeMarks | undefined;
   /** An action that cannot apply: the figures nudge, the reason goes to the status. */
@@ -480,6 +553,22 @@ export function Timer({
     inspectionMs !== null && phase !== "running" && phase !== "stopped"
       ? inspectionDisplay(inspectionMs)
       : null;
+  // On a touch phone the comment's line stands over the keys, a part of the stage of its
+  // own: inside the notes under the time, any shift of theirs held it to them, no wider
+  // than its caret and off the top of the screen (owner's iPhone, 2026-12-27). Which of
+  // the two it is does not change while it is written in.
+  const phoneComment = useRef(false);
+  if (!commenting) phoneComment.current = isTouchPhone();
+  const commentLine = commenting && showTime && shown && !inspection && (
+    <CommentLine
+      key={commenting.id}
+      time={formatFileResult(commenting, precision)}
+      initial={commenting.comment ?? ""}
+      label={words.comment}
+      onChange={(text) => onCommentChange?.(text)}
+      onDone={(keep) => onCommentDone?.(keep)}
+    />
+  );
   const line = useRef<HTMLParagraphElement>(null);
   useFittedScramble(line, scramble, sizes.scramble);
   // A scramble on five lines or more is offered part by part.
@@ -630,7 +719,7 @@ export function Timer({
   return (
     <>
       {scramble !== null && (
-        <p data-heard data-part="scramble-heard">
+        <p data-heard data-part="scramble-heard" lang="en">
           {scramble}
         </p>
       )}
@@ -641,7 +730,7 @@ export function Timer({
         data-size={sizes.scramble}
         data-event={event}
         data-ready={scramble !== null}
-        // The mouse selects its text; a finger holds here as anywhere on the timer.
+        // A finger beside the moves can still hold the timer.
         data-no-timer={stepScramble ? "mouse" : undefined}
         data-upto={upto ?? undefined}
         data-over-zoom={pictureZoom !== null && pictureVisible ? "" : undefined}
@@ -830,6 +919,8 @@ export function Timer({
                 <span />
                 <span />
               </span>
+            ) : result && phoneComment.current ? (
+              <span data-time-ink="">{time}</span>
             ) : (
               time
             )}
@@ -855,14 +946,15 @@ export function Timer({
           {action}
         </button>
       )}
+      {phoneComment.current && commentLine}
       {showTime &&
         (shown && !inspection ? (
           <TimeUnder
             solve={shown}
             precision={precision}
             words={words}
-            commenting={commenting}
-            onCommentDone={onCommentDone}
+            commenting={commenting !== undefined}
+            commentLine={phoneComment.current ? null : commentLine}
             marks={marks}
             repeat={repeat}
             crossLine={crossLine}
@@ -970,7 +1062,7 @@ function TimeUnder({
   precision,
   words,
   commenting,
-  onCommentDone,
+  commentLine,
   marks,
   repeat,
   crossLine,
@@ -982,8 +1074,8 @@ function TimeUnder({
   solve: Solve;
   precision: Settings["precision"];
   words: Text;
-  commenting: Solve | undefined;
-  onCommentDone: ((comment: string | undefined) => void) | undefined;
+  commenting: boolean;
+  commentLine: ReactNode;
   repeat:
     | {
         view: RepeatView;
@@ -1033,27 +1125,12 @@ function TimeUnder({
       {repeat && (
         <Attempts repeat={repeat} precision={precision} words={words} />
       )}
-      {commenting ? (
-        // On a touch phone one line above the keys, the solve's time at its left
-        // (design/timer.css); elsewhere the field alone, in the comment's place.
-        <div data-part="comment-bar">
-          <span data-part="comment-bar-time" aria-hidden="true">
-            {formatFileResult(commenting, precision)}
-          </span>
-          <CommentField
-            key={commenting.id}
-            initial={commenting.comment ?? ""}
-            label={words.comment}
-            onDone={(value) => onCommentDone?.(value)}
-          />
-        </div>
-      ) : (
-        solve.comment !== null && (
-          <p data-part="time-comment">
-            {words.commentPrefix}
-            {solve.comment}
-          </p>
-        )
+      {commentLine}
+      {!commenting && solve.comment !== null && (
+        <p data-part="time-comment">
+          {words.commentPrefix}
+          {solve.comment}
+        </p>
       )}
       {markable && (
         <>
@@ -1150,14 +1227,15 @@ function useLanding(
       matchMedia("(prefers-reduced-motion: reduce)").matches
     )
       return;
-    const text = element.firstChild;
+    const ink = element.querySelector("[data-time-ink]") ?? element;
+    const text = ink.firstChild;
     if (text?.nodeType !== Node.TEXT_NODE) return;
     // Measured at the start of the frame that first shows the result, not in this commit:
     // a read here forced a layout the rest of the stop's commit threw away, and the result
     // reached the screen 45 ms later under a 6x slower CPU. Started in that frame's
     // callback, the move still begins on the frame the result first appears in.
     const frame = requestAnimationFrame(() => {
-      if (text.parentNode !== element) return;
+      if (text.parentNode !== ink || !element.contains(ink)) return;
       const range = document.createRange();
       range.selectNodeContents(text);
       const whole = range.getBoundingClientRect().width;
@@ -1285,56 +1363,179 @@ function Attempts({
   );
 }
 
-const LINE_MARK = " ↵ ";
+export const COMMENT_LIMIT = 500;
 
-/** One line in place of the comment: Enter or leaving it keeps the text, Esc leaves it. */
-function CommentField({
+/** A finger drawn down this far over the comment's line puts it away. */
+const PUT_AWAY_PX = 40;
+/** A touch that rests longer than this first is moving the caret or selecting. */
+const PUT_AWAY_WITHIN_MS = 250;
+
+/**
+ * The solve's comment being written: its words always whole, on as many lines as they
+ * take, with the solve's time beside them where the large one has no room. Enter, leaving
+ * it or drawing it down keeps the text, Esc leaves it as it was.
+ */
+function CommentLine({
+  time,
   initial,
+  onChange,
   label,
   onDone,
 }: {
+  time: string;
   initial: string;
   label: string;
-  onDone: (value: string | undefined) => void;
+  onChange: (text: string) => void;
+  onDone: (keep: boolean) => void;
 }) {
-  // A comment of several lines keeps them: this field has one line, so each break stands
-  // in it as a mark and goes back to a break when the text is kept.
-  const [value, setValue] = useState(() => initial.replace(/\n/g, LINE_MARK));
+  const [value, setValue] = useState(initial);
+  const field = useRef<HTMLTextAreaElement>(null);
   const done = useRef(false);
-  const finish = (next: string | undefined) => {
+  const touch = useRef<{ x: number; y: number; at: number } | null>(null);
+  const finish = (keep = true) => {
     if (done.current) return;
     done.current = true;
-    onDone(next?.replace(/ ?↵ ?/g, "\n"));
+    onDone(keep);
   };
+  const leave = useRef(() => {});
+  leave.current = () => finish();
+  // Ready to go on writing after what is there: a browser opens it at its start.
+  useLayoutEffect(() => {
+    const area = field.current;
+    area?.setSelectionRange(area.value.length, area.value.length);
+  }, []);
+  // A touch that comes down beside the line puts it away as it lifts, a drag as well as a
+  // tap: iOS leaves the focus in a field when bare ground is touched. Not the touch that
+  // opened it: that one came down before.
+  useEffect(() => {
+    let beside: number | null = null;
+    const down = (event: PointerEvent) => {
+      const line = field.current?.parentElement;
+      if (event.pointerType !== "mouse")
+        beside =
+          event.target instanceof Node && line?.contains(event.target)
+            ? null
+            : event.pointerId;
+    };
+    // That touch does this alone: what comes back under the finger is not pressed by it.
+    const up = (event: PointerEvent) => {
+      if (event.pointerId !== beside) return;
+      beside = null;
+      if (event.type === "pointerup") {
+        const clear = () => {
+          clearTimeout(timeout);
+          document.removeEventListener("click", swallow, true);
+          document.removeEventListener("pointerdown", clear, true);
+        };
+        const swallow = (click: MouseEvent) => {
+          if (click.detail === 0) return;
+          clear();
+          click.preventDefault();
+          click.stopPropagation();
+        };
+        document.addEventListener("click", swallow, true);
+        document.addEventListener("pointerdown", clear, true);
+        const timeout = setTimeout(clear, 400);
+      }
+      leave.current();
+    };
+    document.addEventListener("pointerdown", down, true);
+    document.addEventListener("pointerup", up, true);
+    document.addEventListener("pointercancel", up, true);
+    return () => {
+      document.removeEventListener("pointerdown", down, true);
+      document.removeEventListener("pointerup", up, true);
+      document.removeEventListener("pointercancel", up, true);
+    };
+  }, []);
+  // As tall as its words. The width changes too: the phone turned, the time beside it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measured again when the text changes.
+  useLayoutEffect(() => {
+    const area = field.current;
+    if (!area) return;
+    let width = -1;
+    const fit = () => {
+      if (area.offsetWidth === width) return;
+      width = area.offsetWidth;
+      const atEnd = area.selectionEnd === area.value.length;
+      area.style.height = "auto";
+      area.style.height = `${area.scrollHeight}px`;
+      if (atEnd) area.scrollTop = area.scrollHeight;
+    };
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(area);
+    return () => watch.disconnect();
+  }, [value]);
   return (
-    <input
-      data-part="time-comment-input"
-      data-no-timer
-      name="solve-comment"
-      aria-label={label}
-      placeholder={label}
-      autoComplete="off"
-      autoCorrect="off"
-      autoCapitalize="sentences"
-      enterKeyHint="done"
-      // biome-ignore lint/a11y/noAutofocus: C opens the field to type in at once.
-      autoFocus
-      value={value}
-      onChange={(change) => setValue(change.currentTarget.value)}
-      onKeyDown={(key) => {
-        // The input method's own key ends its word, not the comment (as in SolveWindow).
-        if (key.nativeEvent.isComposing || key.keyCode === 229) return;
-        if (key.key === "Enter") {
-          key.preventDefault();
-          finish(value.trim());
-        } else if (key.key === "Escape") {
-          key.preventDefault();
-          key.stopPropagation();
-          finish(undefined);
-        }
+    <div
+      data-part="comment-bar"
+      onTouchStart={(event) => {
+        const finger = event.touches[0];
+        // A comment longer than its room is scrolled by that finger, not put away.
+        const area = field.current;
+        const scrolls =
+          area &&
+          event.target === area &&
+          area.scrollHeight > area.clientHeight + 1;
+        touch.current =
+          finger && event.touches.length === 1 && !scrolls
+            ? { x: finger.clientX, y: finger.clientY, at: event.timeStamp }
+            : null;
       }}
-      onBlur={() => finish(value.trim())}
-    />
+      onTouchMove={(event) => {
+        const from = touch.current;
+        const finger = event.touches[0];
+        if (!from || !finger) return;
+        const down = finger.clientY - from.y;
+        const aside = Math.abs(finger.clientX - from.x);
+        if (Math.hypot(down, aside) < 10) {
+          if (event.timeStamp - from.at > PUT_AWAY_WITHIN_MS)
+            touch.current = null;
+          return;
+        }
+        if (down < aside) touch.current = null;
+        else if (down >= PUT_AWAY_PX) leave.current();
+      }}
+    >
+      <span data-part="comment-bar-time" aria-hidden="true">
+        {time}
+      </span>
+      <textarea
+        ref={field}
+        rows={1}
+        data-part="time-comment-input"
+        data-no-timer
+        name="solve-comment"
+        maxLength={COMMENT_LIMIT}
+        aria-label={label}
+        placeholder={label}
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="sentences"
+        enterKeyHint="done"
+        // biome-ignore lint/a11y/noAutofocus: C opens the field to type in at once.
+        autoFocus
+        value={value}
+        onChange={(change) => {
+          setValue(change.currentTarget.value);
+          onChange(change.currentTarget.value);
+        }}
+        onKeyDown={(key) => {
+          // The input method's own key ends its word, not the comment (as in SolveWindow).
+          if (key.nativeEvent.isComposing || key.keyCode === 229) return;
+          if (key.key === "Enter" && !key.shiftKey) {
+            key.preventDefault();
+            finish();
+          } else if (key.key === "Escape") {
+            key.preventDefault();
+            key.stopPropagation();
+            finish(false);
+          }
+        }}
+        onBlur={() => finish()}
+      />
+    </div>
   );
 }
 

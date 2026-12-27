@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { type ReactNode, useLayoutEffect, useState } from "react";
 import { asksForKeys } from "../keys/KeyLines";
 import { goBack } from "../navigation";
 import type { Text } from "../text";
@@ -23,10 +23,19 @@ export function KeysButton({ t, onOpen }: { t: LearnWords; onOpen(): void }) {
   );
 }
 
-/** At the far end of a head: the keys, and the field that finds everything. */
-export function PartTools({ t, onKeys }: { t: LearnWords; onKeys(): void }) {
+/** At the far end of a head: a guide if there is one, the keys, and what finds everything. */
+export function PartTools({
+  t,
+  onKeys,
+  children,
+}: {
+  t: LearnWords;
+  onKeys(): void;
+  children?: ReactNode;
+}) {
   return (
     <span data-part="run-tools">
+      {children}
       <KeysButton t={t} onOpen={onKeys} />
       <a
         href={EVERYTHING}

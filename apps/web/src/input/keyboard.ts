@@ -1,6 +1,6 @@
 import type { TimerInput, TimerPhase } from "@cubehaus/timer";
 import type { KeyState } from "../keys/engine";
-import { strayControl } from "./focus-intent";
+import { returnedByEscape, strayControl } from "./focus-intent";
 import { isInteractive, isTyping } from "./target";
 
 export const defaultHandCodes = ["ControlLeft", "ControlRight"] as const;
@@ -25,6 +25,8 @@ export function bindKeyboard(
     modal?(): boolean;
     enabled?(): boolean;
     buttonMode?: boolean;
+    /** Between attempts Enter activates even a control given focus back by Escape. */
+    enterOnControl?: boolean;
     /** Another screen is over the timer: every key is that screen's. */
     asleep?(): boolean;
     inspecting?(): boolean;
@@ -90,6 +92,15 @@ export function bindKeyboard(
       }
       return;
     }
+    if (
+      options?.enterOnControl &&
+      key.key === "Enter" &&
+      (phase === "idle" || phase === "stopped") &&
+      key.target instanceof Element &&
+      returnedByEscape(key.target) &&
+      key.target.closest("button, a[href]")
+    )
+      return;
     const modal = options?.modal?.();
     // A control a pointer pressed, or one a closing sheet gave the focus back to, does not
     // take Space or Enter: they are the timer's, and the focus goes to the timer's surface

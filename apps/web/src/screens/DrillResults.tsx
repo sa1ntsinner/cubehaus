@@ -1,6 +1,7 @@
 import type { Mastery } from "@cubehaus/algs/trainer";
 import { Fragment, type ReactNode, useState } from "react";
 import { useEdgeBack } from "../feel/edge-back";
+import type { Slow } from "../learn/slow";
 import type { ResultsWords } from "./drill-results-words";
 import "../design/sheet.css";
 import "../design/drill-results.css";
@@ -57,14 +58,22 @@ export function workOrder(row: ResultRow): number {
   return (missed(m) ? 0 : 1e9) - m.medianMs;
 }
 
-/** The cases the headline names: those still asked for today and timed, at most three. */
-export function toWorkOn(rows: readonly ResultRow[]): ResultRow[] {
+/**
+ * The cases the headline names, at most three: of those still asked for today and timed,
+ * the ones that went wrong today and the ones slower than the person's own pace
+ * (learn/slow.ts). When all go alike it names none.
+ */
+export function toWorkOn(
+  rows: readonly ResultRow[],
+  slow: Slow["slow"],
+): ResultRow[] {
   return [...rows]
     .filter(
       (row) =>
         !row.mastery.done &&
         row.mastery.verdict !== "mastered" &&
-        row.mastery.medianMs !== null,
+        row.mastery.medianMs !== null &&
+        (missed(row.mastery) || slow.has(row.mastery.caseId)),
     )
     .sort((a, b) => workOrder(a) - workOrder(b))
     .slice(0, 3);
@@ -112,6 +121,7 @@ function Count({ m, said }: { m: Mastery; said: string }) {
  */
 export function DrillResults({
   rows,
+  slow,
   t,
   summary,
   tally,
@@ -120,6 +130,8 @@ export function DrillResults({
   onOpen,
 }: {
   rows: readonly ResultRow[];
+  /** The cases that go slower than this person's own pace. */
+  slow: Slow["slow"];
   t: ResultsWords;
   /** The pool's count for today, said; shown as a small figure after the headline. */
   summary: string;
@@ -153,7 +165,7 @@ export function DrillResults({
     </span>
   );
   const time = (ms: number | null) => (ms === null ? none : format(ms));
-  const work = toWorkOn(rows);
+  const work = toWorkOn(rows, slow);
 
   return (
     <dialog
@@ -179,7 +191,9 @@ export function DrillResults({
         <header data-part="results-head">
           <h2>
             {work.length === 0
-              ? t.allDone
+              ? tally.done === tally.of
+                ? t.allDone
+                : t.results
               : t.workOn(
                   work.map(({ label, mastery }) => (
                     <span
@@ -248,12 +262,7 @@ export function DrillResults({
                 ["median", time(m.medianMs)],
                 ["best", time(m.bestMs)],
                 ["recog", time(m.recogMs)],
-                [
-                  "clean",
-                  m.cleanRate === null
-                    ? none
-                    : `${Math.round(m.cleanRate * 100)}%`,
-                ],
+                ["clean", m.cleanRate === null ? none : t.percent(m.cleanRate)],
                 ["trend", m.trend === null ? none : t.trend[m.trend]],
               ];
               return (

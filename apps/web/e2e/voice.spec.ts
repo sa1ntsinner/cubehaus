@@ -126,6 +126,17 @@ async function withVoice(page: Page, language: "en" | "ru" = "en") {
   await page.clock.install({ time });
   await page.clock.pauseAt(new Date(time.getTime() + 60_000));
   await page.goto("/#/settings/timer");
+  // A direct visit keeps the timer in view until Settings has painted.
+  // Give its arrival check a frame on the paused clock before the first click.
+  await expect(page.locator("#setting-calls")).toBeVisible();
+  const layer = page.locator('[data-part="screen-layer"]');
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(16);
+      return layer.evaluate((el) => getComputedStyle(el).pointerEvents);
+    })
+    .toBe("auto");
+  await expect(layer).toHaveCSS("opacity", "1");
   await choose(page.locator("#setting-calls"), "voice");
   if (language === "ru") {
     await page.evaluate(() => {
@@ -249,6 +260,13 @@ test("the cross trainer's inspection says the same calls, and leaving it silence
   });
   const section = page.locator('[data-part="tr-task"][data-trainer="cross"]');
   await expect(section).toHaveAttribute("data-phase", "ready");
+  // The task is ready in the DOM. Let the next frame hand it the screen
+  // before Space can still cancel the trip from Settings.
+  await page.clock.runFor(16);
+  await expect(page.locator('[data-part="screen-layer"]')).toHaveCSS(
+    "opacity",
+    "1",
+  );
   // The screen itself has the keys, as on the timer: nothing is pressed first.
   await page.evaluate(() =>
     (document.activeElement as HTMLElement | null)?.blur(),

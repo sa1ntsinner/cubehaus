@@ -4,7 +4,7 @@ import { goBack } from "../navigation";
 import type { Text } from "../text";
 import { Glyph } from "./Glyph";
 import { KeysSheet } from "./KeysSheet";
-import { EVERYTHING } from "./routes";
+import { EVERYTHING, findRoute } from "./routes";
 import type { LearnWords } from "./words";
 
 /** With a mouse, the picture that opens the list of keys: `?` is no secret. */
@@ -26,10 +26,13 @@ export function KeysButton({ t, onOpen }: { t: LearnWords; onOpen(): void }) {
 /** At the far end of a head: a guide if there is one, the keys, and what finds everything. */
 export function PartTools({
   t,
+  set,
   onKeys,
   children,
 }: {
   t: LearnWords;
+  /** The set the page is of: what is looked for here is looked for in it first. */
+  set?: string;
   onKeys(): void;
   children?: ReactNode;
 }) {
@@ -38,7 +41,7 @@ export function PartTools({
       {children}
       <KeysButton t={t} onOpen={onKeys} />
       <a
-        href={EVERYTHING}
+        href={set ? findRoute(set) : EVERYTHING}
         data-look="icon"
         data-action="practice-find"
         aria-label={t.find}

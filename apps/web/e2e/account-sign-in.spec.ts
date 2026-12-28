@@ -101,18 +101,21 @@ test("the sign-in screen offers only what the server is set up for, and one form
     await page.getByLabel("Password", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(page.getByRole("status")).toHaveText(
-      `If ${address} is new here, we sent it a link to create your account. If you have an account, check the password.`,
+      `If ${address} is new here, we sent it a link to create your account. If you already have one, enter the password again.`,
     );
     await page.goto(
       `/#/settings/account/verify/${await worker.token("verify")}`,
     );
     await page.getByLabel("Password", { exact: true }).fill(password);
-    await page.getByRole("button", { name: "Verify email" }).click();
-    await expect(page.getByRole("status")).toHaveText("Email verified");
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByRole("heading")).toHaveText("Email verified");
     if (!sessions(browserName)) return;
-    await page.getByLabel("Email", { exact: true }).fill(address);
+    // The address is there: only the password is left to type.
+    await expect(page.getByLabel("Email", { exact: true })).toHaveValue(
+      address,
+    );
     await page.getByLabel("Password", { exact: true }).fill(password);
-    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page.locator('[data-sync="synced"]')).toHaveCount(1, {
       timeout: 15_000,
     });

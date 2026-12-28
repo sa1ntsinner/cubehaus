@@ -102,7 +102,9 @@ export function Help({
       </Back>
       {gestures ? (
         <>
-          <h1 id={heading}>{title}</h1>
+          <h1 id={heading} data-look="title">
+            {title}
+          </h1>
           <GestureList gestures={gestures} marks={marks} groups={markGroups} />
         </>
       ) : (
@@ -259,7 +261,9 @@ function KeyList({
   return (
     <>
       <header data-part="keys-head">
-        <h1 id={heading}>{title}</h1>
+        <h1 id={heading} data-look="title">
+          {title}
+        </h1>
         <div data-part="keys-tools">
           <label data-look="field" data-part="keys-search">
             <svg width="24" viewBox="0 0 24 24" aria-hidden="true">

@@ -55,6 +55,7 @@ import { Segmented } from "../screens/Segmented";
 import { Moves } from "../screens/Timer";
 import type { Text } from "../text";
 import { useStored } from "../trainers/shared";
+import { Compete } from "./Compete";
 import { RoundTimes } from "./RoundTimes";
 import {
   abandon,
@@ -705,26 +706,36 @@ export function Competition({
     ...(done ? [line("done", c.done, ["Space", "Enter"])] : []),
     line("back", c.keyBack, ["Escape"]),
   ];
+  const keys = <ScreenKeys lines={lines} words={words} closeLabel={c.title} />;
   const header = (
     <header data-part="comp-head" data-no-timer="">
-      <WayBack data-action="competition-close" />
+      <WayBack always data-action="competition-close" />
       <h1>{c.title}</h1>
-      <ScreenKeys lines={lines} words={words} closeLabel={c.title} />
+      {keys}
     </header>
   );
 
   useOver(surface, `${choosing} ${run?.stage}`);
   if (!loaded || (choosing && chosen === null))
     return (
-      <main data-part="competition" data-look="page" data-stage="loading">
-        {header}
-      </main>
+      <Compete
+        section="round"
+        language={language}
+        tool={keys}
+        data-part="competition"
+        data-stage="loading"
+      />
     );
 
   if (choosing && chosen !== null)
     return (
-      <main data-part="competition" data-look="page" data-stage="start">
-        {header}
+      <Compete
+        section="round"
+        language={language}
+        tool={keys}
+        data-part="competition"
+        data-stage="start"
+      >
         <section data-part="comp-start" data-no-timer="">
           <Choice
             value={chosen}
@@ -776,13 +787,8 @@ export function Competition({
           >
             {c.start}
           </button>
-          {import.meta.env.VITE_ROOMS !== "0" && (
-            <a data-look="plate" data-action="competition-rooms" href="#/rooms">
-              {words.language === "ru" ? "Собирать вместе" : "Solve together"}
-            </a>
-          )}
         </section>
-      </main>
+      </Compete>
     );
 
   if (!run) return null;

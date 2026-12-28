@@ -73,7 +73,7 @@ for (const [who, seed] of [
     await release(page);
     expect(
       early.filter((path) =>
-        /^(SessionGrid|SessionSwitch|SolveWindow|SolveHistory|AverageWindow|Settings|Progress|Today|Help|Palette)-/.test(
+        /^(SessionGrid|SolveWindow|SolveHistory|AverageWindow|Settings|Progress|Today|Help|Palette)-/.test(
           path,
         ),
       ),

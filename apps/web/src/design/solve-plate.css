@@ -123,7 +123,7 @@
   justify-content: center;
   gap: 1px;
   padding-inline: 0;
-  font-size: min(13px, 3.4vw);
+  font-size: max(var(--text-floor), min(13px, 3.4vw));
 }
 [data-part="plate-row"] > [data-step-time] > [data-part="cell-value"] {
   margin: 0;
@@ -152,8 +152,8 @@
   background: var(--plate-line);
 }
 [data-part="plate-row"][data-wrong]:first-child {
-  border-start-start-radius: 13px;
-  border-start-end-radius: 13px;
+  border-start-start-radius: calc(var(--r-menu) - 1px);
+  border-start-end-radius: calc(var(--r-menu) - 1px);
 }
 [data-part="plate-row"][data-wrong] > * {
   flex-shrink: 0;
@@ -177,37 +177,26 @@
   font-size: calc(var(--t-body) * min(var(--ts, 1), 1.15));
 }
 [data-part="solve-plate"] button[data-cell] {
+  /* It answers with its ground: a cell that shrank would leave its neighbours. */
+  --press: 1;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: background-color 120ms ease;
-}
-[data-part="solve-plate"] button[data-cell]:active {
-  background: var(--line);
-}
-@media (hover: hover) {
-  [data-part="solve-plate"] button[data-cell]:hover {
-    background: var(--line);
-  }
-}
-[data-part="solve-plate"] button[data-cell]:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -4px;
-  border-radius: var(--r-control);
+  transition: background-color var(--colour-t);
 }
 /* The plate's corners are its corner cells'. */
 [data-part="plate-row"]:first-child > :first-child,
 [data-part="plate-row"]:first-child > :first-child > [data-cell] {
-  border-start-start-radius: 13px;
+  border-start-start-radius: calc(var(--r-menu) - 1px);
 }
 [data-part="plate-row"]:first-child > :last-child,
 [data-part="plate-row"]:first-child > :last-child > [data-cell] {
-  border-start-end-radius: 13px;
+  border-start-end-radius: calc(var(--r-menu) - 1px);
 }
 [data-part="plate-row"]:last-child > :first-child {
-  border-end-start-radius: 13px;
+  border-end-start-radius: calc(var(--r-menu) - 1px);
 }
 [data-part="plate-row"]:last-child > :last-child {
-  border-end-end-radius: 13px;
+  border-end-end-radius: calc(var(--r-menu) - 1px);
 }
 /* A cell's name at its start, what it says at its end. */
 [data-part="cell-name"] {
@@ -454,7 +443,7 @@ button:is([data-part="solve-advice"], [data-part="solve-recon"])[data-cell] {
   }
   /* A megaminx line is ten turns and its U: one line, down to the narrowest phone. */
   [data-mode="solve"] [data-part="solve-window-scramble"][data-event="minx"] {
-    font-size: min(13px, 3.3vw);
+    font-size: max(var(--text-floor), min(13px, 3.3vw));
     text-wrap: wrap;
   }
   [data-mode="solve"]

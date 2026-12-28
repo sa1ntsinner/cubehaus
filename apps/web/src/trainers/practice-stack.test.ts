@@ -14,12 +14,15 @@ test("an address opened cold names the levels that hold it", () => {
     "/mistakes",
     "/review",
     "/worst",
+    // And the page the other sets had.
+    "/sets",
   ])
     expect(parentsOf(`${practice}${each}`)).toEqual([]);
   expect(parentsOf("#/train")).toEqual([]);
   expect(parentsOf("#/train/an-old-name")).toEqual([]);
   expect(parentsOf("#/trainers/all")).toEqual([practice]);
-  expect(parentsOf("#/trainers/sets")).toEqual([home]);
+  // Find opened inside a set stands on it.
+  expect(parentsOf("#/trainers/all/pll")).toEqual([home, "#/train/pll/learn"]);
   expect(parentsOf("#/train/pll/learn")).toEqual([home]);
   expect(parentsOf("#/train/pll/drill")).toEqual([home]);
   expect(parentsOf("#/train/cross/learn")).toEqual([home]);
@@ -91,15 +94,16 @@ test("an address opened cold names the levels that hold it", () => {
   expect(parentsOf("#/train/paste/pll/pll-1")).toEqual([
     home,
     "#/train/pll/learn",
-    caseRoute("pll", null, "pll-1"),
   ]);
   expect(parentsOf("#/settings/data")).toEqual([]);
   expect(parentsOf("#/settings/look/shown")).toEqual(["#/settings/look"]);
   expect(parentsOf("#/settings/account/verify/x")).toEqual(["#/settings"]);
+  expect(parentsOf("#/gear/pros/leo-borromeo")).toEqual(["#/settings/timer"]);
+  expect(parentsOf("#/gear/mine")).toEqual(["#/settings/timer", "#/gear"]);
   expect(parentsOf("#/settings/find/holdMs")).toEqual([]);
-  expect(parentsOf("#/u/someone")).toEqual(["#/profile", "#/people"]);
+  expect(parentsOf("#/u/someone")).toEqual(["#/people"]);
   expect(parentsOf("#/weak")).toEqual([]);
-  expect(parentsOf("#/rooms")).toEqual(["#/competition"]);
+  expect(parentsOf("#/rooms")).toEqual([]);
   expect(parentsOf("#/progress")).toEqual([]);
 });
 

@@ -105,8 +105,8 @@
   position: absolute;
   z-index: 1;
   top: 0;
-  left: var(--s4);
-  right: var(--s4);
+  left: 0;
+  right: 0;
   height: 1px;
   background: var(--group-rule);
   pointer-events: none;
@@ -120,7 +120,7 @@
   width: 100%;
   min-height: 64px;
   margin: 0;
-  padding: var(--s2) var(--s4) 18px;
+  padding: var(--s2) var(--group-pad) 18px;
   border: 0;
   background: none;
   color: var(--ink);
@@ -141,7 +141,7 @@
    once it is reached (2026-12-12: the row is no longer its own bar). */
 [data-part="goal-fill"] {
   position: absolute;
-  inset: auto var(--s4) 12px;
+  inset: auto var(--group-pad) 12px;
   height: 3px;
   border-radius: 2px;
   background: var(--group-rule);
@@ -162,19 +162,6 @@
 }
 [data-part="goal"][data-done] [data-part="goal-fill"]::after {
   background: var(--pb);
-}
-@media (hover: hover) {
-  [data-action="goal-open"]:hover {
-    background: color-mix(in srgb, var(--line), var(--ink) 4%);
-  }
-}
-[data-action="goal-open"]:active {
-  background: color-mix(in srgb, var(--line), var(--ink) 7%);
-}
-[data-action="goal-open"]:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-  border-radius: var(--group-r);
 }
 [data-part="today"] [data-part="goal-name"] {
   flex: 1 1 auto;
@@ -281,7 +268,13 @@
 
 /* ---- the plan, being edited ---- */
 [data-part="goal"][data-editing] {
-  padding: var(--s2) var(--s4);
+  padding: var(--s2) var(--group-pad);
+}
+/* A narrow phone: a goal being edited is no row to press, and needs the inset's room. */
+@media (max-width: 399px) {
+  [data-part="today-plan"]:has([data-editing]) {
+    --group-pad: 0px;
+  }
 }
 /* One row a goal (2026-12-15): the grip, the name with its days, the target, removal. */
 [data-part="goal-edit"] {
@@ -359,7 +352,7 @@
   margin: 0;
   padding: 2px var(--s1);
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--plate-radius);
   background: none;
   color: var(--ink);
   font: 500 calc(16px * var(--ts, 1)) / 1.25 var(--font-ui);
@@ -367,7 +360,9 @@
   overflow-wrap: break-word;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: background-color var(--colour-t);
+  transition:
+    background-color var(--colour-t),
+    var(--press-t);
 }
 /* The name keeps its own height so it stands centred when it is alone. */
 [data-part="goal"] [data-action="goal-days"] > [data-part="goal-name"] {
@@ -425,14 +420,15 @@
   margin: 0 calc(-1 * var(--s1)) 0 0;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--plate-radius);
   background: none;
   color: color-mix(in srgb, var(--error) 72%, transparent);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition:
     color var(--colour-t),
-    background-color var(--colour-t);
+    background-color var(--colour-t),
+    var(--press-t);
 }
 [data-action="goal-remove"]::before {
   content: "";
@@ -445,14 +441,17 @@
 }
 @media (hover: hover) {
   [data-action="goal-remove"]:hover {
-    color: var(--error);
+    color: var(--ink);
     background: var(--plate-fill-hover);
   }
+}
+[data-action="goal-remove"]:active {
+  color: var(--error);
 }
 [data-action="goal-remove"]:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
-  color: var(--error);
+  color: var(--ink);
 }
 [data-part="goal-target-edit"] > input,
 [data-part="goal-ao12-edit"] > input {
@@ -597,19 +596,10 @@
   content: "";
   position: absolute;
   top: 0;
-  left: var(--s4);
-  right: var(--s4);
+  left: 0;
+  right: 0;
   height: 1px;
   background: var(--group-rule);
-}
-[data-action="today-starter"]:first-child {
-  border-radius: 0;
-}
-[data-part="today-starters"] li:first-child > button {
-  border-radius: var(--group-r) var(--group-r) 0 0;
-}
-[data-part="today-starters"] li:last-child > button {
-  border-radius: 0 0 var(--group-r) var(--group-r);
 }
 [data-part="starter-name"] {
   flex: none;
@@ -870,7 +860,7 @@
   width: 100%;
   min-height: 56px;
   margin: 0;
-  padding: var(--s2) var(--s4);
+  padding: var(--s2) var(--group-pad);
   border: 0;
   background: none;
   color: var(--ink);
@@ -880,16 +870,6 @@
   --press: 1;
   -webkit-tap-highlight-color: transparent;
   transition: background-color var(--colour-t);
-}
-@media (hover: hover) {
-  [data-action="today-starter"]:not(:disabled):hover {
-    background: color-mix(in srgb, var(--line), var(--ink) 5%);
-  }
-}
-[data-action="today-starter"]:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-  border-radius: var(--group-r);
 }
 /* A goal in minutes: the number takes its digits' width and its unit follows it inside the
    stepper, `30 min`, the pair between − and +. On a narrow phone its steps draw closer

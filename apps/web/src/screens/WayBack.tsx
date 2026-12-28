@@ -11,7 +11,9 @@ import {
 import { createPortal } from "react-dom";
 import { haptic } from "../feel/haptics";
 import { wayBackTo } from "../feel/screens";
+import { holdToAnchor } from "../input/anchored";
 import { moveInMenu } from "../input/menu";
+import { isFirst } from "../nav/destinations";
 import { goBack, type Step, TIMER, type Trail } from "../navigation";
 import { Back } from "./Back";
 
@@ -21,8 +23,25 @@ import { Back } from "./Back";
  */
 export const TrailContext = createContext<{
   trail: Trail;
+  phoneBar: boolean;
+  rail: boolean;
   nameOf(step: Step): string;
-}>({ trail: { steps: [], here: { route: TIMER, at: 0 } }, nameOf: () => "" });
+}>({
+  trail: { steps: [], here: { route: TIMER, at: 0 } },
+  nameOf: () => "",
+  phoneBar: false,
+  rail: false,
+});
+
+/** A place's first screen needs no second link to the timer in its header. */
+function usePlaceTitle(): boolean {
+  const { trail, phoneBar, rail } = useContext(TrailContext);
+  const parent = trail.steps.at(-1);
+  return (
+    isFirst(trail.here.route) &&
+    ((rail && !parent) || (phoneBar && (!parent || parent.route === TIMER)))
+  );
+}
 
 /** As long as a session tile's press. */
 const HOLD_MS = 450;
@@ -38,14 +57,18 @@ const STRAY_PX = 10;
 export function WayBack({
   children,
   count,
+  always = false,
   ...rest
 }: {
+  /** Also on a place's first screen: the rail and the row are not there meanwhile. */
+  always?: boolean;
   /** The step's name where this screen knows it better than the step does. */
   children?: string | undefined;
   /** Drawn after the name, and read instead of it. */
   count?: { shown: ReactNode; read: string } | null;
 } & Record<`data-${string}`, string | boolean | undefined>) {
   const { trail, nameOf } = useContext(TrailContext);
+  const first = usePlaceTitle();
   // Opened by its address, a screen has no timer under it; it still leads there.
   const levels: (Step | null)[] = [...trail.steps].reverse();
   if (trail.steps[0]?.route !== TIMER) levels.push(null);
@@ -173,11 +196,23 @@ export function WayBack({
       } else moveInMenu(menu.current, event);
     };
     const shut = () => setOpen(null);
+    const letGo = holdToAnchor(() => place.current, {
+      moved: () => {
+        const box = place.current?.getBoundingClientRect();
+        if (box)
+          setOpen(
+            (now) =>
+              now && { ...now, left: Math.max(8, box.left), top: box.bottom },
+          );
+      },
+      gone: shut,
+    });
     document.addEventListener("pointerdown", away, true);
     window.addEventListener("keydown", key, true);
     window.addEventListener("resize", shut);
     window.addEventListener("popstate", shut);
     return () => {
+      letGo();
       document.removeEventListener("pointerdown", away, true);
       window.removeEventListener("keydown", key, true);
       window.removeEventListener("resize", shut);
@@ -195,6 +230,7 @@ export function WayBack({
     key.nativeEvent.stopImmediatePropagation();
   };
 
+  if (first && !always) return null;
   return (
     <>
       <Back

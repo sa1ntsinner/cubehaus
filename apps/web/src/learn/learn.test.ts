@@ -28,8 +28,22 @@ import {
 } from "./Acts";
 import { askFor, asScrambled, caseNote, caseView, lettersAfter } from "./algs";
 import { atLeast, crossAfter, drawStep } from "./cross-steps";
-import { everythingIn, exerciseOf, findIn, withAlso } from "./exercise-list";
-import { casesNamed, loadNamed, lookOf } from "./find-cases";
+import {
+  everythingIn,
+  exerciseOf,
+  exerciseSections,
+  findIn,
+  learnSections,
+  withAlso,
+} from "./exercise-list";
+import {
+  casesNamed,
+  inside,
+  loadInside,
+  loadNamed,
+  lookOf,
+} from "./find-cases";
+import { parseFolds } from "./folds";
 import { goOnWith, type LastSet, lastSet } from "./go-on";
 import { KEY_PLACES } from "./KeysSheet";
 import {
@@ -55,11 +69,10 @@ import {
   nextStep,
   type PartId,
   type Standing,
-  shareOf,
   understood,
 } from "./parts";
 import { after, type Item } from "./plan";
-import { aliasOf, learnRoute, runRoute } from "./routes";
+import { aliasOf, findRoute, learnRoute, runRoute } from "./routes";
 import { topMade } from "./Stage";
 import { caseNameOf, groupNameOf, ROUTE_SETS } from "./sets";
 import { learnWords } from "./words";
@@ -278,7 +291,6 @@ test("the path: the part in hand first, and without one from the ground up", () 
   expect(nextStep(known)).toEqual({ part: "f2l" });
   known.hand = { part: "oll", first: false };
   expect(nextStep(known)).toEqual({ part: "oll", first: false });
-  expect(shareOf(all("learning", 4).map((know) => ({ know })))).toBe(0.5);
   expect(CROSS_STEPS).toHaveLength(5);
 });
 
@@ -330,7 +342,6 @@ test("the button goes on with the set tried last, and teaches nobody who solves 
     pll: { first: ["new"], all: ["new"] },
     hand: null,
     at: NOW,
-    share: { cross: 1, f2l: 1, oll: 0, pll: 0 },
     begun: { cross: true, f2l: true, oll: false, pll: false },
   } as Parameters<typeof goOnWith>[0]["standing"];
   const coll: LastSet = { set: "coll", id: "coll-1", at: NOW + 1 };
@@ -477,6 +488,21 @@ test("every address of an older build opens the thing it named", () => {
     expect(aliasOf(`${home}/pll/${book}`), book).toEqual(
       PLL_BOOK ? null : { to: "#/train/pll/learn" },
     );
+  // One's own algorithm had a page until its field stood on the case itself.
+  expect(aliasOf("#/train/paste/pll/pll-03210132")).toEqual({
+    to: "#/train/pll/learn/c/pll-03210132",
+  });
+  // The page of the sets beside the solve's own went to the first screen.
+  expect(aliasOf(`${home}/sets`)).toEqual({ to: `${home}/learn` });
+  // Find knows the set it was opened in.
+  expect(learnRoute(`${home}/all`)).toEqual({
+    screen: "everything",
+    set: null,
+  });
+  expect(learnRoute(findRoute("pll"))).toEqual({
+    screen: "everything",
+    set: "pll",
+  });
   // Lists, cases, copied lessons and exercises keep their own addresses.
   for (const route of [
     "#/train/pll/learn",
@@ -485,7 +511,6 @@ test("every address of an older build opens the thing it named", () => {
     "#/train/f2l/learn/v1/f2l-0120/90",
     "#/train/f2l/learn/scdb/3/fl",
     "#/train/paste",
-    "#/train/paste/pll/pll-03210132",
     "#/trainers/f2l/practice/keyhole",
     "#/trainers/coll/practice",
     "#/trainers/oll/guide",
@@ -605,6 +630,66 @@ test("every set the drill on the cube offers has its cases and their moves", asy
   }
 });
 
+test("Practice's first screen lists every set once, the solve's own four first", () => {
+  const sections = learnSections(learnWords.en, texts.en, []);
+  expect(sections.map(({ id }) => id)).toEqual([
+    "333",
+    "333oh",
+    "222",
+    "444",
+    "555",
+  ]);
+  expect(sections[0]?.entries.slice(0, 4).map(({ id }) => id)).toEqual([
+    "cross",
+    "f2l",
+    "oll",
+    "pll",
+  ]);
+  const listed = sections.flatMap(({ entries }) => entries.map(({ id }) => id));
+  // The three other slots of F2L are chosen on its own page.
+  const slots = ["f2l-left", "f2l-back", "f2l-back-left"];
+  expect([...listed].sort()).toEqual(
+    ["cross", ...ROUTE_SETS.filter((set) => !slots.includes(set))].sort(),
+  );
+  // A hidden one is nowhere; the cross always is somewhere.
+  const few = learnSections(learnWords.en, texts.en, ["pll", "f2l"]);
+  expect(few[0]?.entries.slice(0, 3).map(({ id }) => id)).toEqual([
+    "cross",
+    "oll",
+    "ollcp",
+  ]);
+});
+
+test("Exercises lists every exercise the app has, each once", () => {
+  const routes = exerciseSections(
+    learnWords.en,
+    trainerWords.en,
+    texts.en,
+    [],
+  ).flatMap(({ entries }) => entries.map(({ route }) => route));
+  expect(new Set(routes).size).toBe(routes.length);
+  const all = [
+    ...(["cross", "f2l", "oll", "pll", "more", "slow"] as const).flatMap(
+      (tab) => exercisesOf(tab, trainerWords.en).map(({ route }) => route),
+    ),
+    // Drilled on the cube from their own addresses: F2L, last slot, and one hand.
+    ...["f2l", "ls-right", "ls-front"].map((s) => `#/trainers/${s}/practice`),
+    ...["oh-pll", "oh-pll-right", "oh-oll", "oh-oll-right"].map(
+      (s) => `#/trainers/${s}/practice`,
+    ),
+  ];
+  expect([...routes].sort()).toEqual([...all].sort());
+});
+
+test("what is kept of the folded groups is only what reads as that", () => {
+  expect(parseFolds('{"222":false,"333":true,"x":"y"}')).toEqual({
+    "222": false,
+    "333": true,
+  });
+  for (const text of [null, "", "[]", "3", "{"])
+    expect(parseFolds(text)).toEqual({});
+});
+
 test("a person timing another puzzle has its sets first in Everything", () => {
   const order = (timed?: string) =>
     everythingIn(learnWords.en, trainerWords.en, texts.en, [], timed).map(
@@ -678,6 +763,29 @@ test("Find knows a case by every name it is typed by", async () => {
   for (const typed of ["oll", "ОЛЛ", "pll"])
     expect(found(typed)).not.toContain("f2l-follow");
   expect(found("oll")[0]).toMatch(/^oll/);
+});
+
+test("Find opened inside a set has its cases, and typing leaves those it begins", async () => {
+  const found = async (set: Parameters<typeof loadInside>[0], typed: string) =>
+    (await loadInside(set, texts.en))
+      .flatMap((group) => inside(group.cases, typed))
+      .map((c) => c.name);
+  const groups = await loadInside("pll", texts.en);
+  expect(groups.map(({ name }) => name)).toContain("G perms");
+  expect(await found("pll", "")).toHaveLength(21);
+  expect(await found("pll", "n")).toEqual(["Na", "Nb"]);
+  expect(await found("pll", "н")).toEqual(["Na", "Nb"]);
+  expect(await found("pll", "J perm")).toEqual(["Ja", "Jb"]);
+  expect(await found("pll", "t")).toEqual(["T"]);
+  expect(await found("pll", "oll")).toEqual([]);
+  expect(await found("oll", "2")).toEqual(
+    expect.arrayContaining(["OLL 2", "OLL 20", "OLL 29"]),
+  );
+  expect(await found("oll", "sune")).toEqual(["OLL 27"]);
+  expect(await found("oll", "")).toHaveLength(57);
+  // A set that comes in groups has them, and one with no names its numbers.
+  expect(await found("zbll", "")).toContain("ZBLL Pi");
+  expect(await found("ls-right", "12")).toEqual(["WV 12"]);
 });
 
 test("a group is named with its set where the set is not beside it", () => {

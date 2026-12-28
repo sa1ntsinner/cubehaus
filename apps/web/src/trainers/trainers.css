@@ -586,6 +586,8 @@ main[data-part="train"] > [data-part="trainers-head"] > h1 {
       display: none;
     }
     > [data-part="tr-stage"] {
+      /* Nine lines of solutions and the next step stay clear of the screen's foot. */
+      --cube: 324px;
       width: 100%;
     }
   }
@@ -782,8 +784,8 @@ main[data-part="train"] a:focus-visible {
   background: var(--line);
 }
 @media (hover: hover) {
-  [data-part="tr-solutions"] button:hover {
-    background: var(--line);
+  [data-part="tr-solutions"] button:not([aria-pressed="true"]):hover {
+    background: var(--plate-fill-hover);
   }
 }
 [data-part="tr-row-kind"] {
@@ -1191,7 +1193,7 @@ main[data-part="train"] a:focus-visible {
 }
 @media (hover: hover) {
   [data-part="tr-tiles"] button:hover:not(:disabled) {
-    background: var(--line);
+    background: var(--plate-fill-hover);
   }
 }
 main[data-part="train"] [data-part="tr-tiles"] [data-part="case-diagram"] {

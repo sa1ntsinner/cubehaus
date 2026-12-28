@@ -185,7 +185,7 @@
     [data-part="f2l-cases"],
     [data-part="hardware-sheet"],
     [data-part="source-sheet"]
-  )[open]:not([data-sheet-held], [data-detents]) {
+  )[open]:not([data-sheet-held]) {
     /* Backwards only: a translate kept after the rise, even 0, would make the sheet the
        box its fixed parts stand in (the switch's way back on a phone), and they would
        scroll away with it. */
@@ -195,7 +195,7 @@
     [data-part="switch"],
     [data-part="hardware-sheet"],
     [data-part="source-sheet"]
-  )[open]:not([data-sheet-held], [data-detents])::backdrop {
+  )[open]:not([data-sheet-held])::backdrop {
     background: var(--scrim);
     animation: scrim-in var(--spring-sheet-ms) var(--spring-sheet) both;
   }
@@ -254,11 +254,13 @@ dialog[open][data-sheet-held]::backdrop {
 [data-part="timer-layer"][data-covered][data-hidden] {
   visibility: hidden;
 }
+/* Clear until a move sets it (feel/screens.ts): a screen whose code is on its way must not
+   grey the timer that is still in view. */
 [data-part="under-dim"] {
   position: absolute;
   inset: 0;
   background: #000;
-  opacity: 0.1;
+  opacity: 0;
   pointer-events: none;
 }
 /* A screen over the sleeping timer stands on the theme's ground and clips sideways: the

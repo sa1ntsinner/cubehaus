@@ -571,18 +571,22 @@ test.describe("a mouse press on the timer's empty ground", () => {
       await show();
       await expect(page.locator(over).first()).toBeVisible();
       await still(page);
-      await hold(page, 60, 250);
+      await hold(page, 60, 450);
       await expect(page.locator(over)).toHaveCount(0);
       // The sheet has left and the page answers again.
       await expect
         .poll(() =>
-          page.evaluate(() => document.elementFromPoint(60, 250)?.tagName),
+          page.evaluate(
+            () =>
+              document.elementFromPoint(60, 450)?.getAttribute("data-part") ??
+              "",
+          ),
         )
-        .toBe("MAIN");
+        .toBe("rail");
       expect(await after(), over).toEqual([]);
     }
-    // With nothing open the same place holds.
-    await hold(page, 60, 250);
+    // With nothing open the same place, the rail's empty ground, holds.
+    await hold(page, 60, 450);
     await expect(timer(page)).toHaveAttribute("data-phase", "running");
   });
 
@@ -661,7 +665,7 @@ test("both physical hand keys start on the last release and an unrelated key sto
   await expect(choice).toHaveAttribute("data-value", "two-hand");
   await page.reload();
   await expect(choice).toHaveAttribute("data-value", "two-hand");
-  await page.locator('[data-action="settings-close"]').click();
+  await page.locator('[data-place="timer"]').click();
 
   const timer = page.locator("main");
   const keys = page.locator('[data-part="hand-keys"]');
@@ -705,7 +709,7 @@ test.describe("split timing", () => {
       "data-value",
       "three",
     );
-    await page.locator('[data-action="settings-close"]').click();
+    await page.locator('[data-place="timer"]').click();
     const timer = page.locator("main[data-timer-surface]");
     const parts = page.locator('[data-part="split-line"]');
     await expect(parts).toBeAttached();

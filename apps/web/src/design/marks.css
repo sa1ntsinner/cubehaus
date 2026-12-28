@@ -37,7 +37,7 @@ main[data-touch-phone] [data-part="time-mark"] {
   justify-content: space-between;
   gap: var(--s3);
   min-height: 52px;
-  padding: 6px var(--s4);
+  padding: 6px var(--group-pad);
   font-size: 15px;
   color: var(--ink);
   list-style: none;
@@ -46,8 +46,8 @@ main[data-touch-phone] [data-part="time-mark"] {
   content: "";
   position: absolute;
   top: 0;
-  left: var(--s4);
-  right: var(--s4);
+  left: 0;
+  right: 0;
   height: 1px;
   background: var(--group-rule);
 }

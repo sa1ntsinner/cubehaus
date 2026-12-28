@@ -5,10 +5,8 @@ test("Escape leaves the first screen of rooms as it leaves any other, and the ta
 }) => {
   await page.goto("/#/competition");
   await page.locator('a[href="#/rooms"]').click();
-  await expect(page.locator('main[data-part="room"] h1')).toHaveText(
-    "Solve together",
-  );
-  await expect(page).toHaveTitle("Solve together · cubehaus");
+  await expect(page.locator('main[data-part="room"] h1')).toHaveText("Compete");
+  await expect(page).toHaveTitle("Compete · cubehaus");
   // An open menu takes the first Escape.
   await page.locator("#room-seats").click();
   await expect(page.locator('[data-part="choice-list"]')).toBeVisible();
@@ -16,7 +14,8 @@ test("Escape leaves the first screen of rooms as it leaves any other, and the ta
   await expect(page.locator('[data-part="choice-list"]')).toHaveCount(0);
   await expect(page).toHaveURL(/#\/rooms$/);
   await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(/#\/competition$/);
+  await expect(page.locator("main[data-timer-surface]")).toBeVisible();
+  await expect(page).not.toHaveURL(/rooms|competition/);
 });
 
 test("Create room without a name puts the keys into the name", async ({
@@ -88,4 +87,9 @@ test("a room says what it waits for: itself, then the others", async ({
   players = [...players, player(1, "Player 1")];
   await expect(start).toBeEnabled({ timeout: 10_000 });
   await expect(room.getByText("Waiting for others")).toHaveCount(0);
+  // A seat is not left by a key.
+  for (const key of ["Backquote", "Slash", "ControlOrMeta+KeyK", "Escape"])
+    await page.keyboard.press(key);
+  await page.waitForTimeout(300);
+  await expect(page).toHaveURL(new RegExp(`#/rooms/${id}$`));
 });

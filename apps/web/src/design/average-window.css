@@ -5,7 +5,7 @@
  * few facts and a strip of its times.
  */
 dialog[data-part="average-window"] {
-  transition: opacity 120ms ease;
+  transition: opacity var(--colour-t);
 }
 /* A solve is open over it: it steps out of sight and keeps its place and its scroll. */
 dialog[data-part="average-window"][data-under] {
@@ -236,11 +236,11 @@ dialog[data-part="average-window"][data-under] {
 }
 @media (hover: hover) {
   [data-action="average-solve"]:hover::before {
-    background: var(--line);
+    background: var(--plate-fill-hover);
   }
 }
 [data-action="average-solve"]:active::before {
-  background: var(--line);
+  background: var(--row-press);
 }
 [data-window] [data-action="average-solve"]:focus-visible {
   outline: none;

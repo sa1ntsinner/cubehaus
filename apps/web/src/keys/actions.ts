@@ -330,7 +330,7 @@ export const ACTIONS: readonly ActionSpec[] = [
   {
     id: "settings.open",
     title: { en: "Settings", ru: "Настройки" },
-    keys: [],
+    keys: ["Comma"],
     when: atRest,
   },
   {
@@ -377,8 +377,8 @@ export const ACTIONS: readonly ActionSpec[] = [
   },
   {
     id: "competition",
-    title: { en: "Competition", ru: "Соревнование" },
-    keys: [],
+    title: { en: "Compete", ru: "Турнир" },
+    keys: ["KeyW"],
     when: atRest,
   },
   {
@@ -593,8 +593,8 @@ export const ACTIONS: readonly ActionSpec[] = [
   ),
   context(
     "sheet.group",
-    "Group session in a folder",
-    "Поместить сессию в папку",
+    "Group sessions",
+    "Собрать сессии в группу",
     "sheet",
     "Alt+KeyG",
   ),

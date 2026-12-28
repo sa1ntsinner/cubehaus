@@ -917,20 +917,21 @@ main > [data-part="file"] > [data-part="solves"] {
 }
 @media (hover: hover) {
   [data-part="solves"] > li:hover {
-    background: var(--line);
+    background: var(--plate-fill-hover);
   }
 }
 /* Picked lines (Shift or Mod with a click or an arrow) read as an editor's selection:
    neighbours join into one block. The newest line is first in the markup and lowest on
    screen, so the next sibling stands above. */
-[data-part="solves"] > li[data-selected] {
+[data-part="solves"] > li[data-selected]:not([data-card]) {
   background: var(--sel);
 }
-[data-part="solves"] > li[data-selected]:has(+ li[data-selected]) {
+[data-part="solves"]
+  > li[data-selected]:not([data-card]):has(+ li[data-selected]) {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
-[data-part="solves"] > li[data-selected] + li[data-selected] {
+[data-part="solves"] > li[data-selected] + li[data-selected]:not([data-card]) {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
 }
@@ -1108,11 +1109,11 @@ li[data-penalty="dnf"] [data-part="solve-time"] {
 }
 @media (hover: hover) {
   [data-part="stats-totals"] [data-action="total-open"]:hover {
-    background: var(--line);
+    background: var(--plate-fill-hover);
   }
 }
 [data-part="stats-totals"] [data-action="total-open"]:active {
-  background: var(--line);
+  background: var(--row-press);
 }
 [data-part="stats-totals"] [data-action="total-open"]:focus-visible {
   outline: 2px solid var(--ring);
@@ -1181,10 +1182,14 @@ main > [data-part="last-actions"] {
   width: 20px;
   height: 20px;
 }
+[data-part="last-actions"]
+  > [data-action="solve-delete"]:active:not(:disabled) {
+  color: var(--error);
+}
 @media (hover: hover) {
   [data-part="last-actions"]
     > [data-action="solve-delete"]:hover:not(:disabled) {
-    color: var(--error);
+    color: var(--ink);
   }
   [data-part="last-actions"] > [data-action="undo"]:hover:not(:disabled) {
     color: var(--ink);
@@ -1920,7 +1925,7 @@ main > [data-part="stats"] {
 [data-part="stat-picker"] {
   --choice-ground: var(--ground);
   --choice-edge: var(--plate-line);
-  --choice-on: color-mix(in srgb, var(--ink) 13%, var(--ground));
+  --choice-on: var(--plate-fill-hover);
   position: absolute;
   z-index: 5;
   inset-inline-start: 50%;
@@ -1949,6 +1954,7 @@ main > [data-part="stats"] {
   transform-origin: bottom center;
 }
 main [data-part="stat-picker"] button[data-stat-choice] {
+  --press: 1;
   display: flex;
   box-sizing: border-box;
   width: 100%;
@@ -1979,12 +1985,12 @@ main [data-part="stat-picker"] button[data-stat-choice] {
   vertical-align: -3px;
 }
 @media (hover: hover) {
-  [data-stat-choice]:hover {
+  [data-stat-choice]:hover:not(:active) {
     background: var(--choice-on);
   }
 }
 [data-stat-choice]:active {
-  background: var(--choice-on);
+  background: var(--row-press);
 }
 [data-stat-choice]:focus-visible {
   outline: 2px solid var(--ring);
@@ -2019,12 +2025,13 @@ main [data-part="stat-picker"] button[data-stat-choice] {
 [data-part="custom-stat"] input {
   box-sizing: border-box;
   width: 6ch;
-  min-height: 34px;
+  min-height: 44px;
   padding: 0 var(--s2);
   appearance: none;
   border: 0;
-  border-radius: 9px;
-  background: var(--choice-on);
+  border-radius: var(--r-item);
+  background: none;
+  box-shadow: var(--plate-rim);
   color: var(--ink);
   font: 700 16px var(--font-solid);
   font-variant-numeric: tabular-nums;
@@ -2040,7 +2047,8 @@ main [data-part="stat-picker"] [data-part="custom-stat"] button {
   box-shadow: var(--plate-rim);
   text-align: center;
   padding: 0 var(--s3);
-  border-radius: 11px;
+  border-radius: var(--plate-radius);
+  corner-shape: var(--plate-corner);
   color: var(--ink);
   font-weight: 600;
 }
@@ -2108,9 +2116,6 @@ main[data-touch-phone] > [data-part="stats"] > [data-part="stat-picker"] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: var(--s1);
     width: min(400px, calc(100vw - 32px));
-  }
-  main[data-touch-phone] [data-part="stat-picker"] button[data-stat-choice] {
-    min-height: 40px;
   }
   main[data-touch-phone] [data-part="stat-picker"] [data-part="custom-stat"] {
     grid-column: 1 / -1;
@@ -2192,7 +2197,7 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
 }
 @media (hover: hover) {
   [data-part="time-under"] [data-part="attempts"] > li > button:hover {
-    background: var(--line);
+    background: var(--plate-fill-hover);
   }
 }
 [data-part="attempt-result"] {
@@ -2453,7 +2458,6 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
     hover: none
   ) and (pointer: coarse) {
   main:has(> output[data-part="time"]) {
-    --phone-time-track: 3;
     padding-inline: max(
       var(--s4),
       env(safe-area-inset-left),
@@ -2465,7 +2469,6 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
     orientation: landscape
   ) and (hover: none) and (pointer: coarse) {
   main:has(> output[data-part="time"]) {
-    --phone-time-track: 2;
     padding-inline: max(
       var(--s6),
       env(safe-area-inset-left),
@@ -2885,16 +2888,34 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
   margin-inline: auto;
 }
 
+/* Keep the box of a short time as a penalty adds a plus sign and a hold resets
+   the figure. Wider results centre on the same axis, with their own ink and swipe. */
+main[data-touch-phone] > output[data-part="time"]:not([data-phase]) {
+  display: grid;
+  grid-template-columns: max-content;
+  justify-content: center;
+  width: 2.02em;
+}
+
 /* The phone's arrangement, upright and on its side (owner's pick, 2026-12-05, sketch 04 of
    ten): the scramble across the top with its two steps beside it, the whole middle the
    timer's, and one block at the foot: the picture at the left, and at the right the last
-   few times with ao5 and ao12 under them. The session and the screens close the foot. */
+   few times with ao5 and ao12 under them. The session and the screens close the foot.
+   Reserve a penalty, its gap and one comment line (24 + 4 + 22) before a note appears.
+   Upright two 4 px grid gaps give back 8 px. Keep at least 2 px above the chevron.
+   On its side the notes can use their 14 px overhang above the foot. */
+main[data-touch-phone] > [data-part="time-under"]:not([data-repeat]) {
+  align-self: start;
+}
 @media (orientation: portrait) {
   main[data-touch-phone][data-layout][data-arrangement] {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows:
       auto var(--phone-air-row, var(--phone-time-room, minmax(0, 1fr)))
-      auto auto minmax(0, 1fr) auto auto auto minmax(44px, auto);
+      auto minmax(44px, auto) minmax(0, 1fr) min-content auto auto minmax(
+        44px,
+        auto
+      );
     grid-template-areas:
       "scramble scramble"
       "air air"
@@ -2906,14 +2927,6 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
       "actions actions"
       "status status";
     column-gap: var(--s4);
-  }
-  /* Keep the box of a short time as a penalty adds a plus sign and a hold resets
-     the figure. Wider results centre on the same axis, with their own ink and swipe. */
-  main[data-touch-phone] > output[data-part="time"]:not([data-phase]) {
-    display: grid;
-    grid-template-columns: max-content;
-    justify-content: center;
-    width: 2.02em;
   }
   /* The block's two columns: the picture as tall as the times and averages beside it,
      standing on the same foot as ao12. */
@@ -3138,7 +3151,7 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-rows:
       auto var(--phone-air-row, var(--phone-time-room, minmax(0, 1fr)))
-      auto auto auto minmax(0, 1fr) auto minmax(44px, auto);
+      auto minmax(36px, auto) auto minmax(0, 1fr) auto minmax(44px, auto);
     grid-template-areas:
       "scramble scramble"
       "air air"
@@ -3149,6 +3162,12 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
       "actions actions"
       "status status";
     column-gap: 0;
+  }
+  /* Keep a long comment between the picture and the cards. */
+  main[data-touch-phone]
+    > [data-part="time-under"]
+    > [data-part="time-comment"] {
+    max-width: max(12ch, 100cqi - 2 * (150px + var(--s3)));
   }
   /* Across the width between the safe areas, in two or three lines with real gaps. */
   main[data-touch-phone] > [data-part="scramble"][data-ready="true"] {
@@ -3293,7 +3312,11 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
     margin-top: 0;
   }
   main[data-touch-phone][data-layout] > output[data-part="time"] {
-    font-size: calc(min(12vw, 24dvh) * min(1.15, var(--size-time, 1)));
+    /* Leave room for a result with a plus sign between the picture and the cards. */
+    font-size: min(
+      calc(min(12vw, 24dvh) * min(1.15, var(--size-time, 1))),
+      max(8vw, (100cqi - 2 * (150px + var(--s2))) / 3.23)
+    );
   }
   main[data-touch-phone][data-layout]
     > output[data-part="time"][data-wide-time] {
@@ -3305,10 +3328,9 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
   }
 }
 
-/* The foot block's right column, upright and on its side: the last three times, then
-   ao5 and ao12 a little apart from them, set closer to each other than to the times. The
-   times carry no numbers (owner, 2026-12-05); the averages close them as the totals do on
-   a computer, their figures on the times' right edge. */
+/* The foot block's right column, upright and on its side: the last three solves as cards
+   (solve-cards.css), then ao5 and ao12 a little apart from them, set closer to each other
+   than to the cards. The cards carry no numbers (owner, 2026-12-05). */
 main[data-touch-phone] {
   --phone-block-gap: 12px;
 }
@@ -3318,15 +3340,6 @@ main[data-touch-phone] > [data-part="file"] {
   height: auto;
   max-height: none;
   justify-content: flex-end;
-}
-/* biome-ignore lint/style/noDescendingSpecificity: the narrower rules above override this one on purpose */
-main[data-touch-phone] > [data-part="file"] > [data-part="solves"] {
-  flex: none;
-  contain: none;
-  height: auto;
-  min-height: 0;
-  max-height: calc(3 * var(--row, 27px));
-  mask-image: none;
 }
 /* Everything on one screen: a scramble repeated brings its attempts, and the page under them
    takes no scroll, so what nobody presses for gives them the height (2026-12-22: the bar
@@ -3423,111 +3436,21 @@ main:not([data-touch-phone]) > [data-part="file"][data-opens] {
 main:not([data-touch-phone])
   > [data-part="file"][data-opens]:has(> [data-part="solves"] > li:active)
   > [data-action="solves-history"] {
-  background: var(--line);
+  background: var(--row-press);
 }
 /* biome-ignore lint/style/noDescendingSpecificity: the narrower rules above override this one on purpose */
 [data-action="solves-history"] > svg {
   rotate: -90deg;
 }
-/* On a phone the last times stand in one card, newest first, in whole lines: no line is
-   ever cut. The whole card is the control: a tap or a pull up opens it. Its line is the
-   session plate's, and so is its chevron. */
-main[data-touch-phone] > [data-part="file"][data-opens] {
-  box-sizing: border-box;
-  min-width: 128px;
-  min-height: 44px;
-  gap: 0;
-  padding: 6px 0;
-  border-radius: var(--r-control);
-  touch-action: none;
-}
-main[data-touch-phone] > [data-part="file"][data-opens]::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: var(--plate-rim);
-  pointer-events: none;
-}
-main[data-touch-phone] > [data-part="file"][data-opens]:active::before {
-  box-shadow: inset 0 0 0 1px var(--dim);
-}
-/* biome-ignore lint/style/noDescendingSpecificity: the narrower rules above override this one on purpose */
-main[data-touch-phone] > [data-part="file"] > [data-action="solves-history"] {
-  inset: 0;
-  z-index: 0;
-  place-items: start;
-  width: auto;
-  height: auto;
-  padding: calc(6px + (var(--row, 27px) - 12px) / 2) 0 0 12px;
-  border-radius: inherit;
-}
-main[data-touch-phone] [data-action="solves-history"] > svg {
-  rotate: none;
-}
-/* biome-ignore lint/style/noDescendingSpecificity: the narrower rules above override this one on purpose */
-main[data-touch-phone] > [data-part="file"][data-opens] > [data-part="solves"] {
-  position: relative;
-  z-index: 1;
-  flex-direction: column;
-  overflow: hidden;
-  padding-inline-start: 32px;
-  pointer-events: none;
-  touch-action: none;
-  max-height: calc(var(--card-lines, 3) * var(--row, 27px));
-  mask-image: none;
-}
-/* While lines are picked the card is theirs: whole lines, room for the line's own word, no
-   way further in. */
-main[data-touch-phone] > [data-part="file"][data-opens]:has(li[data-selected]) {
-  z-index: 1;
-  max-width: 68vw;
-  padding-bottom: 6px;
-  background: var(--ground);
-}
-main[data-touch-phone]
-  > [data-part="file"][data-opens]:has(li[data-selected])
-  > [data-part="solves"] {
-  max-height: calc(3 * var(--row, 27px));
-  padding-inline-start: 0;
-  mask-image: none;
-}
-/* biome-ignore lint/style/noDescendingSpecificity: the narrower rules above override this one on purpose */
-main[data-touch-phone]
-  > [data-part="file"]:has(li[data-selected])
-  > [data-action="solves-history"] {
-  visibility: hidden;
-}
-main[data-touch-phone] [data-opens] [data-part="solves"] button {
-  pointer-events: auto;
-}
-main[data-touch-phone] [data-part="solves"] > li {
-  grid-template-columns: minmax(0, 1fr) auto;
-  padding-block: 0;
-  padding-inline: var(--s2) 12px;
-  line-height: 1.5;
-}
-/* A short phone gives the figure its room: the times stand closer. */
-@media (max-height: 740px) and (orientation: portrait) {
-  main[data-touch-phone] [data-part="solves"] > li {
-    line-height: 1.25;
-  }
-}
-main[data-touch-phone] [data-part="solves"] > li > [data-part="solve-no"] {
-  display: none;
-}
-main[data-touch-phone] [data-part="solves"] > li > [data-part="solve-marks"] {
-  grid-column: 1;
-}
-main[data-touch-phone] [data-part="solves"] > li > [data-action="solve-show"] {
-  grid-column: 2;
-}
 main[data-touch-phone] > [data-part="stats"] {
   justify-self: end;
   align-self: end;
   width: max-content;
-  min-width: var(--phone-file-width, 0px);
   margin-top: calc(var(--phone-block-gap) - var(--s2));
+}
+main[data-touch-phone]:has(> [data-part="file"][data-opens])
+  > [data-part="stats"] {
+  min-width: 128px;
 }
 main[data-touch-phone] [data-part="stats-now"] {
   display: flex;
@@ -3796,7 +3719,8 @@ main
   cursor: pointer;
   transition:
     background-color var(--colour-t),
-    color var(--colour-t);
+    color var(--colour-t),
+    var(--press-t);
 }
 /* biome-ignore lint/style/noDescendingSpecificity: its own small picture, apart from the dock's. */
 [data-action="tour-entry-hide"] > svg {

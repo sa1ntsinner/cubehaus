@@ -625,7 +625,7 @@ test("100,000 interleaved solves load cold and warm folder progress", async ({
                 ?.getAttribute("data-count") === "100000" &&
               document.querySelector('[data-part="progress-line"]') &&
               document.querySelector('[data-part="progress-pbs"]') &&
-              document.querySelector('[data-part="progress-more"]')
+              document.querySelector('[data-part="progress-aside"]')
             ) {
               document.documentElement.dataset.folderReady = String(
                 performance.now() - start,
@@ -676,7 +676,7 @@ test("100,000 interleaved solves load cold and warm folder progress", async ({
       await page.reload();
       await expect(sessions).toHaveCount(50);
       await expect(chart).toBeAttached();
-      await expect(page.locator('[data-part="progress-more"]')).toBeAttached();
+      await expect(page.locator('[data-part="progress-aside"]')).toBeAttached();
       cold = Math.min(cold, await measure());
       await scope("session").click();
       await expect(top).not.toHaveAttribute("data-count", "100000");

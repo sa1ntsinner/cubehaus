@@ -116,17 +116,21 @@ export function mainKind({ values, drill }: ProgressSeries): SolveKind {
 
 /**
  * Every solve of a puzzle: every session of it, archived and imported ones too, and none
- * from the trash. Drills are marked, not left out (`solvesOfKind`).
+ * from the trash or of a session kept out of the records. Drills are marked, not left
+ * out (`solvesOfKind`).
  */
 export function readEvent(
   store: Store,
   sessions: readonly { id: string; event: EventId }[],
   event: EventId,
+  /** Those of sessions kept out of the records as well: practice, not results. */
+  every = false,
 ): Promise<ProgressSeries> {
   return store.solves.scopedSeries({
     kind: "selection",
     ids: sessions.filter((each) => each.event === event).map(({ id }) => id),
     event,
+    ...(every ? { every } : {}),
   });
 }
 

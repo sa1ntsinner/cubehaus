@@ -29,6 +29,41 @@ const systemScheme = "(prefers-color-scheme: dark)";
 const mirrorKey = "cubehaus.theme";
 const customMirrorKey = "cubehaus.theme.custom";
 const HEX = /^#[0-9a-f]{6}$/;
+
+/** The luminance of a colour (WCAG 2), and the contrast of two. */
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((at) => {
+    const c = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+const contrast = (a: string, b: string) => {
+  const [x, y] = [luminance(a), luminance(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+};
+/**
+ * The words on the main button: the ground's own colour, unless a custom ground does not
+ * read on the accent (4.5:1); then black or white, whichever reads better.
+ */
+export function wordsOnAccent(ground: string, accent: string): string | null {
+  if (!HEX.test(ground) || !HEX.test(accent)) return null;
+  if (contrast(ground, accent) >= 4.5) return null;
+  return contrast("#000000", accent) >= contrast("#ffffff", accent)
+    ? "#000000"
+    : "#ffffff";
+}
+/** Set after the theme and after the accent: each can make the words unreadable. */
+export function fitAccentWords(): void {
+  const root = document.documentElement;
+  const seen = getComputedStyle(root);
+  const words = wordsOnAccent(
+    seen.getPropertyValue("--ground").trim().toLowerCase(),
+    seen.getPropertyValue("--accent").trim().toLowerCase(),
+  );
+  if (words) root.style.setProperty("--on-primary", words);
+  else root.style.removeProperty("--on-primary");
+}
 /** The tokens a custom theme may set inline (theme-editor.ts); any other choice clears them. */
 const TOKENS = [
   "ground",
@@ -143,6 +178,7 @@ function updateTheme(
     for (const [name, value] of Object.entries(custom.tokens))
       if (TOKENS.includes(name) && HEX.test(value))
         root.style.setProperty(`--${name}`, value);
+  fitAccentWords();
   const ground =
     choice === "custom" &&
     custom?.tokens.ground &&

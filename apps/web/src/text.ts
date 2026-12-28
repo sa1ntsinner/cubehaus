@@ -159,16 +159,12 @@ const en = {
   // Many algorithms pasted at once, each sorted into its case (paste/Paste.tsx).
   paste: {
     title: "Paste algorithms",
-    /** Opened from a case, by its "Add your own…". */
-    ownTitle: "Your own algorithm",
     open: "Paste algorithms",
     field: "Algorithms, one per line",
     placeholder: "One algorithm per line",
     read: "Preview",
     reading: (read: number, total: number) =>
       `Reading line ${read} of ${total}`,
-    /** A line that solves another case than the one the page was opened for. */
-    notFor: (name: string) => `not ${name}`,
     lines: (n: number) => `${n} ${n === 1 ? "line" : "lines"}`,
     picked: (n: number) => `${n} ticked`,
     seconds: (s: string) => `${s} s`,
@@ -318,6 +314,7 @@ const en = {
   scrambleCopied: "Scramble copied",
   scrambleCopyFailed: "Could not copy scramble",
   solveCopied: "Solve copied",
+  /** The way to its room, in the menu of a 3×3 session's name. */
   solveCopyFailed: "Could not copy the solve",
   noLater: "This is the newest solve",
   movedTo: (n: number, name: string) =>
@@ -411,6 +408,7 @@ const en = {
   undoSolves: "Delete solves",
   undoMove: "Move solves",
   undoMerge: "Merge sessions",
+  undoRecords: "Counts for records",
   undoSplit: "Divide session",
   timer: "Timer",
   // The way back from Progress, Settings, the palette and the key list.
@@ -504,16 +502,21 @@ const en = {
     mine: "Learning, known",
     everyCase: "All",
     noAlg: "No algorithm yet.",
-    // The algorithm list's last line, and the person's own algorithms in it.
-    addOwn: "Add your own…",
+    // The algorithm list's last plate, a field, and what it says of what is typed there.
+    ownAlg: "Your own algorithm",
+    useOwn: "Use",
+    /** `other` is the case of the same set it does solve, where there is one. */
+    notThis: (name: string, other: string | null) =>
+      other
+        ? `This solves ${other}, not ${name}.`
+        : `This does not solve ${name}.`,
     // On each of the person's own lines in the list, and the line left after it.
     removeOwn: "Remove",
-    moreAlgs: (n: number) => `${n} more`,
+    allAlgs: "All algorithms",
     ownRemoved: "Removed from your algorithms.",
     // The name of the case's algorithm choice, read before the line it shows.
     algorithm: "Algorithm",
     setup: "Setup",
-    defaultAlg: "Default",
     preparing: "Preparing a scramble…",
     noScramble: "Could not make a scramble. Try again",
     recognition: "recognition",
@@ -565,14 +568,6 @@ const en = {
         : `${name} ${key === 30 ? "30 days" : "a year"} ago: ${value}`,
     single: "single",
     official: { single: "WCA single", average: "WCA average" },
-    /**
-     * The days of the scope and today's solves. Days in a row are the person's, of every
-     * puzzle, and stand in one place: the flame (social/ProfileChip.tsx).
-     */
-    practice: {
-      days: (n: number): string => (n === 1 ? "day" : "days"),
-      today: (_n: number): string => "today",
-    },
     /** Under the trend: averages that are DNF and so left out of the line. */
     needs: (n: number) => `An average needs ${n} solves.`,
     trendNeeds: (n: number) => `The trend line needs ${n} solves.`,
@@ -587,6 +582,7 @@ const en = {
     calendar: "Days with solves",
     today: "today",
     distribution: "Distribution",
+    sections: { overview: "Overview", days: "Days" },
     views: {
       bests: "PBs",
       days: "Days",
@@ -596,12 +592,12 @@ const en = {
     bestMark: (value: string) => `best ${value}`,
     /** The same where it is not the PB and no figure over the line says whose it is. */
     scopeBest: {
-      folder: "folder best",
+      folder: "group best",
       selection: "best of these",
     },
     /** How far off the line's best is, where the PB lies outside what the line shows. */
     fromScopeBest: {
-      folder: "from folder best",
+      folder: "from group best",
       selection: "from the best of these",
     },
     goalMark: (value: string) => `target ${value}`,
@@ -673,9 +669,9 @@ const en = {
     scope: {
       scope: "Solves",
       session: "One session",
-      folder: "Folder",
-      /** The tip on Folder while there is none: why it cannot be chosen. */
-      noFolder: "No folder yet",
+      folder: "Group",
+      /** The tip on Group while there is none: why it cannot be chosen. */
+      noFolder: "No group yet",
       selection: "Several",
       puzzle: "Event",
       average: "Average",
@@ -684,6 +680,7 @@ const en = {
       needs: (name: string, n: number, inOne = false) =>
         `${name} · needs ${n} solves${inOne ? " in one session" : ""}`,
       noneTicked: "Tick a session to count its solves.",
+      keptOut: "These sessions do not count for records.",
       count: (n: number) =>
         `${n.toLocaleString("en-GB")} ${n === 1 ? "solve" : "solves"}`,
     },
@@ -961,8 +958,8 @@ const en = {
   mbfDnf: "DNF: fewer than 2 solved, or more unsolved than solved",
   notYet: (title: string) => `${title} is not available yet`,
   paletteTitle: "Commands",
-  palettePlaceholder: "Type a command",
-  paletteEmpty: "No commands found",
+  palettePlaceholder: "Find",
+  paletteEmpty: "Nothing found",
   keysTitle: "Keyboard shortcuts",
   /** Touch gestures: the hint said where each works, and the list in place of the keys. */
   gestures: {
@@ -1057,20 +1054,25 @@ const en = {
     moveTo: "Move to…",
     ungroup: "Ungroup",
     deletePicked: (n: number) => `Delete ${n}`,
+    movePicked: (n: number) => `Move ${n} to…`,
+    archivePicked: (n: number, back: boolean) =>
+      back ? `Unarchive ${n}` : `Archive ${n}`,
     folderTile: (name: string, n: number) =>
-      `${name}, folder of ${n} ${n === 1 ? "session" : "sessions"}`,
+      `${name}, group of ${n} ${n === 1 ? "session" : "sessions"}`,
     query: "Find or create",
     clearFind: "Clear · Esc",
     create: (name: string) => `Create “${name}”`,
     rename: "Rename",
+    records: "Counts for records",
+    scrambles: "Scrambles",
+    entry: "Time entry",
     delete: "Delete",
     event: (label: string) => `Event: ${label}. Next event`,
-    folder: "Folder",
-    newFolder: "New folder",
-    moveOut: "Remove from folder",
-    folderActions: "Folder actions",
+    folder: "Group",
+    newFolder: "New group",
+    moveOut: "Out of the group",
     moved: "Order changed.",
-    folderMade: "Folder made.",
+    folderMade: "Group made.",
     undo: "Undo",
     archive: "Archive",
     unarchive: "Unarchive",
@@ -1080,7 +1082,6 @@ const en = {
     trashed: "In the trash for 30 days.",
     archiveView: "Archive",
     trashView: "Trash",
-    competition: "Competition",
     back: "Back to sessions",
     restored: (name: string) => `Restored: ${name}`,
     trashEmpty: "The trash is empty.",
@@ -1255,7 +1256,7 @@ const en = {
     ) =>
       type
         ? `“${name}” becomes a 3×3 session: cubehaus has no puzzle for ${from}’s “${type}”.`
-        : `“${name}” names no puzzle, so it becomes a 3×3 session.`,
+        : `“${name}” becomes a 3×3 session: the file gives it no puzzle.`,
     importMissingSession: (name: string, puzzle?: string) =>
       `“${name}”${aside(puzzle)} is not among the file’s sessions: its solves come in under that name.`,
     importUnreadRows: (name: string, rows: number[], puzzle?: string) =>
@@ -1378,10 +1379,8 @@ const en = {
     smartCube: "Smart cube",
     trainerMenus: { more: "More sets", slow: "Metronome" },
     minimalToolbar: "Timer only",
-    algorithmsRow: "Sets and exercises",
     /** What to show: the headings of its three groups. */
     shownGroups: {
-      buttons: "Buttons under the timer",
       timer: "On the timer",
       practice: "Practice",
     },
@@ -1633,14 +1632,12 @@ const ru: Text = {
   },
   paste: {
     title: "Вставить алгоритмы",
-    ownTitle: "Свой алгоритм",
     open: "Вставить алгоритмы",
     field: "Алгоритмы, по одному на строку",
     placeholder: "По одному алгоритму на строку",
     read: "Проверить",
     reading: (read: number, total: number) =>
       `Разбираю строку ${read} из ${total}`,
-    notFor: (name: string) => `не ${name}`,
     lines: (n: number) => `${n} ${plural(n, "строка", "строки", "строк")}`,
     picked: (n: number) => `отмечено: ${n}`,
     seconds: (s: string) => `${s} с`,
@@ -1857,6 +1854,7 @@ const ru: Text = {
   undoSolves: "Удаление сборок",
   undoMove: "Перенос сборок",
   undoMerge: "Объединение сессий",
+  undoRecords: "Учитывать в рекордах",
   undoSplit: "Разделение сессии",
   timer: "Таймер",
   backToTimer: "Таймер",
@@ -1932,13 +1930,15 @@ const ru: Text = {
     mine: "Учу и знаю",
     everyCase: "Все",
     noAlg: "Алгоритма пока нет.",
-    addOwn: "Добавить свой…",
+    ownAlg: "Свой алгоритм",
+    useOwn: "Выбрать",
+    notThis: (name, other) =>
+      other ? `Это решает ${other}, а не ${name}.` : `Это не решает ${name}.`,
     removeOwn: "Убрать",
-    moreAlgs: (n: number) => `Ещё ${n}`,
+    allAlgs: "Все алгоритмы",
     ownRemoved: "Убран из ваших алгоритмов.",
     algorithm: "Алгоритм",
     setup: "Сетап",
-    defaultAlg: "Обычный",
     preparing: "Готовим скрамбл…",
     noScramble: "Не удалось сделать скрамбл. Ещё раз",
     recognition: "узнавание",
@@ -1981,17 +1981,12 @@ const ru: Text = {
         : `${name} ${key === 30 ? "30 дней" : "год"} назад: ${value}`,
     single: "сингл",
     official: { single: "WCA сингл", average: "WCA среднее" },
-    practice: {
-      days: (n) => plural(n, "день", "дня", "дней"),
-      today: (n) =>
-        plural(n, "сборка сегодня", "сборки сегодня", "сборок сегодня"),
-    },
     colours: "По цвету креста",
     colourNeeds: (n: number) =>
       `Для среднего ${plural(n, "нужна", "нужны", "нужно")} ${n} ${plural(n, "сборка", "сборки", "сборок")} этого цвета`,
     needs: (n: number) =>
       `Для среднего ${plural(n, "нужна", "нужны", "нужно")} ${n} ${plural(n, "сборка", "сборки", "сборок")}.`,
-    drills: "Сборки на учебных скрамблах. В рекорды они не идут.",
+    drills: "Сборки на учебных скрамблах. В рекордах они не учитываются.",
     trendNeeds: (n: number) =>
       `Для линии тренда ${plural(n, "нужна", "нужны", "нужно")} ${n} ${plural(n, "сборка", "сборки", "сборок")}.`,
     none: "Здесь появится время после первой сборки.",
@@ -2001,6 +1996,7 @@ const ru: Text = {
     calendar: "Дни со сборками",
     today: "сегодня",
     distribution: "Разброс",
+    sections: { overview: "Обзор", days: "Дни" },
     views: {
       bests: "Рекорды",
       days: "Дни",
@@ -2008,11 +2004,11 @@ const ru: Text = {
     },
     bestMark: (value: string) => `лучшее ${value}`,
     scopeBest: {
-      folder: "лучшее в папке",
+      folder: "лучшее в группе",
       selection: "лучшее из этих",
     },
     fromScopeBest: {
-      folder: "от лучшего в папке",
+      folder: "от лучшего в группе",
       selection: "от лучшего из этих",
     },
     goalMark: (value: string) => `цель ${value}`,
@@ -2079,14 +2075,15 @@ const ru: Text = {
     scope: {
       scope: "Сборки",
       session: "Одна сессия",
-      folder: "Папка",
-      noFolder: "Папок пока нет",
+      folder: "Группа",
+      noFolder: "Групп пока нет",
       selection: "Несколько",
       puzzle: "Дисциплина",
       average: "Среднее",
       needs: (name: string, n: number, inOne = false) =>
         `${name} · ${plural(n, "нужна", "нужны", "нужно")} ${n} ${plural(n, "сборка", "сборки", "сборок")}${inOne ? " в одной сессии" : ""}`,
       noneTicked: "Отметьте сессию, чтобы посчитать её сборки.",
+      keptOut: "Эти сессии не учитываются в рекордах.",
       count: (n: number) =>
         `${n.toLocaleString("ru-RU")} ${plural(n, "сборка", "сборки", "сборок")}`,
     },
@@ -2360,8 +2357,8 @@ const ru: Text = {
   mbfDnf: "DNF: собрано меньше 2 или несобранных больше, чем собранных",
   notYet: (title: string) => `${title}: пока недоступно`,
   paletteTitle: "Команды",
-  palettePlaceholder: "Введите команду",
-  paletteEmpty: "Команд не найдено",
+  palettePlaceholder: "Найти",
+  paletteEmpty: "Ничего не найдено",
   keysTitle: "Клавиши",
   gestures: {
     title: "Жесты",
@@ -2446,20 +2443,24 @@ const ru: Text = {
     moveTo: "Перенести в…",
     ungroup: "Разгруппировать",
     deletePicked: (n) => `Удалить: ${n}`,
+    movePicked: (n) => `Перенести: ${n}`,
+    archivePicked: (n, back) => (back ? `Вернуть: ${n}` : `В архив: ${n}`),
     folderTile: (name, n) =>
-      `${name}, папка: ${n} ${plural(n, "сессия", "сессии", "сессий")}`,
+      `${name}, группа: ${n} ${plural(n, "сессия", "сессии", "сессий")}`,
     query: "Найти или создать",
     clearFind: "Очистить · Esc",
     create: (name) => `Создать «${name}»`,
     rename: "Переименовать",
+    records: "Учитывать в рекордах",
+    scrambles: "Скрамблы",
+    entry: "Ввод времени",
     delete: "Удалить",
     event: (label) => `Дисциплина: ${label}. Следующая`,
-    folder: "Папка",
-    newFolder: "Новая папка",
-    moveOut: "Убрать из папки",
-    folderActions: "Действия с папкой",
+    folder: "Группа",
+    newFolder: "Новая группа",
+    moveOut: "Убрать из группы",
     moved: "Порядок изменён.",
-    folderMade: "Папка создана.",
+    folderMade: "Группа создана.",
     undo: "Отменить",
     archive: "В архив",
     unarchive: "Вернуть из архива",
@@ -2469,7 +2470,6 @@ const ru: Text = {
     trashed: "Перемещено в корзину на 30 дней.",
     archiveView: "Архив",
     trashView: "Корзина",
-    competition: "Соревнование",
     back: "Назад к сессиям",
     restored: (name) => `Восстановлено: ${name}`,
     trashEmpty: "Корзина пуста.",
@@ -2497,7 +2497,7 @@ const ru: Text = {
       names.length === 1
         ? `Объединить «${names[0]}» с…`
         : `Объединить ${names.length} ${plural(names.length, "сессию", "сессии", "сессий")} с…`,
-    mergePicked: (n) => (n === 1 ? "Объединить с…" : `Объединить ${n} с…`),
+    mergePicked: (n) => (n === 1 ? "Объединить с…" : `Объединить: ${n}`),
     mergeNone: (event) => `Нет другой сессии ${event} для объединения.`,
     merged: (name) => `Объединено с «${name}».`,
     notMerged: {
@@ -2626,7 +2626,7 @@ const ru: Text = {
     importUnknownEvent: (name, type, from) =>
       type
         ? `«${name}» станет сессией 3×3: в cubehaus нет головоломки для «${type}» из ${from}.`
-        : `У «${name}» не указана головоломка, она станет сессией 3×3.`,
+        : `«${name}» станет сессией 3×3: в файле у неё не указана головоломка.`,
     importMissingSession: (name, puzzle) =>
       `«${name}»${aside(puzzle)} нет среди сессий файла: её сборки войдут под этим названием.`,
     importUnreadRows: (name, rows, puzzle) =>
@@ -2747,9 +2747,7 @@ const ru: Text = {
     smartCube: "Смарт-куб",
     trainerMenus: { more: "Другие наборы", slow: "Метроном" },
     minimalToolbar: "Только таймер",
-    algorithmsRow: "Наборы и упражнения",
     shownGroups: {
-      buttons: "Кнопки под таймером",
       timer: "На таймере",
       practice: "Тренировка",
     },

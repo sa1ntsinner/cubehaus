@@ -3,7 +3,13 @@
  * the screen and with Progress's series.
  */
 const en = {
-  title: "Competition",
+  title: "Compete",
+  sections: {
+    round: "Round",
+    room: "Room",
+    results: "Results",
+    people: "People",
+  },
   start: "Start",
   event: "Event",
   round: (n: number) => `Round ${n}`,
@@ -36,14 +42,22 @@ const en = {
   left: "left mid-solve",
   said: (time: string) => `Solve: ${time}`,
   roundSaid: (n: number, average: string) => `Round ${n}: ${average}`,
-  series: "Competitions",
+  series: "Results",
+  noResults: "No finished rounds yet",
+  resultsFailed: "Couldn’t read the results",
   saidSeries: "The average of each round.",
 };
 
 type Words = typeof en;
 
 const ru: Words = {
-  title: "Соревнование",
+  title: "Турнир",
+  sections: {
+    round: "Раунд",
+    room: "Комната",
+    results: "Результаты",
+    people: "Люди",
+  },
   start: "Начать",
   event: "Дисциплина",
   round: (n) => `Раунд ${n}`,
@@ -76,7 +90,9 @@ const ru: Words = {
   left: "прервана",
   said: (time) => `Сборка: ${time}`,
   roundSaid: (n, average) => `Раунд ${n}: ${average}`,
-  series: "Соревнования",
+  series: "Результаты",
+  noResults: "Законченных раундов пока нет",
+  resultsFailed: "Не удалось прочитать результаты",
   saidSeries: "Среднее каждого раунда.",
 };
 

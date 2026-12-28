@@ -177,7 +177,8 @@ const choices: {
   language: (v): v is Settings["language"] => v === "en" || v === "ru",
   hiddenMenus: validHiddenMenus,
   minimalToolbar: (v): v is boolean => typeof v === "boolean",
-  algorithms: (v): v is boolean => typeof v === "boolean",
+  // Practice is one of the app's places and never hides; an older build could turn it off.
+  algorithms: (v): v is boolean => v === true,
   theme: isThemeChoice,
   accent: isAccentChoice,
   inspection: (v): v is Settings["inspection"] =>
@@ -493,7 +494,7 @@ export async function changeSetting<K extends keyof Settings>(
 }
 
 /** Where each setting of solving has a meaning: the others are not counted for a puzzle. */
-function applies(key: Scoped, event: EventId): boolean {
+export function applies(key: Scoped, event: EventId): boolean {
   const info = eventInfo(event);
   if (key === "inspection") return info.inspectionMs !== null;
   if (key === "entry" || key === "splits") return info.kind === "time";

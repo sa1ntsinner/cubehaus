@@ -2,10 +2,57 @@
 
 ## Unreleased
 
+- Open My cube in Settings above Smart cube to compare cubes, follow a set-up step by step or see published set-ups from top solvers. The guide remembers your cube and its settings across devices when you sign in.
+
 - The comment field fits above the phone keyboard and grows to ten lines when space allows. Hiding the page or starting the next solve with a smart cube saves the words on the original solve. A long comment takes two lines under the time. Open the solve to read it all.
 - On touch screens only text fields allow selection and callouts. A quick second touch can open a solve, scroll or start a pinch. Cube drawings leave taps and drags to their controls.
 - Pulling the time on a phone moves the time and its word alone. The averages used to slide down with it, over the bottom row and off the screen, and the last times faded. The time stops short of whatever stands next to it.
+- On a tablet sessions are cards with their count of solves and a … for their options, as on a phone and a computer.
+- Timer, Practice, Progress, Compete and Settings are one press from each other on every screen: in a rail at the left on a tablet and a computer, in a row under the thumb on a phone. Each opens where you left it. Nothing of them shows while you hold, inspect or solve.
+- ` goes to the timer from any screen. On the timer W opens Compete and , opens Settings.
+- Compete holds a round, a room for solving together, the results and the people you follow, each one press from the others. Results left Progress, Competition left the sessions, and People left your profile.
+- A session's own menu sets its scrambles and how its times are taken, for that session alone. Moving solves opens the same sessions, with New session under them.
+- The smart cube has one name everywhere, Smart cube. Press the name of a 3×3 session on the timer and it stands beside New session, where there is Bluetooth or a cube has been connected. It is also in the name's own menu and in Settings, Timer.
+- Dragging a session past others no longer makes them run from the hand: they make room once it rests, and letting go does what is shown.
+- Ctrl K (⌘K on a Mac) finds anything from any screen: a command, a setting, a set, an exercise, a session, a section, your profile. What begins with the word you type comes first. So does / outside Practice, which has its own search. Esc takes you back to the screen you were on.
+- Progress and Compete have the search in their title row, as Settings has.
+- Progress has two sections, Overview and Days: the calendar, the cross colours and the splits no longer open at the end of a long page. Your profile is on your account's page, and the search finds it.
+- Practice is always there, on every puzzle. The switches that hid it, Today and Progress are gone; Timer only still clears the timer. The plan for the day is in Practice, or press G.
+- On a tablet or computer your sessions are one list, and groups (folders until now) stand open in it, each a title over its sessions. Drag a session into a group, out of it or onto another session, carry a group by its title, press the title to rename it, or do it all with the arrows and Alt. A group of one stays until you ungroup it.
+- New session stays in sight on a computer and a tablet. On a phone the + scrolls with the open group.
+- Everything you press lights up in one way under the pointer: a slightly lighter ground with round corners, inside its column. Rows in Settings, on your account and in Today used to turn into a wide square band. Delete account and other deleting buttons turn red only when you press them.
+- Signing in is one block in the middle of the window, a step at a time. Forgot password? is a step of its own, and once a link has gone the screen says to which address and lets you send it again. An address not verified yet leads straight to its mail. A link that has expired says so as soon as it is opened and offers a new one, and after a new password only the password is left to type.
+- The mails that verify your address or set a new password come from cubehaus by name, in the language of the app, with a button, how long the link works, and what to do if it was not you.
+- Scrambles in a session's menu stay open for the session you are in and on a phone, where they closed again at once.
+- Back pressed twice quickly in the sessions, from New session, a search or picked sessions, closes them and no longer leaves the page.
+- Settings no longer comes back to a link from a mail that has been used.
+- A menu stays by the thing it was opened from: it moves with it, and closes when that scrolls away or goes.
+- A session can be kept out of your records: turn off Counts for records in its menu, where it is renamed. It keeps its own bests on its own page, and none of its solves makes a best of the puzzle, of a group or a selection, or of your profile, nor is read by the coach. The solves still count as practice, in your streak and your goals. Solves you move from it into a new session stay out too.
+- What you can do with picked sessions is in the menu of any of them, which says how many it acts on. It was loose words at the edges of the window. Undo stands on a button at the top of the sessions.
+- The place you are in has a ground of its own in the rail, and on a phone the names under the pictures are large enough to read; on the narrowest phones there are only the pictures.
+- Every menu has one look: the same lines, the same press. A session's menu stands in groups.
+- The cards of Practice light up under the pointer as everything else does, and not in green.
+- Picked solves, sessions and text are marked in your accent colour, in every theme.
+- On a custom theme the words of the main button always read against it.
+- Rows of your solves, sessions and settings no longer shrink away from their neighbours when pressed.
+- +2 and DNF look the same in a competition and in a room as in a solve's window.
+- Enter in the empty list of commands does nothing until you choose a line. It gave your last solve a +2.
+- A first screen opened by its address has Timer in the rail or the bottom row. Screens opened from the timer also keep their Back control.
+- On a phone the name of the session on the timer is whole. The puzzle's name beside it took its room.
+- On a phone Find, the archive and the trash are pictures beside New session, in one row.
+- A command chosen while your history is still opening always runs. Now and then one typed right after the page opened did nothing.
+- The menu of several picked sessions has only what is done to all of them. Counts for records changed one and said nothing.
+- Settings stand in two columns again on a 1280 px screen.
+- The sessions open over the middle of the time, and no digits stand out beside them.
+- On a phone Overview and Days are in the title's line of Progress, and your average stands higher.
+- The title and the magnifier stand in one place on Practice, Progress and Compete.
+- A row of choices that goes on under the edge is cut clean. Its last word no longer looks switched off. So is the row of sessions in Progress.
+- A search that finds nothing says so. It spoke of commands.
+- An import says that the file gives a session no puzzle, not that its name names none.
 - → pressed several times fast and a hold at once: the scramble on screen as the hold begins stays there and is the one saved with the solve. The one made meanwhile comes next.
+- Esc pressed right after a best's solve closes in Progress goes back at once. Now and then it did nothing.
+- On a phone the row at the foot stays the timer's, with what you pressed shown as pressed, until the screen you asked for comes in.
+- On a slow network a place you asked for can be given up by Back or Esc before it comes, and leaves nothing behind in the history. The screen you are on stays in use until then, Results in Compete included.
 - A screen whose content is slow opens half a second after the press, not after nearly a whole one.
 - A solve that runs while the phone is locked keeps its whole time. The phone's clock stood still while it slept, so the time came out too short and could pass for a best. The same goes for a competition, rooms, the drills, the cross and the Fewest Moves hour.
 - The screen stays on during a solve, inspection, a drill, the cross and a room, also with Keep the screen on switched off: that setting is for a screen at rest.
@@ -76,7 +123,7 @@
 - cubehaus has a new icon: a house built of cube stickers, and the one missing from the window sits on the roof as the chimney. It is the same on the phone, on the computer and in the browser's tab.
 - The invitation to sign in no longer lies on the scramble: it stands on free ground by the time, or waits when there is none. The timer asks you to sign in once a visit, never twice at the same time.
 - On a phone on its side, the buttons of a line at the foot of the timer, such as Sign in and its cross, answer a tap.
-- The PBs on Progress are those of what is on show: one session shows its own bests, a folder or several sessions theirs. Your bests over all sessions are on your profile.
+- The PBs on Progress are those of what is on show: one session shows its own bests, a group or several sessions theirs. Your bests over all sessions are on your profile.
 - On Progress a WCA time stands clear of its name and in one column with your own bests.
 - Algorithms and Practice are one place, Practice, with Learn and Exercises. Learn has the solve's four parts, each coloured in as far as you know it, and a door to the sets of every puzzle; with a 2×2, 4×4 or other session open, that puzzle's sets stand first. One button goes on with the set you tried last; if you solve in under 25 seconds and have tried nothing here, it says Practise PLL. Exercises has the cross, F2L and the metronome, each with a picture.
 - F2L starts with three ideas: put a pair in, join it, take a stuck piece out. Each is a cube that moves, one sentence and a try on your own cube. The cross starts three moves away and grows to six, then with your eyes closed. OLL and PLL say what they are and begin with ten and six short cases.

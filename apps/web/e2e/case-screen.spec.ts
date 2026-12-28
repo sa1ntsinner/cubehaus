@@ -1,10 +1,10 @@
 import { cubeState } from "@cubehaus/cube";
 import type { Browser, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { action, tourSeen } from "./helpers";
+import { action, stubClipboard, tourSeen } from "./helpers";
 
-// An open case (DESIGN.md sections 14a and 14c): every algorithm of the case on one list
-// with the starred default, and in the try its setup in their place. The picture and the
+// An open case (DESIGN.md sections 14a and 14c): every algorithm of the case on one list,
+// the one in use first, and in the try its setup in their place. The picture and the
 // chosen algorithm, then the setup, are on the first screen of any phone, and the next
 // step stands under them.
 
@@ -17,8 +17,11 @@ async function phone(
     viewport,
     hasTouch: true,
     isMobile: true,
-    permissions: ["clipboard-read", "clipboard-write"],
+    ...(browser.browserType().name() === "chromium"
+      ? { permissions: ["clipboard-read", "clipboard-write"] }
+      : {}),
   });
+  if (browser.browserType().name() === "webkit") await stubClipboard(context);
   await tourSeen(context);
   const page = await context.newPage();
   await page.goto(
@@ -87,10 +90,18 @@ test("a case's setup and algorithms are one table: the same columns and breaks i
   browser,
 }) => {
   const { context, page } = await phone(browser, { width: 390, height: 844 });
-  for (const at of ["coll/learn/c/coll-01230012", "f2l/learn/c/f2l-0011"]) {
+  for (const at of [
+    "coll/learn/c/coll-01230012",
+    "f2l/learn/c/f2l-0011",
+    "f2l/learn/c/f2l-0131",
+    "pll/learn/c/pll-03210321",
+    "pll/learn/c/pll-03210132",
+  ]) {
     await page.goto("about:blank");
     await page.goto(`/?algorithms=1&lang=en#/train/${at}`);
     await expect(algs(page).nth(5)).toBeVisible();
+    const more = action(page, "train-alg-more");
+    if (await more.isVisible()) await more.tap();
     const rows = await page
       .locator('[data-part="train-case"] [data-cells]')
       .evaluateAll((all) =>
@@ -119,7 +130,7 @@ test("a case's setup and algorithms are one table: the same columns and breaks i
   await context.close();
 });
 
-test("an algorithm is chosen by a tap, the setup is the same position, and the starred one gives it back", async ({
+test("an algorithm is chosen by a tap, the setup is the same position, and the first one gives it back", async ({
   browser,
 }) => {
   const { context, page } = await phone(
@@ -146,8 +157,7 @@ test("an algorithm is chosen by a tap, the setup is the same position, and the s
       expect(cube[side].slice(3), scramble).toEqual(Array(6).fill(side));
     return scramble;
   };
-  const starred = page.locator('[data-part="train-star"] > svg');
-  await expect(starred).toHaveCount(1);
+  await expect(chosen(page)).toHaveCount(1);
   await expect(chosen(page)).toHaveAttribute("data-value", first);
   await setsUp(first);
   await action(page, "case-show").tap();
@@ -158,8 +168,9 @@ test("an algorithm is chosen by a tap, the setup is the same position, and the s
   );
   await wide.tap();
   await expect(chosen(page)).toHaveAttribute("data-value", second);
-  // The star stays where the data puts it.
-  await expect(algs(page).first().locator("svg")).toHaveCount(1);
+  await expect(chosen(page)).toHaveCount(1);
+  // No row changes its place under the finger.
+  await expect(algs(page).first()).toHaveAttribute("data-value", first);
   // The picture of a pair stands still, whatever solves it, and so does the position.
   await setsUp(second);
   await setup(page).tap();
@@ -171,7 +182,10 @@ test("an algorithm is chosen by a tap, the setup is the same position, and the s
   await action(page, "case-show").tap();
   await expect(chosen(page)).toHaveAttribute("data-value", second);
 
-  await algs(page).first().tap();
+  // Back from the try the one in use stands first, and the other one under it.
+  await expect(algs(page).first()).toHaveAttribute("data-value", second);
+  await page.locator(`[data-action="train-alg"][data-value="${first}"]`).tap();
+  await expect(chosen(page)).toHaveCount(1);
   await expect(chosen(page)).toHaveAttribute("data-value", first);
   await setsUp(first);
   await context.close();
@@ -189,26 +203,38 @@ test("a long list is six rows and a way to the rest, and folds again on the next
   const rows = page.locator('[data-action="train-alg"]:not([inert] *)');
   const more = page.locator('[data-action="train-alg-more"]:not([inert] *)');
   await expect(rows).toHaveCount(6);
-  const rest = Number(/\d+/.exec((await more.textContent()) ?? "")?.[0]);
-  expect(rest).toBeGreaterThan(0);
-  await expect(more).toHaveText(`${rest} more`);
+  await expect(more).toHaveText("All algorithms");
+  const six = await rows.evaluateAll((all) =>
+    all.map((row) => row.getAttribute("data-value")),
+  );
   await more.tap();
-  await expect(rows).toHaveCount(6 + rest);
   await expect(more).toHaveCount(0);
+  const every = await rows.evaluateAll((all) =>
+    all.map((row) => row.getAttribute("data-value")),
+  );
+  // F2L 6 has 34 distinct lines including the six already in sight.
+  expect(every).toHaveLength(34);
+  expect(new Set(every).size).toBe(34);
+  // Those in sight stay where they were, and the others come under them.
+  expect(every.length).toBeGreaterThan(6);
+  expect(every.slice(0, 6)).toEqual(six);
 
   // The last of all, chosen: the next case is folded, and so is this one again, with the
   // choice on it.
   const far = (await rows.last().getAttribute("data-value")) ?? "";
   await rows.last().tap();
-  await expect(rows).toHaveCount(6 + rest);
+  await expect(rows).toHaveCount(every.length);
   await page.keyboard.press("ArrowRight");
   await expect(rows).toHaveCount(6);
   await expect(more).toHaveCount(1);
   await page.keyboard.press("ArrowLeft");
   await expect(rows).toHaveCount(6);
-  await expect(rows.nth(1)).toHaveAttribute("data-value", far);
-  await expect(rows.nth(1)).toHaveAttribute("aria-checked", "true");
-  await expect(more).toHaveText(`${rest} more`);
+  await expect(rows.first()).toHaveAttribute("data-value", far);
+  await expect(rows.first()).toHaveAttribute("aria-checked", "true");
+  await expect(rows.nth(1)).toHaveAttribute("data-value", six[0] as string);
+  await expect(more).toHaveCount(1);
+
+  await expect(more).toHaveText("All algorithms");
 
   // A row in sight, chosen, moves none of the others.
   const before = await rows.evaluateAll((all) =>

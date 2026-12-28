@@ -29,15 +29,13 @@ function memoryStore() {
 }
 
 describe("settings", () => {
-  test("Algorithms is on until a global choice turns it off", async () => {
+  test("Practice is there whatever an older build was told", async () => {
     const store = memoryStore();
     expect((await loadSettings(store, "s1", "333")).algorithms).toBe(true);
     store.values.set("settings.session.s1", '{"algorithms":false}');
     expect((await loadSettings(store, "s1", "333")).algorithms).toBe(true);
-    await changeSetting(store, "algorithms", false);
-    expect((await loadSettings(store, "s2", "444")).algorithms).toBe(false);
-    await changeSetting(store, "algorithms", true);
-    expect((await loadSettings(store, "s1", "333")).algorithms).toBe(true);
+    store.values.set("settings.global", '{"algorithms":false}');
+    expect((await loadSettings(store, "s2", "444")).algorithms).toBe(true);
   });
 
   test("reset all settings keeps the language and clears every other choice", async () => {

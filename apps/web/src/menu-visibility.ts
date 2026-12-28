@@ -30,19 +30,12 @@ export function visibleMenus<T extends string>(
   return ids.filter((id) => id === current || !omit.has(id));
 }
 
-/**
- * Practice was two pictures on the timer, Algorithms and the trainers. It is hidden for
- * the person who had hidden both, and for nobody else.
- */
-export const practiceShown = (hidden: readonly MenuId[]) =>
-  !(hidden.includes("train") && hidden.includes("trainers"));
 /** The hidden menus with one of them shown or hidden. */
 export function withMenu(
   hidden: readonly MenuId[],
   id: MenuId,
   shown: boolean,
 ): MenuId[] {
-  const ids: readonly MenuId[] = id === "trainers" ? ["train", id] : [id];
-  const rest = hidden.filter((each) => !ids.includes(each));
-  return shown ? rest : [...rest, ...ids];
+  const rest = hidden.filter((each) => each !== id);
+  return shown ? rest : [...rest, id];
 }

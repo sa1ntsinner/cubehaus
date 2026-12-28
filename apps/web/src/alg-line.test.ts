@@ -61,6 +61,8 @@ test("a line says as many moves as it shows", async () => {
   // Turned with the cube it is eight moves; written without that, two turns of the top meet.
   expect(lineOf("f2l", alg, undefined).count).toBe(8);
   const plain = lineOf("f2l", alg, undefined, plainMoves);
-  expect(plain.moves.slice(plain.lead).join(" ")).toBe("F' U2 F U F' U' F");
+  expect(plain.moves.slice(plain.before ? 1 : 0).join(" ")).toBe(
+    "F' U2 F U F' U' F",
+  );
   expect(plain.count).toBe(7);
 });

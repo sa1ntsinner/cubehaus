@@ -139,7 +139,9 @@ test.describe("on a phone", () => {
       .locator("main [data-case-now]")
       .getAttribute("data-case-now");
     await page.goto(at("empty", `#/train/pll/learn/c/${id}`));
-    const row = page.locator('[data-part="train-alg-row"][data-on]');
+    const row = page.locator(
+      '[data-part="train-alg-row"]:has([aria-checked="true"])',
+    );
     await expect(row).toBeVisible();
     const written = await row.locator("[data-cells] > span").allTextContents();
     expect(written).toEqual(taught);

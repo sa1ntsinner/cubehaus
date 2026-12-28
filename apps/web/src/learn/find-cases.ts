@@ -42,15 +42,20 @@ export type FoundCase = {
   /** A heading of its set's page, which opens at it. */
   group?: string;
 };
-type Named = FoundCase & { keys: string[] };
+export type Named = FoundCase & { keys: string[] };
 
 /** What the person knows of a set and the algorithms they chose, for its cases found. */
 export type FoundLook = ReadonlyMap<
   TrainSet,
   { know: Knowledge; choices: AlgChoices; cross: CrossColour | null }
 >;
-export async function readLook(app: App, view: AppView): Promise<FoundLook> {
-  const sets = [...NAMED, ...GROUPED];
+export async function readLook(
+  app: App,
+  view: AppView,
+  /** The set Find was opened in. */
+  of: TrainSet | null = null,
+): Promise<FoundLook> {
+  const sets = [...new Set([...NAMED, ...GROUPED, ...(of ? [of] : [])])];
   const read = await readSets(app, view, sets);
   const store = app.trainer();
   const stored = app.storedSettings();
@@ -138,41 +143,144 @@ function asked(typed: string): { word: string; perm: boolean } {
   return { word: latin(said[1] as string), perm: true };
 }
 
+/** A set's cases, each with everything it is called. */
+function namedIn(
+  set: TrainSet,
+  cases: readonly TrainerCaseData[],
+  words: Text,
+): Named[] {
+  const labels = caseLabels(set, cases, words.train.skip, words.train.noEdges);
+  const slot = slotOf(set) as F2lSlot | null;
+  return cases.map((c): Named => {
+    const label = labels.get(c.id) ?? c.label;
+    const number = /(\d+)$/.exec(label)?.[1];
+    const name =
+      slot && slot !== "fr"
+        ? `F2L ${number} ${slot.toUpperCase()}`
+        : set === "coll"
+          ? `COLL ${label}`
+          : label;
+    const nick = [caseNickname(set, c), caseNickname(set, c, true)];
+    return {
+      set,
+      c,
+      of: set,
+      ids: [c.id],
+      name,
+      route: caseRoute(set, null, c.id),
+      keys: [
+        name,
+        label,
+        ...(set === "pll" ? [`PLL ${label}`] : []),
+        ...(slot === "fr" ? [`${label} FR`, number ?? ""] : []),
+        ...(set === "oll" ? [number ?? "", ...nick] : []),
+        // Sune as it is mostly called in Russian.
+        ...(label === "OLL 27" ? ["рыбка"] : []),
+      ].flatMap((key) => (key ? [plain(key)] : [])),
+    };
+  });
+}
+
+/** The groups of a set that comes in groups, and the cases of each. */
+async function groupsNamed(set: TrainSet, words: Text): Promise<Named[]> {
+  const index = await loadGroupedSet(set);
+  const labels = caseLabels(
+    set,
+    index.listed,
+    words.train.skip,
+    words.train.noEdges,
+  );
+  const over = set.toUpperCase();
+  return index.groups.flatMap((g): Named[] => {
+    const name = groupNameOf(set, g.id, words);
+    const [first] = g.cases;
+    if (!first) return [];
+    return [
+      {
+        set: set === "vls" ? set : "oll",
+        c: first,
+        of: set,
+        ids: g.cases.map((c) => c.id),
+        stickers: g.stickers,
+        name,
+        route: listRoute(set, g.id),
+        keys: [plain(name)],
+      },
+      ...g.cases.map((c): Named => {
+        const label = labels.get(c.id) ?? c.label;
+        return {
+          set,
+          c,
+          of: set,
+          ids: [c.id],
+          name: `${over} ${label}`,
+          route: caseRoute(set, g.id, c.id),
+          keys: [plain(`${over} ${label}`)],
+        };
+      }),
+    ];
+  });
+}
+
+/** What Find opened inside a set has before anything is typed: its page, picture by picture. */
+export type FoundGroup = { id: string; name: string | null; cases: Named[] };
+export async function loadInside(
+  set: TrainSet,
+  words: Text,
+): Promise<FoundGroup[]> {
+  if (GROUPED.includes(set))
+    return [
+      {
+        id: set,
+        name: null,
+        cases: (await groupsNamed(set, words)).filter((each) => each.stickers),
+      },
+    ];
+  const cases = await loadPlainSet(set);
+  const named = new Map(
+    namedIn(set, cases, words).map((each) => [each.c.id, each]),
+  );
+  const ru = words.language === "ru";
+  return wallGroups(set, cases, ru, learnWords[ru ? "ru" : "en"], false).map(
+    (group) => ({
+      id: group.id,
+      name: group.name,
+      cases: group.cases.flatMap((c) => named.get(c.id) ?? []),
+    }),
+  );
+}
+
+/**
+ * The cases of one set a typed word begins: `n` leaves Na and Nb, and `2` of OLL 2, 20 and
+ * the rest, for the list narrows as it is typed.
+ */
+export function inside(all: readonly Named[], typed: string): Named[] {
+  const { word, perm } = asked(typed);
+  if (!word) return [...all];
+  const either = [word, latin(word)];
+  const has = (test: (key: string, one: string) => boolean) =>
+    all.filter(({ keys }) =>
+      keys.some((key) =>
+        either.some(
+          (one) =>
+            test(key, one) ||
+            // By its number, or by its name after the set's: `27`, `Pi 2`.
+            test(key.replace(/^\D*(?=\d+$)/, ""), one),
+        ),
+      ),
+    );
+  // `J perm` is said of a J; a whole name is that case alone.
+  const whole = perm ? [] : has((key, one) => key === one);
+  return whole.length > 0 && /\D/.test(word)
+    ? whole
+    : has((key, one) => key.startsWith(one));
+}
+
 /** The cases that have names people say, once each with everything it is called. */
 export async function loadNamed(words: Text): Promise<Named[]> {
-  const plains = NAMED.map(async (set) => {
-    const cases = await loadPlainSet(set);
-    const labels = caseLabels(set, cases);
-    const slot = slotOf(set) as F2lSlot | null;
-    return cases.map((c): Named => {
-      const label = labels.get(c.id) ?? c.label;
-      const number = /(\d+)$/.exec(label)?.[1];
-      const name =
-        slot && slot !== "fr"
-          ? `F2L ${number} ${slot.toUpperCase()}`
-          : set === "coll"
-            ? `COLL ${label}`
-            : label;
-      const nick = [caseNickname(set, c), caseNickname(set, c, true)];
-      return {
-        set,
-        c,
-        of: set,
-        ids: [c.id],
-        name,
-        route: caseRoute(set, null, c.id),
-        keys: [
-          name,
-          label,
-          ...(set === "pll" ? [`PLL ${label}`] : []),
-          ...(slot === "fr" ? [`${label} FR`, number ?? ""] : []),
-          ...(set === "oll" ? [number ?? "", ...nick] : []),
-          // Sune as it is mostly called in Russian.
-          ...(label === "OLL 27" ? ["рыбка"] : []),
-        ].flatMap((key) => (key ? [plain(key)] : [])),
-      };
-    });
-  });
+  const plains = NAMED.map(async (set) =>
+    namedIn(set, await loadPlainSet(set), words),
+  );
   // The headings of the path's lists: `Угол в слоте`, `Corner in the slot`.
   const headings = (["f2l", "oll", "pll", "coll"] as const).map(async (set) => {
     const cases = await loadPlainSet(set);
@@ -203,45 +311,7 @@ export async function loadNamed(words: Text): Promise<Named[]> {
       ];
     });
   });
-  const groups = GROUPED.map(async (set) => {
-    const index = await loadGroupedSet(set);
-    const labels = caseLabels(
-      set,
-      index.listed,
-      words.train.skip,
-      words.train.noEdges,
-    );
-    const over = set.toUpperCase();
-    return index.groups.flatMap((g): Named[] => {
-      const name = groupNameOf(set, g.id, words);
-      const [first] = g.cases;
-      if (!first) return [];
-      return [
-        {
-          set: set === "vls" ? set : "oll",
-          c: first,
-          of: set,
-          ids: g.cases.map((c) => c.id),
-          stickers: g.stickers,
-          name,
-          route: listRoute(set, g.id),
-          keys: [plain(name)],
-        },
-        ...g.cases.map((c): Named => {
-          const label = labels.get(c.id) ?? c.label;
-          return {
-            set,
-            c,
-            of: set,
-            ids: [c.id],
-            name: `${over} ${label}`,
-            route: caseRoute(set, g.id, c.id),
-            keys: [plain(`${over} ${label}`)],
-          };
-        }),
-      ];
-    });
-  });
+  const groups = GROUPED.map((set) => groupsNamed(set, words));
   return (await Promise.all([...plains, ...headings, ...groups])).flat();
 }
 

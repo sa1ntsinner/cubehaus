@@ -1,5 +1,5 @@
 import { haptic } from "../feel/haptics";
-import { noteWindows, WINDOWS } from "../navigation";
+import { isPlacing, noteStepping, noteWindows, WINDOWS } from "../navigation";
 
 /**
  * The windows of a page as levels of the history: past solves, a solve over them, its
@@ -21,8 +21,12 @@ const LEVEL =
 const WINDOW = 'dialog, [role="dialog"]';
 /** Entries follow the windows once a hand-off from one to the next has been drawn. */
 const SETTLE_MS = 60;
+/** A window says that Back took only what stood over it (a menu): it is a level still. */
+export const LEVEL_KEPT = "levelkept";
 /** A window asked to close is not counted while it goes; still there after this, it stays. */
 const ASKED_MS = 900;
+/** A step back asked for just before a press led elsewhere lands within this. */
+const OVERTAKEN_MS = 500;
 /** A finger that comes down this near the left edge is the way back's. */
 export const EDGE_PX = 24;
 /** The finger has come this far from the edge: the window goes, with its own motion. */
@@ -38,6 +42,7 @@ export function installWindowLevels(
   const asked = new WeakMap<Element, number>();
   /** Steps back this module took itself: their `popstate` is not a person's. */
   let own = 0;
+  const now = () => performance.now();
   let timer = 0;
   let address = win.location.href;
 
@@ -57,8 +62,13 @@ export function installWindowLevels(
         (dialog.dataset.inner === undefined ? 0 : 1),
       0,
     );
+  let asking = 0;
+  /** Someone went on before a step back of ours had landed: it takes them back, wrongly. */
+  let overtaken: { from: string; steps: number; until: number } | null = null;
   const stepBack = (steps: number) => {
     own++;
+    asking = steps;
+    noteStepping(true, win);
     history.go(-steps);
   };
   const closeTop = (): boolean => {
@@ -72,7 +82,8 @@ export function installWindowLevels(
   };
 
   function sync() {
-    if (own > 0) return;
+    // The way to another place takes the windows' entries with it.
+    if (own > 0 || isPlacing(win)) return;
     const count = levels();
     const state = history.state as State;
     const at = here();
@@ -96,7 +107,21 @@ export function installWindowLevels(
   }
 
   const popped = () => {
+    noteStepping(false, win);
+    const late = overtaken;
+    overtaken = null;
+    if (late && win.location.href === late.from && now() < late.until) {
+      address = win.location.href;
+      history.go(late.steps);
+      return;
+    }
     if (win.location.href !== address) {
+      if (own > 0)
+        overtaken = {
+          from: address,
+          steps: asking,
+          until: now() + OVERTAKEN_MS,
+        };
       address = win.location.href;
       own = 0;
       settle();
@@ -172,6 +197,17 @@ export function installWindowLevels(
     edge = null;
   };
   const passive = { capture: true, passive: true } as const;
+  // Its entry is there again at once: a second Back right after closes it, not the app.
+  const stays = (event: Event) => {
+    if (!(event.target instanceof win.Element)) return;
+    const window = event.target;
+    win.queueMicrotask(() => {
+      asked.delete(window);
+      win.clearTimeout(timer);
+      sync();
+    });
+  };
+  doc.addEventListener(LEVEL_KEPT, stays);
   doc.addEventListener("touchstart", down, passive);
   doc.addEventListener("touchmove", move, passive);
   doc.addEventListener("touchend", up, passive);
@@ -182,6 +218,7 @@ export function installWindowLevels(
   return () => {
     watcher.disconnect();
     win.clearTimeout(timer);
+    doc.removeEventListener(LEVEL_KEPT, stays);
     doc.removeEventListener("touchstart", down, passive);
     doc.removeEventListener("touchmove", move, passive);
     doc.removeEventListener("touchend", up, passive);

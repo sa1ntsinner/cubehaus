@@ -1,3 +1,5 @@
+import { isCompete } from "./competition/sections";
+import { GEAR, isGear, MINE } from "./gear/routes";
 import { aliasOf, EVERYTHING } from "./learn/routes";
 import {
   PRACTICE,
@@ -13,10 +15,13 @@ import {
  * opened from it.
  */
 function placeOf(route: string): string {
+  if (isGear(route)) return route === MINE ? route : GEAR;
   if (/^#\/settings(\/(?!account)[^/]+)?$/.test(route)) return "#/settings";
   if (/^#\/train(\/(?!paste)[^/]+(\/learn)?)?$/.test(route)) return "#/train";
-  if (sectionAt(route) !== undefined) return PRACTICE;
-  if (route === EVERYTHING || route === SETS) return route;
+  if (route === "#/progress/days") return "#/progress";
+  if (isCompete(route)) return "#/competition";
+  if (sectionAt(route) !== undefined || route === SETS) return PRACTICE;
+  if (route === EVERYTHING || route.startsWith(`${EVERYTHING}/`)) return route;
   // A set's drills are a page over which each of them opens, and a guide opens over its drill.
   if (/^#\/trainers\/(review\/[^/]+|[^/]+\/guide(\/[^/]+)?)$/.test(route))
     return route;
@@ -40,12 +45,14 @@ export function parentsOf(route: string): string[] {
   if (aliasOf(route)?.to === PRACTICE) return [];
   if (route.startsWith("#/train/") || route.startsWith(`${PRACTICE}/`))
     return practiceParents(route);
+  if (isGear(route))
+    return route === MINE ? ["#/settings/timer", GEAR] : ["#/settings/timer"];
   const [, section] =
     /^(#\/settings\/[^/]+)\/(?:device|shown|sizes|about)$/.exec(route) ?? [];
   if (section) return [section];
   if (/^#\/settings\/account(\/|$)/.test(route)) return ["#/settings"];
-  if (route === "#/profile/edit" || route === "#/people") return ["#/profile"];
-  if (/^#\/u\/[^/]+$/.test(route)) return ["#/profile", "#/people"];
-  if (/^#\/rooms(\/(?!practice$)[^/]*)?$/.test(route)) return ["#/competition"];
+  if (route === "#/profile/edit") return ["#/profile"];
+  if (/^#\/u\/[^/]+$/.test(route)) return ["#/people"];
+  if (/^#\/rooms\/(?!practice$)[^/]*$/.test(route)) return ["#/rooms"];
   return [];
 }

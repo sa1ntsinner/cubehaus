@@ -1,3 +1,4 @@
+import type { TrainPuzzle } from "@cubehaus/algs/trainer";
 import type { MenuId } from "../menu-visibility";
 import { visibleMenus } from "../menu-visibility";
 import type { Text } from "../text";
@@ -6,7 +7,7 @@ import { exercisesOf } from "../trainers/exercises";
 import { listRoute } from "../trainers/practice-stack";
 import { parseTrainersRoute, stageOf, tabOf } from "../trainers/route";
 import type { TrainerWords } from "../trainers/words";
-import { IDEAS } from "./parts";
+import { IDEAS, PARTS } from "./parts";
 import { isFamily, PUZZLE_SETS, PUZZLES, setNameOf } from "./sets";
 import { stepLetters } from "./typed";
 import type { LearnWords } from "./words";
@@ -63,57 +64,114 @@ const metronome = (tr: TrainerWords): Entry => ({
   set: null,
 });
 
+/** Every set of a puzzle that is not hidden, a family as its members. */
+const setsOf = (puzzle: TrainPuzzle, hidden: readonly MenuId[]) =>
+  visibleMenus(PUZZLE_SETS[puzzle], hidden).flatMap(
+    (tab): readonly TrainSet[] =>
+      tab === "f2l" ? ["f2l"] : isFamily(tab) ? FAMILIES[tab].members : [tab],
+  );
+/** The solve's own three, which stand first and on their own. */
+const OWN: ReadonlySet<TrainSet> = new Set(["f2l", "oll", "pll"]);
+
 /**
- * What is trained apart from any set (DESIGN.md section 14c, Exercises): by the part of the
- * solve it is of, then turning itself.
+ * Practice's first screen (DESIGN.md section 14c): every set there is, by puzzle, the
+ * solve's own four first. The order is always the same, so a set is found by its place.
+ */
+export function learnSections(
+  t: LearnWords,
+  words: Text,
+  hidden: readonly MenuId[],
+): Section[] {
+  const entry = (set: TrainSet): Entry => ({
+    id: set,
+    name: setNameOf(set, words),
+    route: listRoute(set),
+    set,
+  });
+  return PUZZLES.map((puzzle) => {
+    const sets = setsOf(puzzle, hidden);
+    return {
+      id: puzzle,
+      name: words.train.puzzles[puzzle],
+      entries: [
+        ...(puzzle === "333"
+          ? PARTS.filter((part) => part === "cross" || sets.includes(part)).map(
+              (part): Entry =>
+                part === "cross"
+                  ? {
+                      id: part,
+                      name: t.part[part],
+                      route: listRoute(part),
+                      set: null,
+                    }
+                  : { ...entry(part), name: t.part[part] },
+            )
+          : []),
+        ...sets.filter((set) => !OWN.has(set)).map(entry),
+      ],
+    };
+  }).filter((section) => section.entries.length > 0);
+}
+
+/**
+ * Every exercise there is (DESIGN.md section 14c, *Exercises*), by what it trains: the
+ * parts of the solve, the whole of it, then each puzzle's other sets met on the cube.
  */
 export function exerciseSections(
   t: LearnWords,
   tr: TrainerWords,
+  words: Text,
   hidden: readonly MenuId[],
-): Section[] {
-  const of = (tab: "cross" | "f2l"): Entry[] =>
-    exercisesOf(tab, tr).map(({ id, route, name }) => ({
-      id: `${tab}-${id}`,
-      name,
-      route,
-      set: null,
-    }));
-  const all: Section[] = [
-    {
-      id: "cross",
-      name: t.part.cross,
-      entries: of("cross"),
-    },
-    {
-      id: "f2l",
-      name: t.part.f2l,
-      entries: hidden.includes("f2l") ? [] : of("f2l"),
-    },
-    {
-      id: "turning",
-      name: t.turning,
-      entries: hidden.includes("slow") ? [] : [metronome(tr)],
-    },
-  ];
-  return all.filter((section) => section.entries.length > 0);
+): (Section & { long?: true })[] {
+  const shown = (part: "cross" | "f2l" | "oll" | "pll") =>
+    part === "cross" || !hidden.includes(part);
+  const parts = PARTS.filter(shown).map((part) => ({
+    id: part as string,
+    name: t.part[part],
+    entries: exercisesOf(part, tr, [], part === "f2l" ? "f2l" : null).map(
+      ({ id, route, name }) => ({
+        id: `${part}-${id}`,
+        name,
+        route,
+        set: null,
+      }),
+    ),
+  }));
+  const whole = {
+    id: "whole",
+    name: t.wholeSolve,
+    entries: hidden.includes("slow") ? [] : [metronome(tr)],
+  };
+  // The other sets have one exercise each: the case met on the cube after a scramble.
+  const others = PUZZLES.map((puzzle) => ({
+    id: puzzle as string,
+    name: t.scrambled(words.train.puzzles[puzzle]),
+    long: true as const,
+    entries: setsOf(puzzle, hidden)
+      .filter((set) => !OWN.has(set))
+      .map((set) => ({
+        id: `${set}-cube`,
+        name: setNameOf(set, words),
+        route: `#/trainers/${set}/practice`,
+        set,
+      })),
+  }));
+  return [...parts, whole, ...others].filter(
+    (section) => section.entries.length > 0,
+  );
 }
 
 /** The sets of every puzzle beside the path's own, the puzzle being timed first. */
-export function setSections(
+function setSections(
   words: Text,
   hidden: readonly MenuId[],
   timed?: string,
 ): Section[] {
-  const own = new Set<string>(["pll", "oll", "f2l"]);
   const all = PUZZLES.map((puzzle) => ({
     id: puzzle as string,
     name: words.train.puzzles[puzzle],
-    entries: visibleMenus(PUZZLE_SETS[puzzle], hidden)
-      .flatMap((tab): readonly TrainSet[] =>
-        tab === "f2l" ? [] : isFamily(tab) ? FAMILIES[tab].members : [tab],
-      )
-      .filter((set) => !own.has(set))
+    entries: setsOf(puzzle, hidden)
+      .filter((set) => !OWN.has(set))
       .map((set) => ({
         id: set,
         name: setNameOf(set, words),
@@ -205,7 +263,7 @@ export function everythingIn(
     ...others.filter((section) => !first(section)),
     {
       id: "turning",
-      name: t.turning,
+      name: t.wholeSolve,
       entries: hidden.includes("slow") ? [] : [metronome(tr)],
     },
     {

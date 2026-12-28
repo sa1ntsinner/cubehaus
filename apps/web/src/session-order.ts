@@ -1,9 +1,10 @@
 import type { Folder, Session } from "@cubehaus/core";
 
 /**
- * The top level of the session list: folders and the sessions outside them, in one key
- * order. A folder holds sessions only, in their own key order. A folder with no session
- * left to show is not part of the list.
+ * The session list puts loose sessions first so they cannot be mistaken for members
+ * of an open block. On a phone a group has its own card and opens below its row,
+ * so the two kinds keep their shared order. A group holds sessions only, in their own key
+ * order; one with no session left to show is not part of the list.
  */
 export type TopNode =
   | { kind: "folder"; folder: Folder; sessions: Session[] }
@@ -32,6 +33,7 @@ const byKey = (a: { orderKey: string; id: string }, b: typeof a) =>
 export function tree(
   sessions: readonly Session[],
   folders: readonly Folder[],
+  mixed = false,
 ): TopNode[] {
   const inside = new Map<string, Session[]>(folders.map(({ id }) => [id, []]));
   const top: (TopNode & { orderKey: string; id: string })[] = [];
@@ -59,7 +61,11 @@ export function tree(
       });
   }
   return top
-    .sort(byKey)
+    .sort(
+      (a, b) =>
+        (!mixed && Number(a.kind === "folder") - Number(b.kind === "folder")) ||
+        byKey(a, b),
+    )
     .map(({ orderKey: _key, id: _id, ...node }) => node as TopNode);
 }
 
@@ -74,7 +80,7 @@ export function listed<T extends Pick<Session, "id" | "archived">>(
   return sessions.filter(({ id, archived }) => !archived || id === currentId);
 }
 
-/** Every session in list order, folders opened: the order of [ ] and Alt+1–9. */
+/** Every session in list order: the order of [ ] and Alt+1–9. */
 export function sessionOrder(nodes: readonly TopNode[]): Session[] {
   return nodes.flatMap((node) =>
     node.kind === "folder" ? node.sessions : [node.session],

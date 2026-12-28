@@ -32,9 +32,10 @@ const en = {
     learn: "Learn",
     exercises: "Exercises",
   } as Record<SectionId, string>,
-  /** The way to the sets beside the solve's own. */
-  moreSets: "More sets",
-  turning: "Turning",
+  /** Exercises of the solve from its first turn to its last. */
+  wholeSolve: "Whole solve",
+  /** A puzzle's other sets, each met on the cube after a scramble. */
+  scrambled: (puzzle: string) => `${puzzle} from a scramble`,
   part: { cross: "Cross", f2l: "F2L", oll: "OLL", pll: "PLL" } as Record<
     PartId,
     string
@@ -203,6 +204,7 @@ const en = {
   find: "Find",
   findLabel: "Find a set, a case or an exercise",
   findIn: "PLL, Jb, OLL 27, time attack",
+  findHere: "Find a case",
   nothing: "Nothing by that name",
   keysOpen: "Keys",
   allCases: "All cases",
@@ -259,8 +261,8 @@ const ru: LearnWords = {
     learn: "Учить",
     exercises: "Упражнения",
   },
-  moreSets: "Другие наборы",
-  turning: "Повороты",
+  wholeSolve: "Вся сборка",
+  scrambled: (puzzle) => `${puzzle} по скрамблу`,
   part: { cross: "Крест", f2l: "F2L", oll: "OLL", pll: "PLL" },
   know: { new: "Не знаю", learning: "Учу", known: "Знаю" },
   knowCase: "Знаю ли я этот случай",
@@ -402,6 +404,7 @@ const ru: LearnWords = {
   find: "Найти",
   findLabel: "Найти набор, случай или упражнение",
   findIn: "PLL, Jb, OLL 27, тайм-атака",
+  findHere: "Найти случай",
   nothing: "Ничего с таким названием",
   keysOpen: "Клавиши",
   allCases: "Все случаи",

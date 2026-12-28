@@ -151,7 +151,8 @@ for (const viewport of [
     };
     // No plate at the foot: the session plate has its puzzle and its chevron again.
     await expect(page.locator('[data-action="mark"]')).toHaveCount(0);
-    if (viewport.width > 360)
+    // On a narrow phone the name takes the chevron's room (design/status.css).
+    if (viewport.width >= 400)
       await expect(
         sessionButton(page).locator('[data-part="session-chevron"]'),
       ).toBeVisible();

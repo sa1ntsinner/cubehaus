@@ -201,7 +201,9 @@ export function Training({
       <Back data-action="dialog-close" onClick={onClose}>
         {words.timer}
       </Back>
-      <h1 id={titleId}>{t.title}</h1>
+      <h1 id={titleId} data-look="title">
+        {t.title}
+      </h1>
       <div data-part="training-body">
         <fieldset
           data-part="training-kinds"

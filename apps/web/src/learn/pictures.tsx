@@ -127,7 +127,7 @@ function bodyPath(h: number) {
 
 /**
  * A sticker's line on the page (design/tokens.css): its colour, as dark as the theme asks.
- * `x` is a sticker nothing is said of, `.` the inside of a block that is not whole.
+ * `x` is a sticker nothing is said of.
  */
 const LINES: Record<string, string> = {
   U: "var(--pz-white-line)",
@@ -137,20 +137,16 @@ const LINES: Record<string, string> = {
   L: "var(--pz-orange-line)",
   D: "var(--pz-yellow-line)",
   x: "var(--pz-plain-line)",
-  ".": "var(--pz-inside-line)",
 };
 const INSET = 0.045;
 const ROUND = 0.13;
 function Cells({
   cells,
   solid,
-  body = false,
   line,
 }: {
   cells: readonly Cell[];
   solid: (i: number) => boolean;
-  /** Over the block's dark body, where a line keeps the sticker's own colour. */
-  body?: boolean;
   line: number;
 }) {
   const faces = useContext(Held);
@@ -172,16 +168,9 @@ function Cells({
           full ? INSET : INSET + line / 2,
           full ? ROUND : ROUND - line / 2,
         )}
-        fill={
-          full
-            ? colour
-            : !body && letter === "D"
-              ? "var(--pz-yellow-wash)"
-              : "none"
-        }
-        stroke={full ? "none" : body ? colour : (LINES[letter] ?? colour)}
+        fill={full ? colour : letter === "D" ? "var(--pz-yellow-wash)" : "none"}
+        stroke={full ? "none" : (LINES[letter] ?? colour)}
         strokeWidth={full ? undefined : line}
-        strokeOpacity={body && !full && cell.c === "x" ? 0.6 : undefined}
       />
     );
   });
@@ -371,48 +360,23 @@ const BLOCKS: Record<
 };
 
 /**
- * A part of the solve as the layers of the cube it makes, coloured in from the ground up
- * as far as it is known.
+ * A part of the solve as the layers of the cube it makes: Practice's own icon of it, in
+ * solid stickers like every case's picture.
  */
-export function PartBlock({ part, share }: { part: PartId; share: number }) {
+export function PartBlock({ part }: { part: PartId }) {
   const { top, rows } = BLOCKS[part];
   const h = rows.length;
-  const cells = isoCells(top, rows);
-  const foot = (c: Cell) => c.o[1] + c.u[1] + c.v[1];
-  const order = cells
-    .map((cell, i) => ({ cell, i }))
-    .filter(({ cell }) => cell.c !== ".")
-    .sort((a, b) => foot(b.cell) - foot(a.cell) || a.cell.o[0] - b.cell.o[0]);
-  // Any of it shows as one sticker at least, and only all of it as the whole.
-  const count =
-    share <= 0
-      ? 0
-      : share >= 1
-        ? order.length
-        : Math.min(
-            order.length - 1,
-            Math.max(1, Math.round(share * order.length)),
-          );
-  const on = new Set(order.slice(0, count).map(({ i }) => i));
-  if (count > 0)
-    for (const [i, cell] of cells.entries()) if (cell.c === ".") on.add(i);
   const box = [-2.66, -h - 0.06, 5.32, 3 + h + 0.12] as const;
   return (
     <svg
       data-part="part-block"
       data-block={part}
-      data-filled={count === 0 ? "none" : share >= 1 ? "all" : "some"}
       viewBox={box.join(" ")}
       style={{ aspectRatio: `${box[2]} / ${box[3]}` }}
       aria-hidden="true"
     >
-      {count > 0 && <path d={bodyPath(h)} fill="var(--pz-body)" />}
-      <Cells
-        cells={cells}
-        solid={(i) => on.has(i)}
-        body={count > 0}
-        line={0.06}
-      />
+      <path d={bodyPath(h)} fill="var(--pz-body)" />
+      <Cells cells={isoCells(top, rows)} solid={() => true} line={LINE} />
     </svg>
   );
 }

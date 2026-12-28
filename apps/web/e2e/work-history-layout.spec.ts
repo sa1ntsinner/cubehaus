@@ -3,9 +3,9 @@ import { sessionButton } from "./helpers";
 
 test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 
-// A line of the solve list writes its day once each time it is drawn, so the days written
-// are the lines drawn. A count, never a time.
-test("scrolling the solve list draws the lines that come in, not those already there", async ({
+// A card of the solve list writes its dates once each time it is drawn, so the dates written
+// are the cards drawn. A count, never a time.
+test("scrolling the solve list draws the cards that come in, not those already there", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -38,7 +38,7 @@ test("scrolling the solve list draws the lines that come in, not those already t
       '[data-part="history-scroll"]',
     ) as HTMLElement;
     const row = (
-      scroller.querySelector("li") as HTMLElement
+      scroller.querySelector("li[data-index]") as HTMLElement
     ).getBoundingClientRect().height;
     const count = window as unknown as { written: number };
     const before = count.written;
@@ -51,17 +51,27 @@ test("scrolling the solve list draws the lines that come in, not those already t
     const box = scroller.getBoundingClientRect();
     return {
       written: count.written - before,
-      // The line in the middle is there and is the right one.
-      index: Number(
-        document
-          .elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
-          ?.closest<HTMLElement>("li[data-index]")?.dataset.index,
+      built: scroller.querySelectorAll("li[data-index]").length,
+      // A card in the middle is there and is the right one.
+      index: Math.max(
+        ...[0, 1, 2, 3, 4, 5].map((step) =>
+          Number(
+            document
+              .elementFromPoint(
+                box.left + box.width / 2,
+                box.top + box.height / 2 + step * 12,
+              )
+              ?.closest<HTMLElement>("li[data-index]")?.dataset.index ?? -1,
+          ),
+        ),
       ),
     };
   });
   expect(seen.index).toBeGreaterThan(120);
-  // About 120 lines came into view; each is drawn with its day and its tip.
-  expect(seen.written).toBeLessThan(120 * 4);
+  // Under 120 rows of three came into view; each card is drawn with its day and its tip.
+  expect(seen.written).toBeLessThan(120 * 3 * 3);
+  // However far it is scrolled, only the cards round the view are there.
+  expect(seen.built).toBeLessThan(130);
 });
 
 test("the list opens without a measurement after every style it sets", async ({
@@ -70,13 +80,17 @@ test("the list opens without a measurement after every style it sets", async ({
   // A read of the layout after a style was written has the browser style and lay the page
   // out on the spot; the same read before it is free.
   await page.addInitScript(() => {
-    const host = window as unknown as { again: number };
+    const host = window as unknown as { again: number; opened: boolean };
     host.again = 0;
     let written = false;
     const write = CSSStyleDeclaration.prototype.setProperty;
     CSSStyleDeclaration.prototype.setProperty = function (...args) {
-      // The list's own two; what its opening move writes a frame is not counted.
-      if (args[0] === "--time-fold" || args[0] === "--dock") written = true;
+      // Its first writing, open, to be measured; what its opening move writes a frame is
+      // not counted.
+      if (args[0] === "--p" && !host.opened) {
+        host.opened = true;
+        written = true;
+      }
       write.apply(this, args);
     };
     const read = () => {
@@ -118,10 +132,13 @@ test("the list opens without a measurement after every style it sets", async ({
   const again = () =>
     page.evaluate(() => (window as unknown as { again: number }).again);
   const before = await again();
+  await page.evaluate(() => {
+    (window as unknown as { opened: boolean }).opened = false;
+  });
   await newest.tap({ position: { x: 30, y: 10 } });
   await expect(
     page.locator('dialog[data-part="solve-history"] li').first(),
   ).toBeVisible();
-  // Both are written, then the page is measured once.
+  // It is written open, then the page is measured once.
   expect((await again()) - before).toBe(1);
 });

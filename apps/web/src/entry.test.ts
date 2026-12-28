@@ -170,3 +170,41 @@ test("typing chosen in one session holds for every session, a session set apart 
     await db.close();
   }
 });
+
+test("an option of one session is that session's own, and shared while it is the only one it concerns", async () => {
+  const { app, db, session } = await setup("333");
+  try {
+    const first = session.id;
+    await app.deleteSessions(
+      app.view.sessions.map(({ id }) => id).filter((id) => id !== first),
+    );
+    expect(app.view.sessions.map(({ id }) => id)).toEqual([first]);
+    // The only session with a time: nobody else to keep it from.
+    await app.setSessionOption(first, "entry", "typing");
+    expect(app.view.settings.entry).toBe("typing");
+    expect(app.view.apart).toBe(false);
+    const second = (await app.createSession("Second", "333")) ?? "";
+    if (app.view.current?.id !== first) await app.selectSession(first);
+    // What it has already, chosen again: it still shares it.
+    await app.setSessionOption(first, "entry", "typing");
+    expect(app.view.apart).toBe(false);
+    // Of a session that is not the open one.
+    await app.setSessionOption(second, "entry", "timer");
+    expect(app.view.settings.entry).toBe("typing");
+    expect(await app.sessionOptions(second)).toMatchObject({ entry: "timer" });
+    expect(await app.sessionOptions(first)).toMatchObject({ entry: "typing" });
+    await app.selectSession(second);
+    expect(app.view.settings.entry).toBe("timer");
+    expect(app.view.apart).toBe(true);
+    // Of the open one: seen at once.
+    await app.setSessionOption(second, "training", {
+      request: { kind: "edges-only" },
+    });
+    expect(app.view.settings.training).toEqual({
+      request: { kind: "edges-only" },
+    });
+    expect((await app.sessionOptions(first))?.training.request).toBeNull();
+  } finally {
+    await db.close();
+  }
+});

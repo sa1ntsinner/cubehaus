@@ -1,8 +1,15 @@
 /* Competition runs in Progress (DESIGN.md section 14e): the chart is Progress's own; the
    runs are a group of rows (controls.css), each a whole-row button that opens in place. */
+/* The tabs over it say what the chart is: it starts right under them. */
+main[data-part="results"] [data-part="progress-row"],
+main[data-part="results"] [data-part="progress-chart"] > figure {
+  margin-top: 0;
+}
+main[data-part="results"] [data-part="progress-chart"] > header {
+  min-height: 0;
+}
 [data-part="progress-comp-runs"] {
   margin-top: var(--s5);
-  max-width: 720px;
 }
 [data-part="progress-comp-runs"] > li {
   position: relative;
@@ -11,8 +18,8 @@
   content: "";
   position: absolute;
   top: 0;
-  left: var(--s4);
-  right: var(--s4);
+  left: 0;
+  right: 0;
   height: 1px;
   background: var(--group-rule);
   pointer-events: none;
@@ -24,7 +31,7 @@
   align-items: baseline;
   gap: var(--s1) var(--s4);
   min-height: 52px;
-  padding: var(--s3) var(--s4);
+  padding: var(--s3) var(--group-pad);
   box-sizing: border-box;
   font: 400 15px / 22px var(--font-ui);
   color: var(--ink);

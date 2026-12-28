@@ -126,8 +126,8 @@ for (const size of sizes)
       if (test.info().project.name === "chromium") expect(passkeys).toBe(true);
       expect(rows.map((row) => row.method)).toEqual([
         "email",
-        "google",
         "apple",
+        "google",
         "github",
         "wca",
         "passkey",
@@ -412,3 +412,26 @@ test("a long name in People takes a second line before it is cut", async ({
   expect(name.y + name.height).toBeLessThanOrEqual(best.y + 0.5);
   expect(name.x + name.width).toBeLessThanOrEqual(streak.x);
 });
+
+for (const lang of ["en", "ru"] as const)
+  test(`at 320 px a device's sign-out is asked by its two buttons and no line (${lang})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await open(page, lang);
+    const device = page.locator(
+      '[data-device]:has([data-action="device-out"])',
+    );
+    const name = await device
+      .first()
+      .locator('[data-part="item-title"]')
+      .textContent();
+    await device.first().locator('[data-action="device-out"]').click();
+    const asked = page.locator('[data-device]:has([data-part="ask-first"])');
+    await expect(asked.locator("button:visible")).toHaveCount(2);
+    await expect(asked.locator('[data-part="item-title"]')).toHaveText(
+      name ?? "",
+    );
+    await expect(asked.locator('[data-part="account-value"]')).toHaveCount(0);
+    expect(await pastTheEdge(page)).toEqual([]);
+  });

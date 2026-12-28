@@ -26,7 +26,6 @@ import {
   firstPicks,
   type Group,
   groupRows,
-  isPlace,
   keepable,
   keepPlan,
   moveRow,
@@ -62,12 +61,6 @@ const choosable = (set: string): set is TrainSet =>
   set !== "two-anti" &&
   (ROUTE_SETS as readonly string[]).includes(set);
 
-/** `#/train/paste/<set>/<case>`: the case the screen was opened for, from its algorithm list. */
-export function pasteTarget(route: string) {
-  const [, , , set, caseId] = route.split("/");
-  return set && caseId && choosable(set) ? { set, caseId } : null;
-}
-
 /** A set's name as a group's heading: its letters, with the slot, hand or puzzle that tells it apart. */
 function setTitle(set: string, words: Text) {
   const t = words.train;
@@ -99,18 +92,15 @@ export function Paste({
   app,
   view,
   words,
-  route,
 }: {
   app: App;
   view: AppView;
   words: Text;
-  route: string;
 }) {
   const t = words.paste;
   const stored = app.storedSettings();
   const holding = view.settings.holding;
   const faces = useMemo(() => holdingFaces(holding), [holding]);
-  const target = useMemo(() => pasteTarget(route), [route]);
   const fieldId = useId();
   const [text, setText] = useState("");
   const [rows, setRows] = useState<ReadRow[]>([]);
@@ -139,32 +129,28 @@ export function Paste({
 
   // Rows the person moved to a set inside the shown one (`also OLLCP 27-3`), or back.
   const [moved, setMoved] = useState<Map<number, Place>>(new Map());
-  const groups = useMemo(
-    () => groupRows(rows, ORDER, target, moved),
-    [rows, target, moved],
-  );
+  const groups = useMemo(() => groupRows(rows, ORDER, moved), [rows, moved]);
   // A row ticked from the start where it adds something; once shown, the person's ticks rule.
   useEffect(() => {
-    const fresh = firstPicks(groups, target);
+    const fresh = firstPicks(groups);
     const added = [...fresh].filter((key) => !seen.current.has(key));
     for (const g of groups)
       for (const s of g.shown) seen.current.add(rowKey(s));
     if (added.length) setPicks((was) => new Set([...was, ...added]));
-  }, [groups, target]);
+  }, [groups]);
 
-  // Each set's cases, for the thumbnails and names: the target's at once, others as they come.
+  // Each set's cases, for the thumbnails and names, as they come.
   const sets = useMemo(
     () =>
       [
         ...new Set([
-          ...(target ? [target.set] : []),
           ...groups.map((g) => g.set),
           ...groups.flatMap((g) =>
             g.shown.flatMap((s) => alsoOf(s.row, s.match).map((m) => m.set)),
           ),
         ]),
       ].filter(choosable),
-    [groups, target],
+    [groups],
   );
   const skip = words.train.skip;
   const asked = useRef(new Set<string>());
@@ -195,8 +181,6 @@ export function Paste({
     value.toFixed(digits);
   const seconds = (value: number) => t.seconds(number(value, 2));
   const rankWords = (m: ReadMatch) => {
-    // Opened from a case, that case's page shows no place and no time to compare with.
-    if (target) return m.rank === 1 ? t.best : null;
     const parts = [m.rank === 1 ? t.best : t.place(m.rank, m.of)];
     if (m.current !== null && !m.mine && !m.main) {
       const gap = m.seconds - m.current;
@@ -317,18 +301,6 @@ export function Paste({
   };
 
   useEscapeBack();
-  /** A case as its own page names it, with its slot: `F2L 37 · FR`, `PLL T`. */
-  const targetName = (at: { set: string; caseId: string }) => {
-    const title = setTitle(at.set, words);
-    const name = caseName(at.set, at.caseId);
-    if (!name) return title;
-    if (at.set.startsWith("f2l")) return `${name} · ${title.slice(4)}`;
-    const last = title.split(" ").at(-1) ?? "";
-    return name.startsWith(`${last} `)
-      ? title.slice(0, -last.length) + name
-      : `${title} ${name}`;
-  };
-  const targetCase = target ? caseOf(target.set, target.caseId) : undefined;
   const anyKeepable = groups.some((g) => g.shown.some(keepable));
   const anyMain = groups.some((g) =>
     g.shown.some(
@@ -432,12 +404,6 @@ export function Paste({
           </span>
           <code data-part="paste-moves">{m.moves}</code>
           <span data-part="paste-facts">
-            {target && !isPlace(m, target) && (
-              <>
-                <b>{t.notFor(caseName(target.set, target.caseId))}</b>
-                {" · "}
-              </>
-            )}
             {[
               words.train.moves(m.moveCount),
               seconds(m.seconds),
@@ -539,17 +505,7 @@ export function Paste({
         <nav>
           <WayBack data-action="paste-close" />
         </nav>
-        <h1>{target ? t.ownTitle : t.title}</h1>
-        {target && (
-          <p data-part="paste-for">
-            <span data-part="paste-thumb" aria-hidden="true">
-              {targetCase && (
-                <CaseThumb set={target.set as TrainSet} c={targetCase} />
-              )}
-            </span>
-            <span>{targetName(target)}</span>
-          </p>
-        )}
+        <h1>{t.title}</h1>
         <form data-part="paste-form" onSubmit={(event) => void read(event)}>
           {/* No words round the field (owner, 2026-12-16): its name is said to a screen
               reader, what goes in it stands in it while it is empty. */}

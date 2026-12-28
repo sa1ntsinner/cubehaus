@@ -9,7 +9,10 @@ function page(hash: string) {
   const win = Object.assign(heard, {
     location: { hash },
     scrollY: 0,
-    document: { scrollingElement: { scrollHeight: 5000, clientHeight: 800 } },
+    document: {
+      scrollingElement: { scrollHeight: 5000, clientHeight: 800 },
+      querySelector: () => null,
+    },
     performance: { now: () => 0 },
     requestAnimationFrame: (run: FrameRequestCallback) => frames.push(run),
     cancelAnimationFrame: vi.fn(() => frames.splice(0)),

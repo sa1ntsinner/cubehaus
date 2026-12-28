@@ -1,4 +1,6 @@
 import {
+  Fragment,
+  type ReactNode,
   type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
@@ -50,17 +52,23 @@ export function SetTile({
   set,
   route,
   name,
-  widget,
+  widget = null,
   words,
+  hook,
+  children,
 }: {
   id: string;
-  set: TrainSet;
+  /** Null for the cross, which is no set of cases. */
+  set: TrainSet | null;
   route: string;
   name: string;
-  widget: Widget;
+  widget?: Widget;
   words: Text;
+  hook?: Record<`data-${string}`, string>;
+  /** Another picture than the set's own. */
+  children?: ReactNode;
 }) {
-  const pressed = widget !== null && hasWidget(set);
+  const pressed = widget !== null && set !== null && hasWidget(set);
   const [menu, setMenu] = useState(false);
   const swallow = useRef(false);
   function press(down: ReactPointerEvent) {
@@ -129,7 +137,8 @@ export function SetTile({
       <a
         href={route}
         data-entry={id}
-        data-set={set}
+        data-set={set ?? undefined}
+        {...hook}
         draggable={false}
         onPointerDown={pressed ? press : undefined}
         onClick={(event) => {
@@ -139,9 +148,16 @@ export function SetTile({
         }}
       >
         <span data-part="cell-picture">
-          <SetPicture set={set} />
+          {children ?? (set && <SetPicture set={set} />)}
         </span>
-        <span data-part="cell-word">{name}</span>
+        <span data-part="cell-word">
+          {name.split(" ").map((each, i) => (
+            <Fragment key={each}>
+              {i > 0 && " "}
+              <span>{each}</span>
+            </Fragment>
+          ))}
+        </span>
       </a>
       {pressed && menu && (
         <span data-part="switch-menu" role="menu" ref={menuBox}>

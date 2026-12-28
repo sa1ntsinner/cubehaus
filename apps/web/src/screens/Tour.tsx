@@ -46,7 +46,7 @@ const TARGETS: Record<TourStepId, readonly string[]> = {
     'main [data-part="solves"] > li',
   ],
   session: ['main [data-action="session-switch"]'],
-  commands: ['main [data-action="keys"]'],
+  commands: ['[data-part="rail"]'],
 };
 
 /**

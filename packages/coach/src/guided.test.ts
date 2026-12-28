@@ -112,7 +112,7 @@ it("orders the ways as the case's page does, with what each takes", async () => 
     page?.algs ?? [],
     page?.algs[0] as { moves: string },
     () => false,
-  ).folded.map((row) => row.alg.moves);
+  ).folded.map((alg) => alg.moves);
   expect(oll.filter((c) => !c.more).map((c) => c.algorithm)).toEqual(shown);
 });
 

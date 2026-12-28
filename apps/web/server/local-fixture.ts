@@ -315,10 +315,12 @@ export async function localWorker(
         }
         throw new Error(`No ${purpose} link in the local Worker log`);
       },
-      /** The whole text of the letter that carried this link. */
+      /** The whole text of the letter that carried this link, to the name that ends it. */
       letter(token: string) {
         return until(
-          new RegExp(`([^\\n]+\\n\\n\\S+#token=${token}\\n\\n[^\\n]+)\\n`),
+          new RegExp(
+            `([^\\n]+\\n\\n\\S+#token=${token}(?:\\n\\n[^\\n]+)*?\\n\\ncubehaus)\\s`,
+          ),
         );
       },
     };

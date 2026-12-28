@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { inspectionOff, keyboardSolve, openSwitch } from "./helpers";
+import { inspectionOff, keyboardSolve, openSwitch, unfold } from "./helpers";
 
 // Owner on the iPhone, 2026-12-27: two taps on a cube in Keyhole brought up the magnifier
 // iOS has for picking text. Only a real iPhone can show the magnifier itself.
@@ -211,7 +211,9 @@ test("a quick second touch can scroll the list but cannot zoom it", async ({
   page,
   browserName,
 }) => {
-  await page.goto(`${TRAIN}/sets`);
+  await page.goto(`${TRAIN}/learn`);
+  await unfold(page);
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForTimeout(900);
   await page.evaluate(() => {
     document.addEventListener("touchstart", (event) => {
@@ -551,9 +553,9 @@ test("a long press leaves the algorithm to system Copy", async ({
   await page.goto(
     "/?state=learn-fast&algorithms=1#/train/pll/learn/c/pll-03210132",
   );
-  const move = page
-    .locator('[data-action="train-alg"] [data-part="train-moves"] > span')
-    .first();
+  const plate = page.locator('[data-action="train-alg"]').nth(1);
+  await expect(plate).toHaveAttribute("aria-checked", "false");
+  const move = plate.locator('[data-part="train-moves"] > span').first();
   await expect(move).toBeVisible();
   await expect(page.locator('[data-action="train-setup"] svg')).toBeVisible();
   expect(await selectionErrors(page)).toEqual([]);
@@ -589,6 +591,73 @@ test("a long press leaves the algorithm to system Copy", async ({
       }),
     )
     .toBe(true);
+  await expect(plate).toHaveAttribute("aria-checked", "false");
+});
+
+test("a held plate ignores the release click and takes the next tap", async ({
+  page,
+}) => {
+  await page.goto(
+    "/?state=learn-fast&algorithms=1#/train/pll/learn/c/pll-03210132",
+  );
+  const plate = page.locator('[data-action="train-alg"]').nth(1);
+  await expect(plate).toHaveAttribute("aria-checked", "false");
+  await plate.evaluate((button) => {
+    const moves = button.querySelector('[data-part="train-moves"]');
+    if (!moves) throw Error("Missing moves");
+    const range = document.createRange();
+    range.selectNodeContents(moves);
+    const selection = getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    if (!selection?.toString()) throw Error("No moves selected");
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    selection.removeAllRanges();
+  });
+  await expect(plate).toHaveAttribute("aria-checked", "false");
+  await plate.click({ delay: 600 });
+  await expect(plate).toHaveAttribute("aria-checked", "false");
+  await plate.tap();
+  await expect(plate).toHaveAttribute("aria-checked", "true");
+});
+
+test("a vertical drag on a plate scrolls without choosing it", async ({
+  page,
+  browserName,
+}) => {
+  await page.setViewportSize({ width: 390, height: 560 });
+  await page.goto(
+    "/?state=learn-fast&algorithms=1#/train/pll/learn/c/pll-03210132",
+  );
+  const plate = page.locator('[data-action="train-alg"]').nth(1);
+  await expect(plate).toBeVisible();
+  await plate.scrollIntoViewIfNeeded();
+  const box = await plate.boundingBox();
+  if (!box) throw Error("Missing plate");
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await expectFixedScale(page, x, y);
+  const room = page.locator('[data-part="train-case-room"]');
+  await expect(room).toHaveCSS("touch-action", "pan-y");
+  if (browserName !== "chromium") return;
+  const scroll = () => room.evaluate((el) => el.scrollTop);
+  const start = await scroll();
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x, y }],
+  });
+  for (let i = 1; i <= 9; i++)
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x, y: y - 15 * i }],
+    });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await expect.poll(scroll).toBeGreaterThan(start + 40);
+  await expect(plate).toHaveAttribute("aria-checked", "false");
 });
 
 for (const puzzle of ["333", "333 after stop", "333 hidden", "sq1"])

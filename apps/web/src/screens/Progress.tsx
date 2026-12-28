@@ -31,16 +31,13 @@ import {
   wcaPersonUrl,
 } from "../account/wca-records";
 import type { AppState, AppView } from "../app-state";
-import { ProgressCompetition } from "../competition/ProgressCompetition";
-import { type Run, roundsOf } from "../competition/run";
-import { readRuns } from "../competition/store";
-import { competitionWords } from "../competition/words";
 import { localDayKey } from "../day";
 import { DbFailure } from "../db/DbFailure";
 import type { ResultSolves } from "../event-solves";
 import { focusControl } from "../input/focus-intent";
 import { actionKey, keysFor } from "../keys/keymap";
-import { goBack } from "../navigation";
+import { goBack, replaceRoute } from "../navigation";
+import { samePlace } from "../places";
 import { PLOT_RIGHT } from "../progress-chart";
 import {
   formatProgressDifference,
@@ -83,11 +80,10 @@ import type { CoachChart } from "@cubehaus/coach/history";
 import { dateFormat, numberFormat, plainYear } from "../intl";
 import { ACTIONS } from "../keys/actions";
 import { ScreenKeys } from "../keys/KeyLines";
+import { FindLink } from "../nav/FindLink";
 import { readyLazy } from "../ready-lazy";
-import type { SocialClient } from "../social/client";
-import { ProfileChip } from "../social/ProfileChip";
-import type { LocalStats } from "../social/stats";
 import { Waits } from "../waits";
+import { Tabs } from "./Tabs";
 import { WayBack } from "./WayBack";
 
 const AverageWindow = readyLazy(() =>
@@ -160,6 +156,10 @@ const periodOf = (id: string) =>
   progressPeriods.find((each) => String(each) === id) ?? "all";
 /** The views of the "when" panel, one at a time behind its tabs. */
 type When = "warm" | "hours" | "weekdays";
+const SECTIONS = ["overview", "days"] as const;
+export type ProgressSection = (typeof SECTIONS)[number];
+const OVERVIEW = "#/progress";
+export const DAYS = "#/progress/days";
 const scopeModes = ["session", "folder", "selection"] as const;
 
 // A drill can start from a session other than the one the timer uses.
@@ -174,7 +174,7 @@ function openSplitDrill(route: string, from: SplitReturn) {
   splitReturn = from;
   function follow() {
     if (location.hash.startsWith("#/trainers/")) return;
-    if (location.hash !== "#/progress") splitReturn = null;
+    if (!samePlace(location.hash, "#/progress")) splitReturn = null;
     window.removeEventListener("hashchange", follow);
   }
   window.addEventListener("hashchange", follow);
@@ -199,10 +199,10 @@ export function Progress({
   view,
   dbMessage,
   words: text,
-  social,
-  localStats,
+  section = "overview",
   account,
 }: {
+  section?: ProgressSection;
   /** The windows a best opens in work on the timer's history. */
   app?: AppState;
   view: AppView;
@@ -210,9 +210,6 @@ export function Progress({
   account?: AccountClient;
   dbMessage: string | null;
   words: Text;
-  /** The profile: its photo and the streak stand at the top, the way into it. */
-  social: SocialClient;
-  localStats: LocalStats;
 }) {
   const labels = text.progress;
   const [back] = useState(() =>
@@ -298,30 +295,11 @@ export function Progress({
   const [open, setOpen] = useState<OpenBest | null>(null);
   // While a best opens or is open, Esc is its window's, not the page's.
   const windowUp = useRef(false);
+  /** That window has gone, and the timer is still being put back as it was. */
+  const windowGone = useRef(false);
   const bestsId = useId();
   const live = revisionFor(view);
   const revision = held ?? live;
-  // Competition rounds, their own series apart from the sessions (DESIGN.md section 14e):
-  // a plate at the end of the row while a round is finished.
-  const [competitionRuns, setCompetitionRuns] = useState<readonly Run[]>([]);
-  const competitionCount = competitionRuns.reduce(
-    (sum, run) => sum + roundsOf(run).length,
-    0,
-  );
-  const [competition, setCompetition] = useState(false);
-  useEffect(() => {
-    if (!settingStore) return;
-    let stale = false;
-    void readRuns(settingStore)
-      .catch(() => [])
-      .then((runs) => {
-        if (!stale)
-          setCompetitionRuns(runs.filter((run) => roundsOf(run).length > 0));
-      });
-    return () => {
-      stale = true;
-    };
-  }, [settingStore]);
   const selected =
     view.sessions.find((session) => session.id === selection) ??
     view.sessions.find((session) => session.id === view.current?.id) ??
@@ -357,18 +335,36 @@ export function Progress({
           (id) =>
             view.sessions.find((session) => session.id === id)?.event === event,
         );
-      return {
-        kind: "selection",
-        event,
-        ids: included
-          ? ofEvent(included)
-          : selected.event === event
-            ? [selected.id]
-            : [],
-      };
+      const ids = included
+        ? ofEvent(included)
+        : selected.event === event
+          ? [selected.id]
+          : [];
+      // Ticked alone, a session kept out of the records is its own page.
+      const [only] = ids;
+      if (only !== undefined && ids.length === 1 && view.keptOut.has(only))
+        return { kind: "session", id: only, event };
+      return { kind: "selection", event, ids };
     }
     return { kind: "session", id: selected.id, event };
-  }, [activeFolder, event, included, mode, selected, view.sessions]);
+  }, [
+    activeFolder,
+    event,
+    included,
+    mode,
+    selected,
+    view.sessions,
+    view.keptOut,
+  ]);
+  // Several sessions, not one of which counts for records: the page says why it is empty.
+  const shownIds =
+    scope?.kind === "selection"
+      ? scope.ids
+      : scope?.kind === "folder"
+        ? eligible.filter((each) => each.event === event).map(({ id }) => id)
+        : [];
+  const keptOutOnly =
+    shownIds.length > 0 && shownIds.every((id) => view.keptOut.has(id));
   // What is on show, as it resolved (the session and folder actually used), for next time.
   const shownSession = selected?.id ?? "";
   const shownFolder = activeFolder?.id ?? "";
@@ -470,7 +466,7 @@ export function Progress({
     function close(event: KeyboardEvent) {
       if (
         event.defaultPrevented ||
-        windowUp.current ||
+        (windowUp.current && !windowGone.current) ||
         event.repeat ||
         !actionKey(view.keymap, "progress.close", event)
       )
@@ -498,6 +494,7 @@ export function Progress({
       await (back.shown ? app.showSolve(back.shown) : app.live());
     }
     windowUp.current = false;
+    windowGone.current = false;
     setHeld(null);
   };
   /**
@@ -569,6 +566,7 @@ export function Progress({
   const closeBest = () => {
     if (!open) return;
     setOpen(null);
+    windowGone.current = true;
     void restore(open.back);
     const { row } = open;
     requestAnimationFrame(() => {
@@ -856,9 +854,9 @@ export function Progress({
       rangeOpen(current.ranges[each], details.count),
     ).length > 1;
   const wide = useWide();
-  // What is asked for seldom waits behind the page's last line: the days, and the splits
-  // and the cross colours of those who have them. Back from a drill it is open again.
-  const [more, setMore] = useState(!!back);
+  // The second section: the days, and the splits and the cross colours of those who have
+  // them (DESIGN.md section 17h).
+  const inDays = section === "days";
   // The line's best against the person's: a session outside the folder or the selection
   // may beat it, and the figure of how far the average is from it says so, once for the
   // whole trend. An average that is that best has no such figure: the best on the line
@@ -885,7 +883,7 @@ export function Progress({
       reveal={(chart) => {
         if (chart === "warm" || chart === "hours" || chart === "weekdays")
           setWhenPick(chart);
-        if (chart === "splits") setMore(true);
+        if (chart === "splits") replaceRoute(DAYS);
       }}
       charts={
         new Set<CoachChart>([
@@ -898,17 +896,7 @@ export function Progress({
     />
   );
   // One session is nothing to choose from: the row comes with the second.
-  const series = competitionWords[text.language === "ru" ? "ru" : "en"].series;
-  // The one session beside the competitions: two values, the shared segmented choice.
-  // More sessions can be counted together, so they stay plates of their own.
-  const only =
-    sessions?.length === 1 && view.folders.length === 0 && competitionCount > 0
-      ? sessions[0]
-      : undefined;
-  const choosing =
-    (sessions?.length ?? 0) > 1 ||
-    view.folders.length > 0 ||
-    competitionCount > 0;
+  const choosing = (sessions?.length ?? 0) > 1 || view.folders.length > 0;
 
   return (
     <main data-no-timer data-part="progress" data-look="page">
@@ -926,13 +914,22 @@ export function Progress({
         words={text}
         closeLabel={labels.title}
       />
-      <header data-part="progress-heading">
+      <header data-part="progress-heading" data-title-row="">
         <h1>{labels.title}</h1>
-        <ProfileChip
-          social={social}
-          stats={localStats}
-          language={text.language}
-        />
+        <FindLink name={ru ? "Найти" : "Find"} />
+        <nav data-part="progress-sections" aria-label={labels.title}>
+          <Tabs
+            part="progress-tabs"
+            ids={SECTIONS}
+            selected={section}
+            label={labels.title}
+            href={(id) => (id === "days" ? DAYS : OVERVIEW)}
+            item={(id) => ({ "data-section": id })}
+            name={(id) => labels.sections[id]}
+            // One screen: Back leaves Progress, it does not walk the sections.
+            choose={(id) => replaceRoute(id === "days" ? DAYS : OVERVIEW)}
+          />
+        </nav>
       </header>
       {db?.kind === "failed" && <DbFailure state={db} words={text} />}
       {db?.kind !== "persistent" && db?.kind !== "failed" && (
@@ -949,192 +946,133 @@ export function Progress({
       {result?.model === null && <p role="alert">{labels.failed}</p>}
       {sessions && choosing && (
         <div data-part="progress-bar">
-          {only && (
-            <Segmented
-              part="progress-kinds"
-              options={["session", "competition"] as const}
-              value={competition ? "competition" : "session"}
-              label={labels.solves}
-              name={(each) =>
-                each === "competition" ? series : only.session.name
-              }
-              onChange={(each) => setCompetition(each === "competition")}
-              item={(each) => ({
-                "data-action":
-                  each === "competition"
-                    ? "progress-competition"
-                    : "progress-session",
-                "aria-label":
-                  each === "competition"
-                    ? `${series}, ${competitionCount}`
-                    : undefined,
-              })}
-            />
-          )}
-          {!only && (
-            <nav data-part="progress-events" aria-label={labels.solves}>
-              {sessions.map(({ session, count }) => (
-                <button
-                  key={session.id}
-                  type="button"
-                  data-part="progress-event"
-                  data-look="toggle"
-                  data-session-id={session.id}
-                  aria-pressed={
-                    mode === "folder" || competition
-                      ? false
-                      : counted(session.id)
-                  }
-                  data-counted={
-                    (!competition && counted(session.id)) || undefined
-                  }
-                  // The bare count is read with its unit: "3×3, 60 solves".
-                  aria-label={
-                    count > 0
-                      ? `${session.name}, ${labels.solveCount(count)}`
-                      : undefined
-                  }
-                  onClick={() => {
-                    setCompetition(false);
-                    if (mode === "selection" && scope?.kind === "selection") {
-                      // Several sessions: a name is a tick. One of another puzzle turns the
-                      // view to that puzzle, whose own ticks are kept.
-                      const ticked = scope.ids.includes(session.id);
-                      if (session.event !== event) {
-                        setEventOverride(session.event);
-                        setStat(null);
-                      }
-                      setIncluded((now) => {
-                        const all = [
-                          ...new Set([...(now ?? []), ...scope.ids]),
-                        ];
-                        return ticked && session.event === event
-                          ? all.filter((id) => id !== session.id)
-                          : [...new Set([...all, session.id])];
-                      });
-                      return;
-                    }
-                    setSelection(session.id);
-                    setMode("session");
-                    setEventOverride(undefined);
-                    setIncluded(undefined);
-                  }}
-                >
-                  <span data-part="progress-event-body">
-                    <span
-                      data-part="progress-event-name"
-                      data-label={session.name}
-                    >
-                      {session.name}
-                    </span>
-                  </span>
-                </button>
-              ))}
-              {competitionCount > 0 && (
-                <button
-                  type="button"
-                  data-part="progress-event"
-                  data-look="toggle"
-                  data-action="progress-competition"
-                  aria-pressed={competition}
-                  data-counted={competition || undefined}
-                  aria-label={`${series}, ${competitionCount}`}
-                  onClick={() => setCompetition(true)}
-                >
-                  <span data-part="progress-event-body">
-                    <span data-part="progress-event-name" data-label={series}>
-                      {series}
-                    </span>
-                  </span>
-                </button>
-              )}
-            </nav>
-          )}
-          {!competition &&
-            selected &&
-            (sessions.length > 1 || view.folders.length > 0) && (
-              <div data-part="progress-scope">
-                <Segmented
-                  part="progress-scope-modes"
-                  size="compact"
-                  options={scopeModes}
-                  value={mode}
-                  label={labels.scope.scope}
-                  name={(each) => labels.scope[each]}
-                  onChange={(each) => {
-                    if (each === "folder" && view.folders.length === 0) return;
-                    setMode(each);
-                    setIncluded(undefined);
-                    setEventOverride(undefined);
-                  }}
-                  item={(each) => {
-                    const none = each === "folder" && view.folders.length === 0;
-                    return {
-                      "data-action": "progress-scope",
-                      "aria-disabled": none ? "true" : undefined,
-                      title: none ? labels.scope.noFolder : undefined,
-                    };
-                  }}
-                />
-                {mode === "folder" &&
-                  activeFolder &&
-                  view.folders.length > 1 && (
-                    <Choice
-                      data-action="progress-folder"
-                      aria-label={labels.scope.folder}
-                      value={activeFolder.id}
-                      onChange={(picked) => {
-                        setFolderId(picked);
-                        setEventOverride(undefined);
-                      }}
-                    >
-                      {view.folders.map((folder) => (
-                        <option key={folder.id} value={folder.id}>
-                          {folder.name}
-                        </option>
-                      ))}
-                    </Choice>
-                  )}
-                {mode === "folder" && event && puzzles.length > 1 && (
-                  <Choice
-                    data-action="progress-puzzle"
-                    aria-label={labels.scope.puzzle}
-                    marks={eventMarks(
-                      puzzles,
-                      holdingFaces(view.settings.holding),
-                    )}
-                    value={event}
-                    onChange={(picked) => {
-                      setEventOverride(puzzles.find((item) => item === picked));
+          <nav data-part="progress-events" aria-label={labels.solves}>
+            {sessions.map(({ session, count }) => (
+              <button
+                key={session.id}
+                type="button"
+                data-part="progress-event"
+                data-look="toggle"
+                data-session-id={session.id}
+                aria-pressed={mode === "folder" ? false : counted(session.id)}
+                data-counted={counted(session.id) || undefined}
+                // The bare count is read with its unit: "3×3, 60 solves".
+                aria-label={
+                  count > 0
+                    ? `${session.name}, ${labels.solveCount(count)}`
+                    : undefined
+                }
+                onClick={() => {
+                  if (mode === "selection" && scope) {
+                    // Several sessions: a name is a tick. One of another puzzle turns the
+                    // view to that puzzle, whose own ticks are kept. Ticked alone, one
+                    // kept out of the records is on show as its own page.
+                    const ids =
+                      scope.kind === "selection" ? scope.ids : [scope.id];
+                    const ticked = ids.includes(session.id);
+                    if (session.event !== event) {
+                      setEventOverride(session.event);
                       setStat(null);
-                    }}
+                    }
+                    setIncluded((now) => {
+                      const all = [...new Set([...(now ?? []), ...ids])];
+                      return ticked && session.event === event
+                        ? all.filter((id) => id !== session.id)
+                        : [...new Set([...all, session.id])];
+                    });
+                    return;
+                  }
+                  setSelection(session.id);
+                  setMode("session");
+                  setEventOverride(undefined);
+                  setIncluded(undefined);
+                }}
+              >
+                <span data-part="progress-event-body">
+                  <span
+                    data-part="progress-event-name"
+                    data-label={session.name}
                   >
-                    {puzzles.map((id) => (
-                      <option key={id} value={id}>
-                        {eventInfo(id).label}
-                      </option>
-                    ))}
-                  </Choice>
-                )}
-              </div>
-            )}
+                    {session.name}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </nav>
+          {selected && (sessions.length > 1 || view.folders.length > 0) && (
+            <div data-part="progress-scope">
+              <Segmented
+                part="progress-scope-modes"
+                size="compact"
+                options={scopeModes}
+                value={mode}
+                label={labels.scope.scope}
+                name={(each) => labels.scope[each]}
+                onChange={(each) => {
+                  if (each === "folder" && view.folders.length === 0) return;
+                  setMode(each);
+                  setIncluded(undefined);
+                  setEventOverride(undefined);
+                }}
+                item={(each) => {
+                  const none = each === "folder" && view.folders.length === 0;
+                  return {
+                    "data-action": "progress-scope",
+                    "aria-disabled": none ? "true" : undefined,
+                    title: none ? labels.scope.noFolder : undefined,
+                  };
+                }}
+              />
+              {mode === "folder" && activeFolder && view.folders.length > 1 && (
+                <Choice
+                  data-action="progress-folder"
+                  aria-label={labels.scope.folder}
+                  value={activeFolder.id}
+                  onChange={(picked) => {
+                    setFolderId(picked);
+                    setEventOverride(undefined);
+                  }}
+                >
+                  {view.folders.map((folder) => (
+                    <option key={folder.id} value={folder.id}>
+                      {folder.name}
+                    </option>
+                  ))}
+                </Choice>
+              )}
+              {mode === "folder" && event && puzzles.length > 1 && (
+                <Choice
+                  data-action="progress-puzzle"
+                  aria-label={labels.scope.puzzle}
+                  marks={eventMarks(
+                    puzzles,
+                    holdingFaces(view.settings.holding),
+                  )}
+                  value={event}
+                  onChange={(picked) => {
+                    setEventOverride(puzzles.find((item) => item === picked));
+                    setStat(null);
+                  }}
+                >
+                  {puzzles.map((id) => (
+                    <option key={id} value={id}>
+                      {eventInfo(id).label}
+                    </option>
+                  ))}
+                </Choice>
+              )}
+            </div>
+          )}
         </div>
       )}
-      {competition && (
-        <ProgressCompetition
-          runs={competitionRuns}
-          language={text.language === "ru" ? "ru" : "en"}
-          locale={text.locale}
-          precision={precision}
-          keymap={view.keymap}
-        />
-      )}
-      {!competition && details?.count === 0 && (
+      {details?.count === 0 && (
         <div data-part="progress-blank">
           <p data-part="progress-empty">
             {scope?.kind === "selection" && scope.ids.length === 0
               ? labels.scope.noneTicked
-              : labels.none}
+              : keptOutOnly
+                ? labels.scope.keptOut
+                : labels.none}
           </p>
           {account && view.rows.length === 0 && view.sessions.length <= 1 && (
             <AccountRow
@@ -1147,7 +1085,7 @@ export function Progress({
           )}
         </div>
       )}
-      {!competition && details && details.count > 0 && (
+      {!inDays && details && details.count > 0 && (
         <>
           {/* Am I getting faster, and what are my bests: the average on show over its
               trend at the left, the bests and the smaller lines at the right. */}
@@ -1513,139 +1451,104 @@ export function Progress({
           {/* Beside the bests where the page is wide. On a phone after the charts: it is read
               after them (progress-worker.ts), so arriving it moves nothing on screen. */}
           {!wide && patterns}
-          <section data-part="progress-more" data-open={more || undefined}>
-            <h2>
-              <button
-                type="button"
-                data-action="progress-more"
-                aria-expanded={more}
-                aria-controls={`${bestsId}-more`}
-                onClick={() => setMore(!more)}
-              >
-                <span>
-                  {[
-                    labels.views.days,
-                    ...(colourSeries ? [labels.colours] : []),
-                    ...(parts?.length ? [text.splits.title] : []),
-                  ]
-                    .map((name, index) =>
-                      index
-                        ? name.charAt(0).toLocaleLowerCase(text.locale) +
-                          name.slice(1)
-                        : name,
-                    )
-                    .join(", ")}
-                </span>{" "}
-                {/* Open, the days say it themselves. */}
-                <span data-part="progress-more-says">
-                  {!more &&
-                    `${numbers.format(details.days.size)} ${labels.practice.days(details.days.size)}`}
-                </span>
-                <span data-part="progress-chevron" aria-hidden="true" />
-              </button>
-            </h2>
-            {more && (
-              <div id={`${bestsId}-more`} data-part="progress-more-body">
-                <ProgressPractice
-                  days={details.days}
-                  today={details.today}
-                  locale={text.locale}
-                  numbers={numbers}
-                  dates={dates}
-                  labels={labels}
-                  totals={details.totals}
-                  mean={kind === "multi" ? null : average}
-                  best={single}
-                />
-                {(colourSeries || !!parts?.length) && (
-                  <div data-part="progress-row">
-                    {colourSeries && (
-                      <section data-part="progress-chart" data-chart="colours">
-                        <header>
-                          <h2>{labels.colours}</h2>
-                        </header>
-                        <ProgressColours
-                          series={colourSeries}
-                          words={text}
-                          precision={precision}
-                        />
-                      </section>
-                    )}
-                    {!!parts?.length && (
-                      <section data-part="progress-chart" data-chart="splits">
-                        <header>
-                          <h2>{text.splits.title}</h2>
-                        </header>
-                        <table
-                          data-part="progress-splits"
-                          aria-label={text.splits.title}
-                        >
-                          <thead>
-                            <tr>
-                              <td />
-                              <th scope="col">{text.mean}</th>
-                              <th scope="col">{text.ao12}</th>
-                              <th scope="col">{text.best}</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {parts.map((part) => (
-                              <tr key={part.key}>
-                                <th scope="row">{part.name}</th>
-                                <td>
-                                  {formatAverage(part.mean, { precision })}
-                                </td>
-                                <td>
-                                  {formatAverage(part.ao12, { precision }) ||
-                                    "–"}
-                                </td>
-                                <td>{formatTime(part.best, { precision })}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                        {practice && practiceId && (
-                          <div data-part="progress-split-practice">
-                            <p>
-                              {practice.name === "Cross" && ru
-                                ? "Крест"
-                                : practice.name}{" "}
-                              ·{" "}
-                              {ru
-                                ? "медиана за предыдущие 12 и последние 12"
-                                : "median, previous 12 vs latest 12"}{" "}
-                              · {average(practice.previous)} →{" "}
-                              {average(practice.current)}
-                            </p>
-                            <button
-                              ref={drillButton}
-                              data-look="plate"
-                              type="button"
-                              data-action="progress-split-practice"
-                              onClick={() =>
-                                openSplitDrill(practice.route, {
-                                  id: practiceId,
-                                  stat,
-                                  period,
-                                })
-                              }
-                            >
-                              {ru
-                                ? practice.name === "Cross"
-                                  ? "Тренировать крест"
-                                  : `Тренировать ${practice.name}`
-                                : `Practice ${practice.name}`}
-                            </button>
-                          </div>
-                        )}
-                      </section>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-          </section>
         </>
+      )}
+      {inDays && details && details.count > 0 && (
+        <div data-part="progress-days">
+          <ProgressPractice
+            days={details.days}
+            today={details.today}
+            locale={text.locale}
+            numbers={numbers}
+            dates={dates}
+            labels={labels}
+            totals={details.totals}
+            mean={kind === "multi" ? null : average}
+            best={single}
+          />
+          {(colourSeries || !!parts?.length) && (
+            <div data-part="progress-row">
+              {colourSeries && (
+                <section data-part="progress-chart" data-chart="colours">
+                  <header>
+                    <h2>{labels.colours}</h2>
+                  </header>
+                  <ProgressColours
+                    series={colourSeries}
+                    words={text}
+                    precision={precision}
+                  />
+                </section>
+              )}
+              {!!parts?.length && (
+                <section data-part="progress-chart" data-chart="splits">
+                  <header>
+                    <h2>{text.splits.title}</h2>
+                  </header>
+                  <table
+                    data-part="progress-splits"
+                    aria-label={text.splits.title}
+                  >
+                    <thead>
+                      <tr>
+                        <td />
+                        <th scope="col">{text.mean}</th>
+                        <th scope="col">{text.ao12}</th>
+                        <th scope="col">{text.best}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {parts.map((part) => (
+                        <tr key={part.key}>
+                          <th scope="row">{part.name}</th>
+                          <td>{formatAverage(part.mean, { precision })}</td>
+                          <td>
+                            {formatAverage(part.ao12, { precision }) || "–"}
+                          </td>
+                          <td>{formatTime(part.best, { precision })}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {practice && practiceId && (
+                    <div data-part="progress-split-practice">
+                      <p>
+                        {practice.name === "Cross" && ru
+                          ? "Крест"
+                          : practice.name}{" "}
+                        ·{" "}
+                        {ru
+                          ? "медиана за предыдущие 12 и последние 12"
+                          : "median, previous 12 vs latest 12"}{" "}
+                        · {average(practice.previous)} →{" "}
+                        {average(practice.current)}
+                      </p>
+                      <button
+                        ref={drillButton}
+                        data-look="plate"
+                        type="button"
+                        data-action="progress-split-practice"
+                        onClick={() =>
+                          openSplitDrill(practice.route, {
+                            id: practiceId,
+                            stat,
+                            period,
+                          })
+                        }
+                      >
+                        {ru
+                          ? practice.name === "Cross"
+                            ? "Тренировать крест"
+                            : `Тренировать ${practice.name}`
+                          : `Practice ${practice.name}`}
+                      </button>
+                    </div>
+                  )}
+                </section>
+              )}
+            </div>
+          )}
+        </div>
       )}
       {app && open?.kind === "single" && (
         <SolveWindow

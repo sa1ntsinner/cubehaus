@@ -1,5 +1,6 @@
 import { eventInfo, formatAverage } from "@cubehaus/core";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { AppView, createAppState } from "../app-state";
 import type { Keymap } from "../keys/keymap";
 import {
   Chart,
@@ -9,23 +10,27 @@ import {
   type LinePoint,
   TipLine,
 } from "../screens/ProgressFigure";
+import { useEscapeBack } from "../screens/WayBack";
+import type { Text } from "../text";
+import { Compete } from "./Compete";
 import { RoundTimes } from "./RoundTimes";
 import { roundTicks } from "./round-axis";
 import { type Run, roundsOf } from "./run";
+import { readRuns } from "./store";
 import { competitionWords } from "./words";
-import "./progress-competition.css";
+import "../design/progress.css";
+import "./results.css";
 import { dateFormat, plainYear } from "../intl";
 
 /**
- * Competition rounds in Progress (DESIGN.md section 14e): their own series, apart from the
- * sessions. A finished round is a result on its own, from a run of one or of five, the
+ * Compete's results (DESIGN.md section 14e): the finished rounds, apart from the sessions. A finished round is a result on its own, from a run of one or of five, the
  * run finished or not; a round under way is none. The line is each round's average over
  * the dates, in Progress's own chart, for the puzzle with the most rounds (a 6×6 mean
  * and a 3×3 average on one scale would flatten both); under it the rounds, newest first, one row each:
  * the date and the puzzle, the average, the round's times with the dropped two in
  * brackets.
  */
-export function ProgressCompetition({
+export function Rounds({
   runs,
   language,
   locale,
@@ -124,6 +129,7 @@ export function ProgressCompetition({
   const several = new Set(
     done.filter((round) => round.round > 0).map((round) => round.run.id),
   );
+  if (done.length === 0) return <p data-part="results-empty">{c.noResults}</p>;
   return (
     <div data-part="progress-row" data-shape="wide">
       <Chart
@@ -209,5 +215,50 @@ export function ProgressCompetition({
         </ul>
       </Chart>
     </div>
+  );
+}
+
+/** Compete's Results: every finished round, once the device's store has been read. */
+export function Results({
+  app,
+  view,
+  words,
+}: {
+  app: ReturnType<typeof createAppState>;
+  view: AppView;
+  words: Text;
+}) {
+  const language = words.language === "ru" ? "ru" : "en";
+  const c = competitionWords[language];
+  const settings = app.storedSettings();
+  const [runs, setRuns] = useState<readonly Run[] | "failed">();
+  useEscapeBack();
+  useEffect(() => {
+    if (!settings) return;
+    let stale = false;
+    readRuns(settings).then(
+      (all) => !stale && setRuns(all),
+      () => !stale && setRuns("failed"),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [settings]);
+  return (
+    <Compete section="results" language={language} data-part="results">
+      {runs === "failed" ? (
+        <p role="alert">{c.resultsFailed}</p>
+      ) : (
+        runs && (
+          <Rounds
+            runs={runs}
+            language={language}
+            locale={words.locale}
+            precision={view.settings.precision}
+            keymap={view.keymap}
+          />
+        )
+      )}
+    </Compete>
   );
 }

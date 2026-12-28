@@ -132,14 +132,14 @@
   opacity: 1;
 }
 
-/* As wide as the fields over it, with the group's own inset on either side. */
+/* As wide as the fields over it. */
 [data-part="settings"]
   > ul[data-look="group"]:is(
     [data-part="profile-switches"],
     [data-part="people"],
     [data-part="people-blocked"]
   ) {
-  width: calc(min(448px, 100%) + 2 * var(--group-pad));
+  width: min(448px, 100%);
   max-width: none;
 }
 [data-part="settings"] ul[data-part="profile-switches"] {
@@ -366,8 +366,8 @@ dialog[data-part="photo-crop"]::backdrop {
   cursor: pointer;
   --press: 0.98;
   transition:
-    background-color 120ms ease,
-    color 120ms ease,
+    background-color var(--colour-t),
+    color var(--colour-t),
     var(--press-t);
 }
 [data-part="photo-crop-actions"] [data-action="photo-use"] {
@@ -433,8 +433,8 @@ dialog[data-part="photo-crop"]::backdrop {
   cursor: pointer;
   --press: 0.98;
   transition:
-    background-color 120ms ease,
-    color 120ms ease,
+    background-color var(--colour-t),
+    color var(--colour-t),
     var(--press-t);
 }
 [data-part="people-follow"] > button:not([data-look]):disabled {
@@ -470,14 +470,6 @@ dialog[data-part="photo-crop"]::backdrop {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
 }
-@media (hover: hover) {
-  [data-part="settings"] [data-part="people"] li:hover {
-    background: var(--line);
-  }
-}
-[data-part="settings"] [data-part="people"] li:active {
-  background: var(--line);
-}
 [data-part="people"] [data-part="profile-photo"] {
   grid-area: photo;
   width: 44px;
@@ -498,6 +490,11 @@ dialog[data-part="photo-crop"]::backdrop {
   font-size: 17px;
   font-weight: 500;
   line-height: 1.2;
+}
+@media (max-width: 359px) {
+  [data-part="people-name"] {
+    -webkit-line-clamp: 3;
+  }
 }
 [data-part="people"]
   a:not(:has([data-part="people-pb"]))
@@ -637,6 +634,18 @@ dialog[data-part="photo-crop"]::backdrop {
 [data-part="profile-chip"] [data-part="people-streak"] {
   font-size: 19px;
 }
+/* The light is a soft round behind the photo: the chip stands on the column's edge. */
+[data-part="profile-chip"] [data-part="profile-photo"] {
+  transition: box-shadow var(--colour-t);
+}
+@media (hover: hover) {
+  [data-part="profile-chip"]:hover [data-part="profile-photo"] {
+    box-shadow: 0 0 0 4px var(--plate-fill-hover);
+  }
+}
+[data-part="profile-chip"]:active [data-part="profile-photo"] {
+  box-shadow: 0 0 0 4px var(--row-press);
+}
 [data-part="profile-chip"]:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 4px;
@@ -660,6 +669,30 @@ dialog[data-part="photo-crop"]::backdrop {
   align-items: center;
   justify-content: space-between;
   gap: var(--s4);
+}
+[data-part="progress-heading"] > [data-part="profile-chip"] {
+  padding-inline: var(--s2);
+  border-radius: var(--plate-radius);
+  corner-shape: var(--plate-corner);
+  transition: background-color var(--colour-t);
+}
+@media (hover: hover) {
+  [data-part="progress-heading"] > [data-part="profile-chip"]:hover {
+    background: var(--plate-fill-hover);
+  }
+  [data-part="progress-heading"]
+    > [data-part="profile-chip"]:hover
+    [data-part="profile-photo"] {
+    box-shadow: none;
+  }
+}
+[data-part="progress-heading"] > [data-part="profile-chip"]:active {
+  background: var(--row-press);
+}
+[data-part="progress-heading"]
+  > [data-part="profile-chip"]:active
+  [data-part="profile-photo"] {
+  box-shadow: none;
 }
 /* Settings › Account: the profile is the account's first row. */
 [data-screen="account"] li[data-setting="profile"] [data-part="profile-chip"] {
@@ -689,13 +722,6 @@ dialog[data-part="photo-crop"]::backdrop {
   flex-wrap: nowrap;
   min-height: 60px;
   margin-bottom: var(--s3);
-}
-[data-action="account-profile"] {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  font-weight: 500;
 }
 /* Settings › Account: which picture shows, as small rounds on the row's right; the one on
    show has a ring in ink, set off from it by the ground. The last round is no picture: the
@@ -739,6 +765,13 @@ dialog[data-part="photo-crop"]::backdrop {
   border-radius: 50%;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) {
+  [data-screen="account"]
+    [data-part="picture-choice"]
+    > label:hover:not(:has(input:disabled)) {
+    background: var(--plate-fill-hover);
+  }
 }
 [data-screen="account"] [data-part="picture-choice"] input {
   position: absolute;

@@ -19,7 +19,3 @@
   box-sizing: border-box;
   padding: 5%;
 }
-[data-part="set-name"] {
-  display: block;
-  padding: 6px 0;
-}

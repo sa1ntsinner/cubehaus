@@ -2,6 +2,7 @@ import { eventInfo } from "@cubehaus/core";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AppState, AppView } from "../app-state";
 import type { GestureId } from "../gesture-hints";
+import { holdToAnchor } from "../input/anchored";
 import { attemptOn, onAttempt, settled } from "../input/attempt";
 import { moveInMenu } from "../input/menu";
 import { DEFAULT_SWIPE, useSwipe } from "../input/use-swipe";
@@ -18,6 +19,8 @@ export interface SessionMenu {
   rename(opener: HTMLElement): void;
   /** The drill sheet, for a 3×3 session. */
   scrambles?: ((opener: HTMLElement) => void) | undefined;
+  /** Solving a 3×3 with the smart cube, where one can be connected. */
+  cube?: (() => void) | undefined;
   /** The scramble picture shown or not, and the word that switches it. */
   picture?: { shown: boolean; toggle(): void } | undefined;
 }
@@ -134,7 +137,12 @@ export const Sessions = memo(function Sessions({
     };
     document.addEventListener("pointerdown", away, true);
     document.addEventListener("keydown", key, true);
+    // It hangs over the name in the name's own box, and so moves with it.
+    const letGo = holdToAnchor(() => name.current, {
+      gone: () => setOpen(false),
+    });
     return () => {
+      letGo();
       document.removeEventListener("pointerdown", away, true);
       document.removeEventListener("keydown", key, true);
     };
@@ -267,6 +275,18 @@ export const Sessions = memo(function Sessions({
           >
             {text.sessionMenu.own}
           </button>
+          {menu.cube && (
+            <button
+              type="button"
+              role="menuitem"
+              data-action="cube-practice"
+              onClick={() => {
+                if (menu.cube) choose(menu.cube);
+              }}
+            >
+              {text.settings.smartCube}
+            </button>
+          )}
           <button
             type="button"
             role="menuitem"

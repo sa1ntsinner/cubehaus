@@ -100,6 +100,47 @@ function cubingWorkerOneWay(): Plugin {
 }
 
 /**
+ * The gear data explains each cube, lube and set-up in a text for whoever works on it; no
+ * screen shows them, and every visitor would download them for offline use. The build
+ * leaves them out (gear/gear.test.ts holds the guide to not reading them).
+ */
+function gearWithoutNotes(): Plugin {
+  const text = '(?:"(?:[^"\\\\]|\\\\.)*"|`[^`]*`)';
+  // A text written in place, or a shared one by its name.
+  let seen = 0;
+  const words = `(?:t\\(\\s*${text},\\s*${text},?\\s*\\)|[A-Z_]+),`;
+  return {
+    name: "cubehaus-gear-without-notes",
+    apply: "build",
+    enforce: "pre",
+    transform(code, id) {
+      const file =
+        /[\\/]packages[\\/]gear[\\/]src[\\/]data[\\/]([\w-]+)\.ts$/.exec(
+          id,
+        )?.[1];
+      if (!file) return;
+      seen++;
+      const fields = `about|suits|gives|breakIn${file === "brands" ? "|note" : ""}`;
+      const left = code.replace(
+        new RegExp(`^ {4}(?:${fields}): ${words}`, "gm"),
+        "",
+      );
+      if (new RegExp(`^ {4}(?:${fields}):`, "m").test(left))
+        throw new Error(
+          `A text of packages/gear/src/data/${file}.ts is written another way: see gearWithoutNotes in vite.config.ts`,
+        );
+      return { code: left, map: null };
+    },
+    buildEnd(error) {
+      if (!error && seen === 0)
+        throw new Error(
+          "No file of packages/gear/src/data was built: see gearWithoutNotes in vite.config.ts",
+        );
+    },
+  };
+}
+
+/**
  * Vite's helper for dynamic imports also runs inside cubing's search worker, which loads
  * its solver through it. When such an import fails the helper announces it with
  * `window.dispatchEvent(…)`, and a worker has no `window`: the real failure turned into
@@ -364,6 +405,7 @@ export default defineConfig({
     previewHeaders(),
     offlinePrecache(),
     cubingWorkerOneWay(),
+    gearWithoutNotes(),
     preloadErrorAnywhere(),
     stylesBeforeScreens(),
   ],

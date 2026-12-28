@@ -1,13 +1,5 @@
 import { holdingFaces } from "@cubehaus/cube/holding";
-import {
-  Fragment,
-  type ReactNode,
-  useCallback,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AppView } from "../app-state";
 import { onceInView } from "../feel/screens";
 import { heldDigit } from "../input/early-key";
@@ -19,30 +11,28 @@ import { Tabs } from "../screens/Tabs";
 import { TopRow } from "../screens/TopRow";
 import { WayBack } from "../screens/WayBack";
 import type { Text } from "../text";
-import type { TrainSet } from "../train-state";
 import {
   listRoute,
   SECTIONS,
-  SETS,
   type SectionId,
   sectionRoute,
 } from "../trainers/practice-stack";
 import { trainerWords } from "../trainers/words";
 import { ExercisePicture } from "./ExercisePicture";
-import { exerciseSections, setSections } from "./exercise-list";
+import { exerciseSections, learnSections } from "./exercise-list";
+import { type Folds, readFolds, useFolds } from "./folds";
 import { Glyph } from "./Glyph";
+import { Group } from "./Group";
 import { type Going, goOnRoute, goOnWord, readGoing } from "./go-on";
 import { KeysSheet } from "./KeysSheet";
-import { SetsOf } from "./MoreSets";
 import { showAll } from "./Part";
 import { KeysButton } from "./PartTools";
-import { PARTS, type PartId } from "./parts";
+import { isPart, PARTS } from "./parts";
 import { PartBlock } from "./pictures";
 import { type App, readAhead, useRead } from "./read";
 import { EVERYTHING } from "./routes";
 import { leaveByRow, useRowBack } from "./row-back";
-import { useWidgetSet } from "./SetTile";
-import type { Standings } from "./standing";
+import { SetTile, useWidgetSet } from "./SetTile";
 import { type LearnWords, learnWords } from "./words";
 
 /** The section left last, kept on the device: Practice opens where the person works. */
@@ -66,16 +56,25 @@ function leaveAt(section: SectionId) {
 /** Every key that can name something here before it was read. */
 const NAMING = /^Digit[1-4]$/;
 
+/** Where the person is on the path, and how the groups stand. */
+type Read = Going & { folds: Folds };
+const readHome = async (app: App, view: AppView): Promise<Read> => {
+  const [going, folds] = await Promise.all([
+    readGoing(app, view),
+    readFolds(app),
+  ]);
+  return { ...going, folds };
+};
 const homeKey = (view: AppView) =>
   `home/${view.settings.language === "ru" ? "ru" : "en"}`;
 /** A finger is down on Practice's picture: what its first screen shows is read already. */
 export const homeAhead = (app: App, view: AppView) =>
-  readAhead(view, homeKey(view), () => readGoing(app, view));
+  readAhead(view, homeKey(view), () => readHome(app, view));
 
 /**
- * Practice (DESIGN.md section 14c) in two sections: the solve and its sets, with one
- * filled button that goes on with the set tried last, and the exercises of no set. It
- * opens where it was left, the first time on the sets.
+ * Practice (DESIGN.md section 14c) in two sections: every set there is, with one filled
+ * button that goes on with the set tried last, and every exercise. It opens where it was
+ * left, the first time on the sets.
  */
 export function Home({
   app,
@@ -91,11 +90,12 @@ export function Home({
   const language = view.settings.language === "ru" ? "ru" : "en";
   const t = learnWords[language];
   const { hiddenMenus: hidden } = view.settings;
-  const [read] = useRead(app, view, homeKey(view), () => readGoing(app, view));
+  const [read] = useRead(app, view, homeKey(view), () => readHome(app, view));
   const faces = useMemo(
     () => holdingFaces(view.settings.holding),
     [view.settings.holding],
   );
+  // When there is a way back it takes the top row and the title stands below.
   const [left] = useState(leftAt);
   const section = named ?? left ?? "learn";
   useLayoutEffect(() => leaveAt(section), [section]);
@@ -204,8 +204,9 @@ export function Home({
         data-for={read ? (read.expert ? "expert" : "learner") : undefined}
         data-section={section}
       >
-        <TopRow data-part="part-way">
-          <WayBack data-action="train-close" />
+        <WayBack data-action="train-close" />
+        <TopRow data-part="part-way" data-title-row="">
+          <h1>{t.title}</h1>
           <span data-part="run-tools">
             <KeysButton t={t} onOpen={() => setKeysOpen(true)} />
             {!hidden.includes("today") && (
@@ -230,7 +231,6 @@ export function Home({
             </a>
           </span>
         </TopRow>
-        <h1>{t.title}</h1>
         <Tabs
           part="practice-sections"
           ids={SECTIONS}
@@ -249,7 +249,7 @@ export function Home({
           data-part="practice-room"
         >
           {section === "exercises" ? (
-            <Exercises {...props} />
+            <Exercises read={read} app={app} {...props} />
           ) : (
             read && <Learning read={read} app={app} {...props} />
           )}
@@ -276,9 +276,13 @@ type Shared = {
   hidden: readonly MenuId[];
 };
 
+/** The puzzle most people time; its sets stand open for everybody. */
+const FIRST = "333";
+
 /**
- * The solve's four parts and the way to every other set. Whoever times another puzzle has
- * that puzzle's sets first.
+ * Every set there is, by puzzle (owner, 2026-12-28): the 3×3 open, the others by their
+ * names until they are opened, and so is the puzzle of the open session. So the first
+ * visit is one screen of a phone, and what the person folds or opens stays so.
  */
 function Learning({
   read,
@@ -287,157 +291,100 @@ function Learning({
   words,
   view,
   hidden,
-}: { read: Going; app: App } & Shared) {
-  const { standing, expert, go } = read;
+}: { read: Read; app: App } & Shared) {
   const widget = useWidgetSet(app);
-  const parts = PARTS.filter(
-    (part) => part === "cross" || !hidden.includes(part),
-  );
+  const { folds, fold } = useFolds(app, read.folds);
   const timed = view.current?.event;
-  const all = setSections(words, hidden, timed);
-  const first = all.find(({ id }) => id === timed && id !== "333");
   return (
     <>
-      <div data-part="learning">
-        {first && <SetsOf section={first} widget={widget} words={words} />}
-        <div data-part="solve-parts">
-          {first && <h2>{words.train.puzzles["333"]}</h2>}
-          {expert ? (
-            <Row name={t.title} part="practice-parts">
-              {parts.map((part) => (
-                <Cell
-                  key={part}
-                  href={listRoute(part)}
-                  word={t.part[part]}
-                  hook={{ "data-solve-part": part }}
-                >
-                  <PartBlock part={part} share={standing.share[part]} />
-                </Cell>
+      <div data-part="practice-puzzles">
+        {learnSections(t, words, hidden).map(({ id, name, entries }) => (
+          <Group
+            key={id}
+            id={id}
+            name={name}
+            folded={folds[id] ?? (id !== FIRST && id !== timed)}
+            onFold={(to) => fold(id, to)}
+          >
+            <ul data-row="" aria-label={name}>
+              {entries.map((entry) => (
+                <SetTile
+                  key={entry.id}
+                  id={entry.id}
+                  set={entry.set}
+                  route={entry.route}
+                  name={entry.name}
+                  widget={widget}
+                  words={words}
+                  {...(isPart(entry.id) && {
+                    hook: { "data-solve-part": entry.id },
+                    children: <PartBlock part={entry.id} />,
+                  })}
+                />
               ))}
-            </Row>
-          ) : (
-            <Tower
-              parts={parts}
-              standing={standing}
-              now={"part" in go && go.kind !== "practise" ? go.part : null}
-              t={t}
-            />
-          )}
-        </div>
+            </ul>
+          </Group>
+        ))}
       </div>
       <footer data-part="part-foot">
-        {all.some((section) => section !== first) && (
-          <a href={SETS} data-look="plate" data-action="practice-sets">
-            {t.moreSets}
-          </a>
-        )}
         <a
-          href={goOnRoute(go)}
+          href={goOnRoute(read.go)}
           data-look="plate"
           data-weight="primary"
           data-action="practice-go"
         >
-          {goOnWord(go, t, words)}
+          {goOnWord(read.go, t, words)}
         </a>
       </footer>
     </>
   );
 }
 
-/** What is trained apart from any set, each by a picture of what it is about. */
-function Exercises({ t, language, hidden, faces }: Shared) {
+/** Every exercise by what it trains, each by a picture of what it is about. */
+function Exercises({
+  read,
+  app,
+  t,
+  words,
+  language,
+  hidden,
+  faces,
+}: { read: Read | null; app: App } & Shared) {
+  const { folds, fold } = useFolds(app, read?.folds ?? {});
   return (
     <div data-part="practice-exercises">
-      {exerciseSections(t, trainerWords[language], hidden).map((section) => (
-        <section key={section.id} data-section={section.id}>
-          {section.name && <h2>{section.name}</h2>}
-          <Row name={section.name || t.section.exercises} part="exercise-tiles">
-            {section.entries.map((entry) => (
-              <Cell
-                key={entry.id}
-                href={entry.route}
-                word={entry.name}
-                hook={{ "data-exercise": entry.id }}
-              >
-                <ExercisePicture id={entry.id} faces={faces} />
-              </Cell>
-            ))}
-          </Row>
-        </section>
-      ))}
+      {exerciseSections(t, trainerWords[language], words, hidden).map(
+        ({ id, name, entries, long }) => {
+          const key = `exercises/${id}`;
+          return (
+            <Group
+              key={id}
+              id={id}
+              name={name}
+              folded={long === true && (folds[key] ?? true)}
+              onFold={long && ((to) => fold(key, to))}
+            >
+              <ul data-row="" aria-label={name}>
+                {entries.map((entry) => (
+                  <SetTile
+                    key={entry.id}
+                    id={entry.id}
+                    set={entry.set}
+                    route={entry.route}
+                    name={entry.name}
+                    words={words}
+                    hook={{ "data-exercise": entry.id }}
+                  >
+                    {entry.set === null ? (
+                      <ExercisePicture id={entry.id} faces={faces} />
+                    ) : null}
+                  </SetTile>
+                ))}
+              </ul>
+            </Group>
+          );
+        },
+      )}
     </div>
   );
 }
-
-/** The four parts as they stand on one another; the one to learn now is lit. */
-function Tower({
-  parts,
-  standing,
-  now,
-  t,
-}: {
-  parts: readonly PartId[];
-  standing: Standings;
-  /** Null when all of it is known. */
-  now: PartId | null;
-  t: LearnWords;
-}) {
-  return (
-    <ul
-      data-part="tower"
-      data-none-lit={now !== null && parts.includes(now) ? undefined : ""}
-    >
-      {[...parts].reverse().map((part) => (
-        <li key={part} data-now={part === now ? "" : undefined}>
-          <a
-            href={listRoute(part)}
-            data-solve-part={part}
-            aria-current={part === now ? "step" : undefined}
-          >
-            <PartBlock part={part} share={standing.share[part]} />
-            <span>{t.part[part]}</span>
-          </a>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-const Row = ({
-  name,
-  part,
-  children,
-}: {
-  name: string;
-  part: string;
-  children: ReactNode;
-}) => (
-  <ul data-part={part} data-row="" aria-label={name}>
-    {children}
-  </ul>
-);
-const Cell = ({
-  href,
-  word,
-  hook,
-  children,
-}: {
-  href: string;
-  word: string;
-  hook: Record<`data-${string}`, string>;
-  children: ReactNode;
-}) => (
-  <li>
-    <a href={href} {...hook}>
-      <span data-part="cell-picture">{children}</span>
-      <span data-part="cell-word">
-        {word.split(" ").map((each, i) => (
-          <Fragment key={each}>
-            {i > 0 && " "}
-            <span>{each}</span>
-          </Fragment>
-        ))}
-      </span>
-    </a>
-  </li>
-);

@@ -3,13 +3,13 @@ import { expect, test } from "./fixtures";
 import { choose, openSwitch, sessionButton } from "./helpers";
 
 // The session grid as someone new meets it (DESIGN.md section 10, the grid): pictures in
-// the colours they hold, a held tile that stays under the hand, a folder that forms
+// the colours they hold, a held tile that stays under the hand, a group that forms
 // under it, the open session's name as its field, and a phone's grid that keeps still.
 
 const part = (page: Page, name: string) =>
   page.locator(`[data-part="${name}"]`);
 const tiles = (page: Page) =>
-  part(page, "switch-grid").locator(':scope > li[data-tile="session"]');
+  part(page, "switch-grid").locator('li[data-tile="session"]');
 const sheetScroll = (page: Page) =>
   part(page, "switch").evaluate((sheet) => sheet.scrollTop);
 
@@ -268,7 +268,7 @@ test("the pictures take the colours held: yellow on top by default, white once c
 test.describe("dragging with a mouse", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("the held tile stays under the pointer anywhere on the screen; a folder's square forms over a picture; Esc puts it back", async ({
+  test("the held tile stays under the pointer anywhere on the screen; a group's square forms over a picture; Esc puts it back", async ({
     page,
   }) => {
     await seeded(page, "switch-many");
@@ -298,7 +298,7 @@ test.describe("dragging with a mouse", () => {
     const band = await part(page, "switch-drop-trash").boundingBox();
     expect(band?.width).toBe(1440);
 
-    // Over another session's picture: it reacts, and a folder's square forms behind it.
+    // Over another session's picture: it reacts, and a group's square forms behind it.
     const id = await tiles(page).nth(6).getAttribute("data-id");
     const target = part(page, "switch-grid").locator(`li[data-id="${id}"]`);
     // The tiles make room as the pointer passes them: aim again once they have settled.
@@ -490,7 +490,7 @@ test("a new session's puzzles say each name once, to sight and to a screen reade
 }) => {
   await page.goto("/");
   await openSwitch(page);
-  await part(page, "switch-grid").locator('li[data-tile="add"] button').click();
+  await page.locator('[data-action="switch-new"]').click();
   await expect(part(page, "switch")).toHaveAttribute("data-view", "new");
   // The picture says the event with a thing, not with letters: a pencil, a covered
   // layer, a band; never a hand or a face.
@@ -518,7 +518,7 @@ test("every puzzle in New session is drawn as a solid in its own colours", async
 }) => {
   await page.goto("/");
   await openSwitch(page);
-  await part(page, "switch-grid").locator('li[data-tile="add"] button').click();
+  await page.locator('[data-action="switch-new"]').click();
   await expect(part(page, "switch")).toHaveAttribute("data-view", "new");
   const events = part(page, "switch-grid").locator('li[data-tile="event"]');
   const ids = await events.evaluateAll((items) =>
@@ -678,9 +678,7 @@ for (const viewport of [
     });
     const page = await context.newPage();
     await page.goto("/?state=switch-many&bulk=40&lang=en&theme=dark");
-    const cards = part(page, "switch-grid").locator(
-      ':scope > li:is([data-tile="session"], [data-tile="folder"])',
-    );
+    const cards = part(page, "switch-grid").locator('li[data-tile="session"]');
     await expect(cards.first()).toBeVisible();
     await expect(
       cards.first().locator('[data-part="switch-figures"]'),

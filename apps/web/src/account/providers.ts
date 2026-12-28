@@ -11,14 +11,15 @@ export type Availability = { providers: Provider[]; email: boolean };
 const order: Provider[] = ["google", "apple", "github", "wca"];
 const KEY = "cubehaus.account.providers";
 
-/** The buttons in their order: Apple first in the iPhone app, Google first elsewhere. */
+/**
+ * The buttons in their order. Apple's first on every screen: its rules make it the one
+ * white button on a dark ground, and the brightest thing in a column is read first.
+ */
 export function offeredProviders(
   available: readonly Provider[] | null,
-  app: "phone" | "desktop" | null,
 ): Provider[] {
   if (!available) return [];
-  const first: Provider[] =
-    app === "phone" ? ["apple", "google"] : ["google", "apple"];
+  const first: Provider[] = ["apple", "google"];
   return [...first, ...order.filter((p) => !first.includes(p))].filter((p) =>
     available.includes(p),
   );

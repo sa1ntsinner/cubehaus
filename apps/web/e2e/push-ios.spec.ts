@@ -116,6 +116,8 @@ test("no screen is ever drawn before its styles, however late they come", async 
     "#/train/paste",
     "#/progress",
     "#/today",
+    "#/gear",
+    "#/gear/mine",
     "#/competition",
     "#/rooms",
     "#/rooms/practice",

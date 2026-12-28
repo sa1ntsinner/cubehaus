@@ -18,7 +18,6 @@ import {
   sameWork,
 } from "./model";
 import { makeGoal } from "./plan";
-import { todayStanding } from "./TodayRing";
 
 // Local times, so the rules hold in any zone the tests run in.
 const at = (day: string, hour: number, minute = 0) => {
@@ -167,35 +166,6 @@ describe("a ceiling: no more than", () => {
         '{"goals":[{"id":"x","kind":"solves","bound":"min","target":5,"done":1}]}',
       )?.goals[0]?.bound,
     ).toBeUndefined();
-  });
-
-  test("the timer's ring leaves ceilings out; over one, no tick", () => {
-    const model = (done: Record<string, number | null>, goals: Goal[]) => ({
-      today: "2026-12-10",
-      at: at("2026-12-10", 12),
-      goals,
-      done: new Map(Object.entries(done)),
-      figures: new Map(),
-      recordOn: true,
-      rest: false,
-      days: new Map(),
-      streak: { current: 0, best: 0 },
-    });
-    const cross = goal({ kind: "cross", target: 20 });
-    expect(
-      todayStanding(model({ cross: 10, "solves-max": 0 }, [cross, ceiling()])),
-    ).toEqual({ all: 1, reached: 0, share: 0.5, over: false });
-    expect(
-      todayStanding(
-        model({ cross: 20, "solves-max": 130 }, [cross, ceiling()]),
-      ),
-    ).toEqual({ all: 1, reached: 1, share: 1, over: true });
-    expect(todayStanding(model({ "solves-max": 30 }, [ceiling()]))).toEqual({
-      all: 0,
-      reached: 0,
-      share: 0,
-      over: false,
-    });
   });
 });
 

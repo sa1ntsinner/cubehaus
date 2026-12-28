@@ -1,6 +1,7 @@
-import { beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
   backToTimer,
+  becomeTimer,
   closeLevel,
   followTrail,
   goBack,
@@ -10,15 +11,20 @@ import {
   nameHere,
   nameSteps,
   noteRoute,
+  noteStepping,
   noteTour,
   noteWindows,
   onLeave,
   openLevel,
   openRoute,
+  openStack,
   replaceRoute,
+  routesHere,
+  standLevels,
   stepBelow,
   trailHere,
   undoOpening,
+  waitForScreens,
 } from "./navigation";
 import { samePlace } from "./places";
 
@@ -84,8 +90,19 @@ function fakeWindow(start = "") {
     entries.push({ hash, state: null });
     index = entries.length - 1;
   };
+  // The browser's own number of the entry in view, where it has one.
+  const numbered = () => {
+    Object.assign(win, {
+      navigation: {
+        get currentEntry() {
+          return { index };
+        },
+      },
+    });
+  };
   return {
     win: win as unknown as Window,
+    numbered,
     entries,
     push,
     events,
@@ -143,6 +160,62 @@ test("a screen given up over the timer leaves the timer", () => {
   f.push("#/settings");
   noteRoute("timer", "over", [], f.win);
   expect(stepBelow(f.win)).toEqual(TIMER);
+});
+
+describe("a place whose screen is on its way", () => {
+  beforeAll(() => waitForScreens());
+  afterAll(() => waitForScreens(false));
+  const results = ["#/competition", "#/competition/results"];
+
+  test("has its lower levels under it only once it is in view", () => {
+    const f = walk();
+    openStack(results, f.win);
+    expect(f.win.location.hash).toBe("#/competition/results");
+    expect(routes(f.win)).toEqual(["#/"]);
+    expect(routesHere(f.win)).toEqual(["#/", ...results]);
+    standLevels(f.win);
+    expect(routes(f.win)).toEqual(["#/", "#/competition"]);
+    // Said again, nothing more is put there.
+    standLevels(f.win);
+    expect(f.entries).toHaveLength(3);
+  });
+
+  test("given up over the timer, it leaves the timer alone", () => {
+    const f = walk();
+    openStack(results, f.win);
+    undoOpening(f.win);
+    noteRoute("over", "timer", [], f.win);
+    expect(f.win.location.hash).toBe("#/");
+    standLevels(f.win);
+    expect(f.win.location.hash).toBe("#/");
+    expect(f.entries).toHaveLength(2);
+  });
+
+  test("Back skips all the entries of places given up over the timer", () => {
+    const f = fakeWindow("#/before");
+    f.push("#/");
+    noteRoute(null, "timer", [], f.win);
+    const off = followTrail(f.win);
+    for (let turn = 0; turn < 3; turn++) {
+      openStack(results, f.win);
+      noteRoute("timer", "over", [], f.win);
+      undoOpening(f.win);
+      noteRoute("over", "timer", [], f.win);
+    }
+    f.win.history.back();
+    expect(f.win.location.hash).toBe("#/before");
+    off();
+  });
+
+  test("given up over another place, it gives that one its levels back", () => {
+    const f = walk("#/trainers", "#/train/pll/learn");
+    openStack(results, f.win);
+    expect(routes(f.win)).toEqual(["#/"]);
+    undoOpening(f.win);
+    expect(f.win.location.hash).toBe("#/train/pll/learn");
+    expect(routes(f.win)).toEqual(["#/", "#/trainers"]);
+    expect(f.entries).toHaveLength(3);
+  });
 });
 
 test("Back after screens given up leads where it did before any of them", () => {
@@ -298,6 +371,25 @@ test("an open window's entries are stepped over", () => {
   noteRoute("timer", "over", [], f.win);
   goBack(f.win);
   expect(f.at()).toBe(0);
+});
+
+test("back to the timer and on to another screen, told as one change, is one step over the timer", () => {
+  for (const next of ["#/progress/days", "#/people"]) {
+    // Opened from a page of another site: a step too many would leave the app.
+    const f = fakeWindow("about:blank");
+    f.numbered();
+    f.push("#/");
+    noteRoute(null, "timer", [], f.win, samePlace);
+    f.push("#/progress");
+    noteRoute("timer", "over", [], f.win, samePlace);
+    f.win.history.go(-1);
+    f.push(next);
+    noteRoute("over", "over", [], f.win, samePlace);
+    expect(routes(f.win), next).toEqual(["#/"]);
+    goBack(f.win);
+    expect(f.win.location.hash, next).toBe("#/");
+    expect(f.at(), next).toBe(1);
+  }
 });
 
 test("a level inside a screen is an entry of its own", () => {
@@ -462,4 +554,83 @@ test("places: tabs are one, a case, a page, the account and Practice's list are 
   expect(
     samePlace("#/trainers/pll/practice", "#/trainers/oh-pll/practice"),
   ).toBe(true);
+});
+
+test("the commands opened over a screen keep the way back to it, and a choice there starts from the timer", () => {
+  const { win, push } = fakeWindow("");
+  noteRoute(null, "timer", [], win);
+  push("#/settings");
+  noteRoute("timer", "over", [], win, samePlace);
+  push("#/commands");
+  expect(noteRoute("over", "timer", [], win, samePlace)).toBe("timer");
+  expect(stepBelow(win)?.route).toBe("#/settings");
+  goBack(win);
+  expect(win.location.hash).toBe("#/settings");
+  noteRoute("timer", "over", [], win, samePlace);
+
+  push("#/commands");
+  noteRoute("over", "timer", [], win, samePlace);
+  becomeTimer(win);
+  noteRoute("timer", "timer", [], win, samePlace);
+  expect(trailHere(win).steps).toEqual([]);
+  push("#/competition/results");
+  noteRoute("timer", "over", [], win, samePlace);
+  expect(trailHere(win).steps.map((step) => step.route)).toEqual(["#/"]);
+});
+
+test("loaded again there, the commands still know the screen under them", () => {
+  const { win, push } = fakeWindow("");
+  noteRoute(null, "timer", [], win);
+  push("#/settings");
+  noteRoute("timer", "over", [], win, samePlace);
+  push("#/commands");
+  noteRoute("over", "timer", [], win, samePlace);
+  noteRoute(null, "timer", [], win, samePlace);
+  expect(stepBelow(win)?.route).toBe("#/settings");
+});
+
+test("the commands opened over the timer lead back to it", () => {
+  const { win, push } = fakeWindow("");
+  noteRoute(null, "timer", [], win);
+  push("#/commands");
+  noteRoute("timer", "timer", [], win, samePlace);
+  expect(stepBelow(win)).toBeNull();
+});
+
+test("the timer asked for while a window's own step back is landing is where one ends", () => {
+  const f = walk("#/stats");
+  // A window over it has just closed: its step has not landed.
+  noteStepping(true, f.win);
+  openStack(["#/practice"], f.win);
+  backToTimer(f.win);
+  noteStepping(false, f.win);
+  // The step lands on the screen the window stood over.
+  f.win.history.go(0);
+  expect(f.win.location.hash).toBe("#/");
+});
+
+test("the way back pressed while a window's own step back is landing waits for it, and the two never add up", () => {
+  const f = walk("#/stats");
+  noteStepping(true, f.win);
+  goBack(f.win);
+  // Nothing yet: the window's step lands first.
+  expect(f.win.location.hash).toBe("#/stats");
+  noteStepping(false, f.win);
+  f.win.history.go(0);
+  expect(f.win.location.hash).toBe("#/");
+});
+
+test("a place opened from the timer leaves it as a screen does; from place to place the entry left is not under the new one", () => {
+  const f = walk();
+  const left: [string, number][] = [];
+  const off = onLeave(({ route, at }) => left.push([route, at]));
+  openStack(["#/stats", "#/stats/days"], f.win);
+  expect(left).toEqual([["#/", 0]]);
+  openStack(["#/settings"], f.win);
+  off();
+  expect(routes(f.win)).toEqual(["#/"]);
+  expect(left).toEqual([
+    ["#/", 0],
+    ["#/stats/days", -1],
+  ]);
 });

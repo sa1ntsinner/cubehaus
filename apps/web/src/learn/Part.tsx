@@ -30,6 +30,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { lineOf } from "../alg-line";
 import { algTable } from "../alg-table";
 import type { AppView } from "../app-state";
 import { previewFace } from "../catalogue";
@@ -39,6 +40,7 @@ import {
   ownEntries,
   removePersonal,
   restorePersonal,
+  savePersonalBatch,
 } from "../db/personal-algs";
 import { usePageTurn } from "../feel/page-turn";
 import {
@@ -55,7 +57,12 @@ import {
 } from "../navigation";
 import { lessonOf } from "../pair-lesson";
 import { readOwn } from "../paste/paste-client";
-import type { OwnAlg } from "../paste/paste-work";
+import type {
+  OwnAlg as OwnLine,
+  OwnRecord,
+  ReadMatch,
+} from "../paste/paste-work";
+import type { Place } from "../paste/rows";
 import { useRefusal } from "../ready-lazy";
 import { setups, setupUsed, useSetup } from "../scramble/setups";
 import {
@@ -177,6 +184,7 @@ import {
 } from "./know";
 import { leadingMoves } from "./leading";
 import { MarkMany } from "./MarkMany";
+import { OwnAlg } from "./OwnAlg";
 import { PartTools, usePartKeys } from "./PartTools";
 import { noteOpened, partOf } from "./part-place";
 import { IDEAS, type IdeaId, ideaKnow, ideaMet } from "./parts";
@@ -329,7 +337,7 @@ export function Part({
   // paste worker; `ownRead` reads them again after one is taken away.
   const [own, setOwn] = useState<{
     set: TrainSet;
-    algs: readonly OwnAlg[];
+    algs: readonly OwnLine[];
   } | null>(null);
   const [ownRead, setOwnRead] = useState(0);
   // An own algorithm just taken away: Undo stands under its case's list for a while.
@@ -344,10 +352,10 @@ export function Part({
     let stale = false;
     void ownEntries(stored)
       .then((all) => readOwn(all.filter(ownOf(set))))
+      .catch(() => [])
       .then((algs) => {
         if (!stale) setOwn({ set, algs });
-      })
-      .catch(() => undefined);
+      });
     return () => {
       stale = true;
     };
@@ -468,10 +476,12 @@ export function Part({
   }, [set, loaded, grouped, openGroup, groupData]);
   // The person's own algorithms join their cases' lists after the shipped ones.
   const ownAlgs = own?.set === set ? own.algs : null;
-  const cases = useMemo(
-    () => (shipped && ownAlgs ? withOwn(shipped, ownAlgs) : shipped),
-    [shipped, ownAlgs],
-  );
+  // AlgChoice keeps the opening order for the whole visit. Include saved lines
+  // before mounting it, even when the worker finishes after the catalogue.
+  const cases = useMemo(() => {
+    if (!shipped || !stored) return shipped;
+    return ownAlgs ? withOwn(shipped, ownAlgs) : null;
+  }, [shipped, stored, ownAlgs]);
   const ownKeys = useMemo(
     () => new Set(ownAlgs?.map((a) => `${a.caseId}/${a.moves}`)),
     [ownAlgs],
@@ -648,6 +658,7 @@ export function Part({
             paused={keys.open}
             labels={labels}
             choices={shownChoices}
+            learnt={learnt}
             onChoose={(c, moves) => {
               const key = `${set}/${c.id}`;
               const at = Date.now();
@@ -660,6 +671,51 @@ export function Part({
               app.activity.note("algorithmsMarked");
             }}
             own={ownKeys}
+            ownRecords={async () => (stored ? await ownEntries(stored) : [])}
+            onUseOwn={async (c, match) => {
+              if (!stored) return;
+              const at = Date.now();
+              // The very line, or one that reads like it, may stand in the list already.
+              const theirs = c.algs.find(
+                (alg) =>
+                  match.set === set &&
+                  (alg.moves === match.moves ||
+                    alg.aliases?.includes(match.moves)),
+              );
+              const moves = theirs?.moves ?? match.moves;
+              const key = `${match.set}/${match.caseId}`;
+              const here = `${set}/${c.id}`;
+              const shipped =
+                match.set === set
+                  ? chooseAlg({}, set, c, moves, learnt)[key]
+                  : moves;
+              // Kept in this very turn, both: the page may be closed before they are saved.
+              writeAlgChoice(stored, key, shipped ?? null);
+              if (here !== key) writeAlgChoice(stored, here, null);
+              if (!match.known && !match.mine) {
+                await savePersonalBatch(
+                  stored,
+                  [{ set: match.set, caseId: match.caseId, moves }],
+                  at,
+                );
+                const all = await ownEntries(stored);
+                setOwn({ set, algs: await readOwn(all.filter(ownOf(set))) });
+              }
+              setChoices((was) => {
+                const { [key]: _, ...none } = was;
+                const next = changedNow(
+                  was,
+                  shipped ? { ...none, [key]: shipped } : none,
+                  key,
+                  at,
+                );
+                // Anti-CLL plays CLL's, so a choice of its own would stand over it.
+                if (here === key) return next;
+                const { [here]: __, ...follows } = next;
+                return changedNow(next, follows, here, at);
+              });
+              app.activity.note("algorithmsMarked");
+            }}
             undoOwn={
               removed?.set === set && stored
                 ? {
@@ -753,6 +809,7 @@ function Wall({
   labels,
   onView,
   choices,
+  learnt,
   onChoose,
   onMember,
   cross,
@@ -760,9 +817,15 @@ function Wall({
   onCross,
   index,
   own,
+  ownRecords,
+  onUseOwn,
   onRemoveOwn,
   undoOwn,
 }: {
+  /** The person's own algorithms as they are stored, for what is typed to be read with. */
+  ownRecords(): Promise<readonly OwnRecord[]>;
+  /** One typed on a case's page, kept and made theirs. */
+  onUseOwn(c: TrainerCaseData, match: ReadMatch): Promise<void>;
   pairSwitch: PairSwitch | null;
   onPairSwitch: (value: PairSwitch | null) => void;
   /** An own algorithm just removed, and the way to put it back. */
@@ -828,6 +891,8 @@ function Wall({
   /** Each case's name (F2L numbered in the learner's order). */
   labels: ReadonlyMap<string, string>;
   choices: AlgChoices;
+  /** The algorithm each case was learnt with, where that is not its default. */
+  learnt: AlgChoices;
   onChoose(c: TrainerCaseData, moves: string): void;
   /** A family's member: F2L's slot. */
   onMember(family: Family, choice: string): void;
@@ -924,7 +989,7 @@ function Wall({
     const controls = Array.from(
       // Of the algorithms the marked one alone is a stop; the arrows go through the rest.
       casePanel.current?.querySelectorAll<HTMLElement>(
-        "button:enabled:not([aria-checked='false']), a[href]",
+        "button:enabled:not([aria-checked='false']), a[href], textarea",
       ) ?? [],
     ).filter((stop) => stop.getClientRects().length > 0);
     const stops: (EventTarget | null)[] = [openTile.current, ...controls];
@@ -1087,6 +1152,14 @@ function Wall({
       // While the clock runs every key stops it (Attempt.tsx).
       if (trying.current.running) return;
       event.preventDefault();
+      // The keyboard is in the field for one's own: it comes out of it first.
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.matches('[data-action="own-alg"]')
+      ) {
+        event.target.blur();
+        return;
+      }
       chooseRef.current(null);
     }
     // Captured, so it comes before the screen's own Escape, which leaves the page.
@@ -1652,24 +1725,21 @@ function Wall({
     const mineOnly = (moves: string) => own.has(`${c.id}/${moves}`);
     // Learning to put pairs in, every line is written without turning the cube.
     const spelt = !fluent && family === "f2l";
-    const table = algTable(
-      set,
-      spelt
-        ? {
-            ...c,
-            algs: c.algs.map((alg) =>
-              mineOnly(alg.moves)
-                ? alg
-                : { ...alg, moves: plainMoves(alg.moves) },
-            ),
-          }
-        : c,
-      mineOnly,
-    );
     // The lesson writes the turn of the top a PLL ends with, so its page does too.
     const ends = fluent
       ? undefined
       : (moves: readonly string[]) => toSolved(set, seen.setup, moves);
+    // Every row as it stands with no choice made: a press on one moves none of them.
+    const first = pictureStart(set, c, c.algs[0]);
+    const table = algTable(c, (alg) => {
+      const { moves } = lineOf(
+        set,
+        alg,
+        first,
+        spelt && !mineOnly(alg.moves) ? plainMoves : undefined,
+      );
+      return ends ? ends(moves) : moves;
+    });
     // How long it takes the person: while they learn, only once the case is known.
     const usual =
       fluent || know.of(c.id) === "known" ? usualOf(attempts, c.id) : null;
@@ -1748,6 +1818,21 @@ function Wall({
                   </span>
                 )}
               </h2>
+              {seen.alg && (
+                <button
+                  type="button"
+                  data-look="plate"
+                  data-size="compact"
+                  data-action="case-play"
+                  aria-label={t.play}
+                  title={t.play}
+                  aria-keyshortcuts="P"
+                  tabIndex={caseTabIndex}
+                  onClick={live ? play.play : undefined}
+                >
+                  <Glyph name="play" />
+                </button>
+              )}
               <KnowChoice
                 value={know.of(c.id)}
                 label={t.knowCase}
@@ -1799,14 +1884,12 @@ function Wall({
                   key={`${set}/${c.id}`}
                   set={set}
                   c={c}
-                  held={table.held}
                   choices={choices}
+                  learnt={learnt}
                   words={words}
                   from={from}
                   written={keepsTurn(set)}
                   tabIndex={caseTabIndex}
-                  playLabel={t.play}
-                  onPlay={live ? play.play : undefined}
                   onChoose={(moves) => {
                     setSwitched(c.id);
                     onChoose(c, moves);
@@ -1820,7 +1903,30 @@ function Wall({
                   }
                   onRemove={(moves) => onRemoveOwn(c, moves)}
                   undo={undoOwn?.caseId === c.id ? undoOwn.run : null}
-                />
+                >
+                  {ownPlaces(set, c).length > 0 && (
+                    <OwnAlg
+                      places={ownPlaces(set, c)}
+                      own={ownRecords}
+                      name={labelOf(c)}
+                      nameOf={(id) => labels.get(id)}
+                      words={words}
+                      tabIndex={caseTabIndex}
+                      onUse={async (match) => {
+                        setSwitched(c.id);
+                        await onUseOwn(c, match);
+                        requestAnimationFrame(() => {
+                          const row =
+                            casePanel.current?.querySelector<HTMLElement>(
+                              '[data-action="train-alg"][aria-checked="true"]',
+                            );
+                          row?.focus({ preventScroll: true });
+                          row?.scrollIntoView({ block: "nearest" });
+                        });
+                      }}
+                    />
+                  )}
+                </AlgChoice>
                 {!fluent && <Letters moves={seen.moves} t={t} />}
                 {pairFoot}
               </CaseTable>
@@ -1862,7 +1968,7 @@ function Wall({
         <div data-part="part-head">
           <TopRow data-part="part-way">
             <WayBack data-action="train-close" />
-            <PartTools t={t} onKeys={onKeys}>
+            <PartTools t={t} set={set} onKeys={onKeys}>
               {isReviewed(set) && (
                 <GuideDoor route={`#/trainers/${set}/guide`} t={tr} />
               )}
@@ -2174,6 +2280,17 @@ function Wall({
       )}
     </div>
   );
+}
+
+/**
+ * Where an algorithm typed on a case's page is kept: with its case. Anti-CLL plays CLL's
+ * (algorithms.ts), and the second block's last pair is no pair to the reader.
+ */
+function ownPlaces(set: TrainSet, c: TrainerCaseData): Place[] {
+  if (set === "sb") return [];
+  if (set !== "two-anti") return [{ set, caseId: c.id }];
+  const cll = cllOf(c);
+  return cll ? [{ set: "two-cll", caseId: cll }] : [];
 }
 
 const SLOTS = ["fl", "fr", "bl", "br"] as const;

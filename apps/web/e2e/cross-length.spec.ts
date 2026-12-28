@@ -179,7 +179,7 @@ test.describe("on a desktop", () => {
   }) => {
     await page.goto("/?hardware=sim#/settings/timer");
     await choose(page.getByLabel("Device", { exact: true }), "stackmat");
-    await action(page, "settings-close").click();
+    await page.locator('[data-place="timer"]').click();
     await action(page, "hardware-reconnect").click();
     const sheet = page.getByRole("dialog");
     await sheet.getByRole("button", { name: "Connect", exact: true }).click();

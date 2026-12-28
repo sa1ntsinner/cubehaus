@@ -2,6 +2,8 @@
 // with round caps and joins, in the ink of the word around it. Drawn for cubehaus.
 
 export type NavIconName =
+  | "timer"
+  | "compete"
   | "train"
   | "trainers"
   | "progress"
@@ -9,9 +11,22 @@ export type NavIconName =
   | "settings"
   | "help"
   | "undo"
+  | "archive"
+  | "cube"
   | "delete";
 
 const paths: Record<NavIconName, readonly string[]> = {
+  // A stopwatch: the case, its button, the hand.
+  timer: [
+    "M19.25 13.5a7.25 7.25 0 1 1-14.5 0 7.25 7.25 0 0 1 14.5 0Z",
+    "M12 13.5V9.75M10 3.25h4M12 3.25v3M17.75 7.5l1.25-1.25",
+  ],
+  // The three steps of a podium, the highest in the middle.
+  compete: [
+    "M3.75 19.25v-6h5.5M20.25 19.25v-4h-5.5",
+    "M9.25 19.25V7.75h5.5v11.5",
+    "M3 19.25h18",
+  ],
   // An open book: what is learned from, case by case.
   train: [
     "M12 6.75C10.4 5.5 8.1 5 4.75 5v12.75c3.35 0 5.65.5 7.25 1.75 1.6-1.25 3.9-1.75 7.25-1.75V5C15.9 5 13.6 5.5 12 6.75Z",
@@ -42,6 +57,17 @@ const paths: Record<NavIconName, readonly string[]> = {
     "M9.5 7V5.5a.75.75 0 0 1 .75-.75h3.5a.75.75 0 0 1 .75.75V7",
     "M6.5 7l.8 11.15a1.75 1.75 0 0 0 1.75 1.6h5.9a1.75 1.75 0 0 0 1.75-1.6L17.5 7",
     "M10.25 10.75v5.5M13.75 10.75v5.5",
+  ],
+  // A box with its lid on, a slot for a hand.
+  archive: [
+    "M4.25 5.25h15.5v3.5H4.25z",
+    "M5.75 8.75v8.5a1.75 1.75 0 0 0 1.75 1.75h9a1.75 1.75 0 0 0 1.75-1.75v-8.5",
+    "M10 12.5h4",
+  ],
+  // A cube seen on its corner.
+  cube: [
+    "M12 3.75l7.25 4.1v8.3L12 20.25l-7.25-4.1v-8.3Z",
+    "M4.75 7.85L12 12l7.25-4.15M12 12v8.25",
   ],
   help: [
     "M8.75 9a3.25 3.25 0 1 1 4.55 3c-.8.35-1.3 1-1.3 1.85v.65",

@@ -36,16 +36,22 @@ main[data-part="competition"] > * {
   padding-inline: var(--s5) var(--s4);
   font-size: calc(22px * var(--ts, 1));
 }
-[data-part="comp-start"]
-  > :is([data-action="competition-start"], [data-action="competition-rooms"]) {
+[data-part="comp-start"] > [data-action="competition-start"] {
   box-sizing: border-box;
   width: min(100%, 17rem);
-}
-[data-part="comp-start"] > [data-action="competition-start"] {
   margin-top: var(--s4);
 }
-[data-part="comp-start"] > [data-action="competition-rooms"] {
-  margin-top: calc(-1 * var(--s2));
+/* A phone on its side: one line, so Start is in sight. */
+@media (max-height: 500px) and (min-width: 600px) {
+  [data-part="comp-start"] {
+    flex-flow: row wrap;
+    align-content: center;
+    padding-block: var(--s2);
+  }
+  [data-part="comp-start"] > [data-action="competition-start"] {
+    width: 13rem;
+    margin-top: 0;
+  }
 }
 
 /* ---- the round: where it stands, its five times ---- */
@@ -219,7 +225,7 @@ main[data-part="competition"] > * {
   position: relative;
   font-family: var(--font-solid);
   font-weight: 700;
-  font-size: clamp(96px, min(17cqi, 24vh), 200px);
+  font-size: clamp(96px, min(17cqi, 24dvh), 200px);
   font-variant-numeric: tabular-nums;
   line-height: 0.92;
   letter-spacing: -0.035em;
@@ -299,9 +305,11 @@ main[data-part="competition"] > * {
 }
 [data-part="comp-penalties"] > [data-tone="warn"][aria-pressed="true"] {
   color: var(--warn);
+  box-shadow: inset 0 0 0 1px currentColor;
 }
 [data-part="comp-penalties"] > [data-tone="error"][aria-pressed="true"] {
   color: var(--error);
+  box-shadow: inset 0 0 0 1px currentColor;
 }
 
 /* ---- the foot: the next round, and the way to abandon ---- */
@@ -393,7 +401,7 @@ main[data-part="competition"][data-touch-phone][data-inspecting]
 [data-part="comp-mean-value"] {
   font-family: var(--font-solid);
   font-weight: 700;
-  font-size: clamp(72px, min(13cqi, 18vh), 140px);
+  font-size: clamp(72px, min(13cqi, 18dvh), 140px);
   font-variant-numeric: tabular-nums;
   line-height: 0.92;
   letter-spacing: -0.035em;
@@ -413,7 +421,7 @@ main[data-part="competition"][data-touch-phone][data-inspecting]
   justify-content: space-between;
   gap: var(--s4);
   min-height: 48px;
-  padding: 0 var(--s4);
+  padding: 0 var(--group-pad);
   font: 400 15px / 22px var(--font-ui);
   color: var(--dim);
 }
@@ -421,8 +429,8 @@ main[data-part="competition"][data-touch-phone][data-inspecting]
   content: "";
   position: absolute;
   top: 0;
-  left: var(--s4);
-  right: var(--s4);
+  left: 0;
+  right: 0;
   height: 1px;
   background: var(--group-rule);
 }
@@ -457,7 +465,7 @@ main[data-part="competition"][data-touch-phone][data-inspecting]
 }
 @media (max-height: 520px) and (min-width: 600px) {
   [data-part="comp-figure"] {
-    font-size: clamp(64px, 20vh, 120px);
+    font-size: clamp(64px, 20dvh, 120px);
   }
   [data-part="comp-place"],
   [data-part="comp-scramble"] {
@@ -467,13 +475,13 @@ main[data-part="competition"][data-touch-phone][data-inspecting]
 /* A short phone (320 × 568): the figure gives way, so the foot stays on the screen. */
 @media (max-width: 699px) and (max-height: 640px) {
   [data-part="comp-mean-value"] {
-    font-size: min(20vw, 11vh);
+    font-size: min(20vw, 11dvh);
   }
   [data-part="comp-averages"] > li {
     min-height: 40px;
   }
   [data-part="comp-figure"] {
-    font-size: min(24vw, 13vh);
+    font-size: min(24vw, 13dvh);
   }
   [data-part="comp-stage"] {
     padding-block: var(--s3);

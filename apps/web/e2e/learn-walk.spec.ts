@@ -221,7 +221,7 @@ test.describe("the beginner, on a phone", () => {
     throw new Error("The set did not end by itself");
   });
 
-  test("the first screen lights the part in hand, and the cross under it is not asked for", async ({
+  test("the button goes on with the part in hand, and the cross under it is not asked for", async ({
     page,
   }) => {
     await page.goto(at("empty", "#/trainers/learn"));
@@ -230,9 +230,6 @@ test.describe("the beginner, on a phone", () => {
     await toTheEnd(page);
     await action(page, "run-close").click();
     await action(page, "train-close").click();
-    await expect(
-      page.locator('main[data-part="practice"] [data-now]'),
-    ).toHaveText("F2L");
     await expect(go(page)).toHaveText("Go on with F2L");
     await go(page).click();
     await expect(page.locator('main[data-idea="join"]')).toBeVisible();
@@ -589,63 +586,12 @@ test.describe("the beginner, on a phone", () => {
     expect(covered).toBeLessThanOrEqual(0);
   });
 
-  test("the parts to come can be seen", async ({ page }) => {
-    /** The faintest line of the parts, a grey one too, against the page. */
-    const faintest = () =>
-      page.locator('[data-part="part-block"]').evaluateAll((blocks) => {
-        const pen = document.createElement("canvas").getContext("2d", {
-          willReadFrequently: true,
-        }) as CanvasRenderingContext2D;
-        const ground = getComputedStyle(document.body).backgroundColor;
-        const light = (paint: string, opacity: number) => {
-          pen.globalAlpha = 1;
-          pen.fillStyle = ground;
-          pen.fillRect(0, 0, 1, 1);
-          pen.globalAlpha = opacity;
-          pen.fillStyle = paint;
-          pen.fillRect(0, 0, 1, 1);
-          const [r = 0, g = 0, b = 0] = [...pen.getImageData(0, 0, 1, 1).data]
-            .slice(0, 3)
-            .map((c) => c / 255)
-            .map((c) =>
-              c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4,
-            );
-          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        };
-        const paper = light(ground, 1);
-        return Math.min(
-          ...blocks
-            .filter((block) => block.getAttribute("data-filled") === "none")
-            .flatMap((block) =>
-              [...block.querySelectorAll("path")]
-                .map((path) => getComputedStyle(path).stroke)
-                .map((stroke) => {
-                  const line = light(
-                    stroke,
-                    Number(getComputedStyle(block).opacity),
-                  );
-                  const [a, z] = [Math.max(line, paper), Math.min(line, paper)];
-                  return (a + 0.05) / (z + 0.05);
-                }),
-            ),
-        );
-      });
-    for (const theme of ["dark", "light"]) {
-      await page.goto(
-        at("empty", "#/trainers/learn").replace("theme=dark", `theme=${theme}`),
-      );
-      await expect(action(page, "practice-go")).toBeVisible();
-      expect(await faintest(), theme).toBeGreaterThanOrEqual(3);
-    }
-  });
-
   test("the Russian says it as a cuber does", async ({ page }) => {
     const stiff =
       /Поставьте случай|дальше|PLL левая|Вернуть|Всё отмечено|закрыв глаза|2-look|угол смотрит (влево|вправо|вперёд|назад)|как есть/i;
     for (const [state, route] of [
       ["learn-ten", "#/trainers/learn"],
       ["learn-ten", "#/trainers/exercises"],
-      ["learn-ten", "#/trainers/sets"],
       ["learn-ten", "#/train/cross/learn"],
       ["learn-ten", "#/train/f2l/learn"],
       ["learn-ten", "#/train/oll/learn"],
@@ -684,7 +630,7 @@ test.describe("the beginner, on a phone", () => {
       "#/train/oll/learn",
       "#/train/pll/drill",
       "#/trainers/all",
-      "#/trainers/sets",
+      "#/trainers/all/pll",
     ]) {
       const came = await page.evaluate(async (hash) => {
         const seen = { moving: 0, empty: 0 };
@@ -782,33 +728,20 @@ test.describe("on a desktop", () => {
     { width: 1440, height: 900 },
     { width: 1728, height: 1117 },
   ])
-    test(`day one at ${size.width}: the layers large, the door to the other sets beside the button`, async ({
+    test(`day one at ${size.width}: every puzzle and the button in sight without a scroll`, async ({
       page,
     }) => {
       await page.setViewportSize(size);
       await page.goto(at("empty", "#/trainers/learn"));
-      await expect(action(page, "practice-sets")).toBeVisible();
-      const used = await page.evaluate(() => {
-        const box = (name: string) =>
-          document
-            .querySelector(`[data-part="${name}"], [data-action="${name}"]`)
-            ?.getBoundingClientRect() ?? new DOMRect();
-        const [tower, next] = [box("tower"), box("practice-sets")];
-        return {
-          tall: tower.height / innerHeight,
-          under: next.top - tower.bottom,
-          seen: innerHeight - next.bottom,
-          level: Math.abs(next.top - box("practice-go").top),
-          foot: tower.bottom - box("part-foot").top,
-        };
-      });
-      expect(used.tall).toBeGreaterThan(0.45);
-      expect(used.under).toBeGreaterThan(0);
-      // In sight without a scroll, on one line with the button.
-      expect(used.seen).toBeGreaterThan(0);
-      expect(used.level).toBeLessThan(1);
-      // The layers and the button under them are seen together.
-      expect(used.foot).toBeLessThanOrEqual(24);
+      await expect(action(page, "practice-go")).toBeVisible();
+      for (const heading of await action(page, "practice-fold").all())
+        await expect(heading).toBeInViewport({ ratio: 1 });
+      await expect(action(page, "practice-go")).toBeInViewport({ ratio: 1 });
+      const last = await part(page, "practice-puzzles").boundingBox();
+      const foot = await action(page, "practice-go").boundingBox();
+      expect((last?.y ?? 0) + (last?.height ?? 0)).toBeLessThanOrEqual(
+        foot?.y ?? 0,
+      );
       // The digits open a part, Enter goes on.
       await page.keyboard.press("2");
       await expect(part(page, "part-title").locator("h1")).toHaveText("F2L");

@@ -5,7 +5,15 @@ import {
   U_TURN,
   yFoldOf,
 } from "@cubehaus/algs/trainer";
-import { algParts } from "./alg-table";
+
+const isTurn = (move: string | undefined) => /^[xyz]/.test(move ?? "");
+
+/** A turn of the cube before the moves apart from them; two and more stay among them. */
+export function algParts(moves: string): { held: string; body: string[] } {
+  const body = moves.split(/\s+/).filter(Boolean);
+  const apart = body.length > 1 && isTurn(body[0]) && !isTurn(body[1]);
+  return { held: apart ? (body.shift() as string) : "", body };
+}
 
 type Alg = TrainerCaseData["algs"][number];
 /** How the moves are written (learn/algs.ts `plainMoves`). */
@@ -44,8 +52,6 @@ export function lineOf(
     before,
     /** The turn of the whole cube before them. */
     held,
-    /** How many of the moves are those two. */
-    lead: first.length,
     /** The hands' own moves, as they are written here. */
     count: body.filter((move) => !/^[xyz]/.test(move)).length,
     moves: [...first, ...body],

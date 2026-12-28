@@ -22,7 +22,8 @@ export const RUN_OF: Record<Reviewed, Record<string, string>> = {
 
 /**
  * What a drill shows when it asks: the two sides seen without turning the cube, the whole
- * case, many cases in a row, or the OLL a PLL comes after.
+ * case, many cases in a row, or the OLL a PLL comes after, in all its colours: they are
+ * what is followed.
  */
 export function DrillPicture({
   drill,
@@ -50,8 +51,14 @@ export function DrillPicture({
             orientationOnly={set === "oll"}
           />
         ))
+      ) : drill === "predict" ? (
+        <CaseDiagram
+          stickers={RUN_OF.oll["OLL 27"] as string}
+          faces={faces}
+          orientationOnly={false}
+        />
       ) : (
-        <StagePicture stage={drill === "predict" ? "oll" : set} faces={faces} />
+        <StagePicture stage={set} faces={faces} />
       )}
     </span>
   );

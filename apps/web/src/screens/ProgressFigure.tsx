@@ -25,6 +25,8 @@ import { useProgressSize } from "./useProgressSize";
 // the marks, so no axis of values takes a margin.
 const LEFT = 0;
 const TOP = 24;
+/** What a name under a ring takes, with air. */
+const UNDER = 26;
 const BOTTOM = 24;
 
 export type Scrub = {
@@ -549,6 +551,7 @@ export function Line({
   const right = width;
   const top = TOP;
   const bottom = height - BOTTOM;
+  const labelled = ringLabel !== undefined;
   const plot = useMemo(() => {
     let low = Infinity;
     let high = -Infinity;
@@ -570,12 +573,21 @@ export function Line({
       high = middle + least / 2;
     }
     const pad = (high - low) * 0.1 || flat;
+    // The best's name stands under its ring, off the line that comes down to it: the
+    // floor lies far enough below.
+    const under = labelled
+      ? Math.max(
+          pad,
+          (UNDER * (high - low + pad)) / Math.max(1, bottom - top - UNDER),
+        )
+      : pad;
     const from = domain?.[0] ?? points[0]?.x ?? 0;
     const to = domain?.[1] ?? points.at(-1)?.x ?? 1;
     const span = to - from || 1;
     const x = (at: number) => left + ((at - from) * (right - left)) / span;
     const y = (value: number) =>
-      top + ((high + pad - value) * (bottom - top)) / (high - low + 2 * pad);
+      top +
+      ((high + pad - value) * (bottom - top)) / (high - low + pad + under);
     const commands: string[] = [];
     // The area: each run of the line closed down to the floor.
     const fill: string[] = [];
@@ -614,7 +626,7 @@ export function Line({
       fastest,
       slowest,
     };
-  }, [points, domain, rule, flat, least, right, bottom]);
+  }, [points, domain, rule, flat, least, labelled, right, bottom]);
   const handlers = useScrub(scrub, ref, points.length, width, (px) => {
     if (!plot) return 0;
     let nearest = 0;

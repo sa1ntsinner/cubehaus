@@ -220,6 +220,18 @@ function problems(page: Page) {
         if (getComputedStyle(at).clipPath !== "none") return true;
       return false;
     };
+    const bar = (el: Element) => {
+      for (let at: Element | null = el; at; at = at.parentElement) {
+        const style = getComputedStyle(at);
+        if (
+          style.position === "sticky" &&
+          (style.backgroundImage !== "none" ||
+            !/, 0\)$|transparent/.test(style.backgroundColor))
+        )
+          return at;
+      }
+      return null;
+    };
     // A box that scrolls sideways only where it is made to (a row of tabs); a window or
     // a page that does has been pushed wider than the screen by its words.
     for (const el of [top, ...top.querySelectorAll<HTMLElement>("*")]) {
@@ -246,6 +258,9 @@ function problems(page: Page) {
         if (!a || !b || a.el.contains(b.el) || b.el.contains(a.el)) continue;
         // Halves drawn into one place on purpose (a theme's preview cut in two).
         if (clipped(a.el) || clipped(b.el)) continue;
+        // A bar held at the edge of what scrolls, on its own ground: what passes under it
+        // is covered, not written over.
+        if (bar(a.el) !== bar(b.el)) continue;
         const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
         const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
         if (w > 2 && h > 2) found.push(`over: ${name(a.el)} / ${name(b.el)}`);
@@ -254,12 +269,23 @@ function problems(page: Page) {
     const targets = top.querySelectorAll<HTMLElement>(
       '[data-look="segmented"] [data-part="plate-option"], [data-look="stepper"] > [data-step], [data-look="plate"], [role="option"], [role="tab"]',
     );
+    // A phone's row of places is the screen's foot.
+    const foot =
+      document.querySelector('[data-part="bar"]')?.getBoundingClientRect()
+        .top ?? innerHeight;
     for (const el of targets) {
       if (!shown(el)) continue;
       const r = el.getBoundingClientRect();
-      // Only a choice whole on the screen: one the screen's edge cuts has no 44 px to test.
+      // Only a choice whole on the screen: one the screen's or its list's edge cuts has no 44 px to test.
       const y = r.top + r.height / 2;
-      if (y - 22 < 0 || y + 22 > innerHeight) continue;
+      const list = el
+        .closest('[data-part="choice-list"]')
+        ?.getBoundingClientRect();
+      if (
+        y - 22 < Math.max(0, list?.top ?? 0) ||
+        y + 22 > Math.min(foot, list?.bottom ?? foot)
+      )
+        continue;
       const x = r.left + r.width / 2;
       const hit = document.elementFromPoint(x, y);
       if (!hit || !(hit === el || el.contains(hit))) continue;

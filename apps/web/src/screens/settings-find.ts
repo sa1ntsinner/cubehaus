@@ -1,4 +1,5 @@
 import { accountWords } from "../account/words";
+import { GEAR, gearTitles } from "../gear/routes";
 import { hardwareWords } from "../hardware/words";
 import { ACTIONS } from "../keys/actions";
 import { padWords } from "../pad/words";
@@ -29,7 +30,7 @@ export function actionHints(id: string) {
   return aliases[id] ?? "";
 }
 export function settingRoute(key: string) {
-  return `#/settings/find/${key}`;
+  return key === "myCube" ? GEAR : `#/settings/find/${key}`;
 }
 
 /** A page behind a row of its section (Settings.tsx). */
@@ -41,13 +42,11 @@ function pageOf(key: string): SettingsPage | undefined {
     case "vibration":
     case "awake":
     case "timer-button":
-    case "smartCube":
       return "device";
     case "minimalToolbar":
     case "recordCue":
     case "today":
     case "advice":
-    case "algorithms":
     case "reset-averages":
       return "shown";
     case "phone-app":
@@ -116,13 +115,17 @@ export function findSettings(
     words.language === "ru" ? "Устройство · таймер" : "Input · timer",
     "bluetooth stackmat gan halo qiyi timer таймер подключить блютуз",
   );
+  add(
+    "timer",
+    "myCube",
+    gearTitles[words.language === "ru" ? "ru" : "en"].title,
+    "cube lube gear setup set-up куб смазка настройка",
+  );
   if (import.meta.env.VITE_SMART_CUBE !== "0")
     add(
       "timer",
       "smartCube",
-      words.language === "ru"
-        ? "Смарт-куб · тренировка 3×3"
-        : "Smart cube · 3×3 practice",
+      t.smartCube,
       "bluetooth gan giiker smart cube смарт куб блютуз",
     );
   add("timer", "entry", t.entry, "manual ввод вручную");
@@ -136,12 +139,6 @@ export function findSettings(
   );
   add("timer", "running", t.running, "digits time скрыть время цифры");
   add("timer", "precision", t.precision, "точность сотые тысячные decimals");
-  add(
-    "look",
-    "algorithms",
-    t.algorithmsRow,
-    "алгоритмы тренажеры algorithms trainers practice тренировка",
-  );
   add("timer", "timer-button", t.timerButton, "кнопка удержание hold button");
   add("look", "theme", t.groups.theme, "тема черный dark light black");
   add("look", "accent", t.accent, "цвет color");
@@ -225,9 +222,6 @@ export function findSettings(
     coll: "COLL",
     f2l: "F2L",
     ls: "LS",
-    trainers: words.train.trainers,
-    today: words.mark.today,
-    progress: words.progress.title,
     ...t.trainerMenus,
   };
   for (const [id, label] of Object.entries(menus))

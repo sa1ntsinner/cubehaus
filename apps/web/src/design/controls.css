@@ -66,6 +66,7 @@
   --menu-shadow: 0 0 0 1px var(--plate-line), 0 10px 30px rgb(0 0 0 / 18%);
   --menu-enter: menu-in 130ms var(--ease);
   --menu-item-h: 36px;
+  --menu-item-t: 15px;
 
   /* A screen's column (section 4): the window's width up to a large monitor's, the
      margins growing with it. */
@@ -77,6 +78,7 @@
   /* A title that shares its line with a control: the line is a control tall, and the
      title stands where it stands alone. */
   --head-gap: calc(var(--s4) - (44px - 1.1 * var(--t-title)) / 2);
+  --head-under: var(--s4);
 }
 :root[data-theme="light"] {
   /* On white the line takes a step more of the ink, so it still reads at arm's length. */
@@ -96,6 +98,7 @@
   :root {
     --plate-h: 48px;
     --menu-item-h: 44px;
+    --menu-item-t: 17px;
     --plate-h-compact: 44px;
   }
 }
@@ -103,11 +106,14 @@
   :root {
     --page-pad: var(--s4);
     --page-top: var(--s3);
+    --head-gap: var(--s2);
   }
 }
 @media (max-height: 500px) and (min-width: 600px) {
   :root {
     --page-top: var(--s3);
+    --head-gap: 0px;
+    --head-under: var(--s2);
   }
 }
 
@@ -125,6 +131,24 @@
   font-family: var(--font-ui);
   font-size: calc(var(--t-body) * var(--ts, 1));
   color: var(--ink);
+}
+/* The title row of a place's first screen, one on all four: from one to the next neither the
+   title nor the pictures move. The last picture is drawn to the page's edge, its room past it. */
+[data-title-row][data-title-row] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+  height: auto;
+  min-height: 44px;
+  margin-block: var(--head-gap) var(--head-under);
+}
+[data-title-row][data-title-row] > h1 {
+  margin: 0;
+}
+:is([data-title-row], [data-title-row] > *) > [data-look="icon"]:last-child,
+[data-title-row] > [data-action="find"] {
+  margin-inline-end: calc((24px - var(--plate-h-compact)) / 2);
 }
 /* The status bar's strip stays the ground while the page scrolls under it (the iPhone
    app, a Home Screen web app): nothing shows through under the clock (2026-12-08). */
@@ -208,7 +232,7 @@
 [data-look="plate"][data-weight="primary"] {
   box-shadow: var(--plate-primary-rim);
   background: var(--plate-primary);
-  color: var(--ground);
+  color: var(--on-primary, var(--ground));
   font-weight: 600;
 }
 [data-look="toggle"] {
@@ -389,7 +413,7 @@
   }
 }
 [data-look="icon"]:active:not(:disabled, [aria-disabled="true"]) {
-  background: var(--plate-fill-hover);
+  background: var(--row-press);
 }
 [data-look="icon"]:focus-visible {
   outline: 2px solid var(--ring);
@@ -400,22 +424,40 @@
   cursor: default;
 }
 
-/* Tones (section 17d): a destructive plate is quiet until pointed at; the plate that
-   confirms it says its meaning. */
+/* Tones (section 17d): a destructive plate is quiet until it is pressed (2026-12-25; it used
+   to turn red under the pointer passing by); the plate that confirms it says its meaning. */
 [data-look="plate"][data-tone="quiet"] {
   color: var(--dim);
 }
-@media (hover: hover) {
-  [data-look="plate"][data-tone="quiet"]:hover:not(
-    :disabled,
-    [aria-disabled="true"]
-  ) {
-    color: var(--error);
-  }
+[data-look="plate"][data-tone="quiet"]:active:not(
+  :disabled,
+  [aria-disabled="true"]
+) {
+  color: var(--error);
 }
 [data-look="plate"][data-tone="danger"] {
   color: var(--error);
   font-weight: 600;
+}
+
+/* A quiet word (section 17a): an action that is a word on the page, its ground only under
+   the pointer (hover.css) and its ring that ground's shape. */
+[data-look="word"] {
+  color: var(--dim);
+  font-weight: 500;
+  border-radius: 8px;
+}
+@media (hover: hover) {
+  [data-look="word"]:hover:not(:disabled, [aria-disabled="true"]) {
+    color: var(--ink);
+  }
+}
+[data-look="word"]:active:not(:disabled, [aria-disabled="true"]) {
+  color: var(--ink);
+}
+[data-look="word"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 /* A row of plates: 12 px apart, wrapping, centred unless the screen says otherwise. */
@@ -463,7 +505,8 @@
   align-self: flex-start;
   transition:
     background-color var(--colour-t),
-    color var(--colour-t);
+    color var(--colour-t),
+    var(--press-t);
 }
 [data-look="back"] > [data-part="back-word"] {
   overflow: hidden;
@@ -476,7 +519,7 @@
   }
 }
 [data-look="back"]:active {
-  background: var(--plate-fill-hover);
+  background: var(--row-press);
   color: var(--ink);
 }
 [data-look="back"]:focus-visible {
@@ -518,7 +561,6 @@ a[data-back][data-look="back"] {
 /* ---- the segmented choice (and the tabs, in the same look) ---- */
 /* No line round the row (2026-12-21): the ring round the value in use is the only one. */
 [data-look="segmented"] {
-  --fade: 28px;
   box-sizing: border-box;
   display: block;
   width: max-content;
@@ -540,22 +582,8 @@ a[data-back][data-look="back"] {
 [data-look="segmented"]::-webkit-scrollbar {
   display: none;
 }
-/* A row that cannot fit scrolls sideways and fades out where plates go on. */
-[data-look="segmented"][data-more-end] {
-  mask-image: linear-gradient(to left, transparent, #000 var(--fade));
-}
-[data-look="segmented"][data-more-start] {
-  mask-image: linear-gradient(to right, transparent, #000 var(--fade));
-}
-[data-look="segmented"][data-more-start][data-more-end] {
-  mask-image: linear-gradient(
-    to right,
-    transparent,
-    #000 var(--fade),
-    #000 calc(100% - var(--fade)),
-    transparent
-  );
-}
+/* A row that cannot fit scrolls sideways, and its edge cuts it clean: a word fading out
+   reads as one that is switched off. */
 [data-look="segmented"] > [data-part="plate-list"] {
   position: relative;
   display: flex;
@@ -852,17 +880,18 @@ a[data-back][data-look="back"] {
  * ---- the group (2026-12-07; no ground since 2026-12-15) ----
  * `[data-look="group"]` on a list (`ul`) of rows. One level only: a group never holds a
  * group, a card or a box. It has no ground of its own (decisions D3 and aw-27, one look
- * everywhere): rows are parted by a hairline that runs from the words' edge to the
- * controls' edge, groups by space. The list reaches out by its own inset (`--group-pad`),
- * so its words and controls stand on the edges of the column it is in, and a row's press
- * fill runs that inset past them.
+ * everywhere): rows are parted by a hairline as wide as the column, groups by space. Words
+ * and controls stand `--group-pad` inside it, as a plate's words stand inside its edge:
+ * a row that acts is a plate whose ground shows under the pointer (hover.css), and it
+ * fills the column without passing it (owner, 2026-12-25). The group's heading and its
+ * note take the same inset, so a group's words share one edge.
  */
 [data-look="group"] {
   --group-r: 16px;
-  --group-pad: var(--s4);
+  --group-pad: var(--s3);
   --group-rule: color-mix(in srgb, var(--ink) 14%, transparent);
   box-sizing: border-box;
-  margin: 0 calc(-1 * var(--group-pad));
+  margin: 0;
   padding: 0;
   list-style: none;
   border-radius: var(--group-r);
@@ -887,11 +916,11 @@ a[data-back][data-look="back"] {
   gap: var(--s4);
   line-height: 28px;
 }
-[data-look="facts"] :is(dt, [data-part="fact-name"]) {
+[data-look="facts"] dt {
   color: var(--dim);
   font: 400 calc(var(--t-body) * var(--ts, 1)) / inherit var(--font-ui);
 }
-[data-look="facts"] :is(dd, [data-part="fact-figure"]) {
+[data-look="facts"] dd {
   margin: 0;
   color: var(--ink);
   font: 500 calc(var(--t-body) * var(--ts, 1)) / inherit var(--font-ui);

@@ -41,3 +41,26 @@ test("timer brands and smart cubes have separate connection paths", () => {
     expect(keys).toContain("smartCube");
   expect(findSettings(textFor("en"), "QiYi")[0]?.key).toBe("timerInput");
 });
+
+test("the cube guide is in Timer in either language", () => {
+  for (const language of ["en", "ru"] as const)
+    for (const query of [
+      "cube",
+      "lube",
+      "gear",
+      "setup",
+      "куб",
+      "смазка",
+      "настройка",
+    ])
+      expect(
+        findSettings(textFor(language), query, { phone: true }),
+        query,
+      ).toContainEqual(
+        expect.objectContaining({
+          key: "myCube",
+          section: "timer",
+          label: language === "en" ? "Cubes and lube" : "Кубы и смазка",
+        }),
+      );
+});

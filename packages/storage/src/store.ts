@@ -31,6 +31,7 @@ import {
 } from "./import-batch";
 import { undoImport } from "./import-undo";
 import { liveSplits } from "./migrations";
+import { countsForRecords } from "./records";
 import { counted } from "./undone";
 
 /** How long the trash keeps what was deleted. */
@@ -80,7 +81,13 @@ export class RepeatError extends Error {}
 
 export type ProgressScope =
   | { kind: "session" | "folder"; id: string; event: EventId }
-  | { kind: "selection"; ids: readonly string[]; event: EventId };
+  | {
+      kind: "selection";
+      ids: readonly string[];
+      event: EventId;
+      /** Sessions kept out of the records too: for what counts practice, not results. */
+      every?: boolean;
+    };
 
 export type ProgressSeries = {
   values: Float64Array;
@@ -866,7 +873,10 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
     return out;
   }
 
-  /** The live sessions of a progress scope's puzzle. */
+  /**
+   * The live sessions of a progress scope's puzzle. One session is read whatever it is;
+   * several, without those kept out of the records (records.ts).
+   */
   function scopeSessions(scope: ProgressScope) {
     const membership =
       scope.kind === "session"
@@ -874,8 +884,12 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
         : scope.kind === "folder"
           ? "folder_id = ? AND EXISTS (SELECT 1 FROM folder WHERE folder.id = session.folder_id AND folder.deleted_at IS NULL)"
           : "id IN (SELECT value FROM json_each(?))";
+    const counting =
+      scope.kind === "session" || (scope.kind === "selection" && scope.every)
+        ? ""
+        : ` AND ${countsForRecords}`;
     return db.all<{ id: string; no: number }>(
-      `SELECT id, rowid AS no FROM session WHERE deleted_at IS NULL AND event = ? AND ${membership}`,
+      `SELECT id, rowid AS no FROM session WHERE deleted_at IS NULL AND event = ? AND ${membership}${counting}`,
       [
         scope.event,
         scope.kind === "selection" ? JSON.stringify(scope.ids) : scope.id,

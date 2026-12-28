@@ -6,7 +6,7 @@ import { algRows, ROWS } from "./alg-list";
 const none = () => false;
 
 test.each(["f2l", "f2l-back-left", "pll", "oll", "coll", "cmll"] as const)(
-  "%s: folded to the default and the first of each next family, open with grips under their family",
+  "%s: the one in use, the default and the first of each next family, then the rest",
   async (set) => {
     const base = await loadBase(set);
     for (const c of await loadTrainerSet(set)) {
@@ -15,22 +15,25 @@ test.each(["f2l", "f2l-back-left", "pll", "oll", "coll", "cmll"] as const)(
         families.findIndex((f) => f.variants.some((v) => v.moves === moves));
       for (const chosen of c.algs) {
         const { folded, all } = algRows(c.id, c.algs, chosen, none);
-        const shown = folded.map((row) => row.alg);
-        expect(shown[0]).toBe(c.algs[0]);
-        expect(shown).toContain(chosen);
-        expect(new Set(shown).size).toBe(shown.length);
-        expect(shown.length).toBeLessThanOrEqual(ROWS);
-        expect(new Set(all.map((row) => row.alg))).toEqual(new Set(c.algs));
+        expect(folded[0]).toBe(chosen);
+        expect(folded[chosen === c.algs[0] ? 0 : 1]).toBe(c.algs[0]);
+        expect(new Set(folded).size).toBe(folded.length);
+        expect(folded.length).toBeLessThanOrEqual(ROWS);
+        // Opened, the rows in sight stay where they were, and every algorithm is there once.
+        expect(all.slice(0, folded.length)).toEqual(folded);
+        expect(all).toHaveLength(c.algs.length);
+        expect(new Set(all)).toEqual(new Set(c.algs));
         if (c.algs.length <= ROWS) continue;
-        const other = shown.filter((alg) => alg !== chosen);
+        const other = folded.filter((alg) => alg !== chosen);
         expect(new Set(other.map((a) => family(a.moves))).size).toBe(
           other.length,
         );
-        let lead = -1;
-        for (const { alg, grip } of all) {
-          if (grip) expect(family(alg.moves), alg.moves).toBe(lead);
-          lead = family(alg.moves);
-        }
+        // Under them a family's grips stand together.
+        const under = all
+          .slice(folded.length)
+          .map((alg) => family(alg.moves))
+          .filter((of, i, list) => of !== list[i - 1]);
+        expect(new Set(under).size).toBe(under.length);
       }
     }
   },
@@ -40,14 +43,10 @@ test("a writing people do not use waits under the rest, and leaves a shorter lis
   const alg = (moves: string, odd?: true) => ({ moves, ...(odd && { odd }) });
   const [a, b, c] = [alg("R U R'"), alg("F U F'"), alg("S U S'", true)];
   const few = algRows("pll-x", [a, b, c], a, none);
-  expect(few.folded.map((row) => row.alg)).toEqual([a, b]);
-  expect(few.all.map((row) => row.alg)).toEqual([a, b, c]);
-  expect(
-    algRows("pll-x", [a, b, c], c, none).folded.map((row) => row.alg),
-  ).toEqual([a, b, c]);
-  expect(
-    algRows("pll-x", [c, a, b], c, none).folded.map((row) => row.alg),
-  ).toEqual([c, a, b]);
+  expect(few.folded).toEqual([a, b]);
+  expect(few.all).toEqual([a, b, c]);
+  expect(algRows("pll-x", [a, b, c], c, none).folded).toEqual([c, a, b]);
+  expect(algRows("pll-x", [c, a, b], c, none).folded).toEqual([c, a, b]);
 });
 
 test("the three F2L cases with no third writing show two", async () => {
@@ -71,15 +70,18 @@ test("the person's own are never folded away, nor a choice no longer listed", as
   const { folded } = algRows(c.id, c.algs, c.algs[1] as never, (a) =>
     pasted.includes(a),
   );
-  const shown = folded.map((row) => row.alg);
-  expect(shown).toHaveLength(ROWS);
-  expect(shown).toEqual(expect.arrayContaining([...pasted, c.algs[1]]));
+  expect(folded).toHaveLength(ROWS);
+  // In use, the default, their own, and then the others.
+  expect(folded.slice(0, 4)).toEqual([c.algs[1], c.algs[0], ...pasted]);
 
   const retired = {
     ...(c.algs[0] as (typeof c.algs)[number]),
     moves: "R U R'",
   };
+  expect(algRows(c.id, c.algs, retired, none).folded[0]).toBe(retired);
+  // Another one tried on: the one they had is right under it, whatever the case.
+  const [first, other] = c.algs as [typeof retired, typeof retired];
   expect(
-    algRows(c.id, c.algs, retired, none).folded.map((row) => row.alg)[1],
-  ).toBe(retired);
+    algRows(c.id, c.algs, other, none, [retired]).folded.slice(0, 3),
+  ).toEqual([other, retired, first]);
 });

@@ -1,3 +1,5 @@
+import { profileLabels } from "./labels";
+
 /** The words of the profile, People and the streak, in English and Russian. */
 export function socialWords(language: "en" | "ru") {
   const ru = language === "ru";
@@ -44,7 +46,7 @@ export function socialWords(language: "en" | "ru") {
         server_error: "That didn’t work. Try again",
       };
   return {
-    title: ru ? "Профиль" : "Profile",
+    ...profileLabels(language),
     edit: ru ? "Изменить" : "Edit",
     people: ru ? "Люди" : "People",
     copyLink: ru ? "Копировать ссылку" : "Copy link",
@@ -108,7 +110,6 @@ export function socialWords(language: "en" | "ru") {
     send: ru ? "Отправить" : "Send",
     reported: ru ? "Жалоба отправлена" : "Report sent",
     missing: ru ? "Такого профиля нет" : "No such profile",
-    newAchievement: (name: string) => (ru ? `Новое: ${name}` : `New: ${name}`),
     earned: (date: string) => (ru ? `Получено ${date}` : `Earned ${date}`),
     error: (code: string) => errors[code] ?? errors.server_error ?? "",
   };

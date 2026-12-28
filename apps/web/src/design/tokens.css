@@ -7,7 +7,6 @@
     "Cubehaus Figures Solid", "Cubehaus Figures Solid Fallback", "Roboto Solid",
     sans-serif;
   --font-mono: "Geist Mono", "Geist Mono Fallback", monospace;
-  --font-below: 0.118em;
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
   /* A phone's ground clearing for an attempt and coming back (DESIGN.md section 15). */
   --stage-ms: 200ms;
@@ -23,9 +22,7 @@
   --t-note: 13px;
   --t-body: 15px;
   --t-head: 17px;
-  --t-figure: 22px;
   --t-title: 32px;
-  --t-big: 80px;
   /* Three corners: a control, a row or value inside something, a surface (and its menu). */
   --r-control: 12px;
   --r-item: 8px;
@@ -37,7 +34,6 @@
 @media (max-width: 699px) {
   :root {
     --t-title: 28px;
-    --t-big: 64px;
   }
 }
 @media (pointer: coarse) {
@@ -69,7 +65,7 @@
   --dim: #c8c8c8;
   --gutter: #929292;
   --line: #1a1a1a;
-  --sel: rgb(167 167 255 / 0.27);
+  --sel: color-mix(in srgb, var(--accent) 27%, transparent);
   --prime: #ffb878;
   --double: #9ccbff;
   --wide: #c8b0f7;
@@ -91,7 +87,7 @@
   --dim: #454545;
   --gutter: #636363;
   --line: #f2f2f2;
-  --sel: rgb(84 174 255 / 0.28);
+  --sel: color-mix(in srgb, var(--accent) 27%, transparent);
   --prime: #8f3700;
   --double: #0349a0;
   --wide: #6331bd;
@@ -103,6 +99,31 @@
   --heat-3: #3b5bdb;
   --heat-4: #8a3fd1;
   --heat-5: #d2503a;
+}
+
+/* Solve cards (DESIGN.md section 8). Keep the middle grey and both ends
+   distinct from the sheet. Yellow needs dark figures in both themes. */
+:root {
+  --card: color-mix(in oklab, var(--ground), var(--ink) 36%);
+  --card-fast: color-mix(in oklab, var(--ground), var(--card-green) 56%);
+  --card-slow: color-mix(in oklab, var(--ground), var(--card-red) 65%);
+  --card-plus: #ffde38;
+  --card-dnf: color-mix(in oklab, var(--ground), var(--card-red) 82%);
+  --card-green: var(--pb);
+  --card-red: var(--error);
+}
+:root[data-theme="light"] {
+  --card: color-mix(in oklab, var(--ground), var(--ink) 18%);
+  --card-fast: color-mix(in oklab, var(--ground), var(--pb) 39%);
+  --card-slow: color-mix(in oklab, var(--ground), var(--card-red) 50%);
+  --card-plus: #e7c600;
+  --card-dnf: color-mix(in oklab, var(--ground), var(--card-red) 72%);
+}
+@supports (color: oklch(from red l c h)) {
+  :root {
+    --card-green: oklch(from var(--pb) 0.84 0.16 h);
+    --card-red: oklch(from var(--error) 0.6 0.17 h);
+  }
 }
 
 /* The puzzle's own colours (DESIGN.md section 12): the same in both themes but the white
@@ -136,7 +157,6 @@
   --pz-blue-line: #1557d6;
   --pz-orange-line: #c25e00;
   --pz-plain-line: #7e8187;
-  --pz-inside-line: #868990;
   --pz-waits: 0.9;
   --pz-unknown: 0.66;
   /* The things the event pictures add to a cube (puzzle-glyph.ts): the hand of One-Handed,
@@ -158,7 +178,6 @@
   --pz-blue-line: var(--pz-B);
   --pz-orange-line: var(--pz-L);
   --pz-plain-line: rgb(155 158 164 / 0.76);
-  --pz-inside-line: rgb(155 158 164 / 0.73);
   --pz-waits: 0.8;
   --pz-unknown: 0.6;
 }

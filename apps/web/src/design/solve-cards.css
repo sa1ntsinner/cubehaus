@@ -1,0 +1,164 @@
+/*
+ * A solve as a card (DESIGN.md section 8, *Past solves*): the last three in a row on a
+ * phone's timer, and the whole session as a grid (history.css). One plate, its result on
+ * the middle, its ground the result's colour (tokens.css, screens/solve-card.ts).
+ */
+[data-card] {
+  box-sizing: border-box;
+  border-radius: 14px;
+  background: var(--card-tone, var(--card));
+  color: var(--ink);
+}
+[data-card][data-penalty="plus2"] {
+  background: var(--card-plus);
+  color: #151200;
+}
+[data-card][data-penalty="dnf"] {
+  background: var(--card-dnf);
+}
+/* The session's best is the scale's green itself, the only card in full colour. */
+[data-card][data-record] {
+  background: var(--pb);
+  color: var(--ground);
+}
+[data-part="card-text"] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.12;
+  white-space: nowrap;
+}
+[data-card] [data-part="card-text"] > :first-child {
+  color: inherit;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+[data-part="card-note"] {
+  font-weight: 500;
+}
+/* A comment waits in the solve: the file's own `//`, in the corner. */
+[data-part="card-comment"],
+[data-card] > [data-part="solve-marks"] {
+  position: absolute;
+  right: 9px;
+  bottom: 7px;
+  color: inherit;
+  font: 500 var(--text-floor) / 1 var(--font-mono);
+  letter-spacing: -0.12em;
+  opacity: 0.84;
+}
+
+/* ---- the last three on a phone's timer ---- */
+/* The row takes the place beside the picture; the cards are one control, a tap or a pull up
+   opens the list. The chevron over their middle says which way. */
+main[data-touch-phone] > [data-part="file"][data-opens] {
+  --cards: clamp(150px, 100vw - 248px, 182px);
+  box-sizing: border-box;
+  /* A session of one or two solves has a row of one or two, at the same edge. */
+  width: calc((var(--cards) + 4px) * var(--shown, 3) / 3 - 4px);
+  max-width: none;
+  gap: 0;
+  padding-top: 20px;
+  touch-action: none;
+}
+/* On its side the middle of the screen is the timer's. */
+@media (orientation: landscape) {
+  main[data-touch-phone] > [data-part="file"][data-opens] {
+    --cards: 150px;
+  }
+}
+main[data-touch-phone] > [data-part="file"] > [data-action="solves-history"] {
+  inset: 0;
+  z-index: 0;
+  place-items: start center;
+  width: auto;
+  height: auto;
+  padding: 3px 0 0;
+  border-radius: 10px;
+}
+/* On short phones the chevron takes only its own height above the cards. */
+@media (orientation: portrait) and (max-height: 567px) {
+  main[data-touch-phone] > [data-part="file"][data-opens] {
+    padding-top: 12px;
+  }
+  main[data-touch-phone] > [data-part="file"] > [data-action="solves-history"] {
+    padding-top: 0;
+  }
+}
+main[data-touch-phone] [data-action="solves-history"] > svg {
+  rotate: none;
+}
+main[data-touch-phone] > [data-part="file"][data-opens] > [data-part="solves"] {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(var(--shown, 3), minmax(0, 1fr));
+  gap: 4px;
+  height: auto;
+  max-height: none;
+  contain: none;
+  overflow: visible;
+  mask-image: none;
+  pointer-events: none;
+  touch-action: none;
+}
+main[data-touch-phone] [data-part="solves"] > li[data-card] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  height: 44px;
+  padding: 0;
+  border-radius: 10px;
+}
+main[data-touch-phone] [data-card] > [data-action="solve-show"] {
+  grid-column: 1;
+  justify-self: center;
+  pointer-events: auto;
+}
+main[data-touch-phone] [data-card] [data-part="solve-time"] {
+  /* As large as the card takes it whole: a time past a minute is a little smaller. */
+  font-size: min(14px, (var(--cards) / 3 - 8px) / var(--ems, 3));
+  text-align: center;
+}
+main[data-touch-phone]
+  > [data-part="file"]
+  [data-card]
+  [data-part="card-note"] {
+  font-size: var(--text-floor);
+}
+main[data-touch-phone] [data-card] > [data-part="solve-no"] {
+  display: none;
+}
+main[data-touch-phone] [data-card] > [data-part="solve-marks"] {
+  display: flex;
+  right: 5px;
+  bottom: 4px;
+  gap: 3px;
+}
+/* A comment mark has its own line below the result, even with a penalty. */
+main[data-touch-phone] [data-card]:has([data-part="solve-noted"]) {
+  align-content: center;
+  row-gap: 0.25em;
+  font-size: 14px;
+  [data-part="card-text"] {
+    line-height: 1;
+  }
+  > [data-part="solve-marks"] {
+    position: static;
+    grid-area: 2 / 1;
+    margin-right: 5px;
+  }
+}
+/* Picking a card leaves its result colour in view. */
+main[data-touch-phone] [data-part="solves"] > li[data-card][data-selected] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+main[data-touch-phone]
+  > [data-part="file"]:has(li[data-selected])
+  > [data-action="solves-history"] {
+  visibility: hidden;
+}

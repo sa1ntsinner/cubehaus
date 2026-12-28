@@ -14,6 +14,7 @@ import {
 import type { Store, TrainerAttempt } from "@cubehaus/storage";
 import { learnRoute } from "../learn/routes";
 import { LOG } from "../trainers/log";
+import { SETS } from "../trainers/practice-stack";
 import { cubeSetOf, parseTrainersRoute } from "../trainers/route";
 import { runOf } from "../trainers/slow-coach";
 
@@ -45,8 +46,9 @@ export function activityScreen(hash: string, event: string | null): Context {
   if (!page) return { section: "timer", event };
   if (page === "trainers") {
     if (!item) return { section: "other", event: null };
-    // Practice's own screens (learn/routes.ts).
-    if (learnRoute(hash)) return { section: "other", event: null };
+    // Practice's own screens (learn/routes.ts), and the page of sets it had.
+    if (learnRoute(hash) || hash === SETS)
+      return { section: "other", event: null };
     // An algorithm set drilled on the real cube is the algorithm drill's, wherever it
     // is opened: the same attempts, counted the same way.
     const cube = cubeSetOf(hash);

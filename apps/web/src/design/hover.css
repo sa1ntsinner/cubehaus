@@ -7,14 +7,14 @@
  * the control's own `::after`, out of the flow, so the words keep their place. An
  * unavailable control (section 17a) gets none.
  *
- * Every control that used to be underlined under the pointer is listed here once, so the
- * look is one rule. `:where` keeps it at no weight, so a control placed absolutely by its
+ * Every control that used to be underlined under the pointer is listed here, and in this
+ * one list only, so the look is one rule. `:where` keeps it at no weight, so a control placed absolutely by its
  * own sheet stays where it is. A drill result's name lights up when its whole row is
  * pointed at.
  */
 :where(
   [data-screen="account"]
-    li
+    li:not([data-row="link"])
     button:not([data-part="provider-button"], [data-look]),
   [data-part="import-actions"] button,
   [data-part="results-name"],
@@ -25,7 +25,6 @@
   [data-part="profile-photo-row"] :is(label, button):not([data-look]),
   [data-part="profile-ask-actions"] button:not([data-look]),
   [data-part="profile-ask"] p a,
-  [data-action="account-profile"],
   [data-part="source-actions"] button,
   [data-part="update"][data-kind="site-move"] :is(a, button),
   [data-part="db-state"]:is(
@@ -42,9 +41,6 @@
   [data-part="tr-links"] a,
   [data-part="keys-help-tour"] > button,
   [data-part="account-row"] > a,
-  [data-part="account-form"]
-    > [data-part="account-links"]
-    > button:not([data-look]),
   :is(
       [data-part="train-case-actions"],
       [data-part="train-after"],
@@ -56,156 +52,35 @@
 ) {
   position: relative;
   isolation: isolate;
-}
 
-:where(
-  [data-screen="account"]
-    li
-    button:not([data-part="provider-button"], [data-look]),
-  [data-part="import-actions"] button,
-  [data-part="results-name"],
-  [data-part="keys-help"] [data-action="commands-open"],
-  [data-part="notice"][data-kind="hint"] button,
-  [data-part="stats-now"] > button[data-slot],
-  [data-part="profile-actions"] :is(a, button):not([data-look]),
-  [data-part="profile-photo-row"] :is(label, button):not([data-look]),
-  [data-part="profile-ask-actions"] button:not([data-look]),
-  [data-part="profile-ask"] p a,
-  [data-action="account-profile"],
-  [data-part="source-actions"] button,
-  [data-part="update"][data-kind="site-move"] :is(a, button),
-  [data-part="db-state"]:is(
-      [data-kind="unsaved"],
-      [data-kind="copy"],
-      [data-kind="home"],
-      [data-kind="wiped"],
-      [data-kind="account"]
-    )
-    :is(a, button),
-  [data-action="coach-chart"],
-  [data-action="coach-trainer"],
-  [data-look="word"],
-  [data-part="tr-links"] a,
-  [data-part="keys-help-tour"] > button,
-  [data-part="account-row"] > a,
-  [data-part="account-form"]
-    > [data-part="account-links"]
-    > button:not([data-look]),
-  :is(
-      [data-part="train-case-actions"],
-      [data-part="train-after"],
-      [data-part="train-empty"]
-    )
-    button:not([data-look]),
-  main > [data-part="drill"] button,
-  main > [data-part="scramble"][data-ready="false"] button
-)::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset-inline: var(--plate-out, -8px);
-  top: 50%;
-  height: max(2em, 100% - 12px);
-  translate: 0 -50%;
-  border-radius: 8px;
-  background: var(--line);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 120ms ease-out;
-}
-
-@media (hover: hover) {
-  :where(
-    [data-screen="account"]
-      li
-      button:not([data-part="provider-button"], [data-look]),
-    [data-part="import-actions"] button,
-    [data-part="results-name"],
-    [data-part="keys-help"] [data-action="commands-open"],
-    [data-part="notice"][data-kind="hint"] button,
-    [data-part="stats-now"] > button[data-slot],
-    [data-part="profile-actions"] :is(a, button):not([data-look]),
-    [data-part="profile-photo-row"] :is(label, button):not([data-look]),
-    [data-part="profile-ask-actions"] button:not([data-look]),
-    [data-part="profile-ask"] p a,
-    [data-action="account-profile"],
-    [data-part="source-actions"] button,
-    [data-part="update"][data-kind="site-move"] :is(a, button),
-    [data-part="db-state"]:is(
-        [data-kind="unsaved"],
-        [data-kind="copy"],
-        [data-kind="home"],
-        [data-kind="wiped"],
-        [data-kind="account"]
-      )
-      :is(a, button),
-    [data-action="coach-chart"],
-    [data-action="coach-trainer"],
-    [data-look="word"],
-    [data-part="tr-links"] a,
-    [data-part="keys-help-tour"] > button,
-    [data-part="account-row"] > a,
-    [data-part="account-form"]
-      > [data-part="account-links"]
-      > button:not([data-look]),
-    :is(
-        [data-part="train-case-actions"],
-        [data-part="train-after"],
-        [data-part="train-empty"]
-      )
-      button:not([data-look]),
-    main > [data-part="drill"] button,
-    main > [data-part="scramble"][data-ready="false"] button
-  ):hover:not(:disabled, [aria-disabled="true"])::after,
-  [data-action="results-open"]:hover [data-part="results-name"]::after {
-    opacity: 1;
+  &::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset-inline: var(--plate-out, -8px);
+    top: 50%;
+    height: max(2em, 100% - 12px);
+    translate: 0 -50%;
+    border-radius: 8px;
+    background: var(--plate-fill-hover);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--colour-t);
+  }
+  @media (hover: hover) {
+    &:hover:not(:disabled, [aria-disabled="true"])::after {
+      opacity: 1;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &::after {
+      transition: none;
+    }
   }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  :where(
-    [data-screen="account"]
-      li
-      button:not([data-part="provider-button"], [data-look]),
-    [data-part="import-actions"] button,
-    [data-part="results-name"],
-    [data-part="keys-help"] [data-action="commands-open"],
-    [data-part="notice"][data-kind="hint"] button,
-    [data-part="stats-now"] > button[data-slot],
-    [data-part="profile-actions"] :is(a, button):not([data-look]),
-    [data-part="profile-photo-row"] :is(label, button):not([data-look]),
-    [data-part="profile-ask-actions"] button:not([data-look]),
-    [data-part="profile-ask"] p a,
-    [data-action="account-profile"],
-    [data-part="source-actions"] button,
-    [data-part="update"][data-kind="site-move"] :is(a, button),
-    [data-part="db-state"]:is(
-        [data-kind="unsaved"],
-        [data-kind="copy"],
-        [data-kind="home"],
-        [data-kind="wiped"],
-        [data-kind="account"]
-      )
-      :is(a, button),
-    [data-action="coach-chart"],
-    [data-action="coach-trainer"],
-    [data-look="word"],
-    [data-part="tr-links"] a,
-    [data-part="keys-help-tour"] > button,
-    [data-part="account-row"] > a,
-    [data-part="account-form"]
-      > [data-part="account-links"]
-      > button:not([data-look]),
-    :is(
-        [data-part="train-case-actions"],
-        [data-part="train-after"],
-        [data-part="train-empty"]
-      )
-      button:not([data-look]),
-    main > [data-part="drill"] button,
-    main > [data-part="scramble"][data-ready="false"] button
-  )::after {
-    transition: none;
+@media (hover: hover) {
+  [data-action="results-open"]:hover [data-part="results-name"]::after {
+    opacity: 1;
   }
 }
 
@@ -225,8 +100,8 @@ dialog[data-layout="grid"]
   dialog[data-layout="grid"]:not([data-view], [data-searching], [data-dragging])
     li[data-tile="session"][data-current]
     [data-part="switch-label"]:hover {
-    background-color: var(--line);
-    box-shadow: 0 0 0 6px var(--line);
+    background-color: var(--plate-fill-hover);
+    box-shadow: 0 0 0 6px var(--plate-fill-hover);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -238,11 +113,7 @@ dialog[data-layout="grid"]
   }
 }
 
-/* A word that already has its own padding (the tour's foot, the sign-in form's links)
-   is its plate's width. */
-:is(
-  [data-part="tour-foot"] [data-action="tour-skip"],
-  [data-part="account-form"] > [data-part="account-links"] > button
-) {
+/* A word that already has its own padding (the tour's foot) is its plate's width. */
+[data-part="tour-foot"] [data-action="tour-skip"] {
   --plate-out: 0px;
 }

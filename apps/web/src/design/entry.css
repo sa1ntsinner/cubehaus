@@ -478,7 +478,7 @@ main[data-touch-phone][data-entry-typing]
   opacity: 0;
   visibility: hidden;
   transition:
-    opacity 120ms ease,
+    opacity var(--colour-t),
     visibility 0s 120ms;
 }
 main[data-touch-phone][data-entry-typing]

@@ -231,9 +231,7 @@ test("9b, 4b3, 4b3a–f, 12c2, 12f (draft), E2 and H1: all 18 events show offici
     await test.step(id, async () => {
       // + and the picker make the session, named by its label, and open it.
       await openSwitch(page);
-      await part(page, "switch-grid")
-        .locator('li[data-tile="add"] [data-action="switch-pick"]')
-        .click();
+      await page.locator('[data-action="switch-new"]').click();
       await part(page, "switch-grid")
         .locator(`li[data-tile="event"][data-event="${id}"]`)
         .locator('[data-action="switch-pick"]')
@@ -297,9 +295,7 @@ test("9b, WCA Russian locale (research A2): the event chooser shows Russian name
 
   // The picker names every puzzle by its WCA name for a screen reader, beside the short
   // label on screen.
-  await part(page, "switch-grid")
-    .locator('li[data-tile="add"] [data-action="switch-pick"]')
-    .click();
+  await page.locator('[data-action="switch-new"]').click();
   const tiles = part(page, "switch-grid").locator('li[data-tile="event"]');
   await expect(tiles).toHaveCount(18);
   for (const [id, name] of Object.entries(russianNames))

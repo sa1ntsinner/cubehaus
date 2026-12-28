@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { sessionButton } from "./helpers";
+import { openSwitch, sessionButton, switchRow } from "./helpers";
 
 // The bests on Progress open as they do on the timer: a single in the solve window, an
 // average in the average window over its own solves; the WCA's go to the WCA site.
@@ -317,11 +317,74 @@ test("Progress states the bests of the session on show, the profile the person's
   await expect(fromBest).toHaveText("from the best of these");
   await expect(page.getByText("best of these")).toHaveCount(1);
 
-  await page.locator('[data-action="profile"]').click();
+  await page.evaluate(() => {
+    location.hash = "#/profile";
+  });
   await expect(
     page.locator('[data-part="profile-bests"] tbody tr').first().locator("td"),
   ).toHaveText(["6.16", "8.45", "9.00", "10.86"]);
 });
+
+for (const lang of ["en", "ru"] as const)
+  test(`${lang}: a session that does not count for records keeps its bests to itself, and lends them again once it does`, async ({
+    page,
+  }) => {
+    await page.goto(`/?state=progress-bests&lang=${lang}`);
+    const word = lang === "en" ? "Counts for records" : "Учитывать в рекордах";
+    const pbs = page.locator('[data-part="progress-pbs"] data');
+    const counts = async (on: boolean) => {
+      await openSwitch(page);
+      await switchRow(page, "Short")
+        .locator('[data-action="switch-pick"]')
+        .click({ button: "right" });
+      const choice = page.getByRole("menuitemcheckbox", { name: word });
+      await expect(choice).toHaveAttribute("aria-checked", String(!on));
+      await choice.click();
+      // The menu stays, with the choice as it is now.
+      await expect(choice).toHaveAttribute("aria-checked", String(on));
+      await page.keyboard.press("Escape");
+      await expect(choice).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await expect(page.locator('[data-part="switch"]')).toHaveCount(0);
+    };
+    /** The single of Short's own page, of it with the timer's, and of the profile. */
+    const singles = async (own: string, both: string) => {
+      await page.locator('[data-place="progress"]').click();
+      const scope = (value: string) =>
+        page.locator(`[data-action="progress-scope"][data-value="${value}"]`);
+      const plates = page.locator('[data-part="progress-event"]');
+      const short = plates.filter({
+        has: page.getByText("Short", { exact: true }),
+      });
+      await scope("session").click();
+      await short.click();
+      await expect(pbs.first()).toHaveText(own);
+      await scope("selection").click();
+      for (const plate of await plates.all())
+        if ((await plate.getAttribute("aria-pressed")) !== "true")
+          await plate.click();
+      await expect(pbs.first()).toHaveText(both);
+      await page.evaluate(() => {
+        location.hash = "#/profile";
+      });
+      await expect(
+        page
+          .locator('[data-part="profile-bests"] tbody tr')
+          .first()
+          .locator("td")
+          .first(),
+      ).toHaveText(both);
+      await page.goBack();
+      await page.goBack();
+      await expect(page.locator('main[data-part="progress"]')).toHaveCount(0);
+    };
+    const [fast, own] = ["6.16", "6.31"];
+    await singles(fast, fast);
+    await counts(false);
+    await singles(fast, own);
+    await counts(true);
+    await singles(fast, fast);
+  });
 
 test("drill solves are in no best: left out of the line, or a line of their own that names none", async ({
   page,
@@ -371,7 +434,9 @@ test("drill solves are in no best: left out of the line, or a line of their own 
   ).toHaveCount(0);
   // Of its own two full solves alone.
   await expect(pbs).toHaveText(["12.50"]);
-  await page.locator('[data-action="profile"]').click();
+  await page.evaluate(() => {
+    location.hash = "#/profile";
+  });
   await expect(
     page
       .locator('[data-part="profile-bests"] tbody tr')

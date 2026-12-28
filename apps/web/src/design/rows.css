@@ -1,0 +1,170 @@
+/*
+ * Rows that act (DESIGN.md section 17a, *One light*; owner, 2026-12-25: the account's rows
+ * lit up as a square grey band wider than their column, between two hairlines). A row that
+ * is pressed whole is a plate whose ground shows only when it is meant: as wide as the
+ * column and no wider, the plates' corners, the ground a step lighter, the words `ink`.
+ * Pressed, the ground is one step deeper; under the keys the same shape is a ring. The
+ * hairlines over and under it step out of its way. Nothing moves and nothing is coloured.
+ * Its words stand `--group-pad` inside at rest too, so the ground has room round them.
+ *
+ * Every such row is named here and nowhere else.
+ */
+:root {
+  --row-press: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+:root[data-theme="light"] {
+  --row-press: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+:is(
+  [data-row="link"] > :is(a, button),
+  [data-look="group"] > li > [data-action="goal-open"],
+  [data-look="group"] > li > [data-action="today-starter"],
+  [data-part="cube-ways"] [data-part="cube-way"],
+  [data-part="source-list"] [data-part="source-row"],
+  [data-look="group"][data-part="people"] > li,
+  fieldset[data-part="training-kinds"] > div
+) {
+  border-radius: var(--plate-radius);
+  corner-shape: var(--plate-corner);
+  transition: background-color var(--colour-t);
+}
+@media (hover: hover) {
+  :is(
+    [data-row="link"] > :is(a, button),
+    [data-look="group"] > li > [data-action="goal-open"],
+    [data-look="group"] > li > [data-action="today-starter"],
+    [data-part="cube-ways"] [data-part="cube-way"],
+    [data-part="source-list"] [data-part="source-row"],
+    [data-look="group"][data-part="people"] > li,
+    fieldset[data-part="training-kinds"] > div:not(:has(:checked))
+  ):hover:not(:disabled, [aria-disabled="true"], :has(input:disabled)) {
+    background: var(--plate-fill-hover);
+    color: var(--ink);
+  }
+}
+:is(
+  [data-row="link"] > :is(a, button),
+  [data-look="group"] > li > [data-action="goal-open"],
+  [data-look="group"] > li > [data-action="today-starter"],
+  [data-part="cube-ways"] [data-part="cube-way"],
+  [data-part="source-list"] [data-part="source-row"],
+  [data-look="group"][data-part="people"] > li,
+  fieldset[data-part="training-kinds"] > div:not(:has(:checked))
+):active:not(:disabled, [aria-disabled="true"], :has(input:disabled)) {
+  background: var(--row-press);
+  color: var(--ink);
+  transition-duration: 0ms;
+}
+:is(
+  [data-row="link"] > :is(a, button),
+  [data-look="group"] > li > [data-action="goal-open"],
+  [data-look="group"] > li > [data-action="today-starter"],
+  [data-part="cube-ways"] [data-part="cube-way"]
+):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+  border-radius: var(--plate-radius);
+}
+
+/* The hairlines at a lit row's edges: its own over it and the next row's. The first list
+   draws them as `::before`, the second as a border. */
+@media (hover: hover) {
+  [data-look="group"]
+    > li:has(
+      > :is([data-action="goal-open"], [data-action="today-starter"]):hover:not(
+          :disabled
+        )
+    )::before,
+  [data-look="group"]
+    > li:has(
+      > :is([data-action="goal-open"], [data-action="today-starter"]):hover:not(
+          :disabled
+        )
+    )
+    + li::before,
+  [data-look="group"] > li[data-row="link"]:hover::before,
+  [data-look="group"] > li[data-row="link"]:hover + li::before,
+  [data-look="group"][data-part="people"] > li:hover::before,
+  [data-look="group"][data-part="people"] > li:hover + li::before,
+  fieldset[data-part="training-kinds"] > div:not(:has(:checked)):hover::before,
+  fieldset[data-part="training-kinds"]
+    > div:not(:has(:checked)):hover
+    + div::before {
+    opacity: 0;
+  }
+  [data-part="cube-ways"] > li:hover,
+  [data-part="cube-ways"] > li:hover + li {
+    border-block-start-color: transparent;
+  }
+}
+
+/*
+ * A cell of a plate that has its own line round it (a solve's window, its advice, a cube
+ * solve's steps) is parted from its neighbours by hairlines and has no edge of its own: its
+ * light stands 4 px inside them, with the corners a plate has that deep in another.
+ */
+:is(
+  [data-part="solve-plate"] button[data-cell],
+  button[data-part="advice-row"],
+  button[data-part="cube-row"]
+) {
+  position: relative;
+  isolation: isolate;
+}
+:is(
+  [data-part="solve-plate"] button[data-cell],
+  button[data-part="advice-row"],
+  button[data-part="cube-row"]
+)::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 4px;
+  border-radius: calc(var(--plate-radius) - 3px);
+  corner-shape: var(--plate-corner);
+  pointer-events: none;
+  transition: background-color var(--colour-t);
+}
+@media (hover: hover) {
+  :is(
+    [data-part="solve-plate"] button[data-cell],
+    button[data-part="advice-row"],
+    button[data-part="cube-row"]
+  ):hover:not(:disabled, [aria-disabled="true"])::after {
+    background: var(--plate-fill-hover);
+  }
+}
+:is(
+  [data-part="solve-plate"] button[data-cell],
+  button[data-part="advice-row"],
+  button[data-part="cube-row"]
+):active:not(:disabled, [aria-disabled="true"])::after {
+  background: var(--row-press);
+  transition-duration: 0ms;
+}
+:is(
+  [data-part="solve-plate"] button[data-cell],
+  button[data-part="advice-row"],
+  [data-part="cube-rows"] button[data-part="cube-row"]
+):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -4px;
+  border-radius: var(--plate-radius);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(
+    [data-row="link"] > :is(a, button),
+    [data-look="group"] > li,
+    [data-look="group"] > li > button,
+    [data-part="cube-way"],
+    [data-part="source-row"]
+  ),
+  :is(
+    button[data-cell],
+    [data-part="advice-row"],
+    [data-part="cube-row"]
+  )::after {
+    transition: none;
+  }
+}

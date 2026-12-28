@@ -34,13 +34,13 @@
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition:
-    background-color 120ms ease,
+    background-color var(--colour-t),
     var(--press-t);
   --press: 0.995;
 }
 @media (hover: hover) {
   [data-part="recon-summary"]:hover {
-    background: var(--line);
+    background: var(--plate-fill-hover);
   }
 }
 [data-part="recon-summary"] > [data-part="recon-lines"] {
@@ -213,7 +213,7 @@
   font: 400 14px / 1.5 var(--font-ui);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  transition: color 120ms ease;
+  transition: color var(--colour-t);
 }
 [data-part="recon-clock"][data-running] {
   color: var(--dim);
@@ -261,7 +261,7 @@
   color: var(--gutter);
   font: 400 14px / 1.5 var(--font-mono);
   overflow-wrap: break-word;
-  transition: color 120ms ease;
+  transition: color var(--colour-t);
 }
 /* The scramble is quiet beside the steps: its moves keep their weight, not their hues,
    until the cube stands at it. */
@@ -383,7 +383,9 @@
   font: inherit;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: color 120ms ease;
+  transition:
+    color var(--colour-t),
+    var(--press-t);
 }
 
 /* ---- the move keys: a touch screen writes with these ---- */
@@ -424,7 +426,7 @@
 /* A key answers as the finger lands, and lets go slower than it took. */
 [data-part="recon-pad"] > button:active {
   scale: 0.94;
-  background: var(--plate-fill-hover);
+  background: var(--row-press);
   transition-duration: 0ms;
 }
 [data-part="recon-pad"] > [data-kind="prime"] {

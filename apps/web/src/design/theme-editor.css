@@ -23,11 +23,6 @@
 [data-part="theme-editor"] li > span:first-child {
   color: var(--dim);
 }
-@media (hover: hover) {
-  [data-part="theme-editor"] li:hover:has(:is(select, input, button):enabled) {
-    background: var(--line);
-  }
-}
 [data-part="theme-editor"] input[type="color"] {
   box-sizing: border-box;
   inline-size: 44px;

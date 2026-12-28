@@ -17,13 +17,6 @@ dialog[data-part="training"] {
 }
 [data-part="training"] > h1 {
   margin: 0 auto var(--s5);
-  font: 600 32px / 1.1 var(--font-ui);
-  letter-spacing: -0.02em;
-}
-@media (max-width: 699px) {
-  [data-part="training"] > h1 {
-    font-size: 28px;
-  }
 }
 @media (min-width: 1000px) {
   [data-part="training-body"] {
@@ -37,7 +30,7 @@ dialog[data-part="training"] {
 /* ---- the drills: one group of rows ---- */
 fieldset[data-part="training-kinds"] {
   min-width: 0;
-  margin: 0 calc(-1 * var(--group-pad));
+  margin: 0;
   padding: 0;
   border: 0;
 }
@@ -51,11 +44,11 @@ fieldset[data-part="training-kinds"] {
   min-height: var(--row);
   padding: 0 var(--group-pad);
 }
-/* A hairline between rows, from the words' edge (controls.css, the group). */
+/* A hairline between rows (controls.css, the group). */
 [data-part="training-kinds"] > div + div::before {
   content: "";
   position: absolute;
-  inset: 0 var(--group-pad) auto;
+  inset: 0 0 auto;
   border-top: 1px solid var(--group-rule);
 }
 /* The drill's name: the whole row is its radio, unseen; the chosen one is ticked. */
@@ -67,8 +60,15 @@ fieldset[data-part="training-kinds"] {
   color: var(--dim);
   cursor: pointer;
 }
-[data-part="training-kinds"] > div > label:first-child:has(:checked) {
+[data-part="training-kinds"]
+  > div
+  > label:first-child:is(:has(:checked), :active) {
   color: var(--ink);
+}
+@media (hover: hover) {
+  [data-part="training-kinds"] > div > label:first-child:hover {
+    color: var(--ink);
+  }
 }
 [data-part="training-kinds"] input[type="radio"] {
   appearance: none;
@@ -98,11 +98,6 @@ fieldset[data-part="training-kinds"] {
   background: var(--ink);
   -webkit-mask: var(--tick) center / contain no-repeat;
   mask: var(--tick) center / contain no-repeat;
-}
-@media (hover: hover) {
-  [data-part="training-kinds"] > div:not(:has(:checked)):hover > label {
-    color: var(--ink);
-  }
 }
 /* What the scramble leaves to solve, before its name. */
 [data-part="training-picture"] {

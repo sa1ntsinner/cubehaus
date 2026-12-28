@@ -14,13 +14,6 @@
 [data-part="paste"] > h1 {
   margin: var(--s1) 0 var(--s2);
 }
-[data-part="paste-for"] {
-  display: flex;
-  align-items: center;
-  column-gap: var(--s3);
-  margin: 0;
-  font-weight: 600;
-}
 [data-part="paste-form"] {
   display: grid;
   row-gap: var(--s3);

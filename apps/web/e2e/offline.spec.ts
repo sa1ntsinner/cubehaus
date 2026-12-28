@@ -158,6 +158,8 @@ test("offline, the spoken calls' clips load from the offline copy", async ({
     location.hash = "#/settings/timer";
   });
   // Choosing the voice loads its clips; offline they come from the worker's cache.
+  // The browser lists the first 250 files of a page alone, and the app has that many.
+  await page.evaluate(() => performance.setResourceTimingBufferSize(2000));
   await choose(page.locator("#setting-calls"), "voice");
   await expect
     .poll(() =>
@@ -251,7 +253,7 @@ test("after one load, offline: an edit, a puzzle never opened, Progress, files, 
   expect(await chooseDataFile(page, (await cstimer.path()) as string)).toBe(
     "All 2 solves are already here.",
   );
-  await page.locator('[data-action="settings-close"]').click();
+  await page.locator('[data-place="timer"]').click();
 
   // A second tab opens offline on the same history.
   const second = await context.newPage();

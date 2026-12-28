@@ -90,8 +90,12 @@ test("the mouse on the stage's empty ground runs an attempt as Space does; the p
   page,
 }) => {
   await open(page);
+  const rail = page.locator('[data-part="rail"]');
+  await expect(rail).toBeVisible();
   await action(page, "competition-start").click();
   await expect(screen(page)).toHaveAttribute("data-stage", "solving");
+  // The other hand lands there after a stop: a round has the screen to itself.
+  await expect(rail).toBeHidden();
   await expect(part(page, "comp-scramble")).toHaveAttribute(
     "data-ready",
     "true",
@@ -182,11 +186,8 @@ test("a whole five-round run from the keyboard: rounds, a pause between them, a 
     page.locator('[data-part="solves"] [data-solve-id]'),
   ).toHaveCount(0);
 
-  // Progress: the competitions are a plate of their own, one row a round, newest first.
-  await page.goto("/#/progress");
-  const plate = action(page, "progress-competition");
-  await expect(plate).toHaveAccessibleName("Competitions, 5");
-  await plate.click();
+  // Results: one row a round, newest first.
+  await page.goto("/#/competition/results");
   const rows = part(page, "progress-comp-runs").locator("> li");
   await expect(rows.locator('[data-part="progress-comp-mean"]')).toHaveText([
     "12.50",
@@ -233,8 +234,7 @@ test("one round, chosen by default and kept: finished, it is a result; asked for
   );
   await action(page, "competition-abandon-yes").click();
   await expect(screen(page)).toHaveAttribute("data-stage", "start");
-  await page.goto("/#/progress");
-  await action(page, "progress-competition").click();
+  await page.goto("/#/competition/results");
   const rows = part(page, "progress-comp-runs").locator("> li");
   await expect(rows).toHaveCount(1);
   await expect(rows.locator('[data-part="progress-comp-mean"]')).toHaveText(
@@ -290,8 +290,7 @@ test("with four solves of the round in, its line says the best and the worst it 
 test("results kept before one round was a choice still read, a round a row; a mean of three has no brackets", async ({
   page,
 }) => {
-  await page.goto("/?state=competition-rounds#/progress");
-  await action(page, "progress-competition").click();
+  await page.goto("/?state=competition-rounds#/competition/results");
   const rows = part(page, "progress-comp-runs").locator("> li");
   // 6×6 and 3×3 today, then the old run's five rounds.
   await expect(rows).toHaveCount(7);
@@ -341,22 +340,19 @@ test("a run left in the middle comes back where it stopped; an attempt left unde
     ["9.00", "9.50", "DNF"],
   );
 
-  // Abandoned, after the question: the start again, and nothing in Progress.
+  // Abandoned, after the question: the start again, and nothing in the results.
   await action(page, "competition-abandon").click();
   await action(page, "competition-abandon-yes").click();
   await expect(screen(page)).toHaveAttribute("data-stage", "start");
-  await page.goto("/#/progress");
-  await expect(page.locator('main[data-part="progress"] h1')).toBeVisible();
-  await expect(action(page, "progress-competition")).toHaveCount(0);
+  await page.goto("/#/competition/results");
+  await expect(part(page, "results-empty")).toBeVisible();
+  await expect(part(page, "progress-comp-runs")).toHaveCount(0);
 });
 
-test("the way in from the session switcher, and the palette's word", async ({
-  page,
-}) => {
+test("the way in is its place, and the palette's word", async ({ page }) => {
   await page.goto("/");
   await expect(sessionButton(page)).toBeEnabled();
-  await sessionButton(page).click();
-  await action(page, "switch-competition").click();
+  await page.locator('[data-place="compete"]').click();
   await expect(page).toHaveURL(/#\/competition$/);
   await expect(screen(page)).toHaveAttribute("data-stage", "start");
   // Escape at rest goes back to the timer.

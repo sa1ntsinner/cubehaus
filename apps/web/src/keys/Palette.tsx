@@ -1,7 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { GEAR } from "../gear/routes";
 import { keepFocusInside } from "../input/tab-loop";
+import type { MenuId } from "../menu-visibility";
+import { openStack } from "../navigation";
+import { parentsOf } from "../places";
 import type { EarlyKeys } from "./early";
 import type { Action } from "./engine";
+import { everythingToFind, type Found } from "./everything";
 import { Keycaps } from "./Keycaps";
 import { actionKey, type Keymap } from "./keymap";
 import "../design/sheet.css";
@@ -37,6 +42,18 @@ export function matchActions(
 }
 
 /**
+ * How well a title answers what was typed: it begins with it, a word in it does, it is
+ * somewhere in it, only a hint or a slip found it. `Settings · Theme` begins with `Theme`.
+ */
+function rank(title: string, needle: string): number {
+  const said = normalize(title);
+  if (said.split(" · ").some((part) => part.startsWith(needle))) return 0;
+  if (said.split(/[^\p{L}\p{N}+]+/u).some((word) => word.startsWith(needle)))
+    return 1;
+  return said.includes(needle) ? 2 : 3;
+}
+
+/**
  * Another ending or a slip at the end of a word still finds it: `отмена` finds
  * `Отменить`, `undp` finds `Undo`. The two share all but the query's last two letters,
  * and at least three.
@@ -51,6 +68,7 @@ function sameStem(word: string, titleWord: string): boolean {
 // index using the current session, device capabilities and theme.
 const direct = new Set([
   "account",
+  "myCube",
   "usage",
   "activity",
   "menus",
@@ -84,11 +102,25 @@ export function paletteMatches(
   algorithms: boolean,
   navigate: (hash: string) => void,
   timed = false,
+  rest: readonly Found[] = [],
+  openSession: (id: string) => void = () => {},
 ): Action[] {
-  const matches = matchActions(actions, query, language);
   const needle = normalize(query);
+  const best = (from: readonly Action[]) =>
+    needle
+      ? from
+          .map((action) => ({
+            action,
+            at: rank(action.title[language], needle),
+          }))
+          .sort((a, b) => a.at - b.at)
+          .map(({ action }) => action)
+      : [...from];
+  const matches = best(matchActions(actions, query, language));
   const settings = actions.find((a) => a.id === "settings.open");
   if (!settings || needle.length < 2) return matches;
+  /** What its very name asks for, before all that is found. */
+  const named: Action[] = [];
   const words = textFor(language);
   const open = (id: string, title: string, route: string): Action => ({
     id,
@@ -107,7 +139,7 @@ export function paletteMatches(
         ? "WV"
         : set?.toUpperCase();
   if (algorithms && set)
-    matches.unshift(
+    named.push(
       open(
         `library.${set}`,
         `${words.train.trainers} · ${word}`,
@@ -115,7 +147,7 @@ export function paletteMatches(
       ),
     );
   if (algorithms && ["slow", "медленно", "медленная сборка"].includes(needle))
-    matches.unshift(
+    named.push(
       open(
         "practice.slow",
         words.settings.trainerMenus.slow,
@@ -131,10 +163,20 @@ export function paletteMatches(
       needle,
     )
   )
-    matches.unshift(practice);
+    named.push(practice);
+  // What there is to open, before the settings that speak of it.
+  const terms = needle.split(" ");
+  for (const each of rest) {
+    const says = normalize(`${each.title} ${each.hints}`);
+    if (!terms.every((term) => says.includes(term))) continue;
+    matches.push({
+      ...open(each.id, each.title, "route" in each ? each.route : ""),
+      ...("session" in each && { run: () => openSession(each.session) }),
+    });
+  }
   for (const item of findSettings(words, needle, { bindings: false })) {
     if (
-      !(timed && ["timerInput", "entry"].includes(item.key)) &&
+      !(timed && ["timerInput", "entry", "smartCube"].includes(item.key)) &&
       !direct.has(item.key) &&
       !item.key.startsWith("size-") &&
       !/^menu-(oll|pll|coll|f2l|ls|more|slow)$/.test(item.key)
@@ -151,7 +193,7 @@ export function paletteMatches(
       ),
     );
   }
-  return matches;
+  return [...named.reverse(), ...best(matches)];
 }
 
 export function Palette({
@@ -166,6 +208,9 @@ export function Palette({
   emptyLabel,
   early,
   byAddress = false,
+  hidden = [],
+  sessions = [],
+  onSession,
   onClose,
 }: {
   /** Opened by its own address: that entry is its Back. */
@@ -181,14 +226,23 @@ export function Palette({
   emptyLabel: string;
   /** What was typed before this code was here (keys/early.ts). */
   early?: EarlyKeys | undefined;
-  onClose(): void;
+  hidden?: readonly MenuId[];
+  sessions?: readonly { id: string; name: string; archived: boolean }[];
+  onSession?: ((id: string) => void) | undefined;
+  /** `next`: a command was chosen; it leads on, once this has closed, instead of back. */
+  onClose(next?: () => void): void;
 }) {
   const [query, setQuery] = useState(() => early?.text ?? "");
-  const [selected, setSelected] = useState(0);
+  // The first of what was typed for; with nothing typed, none until an arrow chooses it.
+  const [selected, setSelected] = useState(() => (early?.text ? 0 : -1));
   // The query takes the focus as the palette opens, without scrolling it: on a touch
   // screen the sheet is still rising from the foot (design/motion.css).
   const queryField = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => queryField.current?.focus({ preventScroll: true }), []);
+  const rest = useMemo(
+    () => everythingToFind(textFor(language), hidden, sessions),
+    [language, hidden, sessions],
+  );
   const found = useMemo(
     () =>
       paletteMatches(
@@ -197,11 +251,15 @@ export function Palette({
         language,
         algorithms,
         (hash) => {
-          location.hash = hash;
+          // Find leaves the previous place. Keep Settings under the guide.
+          if (hash === GEAR) openStack([...parentsOf(hash), hash]);
+          else location.hash = hash;
         },
         timed,
+        rest,
+        onSession,
       ),
-    [actions, query, language, algorithms, timed],
+    [actions, query, language, algorithms, timed, rest, onSession],
   );
   const list = useRef<HTMLUListElement>(null);
   useEffect(() => {
@@ -209,8 +267,11 @@ export function Palette({
   }, [selected]);
   const run = (action: Action | undefined) => {
     if (!action) return;
-    onClose();
-    void action.run();
+    // A colour theme is seen where one stands: that screen again, not the timer.
+    if (action.id.startsWith("theme.")) {
+      void action.run();
+      onClose();
+    } else onClose(() => void action.run());
   };
   // Its name and Enter were typed already: it is run as if the list had been there.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, as it opens.
@@ -258,7 +319,7 @@ export function Palette({
         }
       }}
     >
-      <Back data-action="dialog-close" onClick={onClose}>
+      <Back data-action="dialog-close" onClick={() => onClose()}>
         {closeLabel}
       </Back>
       <label data-part="palette-find" data-look="field">
@@ -272,7 +333,7 @@ export function Palette({
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
-            setSelected(0);
+            setSelected(event.target.value.trim() ? 0 : -1);
           }}
         />
       </label>

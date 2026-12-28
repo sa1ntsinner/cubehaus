@@ -8,8 +8,8 @@ import "../design/tabs.css";
  * (design/controls.css): a rounded track, the view in sight on a brighter plate that
  * slides to the next one chosen. A row a little too long for the screen draws its words
  * closer, down to 8 px of room each side, so it fits whole (Russian on a 393 px phone);
- * one that still does not fit (Russian at 320 px) scrolls sideways, fades out at the edge
- * where words go on, and keeps the chosen word in view. Tab semantics (`tablist`, ← →
+ * one that still does not fit (Russian at 320 px) scrolls sideways under its edge
+ * and keeps the chosen word in view. Tab semantics (`tablist`, ← →
  * Home End, one Tab stop); a choice that is not a view is `Segmented`.
  */
 const TIGHTEST = 8;

@@ -388,13 +388,13 @@ test("the solves of a session are one stop of Tab, and the arrows walk them", as
   await expect(stops).toHaveCount(1);
   await stops.focus();
   const first = await stops.getAttribute("aria-label");
-  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowRight");
   await expect(stops).toBeFocused();
   await expect(stops).toHaveCount(1);
   expect(await stops.getAttribute("aria-label")).not.toBe(first);
   // Scrolled far from it, the list can still be entered.
   await sheet.locator('[data-part="history-scroll"]').evaluate((list) => {
-    list.scrollTop = 0;
+    list.scrollTop = 6000;
   });
   await expect(stops).toHaveCount(1);
   await stops.focus();
@@ -402,7 +402,7 @@ test("the solves of a session are one stop of Tab, and the arrows walk them", as
     await sheet
       .locator('[data-part="history-scroll"]')
       .evaluate((list) => list.scrollTop),
-  ).toBeLessThan(400);
+  ).toBeGreaterThan(5600);
 });
 
 test("whatever key types a question mark lists the keys on the timer", async ({
@@ -475,7 +475,9 @@ test("signing out a device asks in the app, with the keyboard on Cancel", async 
   await out.first().focus();
   await page.keyboard.press("Enter");
   const question = part(page, "ask-first");
-  await expect(question).toContainText("Solves will stay on that device");
+  // It is asked by its two answers alone; what it asks is heard.
+  await expect(question).toHaveAttribute("aria-label", /^Sign out on .+\?$/);
+  await expect(question).toHaveText("Sign outCancel");
   await expect(action(page, "ask-no")).toBeFocused();
   // The question stands under the device's name and takes none of its room.
   const name = devices

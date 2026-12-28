@@ -41,19 +41,27 @@ test("a malformed profile link shows the missing profile screen", async ({
   await expect(page).toHaveURL(/#\/people$/);
 });
 
-test("a reloaded profile keeps its way back to Progress", async ({ page }) => {
+test("signed out, the profile is found by its name, and reloaded it keeps its way back", async ({
+  page,
+}) => {
   await page.goto("/?state=session&lang=en");
-  await page.locator('footer [data-action="progress"]').click();
-  await page.locator('[data-action="profile"]').click();
+  await page.locator('[data-place="settings"]').click();
+  await page.locator('[data-section="data"]').click();
+  await expect(page.locator('[data-action="profile"]')).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+KeyK");
+  await page.locator('[data-part="palette-query"]').fill("prof");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#\/profile$/);
   const back = page.locator('[data-screen="profile"] [data-back]');
-  await expect(back).toHaveAttribute("href", "#/progress");
+  await expect(back).toHaveAttribute("href", "#/");
 
   await page.reload();
-  await expect(back).toHaveAttribute("href", "#/progress");
+  await expect(back).toHaveAttribute("href", "#/");
   await back.click();
-  await expect(page).toHaveURL(/#\/progress$/);
+  await expect(page.locator('[data-screen="profile"]')).toHaveCount(0);
+  await expect(page.locator("main[data-timer-surface]")).toBeVisible();
   await page.goForward();
-  await expect(back).toHaveAttribute("href", "#/progress");
+  await expect(back).toHaveAttribute("href", "#/");
 });
 
 test("a profile goes public, is followed, reported and blocked, and goes private again", async ({

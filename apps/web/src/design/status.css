@@ -107,23 +107,8 @@ p[data-part="account-row"] > a {
     height: 44px;
   }
 }
-@media (hover: hover) {
-  [data-action="inspection-toggle"]:hover {
-    color: var(--ink);
-  }
-}
-[data-action="inspection-toggle"] {
-  color: var(--dim);
-}
 /* They are disabled only while a solve starts; they keep their look, so nothing flickers
    during a hold. */
-@media (max-width: 699px), (hover: none) {
-  /* Desktop only (DESIGN.md section 5): a touch screen has no keys to list. */
-  [data-part="status-line"] > nav:last-child [data-action="keys"] {
-    display: none;
-  }
-}
-
 /* A wide touch screen (a tablet, a phone on its side): one status row as on a phone, and
    every word is a finger's target. */
 @media (hover: none) and (min-width: 700px) {
@@ -179,11 +164,6 @@ p[data-part="account-row"] > a {
 /* The narrowest phones: the name gets the room the gaps gave, so a name keeps eight
    letters or more. Each picture's target is a finger wide, so 8 px keeps them apart. */
 @media (max-width: 360px) {
-  /* The narrowest phones give the ? back to the session's name: the gesture list still
-     opens from a hint's own word. */
-  main > [data-part="status-line"] > nav:last-child [data-action="gestures"] {
-    display: none;
-  }
   main > footer[data-part="status-line"] {
     column-gap: var(--s2);
   }
@@ -406,8 +386,12 @@ main[data-touch-phone] > footer > nav[data-phone-nav] {
   justify-self: end;
   color: var(--ink);
   /* The last picture's ink on the page margin, as the session plate's edge on the other
-     side: a 26 px picture in a 44 px target. */
-  margin-inline-end: -9px;
+     side: a 26 px picture in a target one step wide (nav/nav.css). */
+  margin-inline-end: calc(
+    (26px - var(--place-step, 44px)) /
+    2 +
+    var(--place-end, 0px)
+  );
 }
 main[data-touch-phone] > footer > nav[data-phone-nav] > button {
   display: none;
@@ -542,11 +526,11 @@ footer > [data-part="sessions"] {
 footer > nav[data-part="sessions"] > [data-part="session-menu"] > button {
   display: flex;
   align-items: center;
-  min-height: 44px;
+  min-height: var(--menu-item-h);
   padding: 0 var(--s3);
   border-radius: var(--menu-item-radius);
   color: var(--ink);
-  font: 400 calc(17px * var(--ts, 1)) / 1.25 var(--font-ui);
+  font: 400 calc(var(--menu-item-t) * var(--ts, 1)) / 1.25 var(--font-ui);
   text-align: start;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -557,14 +541,14 @@ footer
   > nav[data-part="sessions"]
   > [data-part="session-menu"]
   > button:active {
-  background: var(--line);
+  background: var(--row-press);
 }
 @media (hover: hover) {
   footer
     > nav[data-part="sessions"]
     > [data-part="session-menu"]
-    > button:hover {
-    background: var(--line);
+    > button:hover:not(:active) {
+    background: var(--plate-fill-hover);
   }
 }
 footer
@@ -588,18 +572,9 @@ footer
   }
 }
 
-/* The narrowest phones (320–360 px): the session's name gets the room. The puzzle's label
-   and the chevron step out, and the pictures stand a finger wide, no wider. */
+/* The narrowest phones (320–360 px): the session's name gets the room, and the pictures
+   stand a finger wide, no wider. */
 @media (max-width: 360px) {
-  main[data-touch-phone]
-    > footer
-    [data-action="session-switch"]
-    > [data-part="session-name"]::before {
-    content: none;
-  }
-  main[data-touch-phone] > footer [data-part="session-chevron"] {
-    display: none;
-  }
   main[data-touch-phone] > footer > nav[data-look="track"] > :is(a, button) {
     width: 44px;
   }
@@ -610,19 +585,6 @@ footer
   }
   main[data-touch-phone] > footer [data-action="session-switch"] {
     padding-inline: var(--s2);
-  }
-}
-
-/* A phone with all four pictures (Practice, Today, Progress, Settings): each a
-   finger wide and no wider, so the session row keeps a free part to hold on (W2). */
-@media (max-width: 699px) and (pointer: coarse) {
-  main[data-touch-phone]
-    > footer
-    > nav[data-look="track"]:has(> [data-action="trainers"]):has(
-      > [data-action="today"]
-    )
-    > :is(a, button) {
-    width: 44px;
   }
 }
 
@@ -733,14 +695,28 @@ main:has([data-entry-dirty]) [data-part="update"][data-kind="ready"] {
   display: none;
 }
 
-@media (min-width: 361px) and (max-width: 419px) {
+@media (max-width: 399px) {
+  main[data-touch-phone] > footer [data-part="session-chevron"] {
+    display: none;
+  }
+}
+@media (min-width: 361px) and (max-width: 389px) {
+  main[data-touch-phone] > footer [data-action="session-switch"] {
+    padding-inline: var(--s2);
+  }
+}
+@media (min-width: 390px) and (max-width: 419px) {
   main[data-touch-phone] > footer [data-action="session-switch"] {
     padding-inline: var(--s3);
     gap: var(--s1);
   }
+}
+/* Beside four pictures a name and its puzzle's label do not both fit: the name is whole. */
+@media (max-width: 459px) {
   main[data-touch-phone]
-    > footer:has([data-action="trainers"]):has([data-action="today"])
-    [data-part="session-name"]::before {
+    > footer
+    [data-action="session-switch"]
+    > [data-part="session-name"]::before {
     content: none;
   }
 }

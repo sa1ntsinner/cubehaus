@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import type { Page } from "@playwright/test";
 import { PLL_BOOK } from "../src/trainers/pll-book";
 import { expect, test } from "./fixtures";
-import { chooseDataFile } from "./helpers";
+import { chooseDataFile, unfold } from "./helpers";
 
 // axe-core (MPL-2.0) over every screen but the timer: Algorithms, Settings, Progress and
 // the sheets. One size per screen, the light theme; serious and critical findings fail.
@@ -146,21 +146,21 @@ const screens: Screen[] = [
     size: phone,
     open: async (page) => {
       await page.goto(at("empty", "&algorithms=1#/trainers"));
-      await expect(part(page, "tower")).toBeVisible();
+      await expect(part(page, "practice-puzzles")).toBeVisible();
     },
   },
   {
     name: "practice, a fast solver's",
     open: async (page) => {
       await page.goto(at("learn-fast", "#/trainers/learn"));
-      await expect(part(page, "practice-parts")).toBeVisible();
+      await expect(part(page, "practice-puzzles")).toBeVisible();
     },
   },
   {
-    name: "practice, the other sets",
+    name: "practice, every group of sets open",
     open: async (page) => {
-      await page.goto(at("learn-fast", "#/trainers/sets"));
-      await expect(page.locator("[data-entry]").first()).toBeVisible();
+      await page.goto(at("learn-fast", "#/trainers/learn"));
+      await unfold(page);
     },
   },
   {
@@ -307,6 +307,34 @@ const screens: Screen[] = [
     },
   },
   {
+    name: "settings, Cubes and lube with a chosen cube",
+    size: phone,
+    open: async (page) => {
+      await page.goto(at("gear-gan16", "#/settings/timer"));
+      await expect(
+        page.locator('[data-setting="myCube"] a'),
+      ).toHaveAccessibleName("Cubes and lube GAN 16 MagLev");
+    },
+  },
+  ...(["buy", "setup", "pros", "mine"] as const).flatMap((page$) =>
+    (["en", "ru"] as const).map((lang) => ({
+      name: `the gear guide, ${page$}, ${lang}`,
+      ...(lang === "ru" ? { size: phone } : {}),
+      open: async (page: Page) => {
+        await page.goto(
+          `/?state=gear-gan16&lang=${lang}&theme=${lang === "ru" ? "light" : "dark"}#/gear/${page$}`,
+        );
+        await expect(
+          page.locator(
+            page$ === "mine"
+              ? '[data-part="gear-mine"]'
+              : `#gear-page[data-page="${page$}"]`,
+          ),
+        ).toBeVisible();
+      },
+    })),
+  ),
+  {
     name: "today, the first visit",
     open: async (page) => {
       await page.goto(
@@ -328,7 +356,9 @@ const screens: Screen[] = [
     size: phone,
     open: async (page) => {
       await page.goto(at("progress", "#/progress"));
-      await page.locator('[data-action="progress-more"]').click();
+      await page
+        .locator('[data-part="progress-tabs"] [data-section="days"]')
+        .click();
       await page
         .locator('[data-part="progress-calendar"]')
         .scrollIntoViewIfNeeded();

@@ -49,7 +49,7 @@ test("a paired phone times the solve and adds +2 after a delayed stop", async ({
     await expect(host.locator('[data-setting="phone-pad-status"]')).toHaveText(
       "Connected",
     );
-    await host.locator('[data-action="settings-close"]').click();
+    await host.locator('[data-place="timer"]').click();
     const phoneTimer = pad.locator('[data-part="phone-pad"]');
     const hostTimer = host.locator("main[data-phase]");
     await expect(phoneTimer).toHaveAttribute("data-configured", "true");
@@ -224,7 +224,7 @@ test("the pairing survives a desktop reload, says who refused, and ends cleanly"
     await pad.goto(`${worker}/pad#${code}`);
     const status = host.locator('[data-setting="phone-pad-status"]');
     await expect(status).toHaveText("Connected");
-    await host.locator('[data-action="settings-close"]').click();
+    await host.locator('[data-place="timer"]').click();
     const line = host.locator('[data-device="phone-pad"]');
     // Connected is how it should be: the timer says nothing about it.
     await expect(host.locator("main[data-phase]")).toHaveAttribute(

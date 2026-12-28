@@ -406,6 +406,13 @@ export async function recordOrigins(db: Database, page: Page) {
 /** The key an empty list gives its first session: every device's starter stands there. */
 const starterOrder = "a0";
 const starterKey = "session.generatedStarter";
+/**
+ * Whether a session was kept out of the records (storage's records.ts writes the row).
+ * Two sessions that differ in it are never folded into one: solves would begin to count,
+ * or stop, with nobody told.
+ */
+const keptOut = (session: string) =>
+  `EXISTS (SELECT 1 FROM setting r WHERE r.key = 'session.records.' || ${session} AND r.value = 'off')`;
 
 /**
  * A first sign-in: the session the app made on this device by itself (still under the
@@ -426,8 +433,9 @@ async function foldStarter(db: Database) {
     `SELECT v.id FROM session v JOIN sync_shadow h ON h.table_name = 'session'
       AND h.row_key = json_array(v.id)
     WHERE v.deleted_at IS NULL AND v.archived = 0 AND v.event = ? AND v.name = ? AND v.id <> ?
+      AND ${keptOut("v.id")} = ${keptOut("?")}
     ORDER BY v.order_key, v.id LIMIT 1`,
-    [starter.event, starter.name, starter.id],
+    [starter.event, starter.name, starter.id, starter.id],
   );
   if (!target) return;
   const from = starter.id;
@@ -470,9 +478,9 @@ export async function foldTwins(db: Database, now = Date.now()) {
   const { account } = await localInfo(db);
   if (account === null) return false;
   const groups = await db.all<{ ids: string }>(
-    `SELECT json_group_array(id) AS ids FROM (SELECT id, event, name FROM session
+    `SELECT json_group_array(id) AS ids FROM (SELECT id, event, name, ${keptOut("session.id")} AS kept FROM session
       WHERE deleted_at IS NULL AND archived = 0 AND order_key = ? ORDER BY id)
-    GROUP BY event, name HAVING count(*) > 1`,
+    GROUP BY event, name, kept HAVING count(*) > 1`,
     [starterOrder],
   );
   for (const group of groups) {

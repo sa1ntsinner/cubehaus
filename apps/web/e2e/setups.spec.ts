@@ -175,21 +175,20 @@ test("a case's page has the fewest moves to it on one line, the same every time,
       ),
       `${moves} then ${answer}`,
     ).toBe(true);
-    if (turns.length <= 12)
-      await expect
-        .poll(() =>
-          lead
-            .locator("[data-cells] > span")
-            .evaluateAll(
-              (all) =>
-                new Set(
-                  all.map((each) =>
-                    Math.round(each.getBoundingClientRect().top),
-                  ),
-                ).size,
-            ),
-        )
-        .toBe(1);
+    const line = lead.locator('[data-part="train-moves"]');
+    await expect(line).toHaveText(moves);
+    await expect(lead.locator("svg")).toBeVisible();
+    await expect
+      .poll(() =>
+        line.evaluate((element) => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          return new Set(
+            [...range.getClientRects()].map((rect) => Math.round(rect.top)),
+          ).size;
+        }),
+      )
+      .toBe(1);
     await page.reload();
     await expect(lead).toHaveAttribute("data-value", moves);
   }

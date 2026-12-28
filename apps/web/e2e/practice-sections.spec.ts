@@ -29,7 +29,7 @@ test("the arrows walk the sections, and a digit opens its part from both", async
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(at("learn-fast", "#/trainers/learn"));
-  await expect(page.locator('[data-part="practice-parts"]')).toBeVisible();
+  await expect(page.locator('[data-part="practice-puzzles"]')).toBeVisible();
   await page.keyboard.press("ArrowRight");
   await expect(chosen(page)).toHaveText("Exercises");
   await page.keyboard.press("ArrowRight");
@@ -61,12 +61,22 @@ test("nothing on Practice names a weak case or runs cases of several sets", asyn
 
 test("each exercise has a picture of its own", async ({ page }) => {
   await page.goto(at("learn-fast", "#/trainers/exercises"));
-  const tiles = page.locator("main [data-exercise]");
-  await expect(tiles).toHaveCount(9);
-  const pictures = await tiles.evaluateAll((all) =>
-    all.map((each) => each.querySelector("svg")?.outerHTML ?? ""),
+  const folded = page.locator(
+    '[data-action="practice-fold"][aria-expanded="false"]',
   );
-  expect(new Set(pictures).size).toBe(9);
+  await expect(folded).toHaveCount(5);
+  while (await folded.count()) await folded.first().click();
+  const tiles = page.locator("main [data-exercise]");
+  const count = await tiles.count();
+  expect(count).toBeGreaterThan(17);
+  const pictures = await tiles.evaluateAll((all) =>
+    all.map((each) =>
+      each.querySelector("svg")
+        ? (each.querySelector('[data-part="cell-picture"]')?.innerHTML ?? "")
+        : "",
+    ),
+  );
+  expect(new Set(pictures).size).toBe(count);
   expect(pictures).not.toContain("");
   await expect(page.locator('main [data-weight="primary"]')).toHaveCount(0);
 });
@@ -95,8 +105,8 @@ const WAYS: [name: string, presses: string[], lands: RegExp][] = [
   [
     "a set of the 2×2",
     [
-      '[data-section="learn"]',
-      '[data-action="practice-sets"]',
+      '[data-section="learn"][role="tab"]',
+      '[data-section="222"] [data-action="practice-fold"]',
       '[data-entry="two-cll"]',
     ],
     /two-cll\/learn$/,
@@ -111,8 +121,8 @@ test("each thing to practise has one short way to it", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(at("learn-fast"));
   for (const [name, presses, lands] of WAYS) {
-    await page.goto(at("learn-fast"));
-    await page.locator('[data-action="trainers"]').click();
+    // From its first screen: the place itself opens where it was left (nav/kept.ts).
+    await page.goto(at("learn-fast", "#/trainers"));
     for (const press of presses)
       await page.locator(`main ${press}`).first().click();
     await expect(page, name).toHaveURL(lands);
@@ -138,19 +148,17 @@ test("Escape from a set gives the keyboard back to the row that opened it", asyn
     await expect(page).toHaveURL(/#\/trainers\/learn$/);
     await expect(row).toBeFocused();
   }
-  // From the other sets too, and from there to the door that led to them.
-  const door = page.locator('[data-action="practice-sets"]');
-  await door.press("Enter");
-  const set = page.locator('[data-part="sets"] li a[data-set]').nth(1);
-  const href = await set.getAttribute("href");
+  // From a set of another puzzle too, whose group was opened for it: it is still open.
+  const heading = page.locator(
+    '[data-section="222"] [data-action="practice-fold"]',
+  );
+  await heading.press("Enter");
+  await expect(heading).toHaveAttribute("aria-expanded", "true");
+  const set = page.locator('[data-section="222"] li a[data-set]').nth(1);
   await set.press("Enter");
-  await expect(page.locator('[data-part="sets"]')).toHaveCount(0);
+  await expect(page.locator('[data-part="practice"]')).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await expect(
-    page.locator(`[data-part="sets"] a[href="${href}"]`),
-  ).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(door).toBeFocused();
+  await expect(set).toBeFocused();
 });
 
 test("the ring of Practice's tabs is whole inside their row", async ({
@@ -181,3 +189,42 @@ test("the ring of Practice's tabs is whole inside their row", async ({
   expect(past.drawn).toBe("solid");
   expect(past.over).toBeLessThanOrEqual(0);
 });
+
+for (const tab of ["learn", "exercises"])
+  test(`${tab} names stay between the edges of their group, including open OH`, async ({
+    page,
+  }) => {
+    for (const lang of ["en", "ru"]) {
+      await page.goto(at("learn-fast", `#/trainers/${tab}`, lang));
+      const folded = page.locator(
+        '[data-action="practice-fold"][aria-expanded="false"]',
+      );
+      await expect(folded.first()).toBeVisible();
+      while (await folded.count()) await folded.first().click();
+      await page.evaluate(() => document.fonts.ready);
+      for (const width of [390, 320, 359, 360, 375, 414, 430]) {
+        await page.setViewportSize({ width, height: 844 });
+        const outside = await page
+          .locator('main[data-part="practice"] [data-part="cell-word"]')
+          .evaluateAll((labels) =>
+            labels
+              .filter((label) => {
+                const group = label
+                  .closest("section")
+                  ?.querySelector("h2")
+                  ?.getBoundingClientRect();
+                const range = document.createRange();
+                range.selectNodeContents(label);
+                const text = range.getBoundingClientRect();
+                return (
+                  !group ||
+                  text.left < group.left - 0.5 ||
+                  text.right > group.right + 0.5
+                );
+              })
+              .map((label) => label.textContent),
+          );
+        expect(outside, lang + " " + width).toEqual([]);
+      }
+    }
+  });

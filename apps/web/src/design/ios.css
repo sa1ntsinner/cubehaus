@@ -9,11 +9,12 @@ main[data-timer-surface] > button[data-action="timer-activate"] {
   transition: none;
   min-height: 44px;
   max-width: 90%;
-  border-radius: 24px;
+  border-radius: var(--plate-radius);
+  corner-shape: var(--plate-corner);
   padding-inline: 18px;
-  font: 500 calc(16px * var(--type, 1)) var(--font-ui);
-  background: var(--ink);
-  color: var(--ground);
+  font: 600 calc(16px * var(--type, 1)) var(--font-ui);
+  background: var(--plate-primary);
+  color: var(--on-primary, var(--ground));
 }
 main
   > button[data-action="timer-activate"]:not([data-visible], :focus-visible) {

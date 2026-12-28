@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { signInFrom } from "../account/return-to";
 import { apiFetch, nativeAccount } from "../account/transport";
 import { handOff } from "../backup-file";
+import { Compete } from "../competition/Compete";
 import { readPlatform } from "../db/safety";
 import { useOver } from "../input/over";
 import type { Keymap } from "../keys/keymap";
@@ -405,10 +406,8 @@ function Lobby({
   const page = useRef<HTMLElement>(null);
   useOver(page);
   useEscapeBack(!!joined && !done);
-  return (
-    <main ref={page} data-part="room" data-look="page" data-no-timer="">
-      <WayBack />
-      <h1>{done ? (ru ? "Итоги" : "Results") : title}</h1>
+  const body = (
+    <>
       {id &&
         !joined &&
         !nativeAccount() &&
@@ -586,11 +585,6 @@ function Lobby({
             </button>
           )}
         </form>
-      )}
-      {!id && import.meta.env.VITE_SMART_CUBE !== "0" && (
-        <a href="#/rooms/practice" data-part="room-solo">
-          {ru ? "Тренировка со смарт-кубом" : "Smart cube practice"}
-        </a>
       )}
       {id && !room && !error && !offline && (
         <p role="status">{ru ? "Открываем комнату…" : "Opening the room…"}</p>
@@ -946,6 +940,30 @@ function Lobby({
       {(done || error || (room && !joined && !room.guestSeat && !waiting)) && (
         <a href="#/rooms">{ru ? "Новая комната" : "New room"}</a>
       )}
+    </>
+  );
+  if (!id)
+    return (
+      <Compete
+        ref={page}
+        section="room"
+        language={ru ? "ru" : "en"}
+        data-part="room"
+      >
+        {body}
+      </Compete>
+    );
+  return (
+    <main
+      ref={page}
+      data-part="room"
+      data-look="page"
+      data-no-timer=""
+      data-seated={(joined && !done) || undefined}
+    >
+      <WayBack />
+      <h1>{done ? (ru ? "Итоги" : "Results") : title}</h1>
+      {body}
     </main>
   );
 }

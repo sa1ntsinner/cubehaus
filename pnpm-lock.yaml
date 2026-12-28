@@ -220,6 +220,9 @@ importers:
       '@cubehaus/cube':
         specifier: workspace:*
         version: link:../../packages/cube
+      '@cubehaus/gear':
+        specifier: workspace:*
+        version: link:../../packages/gear
       '@cubehaus/hardware':
         specifier: workspace:*
         version: link:../../packages/hardware
@@ -319,6 +322,8 @@ importers:
       cubing:
         specifier: 0.66.1
         version: 0.66.1
+
+  packages/gear: {}
 
   packages/hardware:
     dependencies:

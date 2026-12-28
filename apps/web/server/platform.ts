@@ -45,7 +45,14 @@ export interface Env {
   ADMIN_KEY?: string;
 }
 
-type Message = { from: string; to: string; subject: string; text: string };
+type Message = {
+  from: string;
+  to: string;
+  subject: string;
+  text: string;
+  /** The same, set for a mail client that shows more than text. */
+  html?: string;
+};
 
 export type Context = { waitUntil(promise: Promise<unknown>): void };
 
@@ -145,7 +152,11 @@ export function mailer(env: Env, request: Request): Mailer {
     return {
       async send(message) {
         try {
-          await binding.send(message);
+          // It takes a bare address: the name before it is Resend's.
+          await binding.send({
+            ...message,
+            from: /<([^>]+)>$/.exec(message.from)?.[1] ?? message.from,
+          });
         } catch (error) {
           // The code says why (an unverified sender, a plan limit); the address is never logged.
           console.error(

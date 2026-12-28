@@ -33,7 +33,7 @@ async function caseOf(set: TrainSet, id: string): Promise<TrainerCaseData> {
 
 test("every set has a picture, and no two are alike", () => {
   for (const set of ROUTE_SETS) expect(SET_PICTURES[set], set).toBeDefined();
-  // One-handed sets have cases of their own besides the hollow side, and Anti-CLL's arrow tells it from
+  // One-handed sets have cases of their own and Anti-CLL's arrow tells it from
   // EG-2, whose cases are its own; the stickers do all the rest.
   const drawn = (set: TrainSet) => {
     const stickers = SET_PICTURES[set]?.[1] ?? "";

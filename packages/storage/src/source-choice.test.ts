@@ -747,6 +747,55 @@ describe("choosing which devices' solves to keep", () => {
     ).toBe(2);
   });
 
+  it("keeps a starter apart from the account's when only one of them counts for records", async () => {
+    for (const [key, folded] of [
+      ["session.records.mine", false],
+      ["session.records.phone-session", false],
+      [null, true],
+    ] as const) {
+      const db = await device({ solves: 2 });
+      await db.batch([
+        {
+          sql: "UPDATE session SET name = '3×3', order_key = 'a0' WHERE id = 'mine'",
+        },
+        {
+          sql: "INSERT INTO setting (key, value, updated_at) VALUES ('session.generatedStarter', 'mine', 1)",
+        },
+        ...(key
+          ? [
+              {
+                sql: "INSERT INTO setting (key, value, updated_at) VALUES (?, 'off', 1)",
+                params: [key],
+              },
+            ]
+          : []),
+      ]);
+      const pages = accountPages();
+      pages[0]?.changes.splice(
+        0,
+        1,
+        session("phone-session", phone, "3×3", "a0"),
+      );
+      await stage(db, pages);
+      await commit(db, { drop: [] });
+      const apart = await db.all("SELECT id FROM session WHERE id = 'mine'");
+      expect(apart).toEqual(folded ? [] : [{ id: "mine" }]);
+      await db.batch([
+        { sql: "UPDATE sync_meta SET account = ?", params: [account] },
+      ]);
+      await tx(db, () => foldTwins(raw(db), now));
+      expect(
+        await db.all(
+          "SELECT id FROM session WHERE name = '3×3' AND deleted_at IS NULL ORDER BY id",
+        ),
+      ).toEqual(
+        folded
+          ? [{ id: "phone-session" }]
+          : [{ id: "mine" }, { id: "phone-session" }],
+      );
+    }
+  });
+
   it("folds the starters two devices sent before either synced, the same way on each", async () => {
     const twins = (): Page => ({
       cursor: 1,

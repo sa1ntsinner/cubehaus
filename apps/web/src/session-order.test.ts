@@ -37,32 +37,39 @@ test("group two sessions and undo their order", async () => {
       app.view.sessions.find((session) => session.name === name)?.id ?? "";
     expect(shape(app.view)).toEqual(["A", "B", "C"]);
 
-    // A dropped on B: one folder where B stood, holding B then A.
+    // A dropped on B: one group holding B then A, after the sessions outside it.
     const folder = await app.groupSessions([id("B"), id("A")], "F");
     expect(folder).toEqual(expect.any(String));
-    expect(shape(app.view)).toEqual(["[F: B, A]", "C"]);
+    expect(shape(app.view)).toEqual(["C", "[F: B, A]"]);
     // [ ] and Alt+1–9 follow the list as shown.
-    expect(app.view.sessions.map(({ name }) => name)).toEqual(["B", "A", "C"]);
+    expect(app.view.sessions.map(({ name }) => name)).toEqual(["C", "B", "A"]);
 
-    // A to the top level before C: the folder is left with B alone and lets it go
-    // where the folder stood. Then past C.
+    // A out of it, before C: the group keeps its name with B alone. Then past C.
     await app.placeItem(
       { kind: "session", id: id("A") },
       { parent: null, before: id("C") },
     );
-    expect(shape(app.view)).toEqual(["B", "A", "C"]);
-    expect(app.view.folders).toEqual([]);
+    expect(shape(app.view)).toEqual(["A", "C", "[F: B]"]);
     await app.placeItem(
       { kind: "session", id: id("A") },
       { parent: null, before: null },
     );
+    expect(shape(app.view)).toEqual(["C", "A", "[F: B]"]);
+    // Its last session out, the group goes.
+    await app.placeItem(
+      { kind: "session", id: id("B") },
+      { parent: null, before: id("C") },
+    );
     expect(shape(app.view)).toEqual(["B", "C", "A"]);
+    expect(app.view.folders).toEqual([]);
+    await app.undo();
+    expect(shape(app.view)).toEqual(["C", "A", "[F: B]"]);
 
     // Each change undoes on its own, newest first; the folder comes back whole.
     await app.undo();
-    expect(shape(app.view)).toEqual(["B", "A", "C"]);
+    expect(shape(app.view)).toEqual(["A", "C", "[F: B]"]);
     await app.undo();
-    expect(shape(app.view)).toEqual(["[F: B, A]", "C"]);
+    expect(shape(app.view)).toEqual(["C", "[F: B, A]"]);
     await app.undo();
     expect(shape(app.view)).toEqual(["A", "B", "C"]);
     expect(app.view.folders).toEqual([]);
@@ -75,14 +82,14 @@ test("group two sessions and undo their order", async () => {
       { kind: "session", id: id("A") },
       { parent: null, before: null },
     );
-    expect(shape(app.view)).toEqual(["[F: B, C]", "A"]);
+    expect(shape(app.view)).toEqual(["A", "[F: B, C]"]);
     await app.renameFolder(again, "Two by two");
-    expect(shape(app.view)).toEqual(["[Two by two: B, C]", "A"]);
+    expect(shape(app.view)).toEqual(["A", "[Two by two: B, C]"]);
     await db.close();
     db = createNodeDb(path);
     app = createAppState(createPendingJournal(memoryStorage()), () => {});
     await app.open({ kind: "persistent", store: createStore(db) });
-    expect(shape(app.view)).toEqual(["[Two by two: B, C]", "A"]);
+    expect(shape(app.view)).toEqual(["A", "[Two by two: B, C]"]);
 
     // A folder placed into a folder is refused and changes nothing.
     const rows = await db.all("SELECT * FROM session ORDER BY id");

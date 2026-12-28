@@ -21,7 +21,7 @@ import { Held } from "../screens/case-picture";
 import { isGrouped } from "../screens/grouped-sets";
 import { WayBack } from "../screens/WayBack";
 import type { Text } from "../text";
-import { type AlgChoices, caseNickname, myAlgSince } from "../train-state";
+import { type AlgChoices, caseNickname, myAlgUse } from "../train-state";
 import { caseRoute, listRoute } from "../trainers/practice-stack";
 import { trainerWords } from "../trainers/words";
 import {
@@ -1014,7 +1014,7 @@ function End({
         plan.read.get(of.set)?.tries ?? [],
         done,
         c.id,
-        myAlgSince(c, of.choices, of.set),
+        myAlgUse(c, of.choices, of.set)?.used,
       );
       return gain ? [[key, gain] as const] : [];
     }),

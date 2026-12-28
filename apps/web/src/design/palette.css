@@ -62,9 +62,8 @@
 }
 
 @media (hover: hover) {
-  [data-part="palette-results"] li:hover {
-    --plate-fill: color-mix(in srgb, var(--line), var(--ink) 12%);
-    background: var(--line);
+  [data-part="palette-results"] li:not([data-selected]):hover {
+    background: var(--plate-fill-hover);
   }
 }
 [data-part="palette-results"] button {

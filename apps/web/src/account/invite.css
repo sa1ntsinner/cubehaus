@@ -46,14 +46,16 @@ main
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--plate-radius);
+  corner-shape: var(--plate-corner);
   background: none;
   color: var(--dim);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition:
     background-color var(--colour-t),
-    color var(--colour-t);
+    color var(--colour-t),
+    var(--press-t);
 }
 :is([data-action="invite-close"], [data-action="desktop-end-close"]) > svg {
   width: 20px;

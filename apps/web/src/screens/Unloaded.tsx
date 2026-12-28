@@ -160,7 +160,7 @@ export function Unloaded({
   }, []);
   return (
     <main data-look="page" data-part="unloaded" data-no-timer>
-      <WayBack data-action="unloaded-close" />
+      <WayBack always data-action="unloaded-close" />
       <p role="alert">{why === "load" ? words.unloaded : words.notOpened}</p>
       <button
         type="button"

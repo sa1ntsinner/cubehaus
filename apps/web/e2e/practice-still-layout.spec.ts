@@ -338,8 +338,9 @@ test("on a computer the cube of Follow a pair and its question stand in the midd
   const cube = await part(page, "tr-stage").boundingBox();
   const aside = await part(page, "tr-aside").boundingBox();
   if (!cube || !aside) throw new Error("no boxes");
+  // Of the ground beside the rail of places, 80 px wide.
   expect(
-    Math.abs((cube.x + aside.x + aside.width) / 2 - 720),
+    Math.abs((cube.x + aside.x + aside.width) / 2 - (80 + (1440 - 80) / 2)),
   ).toBeLessThanOrEqual(2);
   // All of it on one screen.
   expect(
@@ -429,7 +430,7 @@ test("every picture and plate on Practice gives under the press", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  for (const section of ["learn", "exercises", "sets"]) {
+  for (const section of ["learn", "exercises"]) {
     await page.goto(
       `/?state=learn-fast&algorithms=1&test-seed=5&lang=en&theme=dark#/trainers/${section}`,
     );

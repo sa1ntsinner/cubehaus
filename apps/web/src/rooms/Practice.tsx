@@ -41,6 +41,7 @@ import {
   type Why,
   whyFailed,
 } from "./CubePanel";
+import { noteCube } from "./cube-known";
 import { usePracticeAnalysis } from "./practice-analysis";
 import {
   limit,
@@ -366,6 +367,10 @@ export function Practice({
     phase === "ready" ||
     phase === "running" ||
     (phase === "done" && !!link.current);
+  // From now on the menu of a session leads here (rooms/cube-known.ts).
+  useEffect(() => {
+    if (connected) noteCube();
+  }, [connected]);
   const stoppedAt = useRef(Number.NEGATIVE_INFINITY);
   const hand = useHandClock(
     byHand && !result && !!scramble,
@@ -453,7 +458,7 @@ export function Practice({
   }, [view]);
 
   const shown = result && time(result.ms + (plus2 ? 2000 : 0));
-  const title = t("Smart cube practice", "Тренировка со смарт-кубом");
+  const title = t("Smart cube", "Смарт-куб");
   const lines = [
     ...(view === "hand"
       ? [

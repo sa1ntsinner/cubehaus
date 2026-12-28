@@ -224,11 +224,12 @@ test("a shorter algorithm chosen since does not make the old times slow", () => 
 
 test("a changed algorithm is judged by the tries made with it alone", () => {
   const x = [...times(12, 3400), ...times(12, 2600)];
+  const after = (from: number) => (at: number) => at > from;
   const from = (at?: number, ms = x) =>
     slowOf(tries({ ...even, x: ms }), (id) => ({
       turns: 10,
       most: 10,
-      ...(id === "x" && at !== undefined ? { from: at } : {}),
+      ...(id === "x" && at !== undefined && { used: after(at) }),
     })).slow.get("x");
   expect(from(11)).toEqual({ ms: 2600, pace: 2000, of: 12 });
   // The old one was slow, and the new one has nine tries, or goes as the rest do.
@@ -239,8 +240,8 @@ test("a changed algorithm is judged by the tries made with it alone", () => {
   const done = tries({ x: [2500, 2300, 2400] });
   const all = tries({ x: [...times(12, 3400), ...times(10, 2600)] });
   expect(gainOf(all, done, "x")?.before).toBe(2600);
-  expect(gainOf(all.slice(0, 15), done, "x", 11)?.before).toBe(2600);
-  expect(gainOf(all.slice(0, 12), done, "x", 11)).toBeNull();
+  expect(gainOf(all.slice(0, 15), done, "x", after(11))?.before).toBe(2600);
+  expect(gainOf(all.slice(0, 12), done, "x", after(11))).toBeNull();
 });
 
 test("a miss from before a word was said of the case is history", () => {

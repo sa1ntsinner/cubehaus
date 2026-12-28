@@ -216,9 +216,9 @@ g[data-part="picture-body"] {
   outline: none;
 }
 [data-part="picture-veil"] {
-  background: color-mix(in srgb, var(--ground) 84%, transparent);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  background: var(--veil);
+  -webkit-backdrop-filter: var(--veil-blur);
+  backdrop-filter: var(--veil-blur);
 }
 /* The way out is a tap or a click anywhere, or Escape (owner, 2026-12-07: no Close
    button on the picture). The button stays for a screen reader and for Tab: unseen

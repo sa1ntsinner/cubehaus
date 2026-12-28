@@ -653,7 +653,9 @@ export function useTimer(options: {
       // (DESIGN.md section 18).
       {
         mouseOn: 'main[data-timer-surface] > output[data-part="time"]',
-        mouseGround: "main[data-timer-surface]",
+        // Beside it the rail's empty ground, and what is there while the rail is away.
+        mouseGround:
+          'main[data-timer-surface], [data-part="timer-layer"], [data-part="rail"]',
         holdMs: () => latest.current.settings.holdMs,
         whole: true,
       },

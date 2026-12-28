@@ -1,5 +1,6 @@
 import { inPhoneApp } from "../phone-app";
 import { plural } from "../text";
+import { captureTitle } from "./labels";
 import type { HardwareKind, LinkHealth, LinkStatus } from "./link";
 
 export function hardwareWords(language: "en" | "ru", app = inPhoneApp()) {
@@ -68,7 +69,7 @@ export function hardwareWords(language: "en" | "ru", app = inPhoneApp()) {
         heard: (time: string) => `Получено: ${time}`,
         lost: "Таймер отключился",
         capture: {
-          title: "Запись сигнала",
+          title: captureTitle.ru,
           kind: "Источник",
           model: "Модель таймера",
           generation: "Поколение",
@@ -152,7 +153,7 @@ export function hardwareWords(language: "en" | "ru", app = inPhoneApp()) {
         heard: (time: string) => `Received: ${time}`,
         lost: "Timer disconnected",
         capture: {
-          title: "Signal capture",
+          title: captureTitle.en,
           kind: "Source",
           model: "Timer model",
           generation: "Generation",

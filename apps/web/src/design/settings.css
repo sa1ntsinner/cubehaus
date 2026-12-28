@@ -15,13 +15,6 @@
  */
 [data-part="settings-heading"] {
   container: settings-heading / inline-size;
-  display: flex;
-  /* The row keeps its height without the account (the phone app), so nothing below moves. */
-  min-height: 44px;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s4);
-  margin: var(--head-gap) 0 var(--s5);
 }
 [data-part="settings"] [data-part="settings-heading"] h1 {
   flex: none;
@@ -55,7 +48,7 @@
   box-shadow: var(--plate-rim);
   font-weight: 500;
   white-space: nowrap;
-  transition: background-color 120ms ease;
+  transition: background-color var(--colour-t);
 }
 [data-signed-in] > [data-part="account-pill"] {
   padding-inline: 4px 14px;
@@ -105,8 +98,20 @@
 }
 @media (hover: hover) {
   [data-action="settings-account"]:hover > [data-part="account-pill"] {
-    background: color-mix(in srgb, var(--line), var(--ink) 7%);
+    background: var(--plate-fill-hover);
   }
+}
+
+[data-part="settings-tools"] {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+[data-part="settings-tools"] [data-part="learn-glyph"] {
+  display: block;
+  width: 24px;
+  height: 24px;
 }
 
 /* ---- the sections: tabs over the rows, or a sidebar beside them ---- */
@@ -160,7 +165,7 @@
 [data-part="settings-section"] {
   /* Past two columns of a calm measure the rows would only stretch apart. */
   max-width: 1120px;
-  columns: 400px 2;
+  columns: 360px 2;
   column-gap: var(--s6);
 }
 /* A page behind a row (sizes, what is shown): its name, then its rows. */
@@ -180,7 +185,9 @@
 }
 [data-part="settings"] [data-part="settings-group"] {
   container: settings-group / inline-size;
-  margin: 0 0 var(--s6);
+  /* Leave room for the pressed ground outside the column of words. */
+  margin: 0 calc(-1 * var(--s3)) var(--s6);
+  padding-inline: var(--s3);
 }
 [data-part="group-head"] {
   display: flex;
@@ -189,7 +196,6 @@
   gap: var(--s3);
   min-height: 28px;
   margin: 0 0 var(--s2);
-  padding-inline: 0;
 }
 [data-part="settings"] [data-part="group-head"] h2 {
   margin: 0;
@@ -203,13 +209,12 @@
 }
 @media (hover: hover) {
   [data-part="group-head"] > [data-look="plate"]:hover:enabled {
-    background: var(--line);
+    background: var(--plate-fill-hover);
     color: var(--ink);
   }
 }
 [data-part="group-note"] {
   margin: var(--s2) 0 0;
-  padding-inline: 0;
   font-size: calc(14px * var(--ts, 1));
   line-height: 1.4;
   color: var(--dim);
@@ -220,6 +225,7 @@
 
 /* ---- the rows ---- */
 [data-part="settings"] [data-look="group"] {
+  margin-inline: calc(-1 * var(--group-pad));
   overflow: clip;
 }
 [data-part="settings"] [data-look="group"] > li {
@@ -231,18 +237,17 @@
   justify-content: space-between;
   gap: var(--s2) var(--s4);
   min-height: 48px;
-  padding: 4px var(--s4);
+  padding: 4px var(--group-pad);
   font-size: calc(var(--t-body, 15px) * var(--ts, 1));
   line-height: 1.3;
 }
-/* A hairline between rows, from the words' edge (a rule between rows, never a line under
-   a control). */
+/* A hairline between rows, the column's width (a rule between rows, never a line under a
+   control). */
 [data-part="settings"] [data-look="group"] > li + li::before {
   content: "";
   position: absolute;
   top: 0;
-  left: var(--s4);
-  right: var(--s4);
+  inset-inline: var(--group-pad);
   height: 1px;
   background: var(--group-rule);
   pointer-events: none;
@@ -290,7 +295,7 @@
   width: 100%;
   min-height: 48px;
   margin: 0;
-  padding: 6px var(--s4);
+  padding: 6px var(--group-pad);
   border: 0;
   background: none;
   color: var(--ink);
@@ -301,19 +306,6 @@
   --press: 1;
   -webkit-tap-highlight-color: transparent;
   transition: background-color var(--colour-t);
-}
-@media (hover: hover) {
-  [data-row="link"] > :is(a, button):hover {
-    background: color-mix(in srgb, var(--line), var(--ink) 5%);
-  }
-}
-[data-row="link"] > :is(a, button):active {
-  background: color-mix(in srgb, var(--line), var(--ink) 8%);
-}
-[data-row="link"] > :is(a, button):focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-  border-radius: var(--group-r);
 }
 [data-part="row-mark"] {
   flex: none;
@@ -339,6 +331,15 @@
   margin-inline-start: auto;
   color: var(--dim);
   white-space: nowrap;
+}
+
+[data-setting="myCube"] > a > [data-part="row-value"] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-setting="myCube"] > a > :first-child {
+  flex: none;
 }
 
 /* A value beside a row's name (the version), quiet. */
@@ -368,15 +369,6 @@
 [data-action="import-file"]:has(input:disabled) {
   color: var(--gutter);
   cursor: default;
-}
-/* Destructive actions are quiet until pointed at, and say their meaning when asked. */
-[data-part="settings"] [data-look="plate"][data-tone="quiet"] {
-  color: var(--dim);
-}
-@media (hover: hover) {
-  [data-part="settings"] [data-look="plate"][data-tone="quiet"]:hover:enabled {
-    color: var(--error);
-  }
 }
 [data-part="settings"] [data-look="plate"][data-tone="danger"] {
   color: var(--error);
@@ -782,7 +774,7 @@
 }
 @media (hover: hover) {
   [data-binding] [data-action="binding-change"]:hover:enabled {
-    background: color-mix(in srgb, var(--line), var(--ink) 6%);
+    background: var(--plate-fill-hover);
   }
 }
 [data-binding] [data-action="binding-change"]:focus-visible {
@@ -834,8 +826,12 @@
 }
 @media (hover: hover) {
   [data-binding] [data-action="binding-remove"]:hover:enabled {
-    color: var(--error);
+    background: var(--plate-fill-hover);
+    color: var(--ink);
   }
+}
+[data-binding] [data-action="binding-remove"]:active:enabled {
+  color: var(--error);
 }
 /* Nothing to unbind: the word keeps its room but is not there. */
 [data-binding] [data-action="binding-remove"]:disabled {
@@ -934,9 +930,6 @@
 
 /* ---- a phone ---- */
 @media (max-width: 699px) {
-  [data-part="settings-heading"] {
-    margin: var(--s2) 0 var(--s4);
-  }
   [data-layout="tabs"] [data-part="settings-sections"][data-tabs] {
     margin-bottom: var(--s5);
   }
@@ -965,9 +958,6 @@
 /* A phone on its side: the title and the sections take less of the short screen, so the
    rows start in view. */
 @media (max-height: 500px) and (min-width: 600px) {
-  [data-part="settings-heading"] {
-    margin: var(--s1) 0 var(--s2);
-  }
   [data-layout="tabs"] [data-part="settings-sections"][data-tabs] {
     margin-bottom: var(--s4);
   }

@@ -148,7 +148,7 @@ test("a drag up scrolls the case, a short drag gives it back, the first has none
   await list(page).first().locator("button").first().tap();
   await isCase(page, order[0]);
   await arrived(page);
-  await draw(cdp, { x: 200, y: 460 }, { x: 206, y: 160 });
+  await draw(cdp, { x: 200, y: 420 }, { x: 206, y: 120 });
   await expect
     .poll(() =>
       page
@@ -256,4 +256,27 @@ test("the arrow keys turn the open case beside the list", async ({ page }) => {
   await page.keyboard.press("ArrowLeft");
   await isCase(page, order[0]);
   await expect(action(page, "train-case-close")).toBeHidden();
+});
+
+test("a swipe in an algorithm being edited keeps the case and its text", async ({
+  browser,
+}) => {
+  const { context, page, cdp } = await phone(browser, "#/train/zbll/learn/pi");
+  const order = await ids(page);
+  await list(page).nth(12).locator("button").first().tap();
+  await isCase(page, order[12]);
+  await arrived(page);
+  const field = page.locator('[data-action="own-alg"]');
+  await field.fill("R U R'");
+  const box = await field.boundingBox();
+  if (!box) throw Error("Missing algorithm field");
+  await draw(
+    cdp,
+    { x: box.x + box.width - 10, y: box.y + box.height / 2 },
+    { x: box.x + 10, y: box.y + box.height / 2 },
+  );
+  await still(page);
+  await isCase(page, order[12]);
+  await expect(field).toHaveValue("R U R'");
+  await context.close();
 });

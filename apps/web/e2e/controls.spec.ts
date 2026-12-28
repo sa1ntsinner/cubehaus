@@ -123,9 +123,8 @@ test("the way back is one quiet control at the top left of every screen", async 
   await enableAlgorithms(page);
   const places: string[] = [];
   for (const [hash, screen] of [
-    ["#/progress", 'main[data-part="progress"]'],
     ["#/today", 'main[data-part="today"]'],
-    ["#/settings", 'main[data-part="settings"]:not([data-screen])'],
+    ["#/settings/look/shown", 'main[data-part="settings"]'],
     ["#/settings/account", 'main[data-screen="account"]'],
     [
       "#/trainers/cross/practice",
@@ -199,7 +198,7 @@ test("the way back is a finger's target on touch", async ({ browser }) => {
   await page.addInitScript(() =>
     localStorage.setItem("cubehaus.welcome", "seen"),
   );
-  await page.goto("/#/progress");
+  await page.goto("/#/settings/account");
   const back = page.locator('main [data-look="back"]');
   await expect(back).toBeVisible();
   const box = await back.boundingBox();
@@ -241,4 +240,35 @@ test("x-cross runs from the keys alone: Space starts and shows the answers, Y go
     "data-tries",
     "1",
   );
+});
+
+test("in the whole list an exercise's plate keeps its own line and corners under the pointer", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?lang=en#/trainers/all");
+  // Nothing is listed before something is typed.
+  await page.locator('[data-part="everything-field"]').fill("metronome");
+  const plate = page
+    .locator('main[data-part="everything"] li > a[data-look="plate"]')
+    .first();
+  await expect(plate).toBeVisible();
+  const look = () =>
+    plate.evaluate((each) => {
+      const { borderTopLeftRadius, boxShadow } = getComputedStyle(each);
+      return { borderTopLeftRadius, spread: boxShadow.includes("6px") };
+    });
+  const rest = await look();
+  await plate.hover();
+  await page.waitForTimeout(300);
+  expect(await look()).toEqual(rest);
+  const usual = await plate.evaluate((each) => {
+    const other = document.createElement("a");
+    other.dataset.look = "plate";
+    each.closest("main")?.append(other);
+    const { borderTopLeftRadius } = getComputedStyle(other);
+    other.remove();
+    return borderTopLeftRadius;
+  });
+  expect(rest.borderTopLeftRadius).toBe(usual);
 });

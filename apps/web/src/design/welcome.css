@@ -5,7 +5,7 @@
  * Hairline strokes as the icon buttons' (1.5 px at any size); the finger is a soft dot.
  */
 dialog[data-part="welcome"] {
-  --glyph: clamp(60px, 10.5vh, 88px);
+  --glyph: clamp(60px, 10.5dvh, 88px);
   position: fixed;
   inset: 0;
   z-index: 9;
@@ -42,7 +42,7 @@ dialog[data-part="welcome"] ul {
   display: grid;
   grid-template-columns: repeat(2, var(--glyph));
   column-gap: clamp(48px, 18vw, 88px);
-  row-gap: clamp(14px, 3.6vh, 32px);
+  row-gap: clamp(14px, 3.6dvh, 32px);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -114,7 +114,7 @@ dialog[data-part="welcome"] [data-action="welcome-close"]:not([data-look]) {
 
 /* With Practice's two there are ten: smaller, and five in a row where there were four. */
 dialog[data-part="welcome"]:has(li:nth-child(9)) {
-  --glyph: clamp(46px, 8.8vh, 80px);
+  --glyph: clamp(46px, 8.8dvh, 80px);
 }
 @media (min-width: 700px) and (min-height: 600px) {
   dialog[data-part="welcome"]:has(li:nth-child(9)) {

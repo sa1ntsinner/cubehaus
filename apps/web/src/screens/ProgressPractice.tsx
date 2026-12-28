@@ -131,7 +131,6 @@ export function ProgressPractice({
 
   const shown = hover ?? picked;
   const total = shown ? totalOn(totals, shown) : null;
-  const todayCount = totalOn(totals, today).count;
   const readout = total && (
     <>
       <span>{dates.format(new Date(`${total.day}T12:00:00`))}</span>{" "}
@@ -261,22 +260,8 @@ export function ProgressPractice({
             />
           ))}
         </svg>
-        {/* One line of what the days come to. A day being read stands in its place, so the
-            page never moves and keeps no empty line for it. */}
-        <div
-          data-part="progress-days-says"
-          data-reading={total ? "" : undefined}
-        >
-          <p data-part="progress-practice-numbers">
-            {[
-              `${numbers.format(days.size)} ${labels.practice.days(days.size)}`,
-              ...(todayCount > 0
-                ? [
-                    `${numbers.format(todayCount)} ${labels.practice.today(todayCount)}`,
-                  ]
-                : []),
-            ].join(" · ")}
-          </p>
+        {/* The day being read, under the days. */}
+        <div data-part="progress-days-says">
           {total && (
             <p data-part="progress-day" data-day={total.day}>
               {readout}

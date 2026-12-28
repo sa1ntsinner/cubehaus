@@ -6,7 +6,6 @@ import type { Text } from "../text";
 import { CrossPart } from "./CrossPart";
 import { Everything } from "./Everything";
 import { Home, homeAhead } from "./Home";
-import { Sets } from "./MoreSets";
 import { askTry, Part } from "./Part";
 import { Review } from "./Review";
 import { Run } from "./Run";
@@ -18,7 +17,7 @@ import "./learn.css";
 
 export { homeAhead };
 
-/** Practice: its first screen, the other sets, Find, a part, and the short set. */
+/** Practice: its first screen, Find, a part, and the short set. */
 export function Learn(props: {
   app: App;
   view: AppView;
@@ -39,8 +38,7 @@ export function Learn(props: {
   const at = learnRoute(route);
   if (!at) return <Part {...props} />;
   if (at.screen === "home") return <Home {...props} section={at.section} />;
-  if (at.screen === "sets") return <Sets {...props} />;
-  if (at.screen === "everything") return <Everything {...props} />;
+  if (at.screen === "everything") return <Everything {...props} of={at.set} />;
   if (at.screen === "cross")
     return <CrossPart app={props.app} view={props.view} route={route} />;
   if (at.screen === "review") return <Review {...props} set={at.set} />;

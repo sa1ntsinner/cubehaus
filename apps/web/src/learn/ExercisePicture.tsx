@@ -1,5 +1,9 @@
 import { CaseDiagram, SlotDiagram } from "../scramble/TrainingDiagrams";
+import { SetPicture } from "../screens/set-pictures";
+import { isWay } from "../trainers/cube-sets";
+import { isReviewed } from "../trainers/practice-stack";
 import { StagePicture } from "../trainers/stage-pictures";
+import { DrillPicture } from "./DrillPicture";
 
 /** The cross from its own side, with the first pair's corner and edge at the front right. */
 const CROSS_AND_PAIR = "xDDDDDxDxxFFRRxxBxxLx";
@@ -35,6 +39,11 @@ export function ExercisePicture({
         orientationOnly={false}
       />
     );
+  const [part = "", way = ""] = id.split("-");
+  // As on the page of the set's drills.
+  if (isReviewed(part) && isWay(way))
+    return <DrillPicture drill={way} set={part} faces={faces} />;
+  if (id === "f2l-cube") return <SetPicture set="f2l" />;
   const slot = F2L[id];
   return slot ? (
     <SlotDiagram stickers={slot} faces={faces} />

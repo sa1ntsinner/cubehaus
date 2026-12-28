@@ -1,8 +1,7 @@
 /*
  * Settings › Account (DESIGN.md section 5, 2026-11-25): one narrow column, the way back,
- * the title and everything under it on one left edge. Signed out it is a stack of sign-in
- * buttons, a quiet "or", the two fields, one main button and two quiet words; signed in,
- * the rows of Settings at the same width.
+ * the title and everything under it on one left edge. Signed out it is one block in the
+ * window's middle (below); signed in, the rows of Settings.
  */
 
 /* The page is the window's (controls.css); the form keeps its narrow column on the
@@ -24,7 +23,8 @@
 @media (min-width: 960px) and (min-height: 501px) {
   [data-part="settings"][data-screen="account"]
     > [data-part="settings-section"][data-layout="columns"] {
-    max-width: 1120px;
+    /* Count the pressed grounds outside both columns in the page measure. */
+    max-width: calc(1120px - 2 * var(--s3));
   }
   [data-part="account-columns"] {
     display: grid;
@@ -132,7 +132,7 @@
 /* The sign-in buttons: one column, Apple first; the words centred with or without a mark. */
 [data-part="account-providers"] {
   display: grid;
-  gap: 10px;
+  gap: var(--s3);
 }
 [data-part="provider-button"] {
   position: relative;
@@ -143,30 +143,25 @@
   height: var(--control-h);
   padding-inline: 46px;
   border-radius: var(--control-r);
+  corner-shape: var(--plate-corner);
   background: var(--sign-ground);
   color: var(--sign-ink);
-  /* Apple's proportion: the words 43 % of the height. */
-  font-size: 19px;
+  /* One size for every button of the block, inside Apple's range for its height. */
+  font-size: 17px;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   --press: 0.98;
   transition:
-    background-color 120ms ease,
-    opacity 120ms ease,
+    background-color var(--colour-t),
+    opacity var(--colour-t),
     var(--press-t);
-}
-@media (hover: hover) and (pointer: fine) {
-  [data-part="provider-button"] {
-    font-size: 17px;
-  }
 }
 /* The narrowest phones keep every title whole. */
 @media (max-width: 359px) {
   [data-part="provider-button"] {
     padding-inline: 42px;
-    font-size: 18px;
   }
 }
 /* The edge and the hover's veil lie over the button, Apple's file included. */
@@ -175,14 +170,15 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
+  corner-shape: inherit;
   box-shadow: inset 0 0 0 1px var(--sign-edge);
   pointer-events: none;
-  transition: background-color 120ms ease;
+  transition: background-color var(--colour-t);
 }
 [data-part="provider-title"] {
   overflow: hidden;
   text-overflow: ellipsis;
-  transition: opacity 120ms ease;
+  transition: opacity var(--colour-t);
 }
 [data-part="provider-button"] > [data-part="provider-mark"] {
   position: absolute;
@@ -228,9 +224,10 @@
 
 /* "or": room and a quiet word, no rule. */
 [data-part="account-or"] {
-  margin: var(--s3) 0 var(--s2);
-  color: var(--gutter);
-  font-size: 14px;
+  margin: 0;
+  color: var(--dim);
+  font-size: 15px;
+  line-height: 20px;
   text-align: center;
 }
 
@@ -337,21 +334,7 @@ li[data-row="item"] > [data-part="account-actions"] {
   ) {
   grid-template-areas: "mark title actions";
 }
-/* Asked whether to sign it out, a device's row is its name with the question under it: beside
-   the name the question's words would take the name's room. */
-[data-part="settings"]
-  [data-group="account-devices"]
-  [data-look="group"]
-  > li[data-row="item"][data-device]:has([data-part="ask-first"]) {
-  grid-template-areas:
-    "title title"
-    "actions actions";
-  row-gap: var(--s1);
-}
-li[data-row="item"]
-  > [data-part="account-actions"]:has(> [data-part="ask-first"]) {
-  justify-self: start;
-}
+/* Asked whether to sign it out, a device's row has the two answers and nothing else. */
 [data-part="account-actions"]:has(> [data-part="ask-first"]) > button {
   display: none;
 }
@@ -469,7 +452,8 @@ li[data-row="item"]
 :root[data-theme="dark"] [data-part="provider-mark"][data-mark="apple"] {
   color: #ffffff;
 }
-/* The account's own actions are whole rows; deleting comes last, quiet until the pointer.
+/* The account's own actions are whole rows; deleting comes last, quiet until
+   it is pressed.
    (Settings' rows give a row's first child `ink`; these say their own colour.) */
 [data-part="settings"][data-screen="account"]
   [data-look="group"]
@@ -482,8 +466,14 @@ li[data-row="item"]
     [data-look="group"]
     > li
     > [data-action="account-delete"]:hover {
-    color: var(--error);
+    color: var(--ink);
   }
+}
+[data-part="settings"][data-screen="account"]
+  [data-look="group"]
+  > li
+  > [data-action="account-delete"]:active {
+  color: var(--error);
 }
 /* The plate that confirms it stands at the row's end in the error colour. */
 [data-part="settings"][data-screen="account"]
@@ -520,8 +510,7 @@ li[data-row="item"]
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   column-gap: var(--s4);
-  row-gap: 10px;
-  animation: account-form-in 120ms ease-out;
+  row-gap: var(--s3);
 }
 @keyframes account-form-in {
   from {
@@ -538,11 +527,12 @@ li[data-row="item"]
   height: var(--control-h);
   padding-inline: var(--control-pad);
   border-radius: var(--control-r);
+  corner-shape: var(--plate-corner);
   background: var(--field-fill);
   box-shadow: inset 0 0 0 1px var(--field-line);
   font-size: 16px;
   cursor: text;
-  transition: background-color 120ms ease;
+  transition: background-color var(--colour-t);
 }
 /* biome-ignore lint/style/noDescendingSpecificity: a field is never a row's value; the two never meet. */
 [data-part="account-field"] > span {
@@ -581,30 +571,109 @@ li[data-row="item"]
   }
 }
 
-/* What the form says back: one line kept in place, so nothing under it moves. */
-[data-part="account-message"] {
-  min-height: 20px;
+/* A word under the field it belongs to: what it asks for, on its words' edge, or the way
+   out for who does not know it, at its end. */
+[data-part="account-hint"] {
+  margin: 0;
   padding-inline: var(--control-pad);
   color: var(--dim);
-  font-size: 14px;
+  font-size: 15px;
   line-height: 20px;
+}
+[data-part="account-hint"][data-side="end"] {
+  justify-self: end;
+  padding-inline: 0 var(--s2);
+}
+[data-part="account-hint"] > button {
+  min-height: 32px;
+  font-size: 15px;
+}
+@media (pointer: coarse) {
+  [data-part="account-hint"] > button {
+    min-height: 44px;
+  }
+}
+
+/* What the form says back, last in the block. */
+[data-part="account-message"] {
+  min-height: 24px;
+  margin-top: var(--s2);
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 24px;
 }
 [data-part="account-message"] > p {
   margin: 0;
+  text-wrap: pretty;
 }
 
-/* The one main action: the primary plate (controls.css), the column's width. */
-[data-part="account-submit"] {
+/* The one main action, and the other way through under it: plates of one size, the
+   column's width. */
+:is([data-part="account-submit"], [data-part="account-other"]) {
   width: 100%;
+  height: var(--control-h);
+  font-size: 17px;
+}
+/* The main action a step apart from the last field; a hint between them is that step. */
+[data-part="account-field"] + [data-part="account-submit"] {
+  margin-block-start: var(--s2);
 }
 
-/* The other way through (forgot, back to sign-in, cancel): a compact plate under the
-   main one, on the column's left edge (DESIGN.md section 17e). */
-[data-part="account-links"] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s2);
-  margin: var(--s2) 0 0;
+/*
+ * Signed out (2026-12-25; it was a narrow column at the left of an empty page): one block in
+ * the middle of the window, everything in it on one left edge: the step's name, what it is
+ * about, the services, the address. A step shows only what it asks for, its main action
+ * filled, the way back under it as wide. In a low window (a phone on its side) the services
+ * stand beside the address.
+ */
+[data-part="settings"][data-screen="account"]
+  > [data-part="settings-section"][data-enter] {
+  display: grid;
+  gap: var(--s4);
+  width: min(100%, 400px);
+  max-width: none;
+  margin-inline: auto;
+}
+[data-enter] > :is(h1, p) {
+  margin: 0;
+}
+[data-screen="account"] [data-enter] > h1 {
+  margin-bottom: var(--s2);
+  outline: none;
+  text-wrap: balance;
+}
+[data-part="account-about"] {
+  color: var(--ink);
+  font-size: 17px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+@media (min-width: 700px) and (min-height: 501px) {
+  [data-part="settings"][data-screen="account"]
+    > [data-part="settings-section"][data-enter] {
+    margin-top: clamp(0px, 9vh, 96px);
+  }
+}
+@media (min-width: 600px) and (max-height: 500px) {
+  [data-part="settings"][data-screen="account"]
+    > [data-part="settings-section"][data-choices] {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    column-gap: var(--s4);
+    align-items: start;
+    width: min(100%, 760px);
+  }
+  [data-choices]
+    > :is([data-part="account-providers"], [data-part="account-form"]) {
+    --control-h: 40px;
+    row-gap: 8px;
+  }
+  [data-choices] > :is(h1, [data-part="account-about"]) {
+    grid-column: 1 / -1;
+  }
+  [data-choices] > [data-part="account-or"] {
+    align-self: center;
+  }
 }
 
 /* The page the apps open for a passkey: its one button, then the way back to the app. */

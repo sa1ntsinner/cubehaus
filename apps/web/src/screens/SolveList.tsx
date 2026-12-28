@@ -62,6 +62,7 @@ import {
 import { HistoryMark } from "./HistoryMark";
 import { NavIcon } from "./NavIcon";
 import { Segmented } from "./Segmented";
+import { cardText, emsOf, paceOf, toneGround, toneOf } from "./solve-card";
 
 type InspectAverage = (
   name: StatId,
@@ -71,6 +72,9 @@ type InspectAverage = (
   byPointer?: boolean,
 ) => void;
 type OpenBest = (opener: HTMLElement, byPointer: boolean) => void;
+
+/** The last solves on a phone's timer, as cards in a row. */
+const CARDS = 3;
 
 /** A press held this long on a slot opens the list of statistics (iOS's long press). */
 const HOLD_MS = 450;
@@ -121,7 +125,7 @@ export const SolveList = memo(function SolveList({
    * key, or a finger pulling a phone's card up (`grab`).
    */
   onHistory?: ((opener: HTMLElement, start: Start) => void) | undefined;
-  /** The times stand in a card at the foot of a phone (DESIGN.md section 4). */
+  /** The last three stand as cards at the foot of a phone (DESIGN.md section 4). */
   phone?: boolean;
   /** A pointer or a finger is where it may open the whole session: fetch it. */
   onHistoryNear?: (() => unknown) | undefined;
@@ -132,6 +136,7 @@ export const SolveList = memo(function SolveList({
   peek?: boolean;
 }) {
   const { layout, precision, recordCue } = view.settings;
+  const pace = phone ? paceOf(view.rows, precision) : null;
   const filesVisible = layout !== "focus";
   const extendedFile = layout === "lift";
   const newest = view.rows[0]?.solve;
@@ -213,12 +218,19 @@ export const SolveList = memo(function SolveList({
     };
   }, [app, view, first, last, filesVisible]);
 
+  // A phone's card row: the three newest, or the three the solve on show is among.
+  const back = phone ? count - (view.shown?.no ?? count) : 0;
+  const three = back - (back % CARDS);
   // Keep the previous window in place until the requested page arrives.
   const shown = !filesVisible
     ? { first: 0, rows: [] }
-    : last <= view.rows.length
-      ? { first, rows: view.rows.slice(first, last) }
-      : (loaded ?? { first: 0, rows: view.rows.slice(0, 24) });
+    : phone
+      ? three < view.rows.length
+        ? { first: three, rows: view.rows.slice(three, three + CARDS) }
+        : { first: 0, rows: view.rows.slice(0, CARDS) }
+      : last <= view.rows.length
+        ? { first, rows: view.rows.slice(first, last) }
+        : (loaded ?? { first: 0, rows: view.rows.slice(0, 24) });
 
   const updateRange = useCallback(
     (element: HTMLOListElement) => {
@@ -247,7 +259,8 @@ export const SolveList = memo(function SolveList({
 
   useLayoutEffect(() => {
     const element = list.current;
-    if (!filesVisible || !element || count === 0) return;
+    // A phone's cards have a size of their own (design/solve-cards.css).
+    if (phone || !filesVisible || !element || count === 0) return;
     function sampleRow() {
       return element?.querySelector("li[data-solve-id]");
     }
@@ -342,7 +355,7 @@ export const SolveList = memo(function SolveList({
       observer.disconnect();
       document.fonts.removeEventListener("loadingdone", measure);
     };
-  }, [count, filesVisible, updateRange]);
+  }, [count, filesVisible, phone, updateRange]);
 
   // A past solve picked by the arrows stays in view, through every page that loads around
   // it, until a hand scrolls the file; back to now, the newest shows again.
@@ -523,8 +536,11 @@ export const SolveList = memo(function SolveList({
           data-part="file"
           data-size-part="times"
           data-size={view.settings.sizes.times}
-          // More solves than the card shows: its last line fades out.
-          data-more={count > 3 ? "" : undefined}
+          style={
+            phone && shown.rows.length < CARDS
+              ? ({ "--shown": shown.rows.length } as CSSProperties)
+              : undefined
+          }
           // The times open into the whole session: pulled or tapped.
           data-opens={onHistory && count > 0 ? "" : undefined}
           onTouchStart={
@@ -563,6 +579,7 @@ export const SolveList = memo(function SolveList({
             reversed
             start={count - newer}
             onScroll={(event) => {
+              if (phone) return;
               const element = event.currentTarget;
               updateRange(element);
               // A fast scroll can jump past the sentinel between observer samples.
@@ -583,13 +600,18 @@ export const SolveList = memo(function SolveList({
             onPointerDown={handsOn}
             style={{ overflowAnchor: "none" }}
           >
-            <Spacer count={Math.min(newer, cached)} height={height} />
-            {cached < newer && marker}
-            <Spacer count={Math.max(0, newer - cached)} height={height} />
+            {!phone && (
+              <>
+                <Spacer count={Math.min(newer, cached)} height={height} />
+                {cached < newer && marker}
+                <Spacer count={Math.max(0, newer - cached)} height={height} />
+              </>
+            )}
             {shown.rows.flatMap(({ solve, no, ao5, ao12 }, index) => [
-              index + newer === cached && marker,
+              !phone && index + newer === cached && marker,
               <li
                 key={solve.id}
+                data-card={phone ? "" : undefined}
                 data-solve-id={solve.id}
                 data-penalty={penaltyOf(solve)}
                 data-plus2={solve.plus2}
@@ -600,7 +622,13 @@ export const SolveList = memo(function SolveList({
                 aria-posinset={count - no + 1}
                 aria-setsize={count}
                 value={no}
-                style={newer || end < count ? { flexShrink: 0 } : undefined}
+                style={
+                  phone
+                    ? cardStyle(solve, pace, precision)
+                    : newer || end < count
+                      ? { flexShrink: 0 }
+                      : undefined
+                }
               >
                 {/* Its number in the session: out of sight until the line is pointed at,
                     walked to or on show (design/timer.css). */}
@@ -678,9 +706,13 @@ export const SolveList = memo(function SolveList({
                       onOpen?.(solve.id, click.currentTarget, click.detail > 0);
                   }}
                 >
-                  <span data-part="solve-time">
-                    {formatFileResult(solve, precision)}
-                  </span>
+                  {phone ? (
+                    <CardText solve={solve} precision={precision} />
+                  ) : (
+                    <span data-part="solve-time">
+                      {formatFileResult(solve, precision)}
+                    </span>
+                  )}
                 </button>{" "}
                 {(solve.comment !== null || solve.repeats) && (
                   <span data-part="solve-marks">
@@ -718,9 +750,13 @@ export const SolveList = memo(function SolveList({
                 )}
               </li>,
             ])}
-            <Spacer count={Math.max(0, cached - end)} height={height} />
-            {cached >= end && marker}
-            <Spacer count={count - Math.max(end, cached)} height={height} />
+            {!phone && (
+              <>
+                <Spacer count={Math.max(0, cached - end)} height={height} />
+                {cached >= end && marker}
+                <Spacer count={count - Math.max(end, cached)} height={height} />
+              </>
+            )}
           </ol>
           {enabled && count === 0 && emptyHint && (
             // Where the first line will stand; one of the two shows (CSS).
@@ -853,6 +889,33 @@ export const SolveList = memo(function SolveList({
   );
 });
 
+function cardStyle(
+  solve: SolveRow["solve"],
+  pace: ReturnType<typeof paceOf>,
+  precision: 2 | 3,
+) {
+  return {
+    ...toneGround(toneOf(solve, pace, precision)),
+    "--ems": emsOf(cardText(solve, precision).main),
+  } as CSSProperties;
+}
+
+function CardText({
+  solve,
+  precision,
+}: {
+  solve: SolveRow["solve"];
+  precision: 2 | 3;
+}) {
+  const { main, note } = cardText(solve, precision);
+  return (
+    <span data-part="card-text">
+      <span data-part="solve-time">{main}</span>
+      {note && <span data-part="card-note">{note}</span>}
+    </span>
+  );
+}
+
 function Spacer({ count, height }: { count: number; height: number }) {
   if (!count || !height) return null;
   return (
@@ -925,11 +988,73 @@ function StatSlots({
   // opens once it has been held HOLD_MS, and the release that follows opens nothing else.
   const hold = useRef<{
     timer: number;
+    id: number;
+    touch: boolean;
     x: number;
     y: number;
     fired: boolean;
   } | null>(null);
   const swallowClick = useRef(false);
+  const openingPress = useRef<{
+    id: number;
+    x: number;
+    y: number;
+    touch: boolean;
+  } | null>(null);
+  const releaseClick = useRef(false);
+  const endOpening = useRef<(x: number, y: number) => void>(() => {});
+  endOpening.current = (x, y) => {
+    const from = openingPress.current;
+    if (!from) return;
+    openingPress.current = null;
+    // Implicit touch capture keeps the event on the slot. The visible item
+    // under the lifted finger, after a deliberate slide, is the choice.
+    if (Math.hypot(x - from.x, y - from.y) <= 10) return;
+    const item = document
+      .elementFromPoint(x, y)
+      ?.closest<HTMLElement>("[data-stat-choice]");
+    if (item && options.current?.contains(item)) item.click();
+  };
+  useLayoutEffect(() => {
+    const down = () => {
+      releaseClick.current = false;
+      openingPress.current = null;
+    };
+    const up = (event: PointerEvent) => {
+      if (openingPress.current?.id === event.pointerId)
+        endOpening.current(event.clientX, event.clientY);
+    };
+    // A native callout can cancel the pointer before the finger lifts.
+    const touchEnd = (event: TouchEvent) => {
+      if (!openingPress.current?.touch) return;
+      const touch = event.changedTouches[0];
+      if (touch) endOpening.current(touch.clientX, touch.clientY);
+    };
+    const move = (event: TouchEvent) => {
+      if (openingPress.current?.touch) event.preventDefault();
+    };
+    const click = (event: MouseEvent) => {
+      if (!releaseClick.current || event.detail === 0) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    document.addEventListener("pointerdown", down, true);
+    document.addEventListener("pointerup", up, true);
+    document.addEventListener("touchend", touchEnd, true);
+    document.addEventListener("touchmove", move, { passive: false });
+    document.addEventListener("mousedown", click, true);
+    document.addEventListener("click", click, true);
+    document.addEventListener("keydown", down, true);
+    return () => {
+      document.removeEventListener("pointerdown", down, true);
+      document.removeEventListener("pointerup", up, true);
+      document.removeEventListener("touchend", touchEnd, true);
+      document.removeEventListener("touchmove", move);
+      document.removeEventListener("mousedown", click, true);
+      document.removeEventListener("click", click, true);
+      document.removeEventListener("keydown", down, true);
+    };
+  }, []);
   const [choosing, setChoosing] = useState<{
     index: number;
     above: boolean;
@@ -975,6 +1100,31 @@ function StatSlots({
     tell?.(false);
     if (restore) opener.current?.focus({ preventScroll: true });
   }
+  // A press on ground that takes no focus, the rail's, closes the list as any other does:
+  // on its end, so the press itself is still one with the list open and starts nothing.
+  const picking = choosing !== null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: close only sets state.
+  useEffect(() => {
+    if (!picking) return;
+    const outside = (event: PointerEvent) =>
+      event.target instanceof Element &&
+      !event.target.closest('[data-part="stats"]');
+    // Begun outside too: a drag over the custom number may end anywhere.
+    let begun = false;
+    const down = (event: PointerEvent) => {
+      begun = outside(event);
+    };
+    const up = (event: PointerEvent) => {
+      if (begun && outside(event)) close(false);
+      begun = false;
+    };
+    document.addEventListener("pointerdown", down);
+    document.addEventListener("pointerup", up);
+    return () => {
+      document.removeEventListener("pointerdown", down);
+      document.removeEventListener("pointerup", up);
+    };
+  }, [picking]);
   function pick(stat: StatId) {
     if (choosing) void picker?.app.setStatSlot(choosing.index, stat);
     close(true);
@@ -1033,6 +1183,7 @@ function StatSlots({
       onBlur={(event) => {
         if (
           choosing &&
+          !releaseClick.current &&
           event.relatedTarget &&
           !event.currentTarget.contains(event.relatedTarget)
         )
@@ -1076,12 +1227,16 @@ function StatSlots({
                   if (!settled()) return;
                   const button = event.currentTarget;
                   const press = {
+                    id: event.pointerId,
+                    touch: event.pointerType === "touch",
                     x: event.clientX,
                     y: event.clientY,
                     fired: false,
                     timer: window.setTimeout(() => {
                       press.fired = true;
                       swallowClick.current = true;
+                      releaseClick.current = true;
+                      openingPress.current = press;
                       haptic("toggle");
                       choose(index, button);
                     }, HOLD_MS),
@@ -1107,6 +1262,11 @@ function StatSlots({
                   // statistics, never the browser's own menu.
                   event.preventDefault();
                   if (hold.current?.fired) return;
+                  if (hold.current) {
+                    releaseClick.current = true;
+                    openingPress.current = hold.current;
+                    swallowClick.current = true;
+                  }
                   letGo();
                   choose(index, event.currentTarget);
                 }}

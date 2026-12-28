@@ -84,10 +84,7 @@ export const setMarks = (
     ]),
   );
 
-/**
- * One set's picture, on its own puzzle. A one-handed set is the same flat diagram with the
- * layer that lies in the hand drawn hollow, on the side of that hand.
- */
+/** Each hand has its own case, drawn with the same stickers as the other sets. */
 export const SetPicture = memo(function SetPicture({ set }: { set: TrainSet }) {
   const stickers = SET_PICTURES[set]?.[1];
   if (!stickers) return null;
@@ -98,7 +95,7 @@ export const SetPicture = memo(function SetPicture({ set }: { set: TrainSet }) {
       : "left";
   return (
     <span data-part="set-picture" data-held={held} aria-hidden="true">
-      <Picture set={set} stickers={stickers} arrows={!held} held={held} />
+      <Picture set={set} stickers={stickers} arrows={!held} />
     </span>
   );
 });

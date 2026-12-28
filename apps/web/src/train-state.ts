@@ -252,38 +252,88 @@ type WithAlgs<A> = {
 export const choiceKey = (set: string, caseId: string) => `${set}/${caseId}`;
 
 /**
- * When a case's algorithm was last changed stands beside the choices, `since/` before its
- * key: the time and the algorithm changed to, nothing for the case's first one. A build
- * that knows nothing of it keeps it as it is, and a change made there does not match it,
- * so the time is then not known, as it is not for the choices from before it was kept.
+ * Which algorithms a case had, and since when, stands beside the choices, `log/` before its
+ * key: a line for each, the time and the moves, nothing for the case's first one. So the
+ * tries made with an algorithm are told from another's, and one come back to has its own
+ * again: a press on another row costs a case nothing. The first line's time is 0 where the
+ * person had that one since before this was kept. `since/` holds the last line alone, which
+ * is all an older build reads and writes; a change made there does not match the log, and
+ * what it says is then all that is known.
  */
+const LOG = "log/";
 const SINCE = "since/";
+const LOG_MAX = 12;
+/** A row pressed by mistake: in use no longer than this, it was not in use. */
+const STRAY_MS = 3000;
+type Had = { at: number; moves: string };
+
+function logOf(choices: AlgChoices, key: string): Had[] {
+  const now = choices[key] ?? "";
+  const read = (line: string): Had[] => {
+    const [, at, moves = ""] = /^(\d+) (.*)$/.exec(line) ?? [];
+    return at ? [{ at: Number(at), moves }] : [];
+  };
+  const log = (choices[LOG + key] ?? "").split("\n").flatMap(read);
+  const [since] = read(choices[SINCE + key] ?? "");
+  const last = log.at(-1);
+  if (last?.moves === now && (since?.at ?? 0) <= last.at) return log;
+  return since?.moves === now ? [since] : [];
+}
+
 export function changedNow(
   was: AlgChoices,
   next: Record<string, string>,
   key: string,
   at: number,
 ): Record<string, string> {
-  return was[key] === next[key]
-    ? next
-    : { ...next, [SINCE + key]: `${at} ${next[key] ?? ""}` };
+  if (was[key] === next[key]) return next;
+  const log = logOf(was, key);
+  if (!log.length) log.push({ at: 0, moves: was[key] ?? "" });
+  if (at - (log.at(-1) as Had).at < STRAY_MS) log.pop();
+  const to = next[key] ?? "";
+  if (log.at(-1)?.moves !== to) log.push({ at, moves: to });
+  const line = (had: Had) => `${had.at} ${had.moves}`;
+  const kept = {
+    ...next,
+    [LOG + key]: log.slice(-LOG_MAX).map(line).join("\n"),
+  };
+  const last = log.at(-1) as Had;
+  if (last.at) kept[SINCE + key] = line(last);
+  else delete kept[SINCE + key];
+  return kept;
 }
-function changedAt(choices: AlgChoices, key: string): number | undefined {
-  const [, at, moves] = choices[SINCE + key]?.match(/^(\d+) (.*)$/) ?? [];
-  return at && moves === (choices[key] ?? "") ? Number(at) : undefined;
-}
-/** Since when the person uses the algorithm `myAlg` gives; undefined when not known. */
-export function myAlgSince(
+
+/** When the person used the algorithm `myAlg` gives; undefined when nothing is known. */
+export type AlgUse = {
+  /** Whether a try of that time was made with it. */
+  used(at: number): boolean;
+  /** They had it when this began to be kept: its first tries may be of another. */
+  early: boolean;
+};
+export function myAlgUse(
   c: { id: string; swap?: TrainerCaseData["swap"] },
   choices: AlgChoices,
   set: string,
-): number | undefined {
+): AlgUse | undefined {
   const own = choiceKey(set, c.id);
+  // Anti-CLL follows CLL's while it has no choice of its own.
   const cll = own in choices ? undefined : cllOf(c);
-  const times = [own, ...(cll ? [choiceKey("two-cll", cll)] : [])].flatMap(
-    (key) => changedAt(choices, key) ?? [],
-  );
-  return times.length ? Math.max(...times) : undefined;
+  const logs = [own, ...(cll ? [choiceKey("two-cll", cll)] : [])]
+    .map((key) => logOf(choices, key))
+    .filter((log) => log.length > 0);
+  if (!logs.length) return undefined;
+  const usedIn = (log: readonly Had[], at: number) => {
+    // The time of a change belongs to what was there before it.
+    const had = log.findLast((each) => each.at < at);
+    return had !== undefined && had.moves === log.at(-1)?.moves;
+  };
+  return {
+    used: (at) => logs.every((log) => usedIn(log, at)),
+    early: logs.every(
+      ([first, ...rest]) =>
+        first?.at === 0 && first.moves === (rest.at(-1) ?? first).moves,
+    ),
+  };
 }
 
 type ChoiceAlg = { moves: string; aliases?: readonly string[] };
@@ -320,6 +370,24 @@ export function myAlg<A extends ChoiceAlg>(
 ): A {
   const chosen = choices[choiceKey(set, c.id)];
   return (storedAlg(c, chosen) ?? followedAlg(c, choices) ?? c.algs[0]) as A;
+}
+
+/**
+ * What the person used before the algorithm in use and must find again: the one `learnt`
+ * keeps, and those of the change log that have left the catalogue since.
+ */
+export function hadAlgs<A extends ChoiceAlg>(
+  c: WithAlgs<A>,
+  choices: AlgChoices,
+  learnt: AlgChoices,
+  set: string,
+): A[] {
+  const key = choiceKey(set, c.id);
+  const usual = storedAlg(c, learnt[key]);
+  const left = logOf(choices, key)
+    .flatMap(({ moves }) => storedAlg(c, moves) ?? [])
+    .filter((alg) => !c.algs.includes(alg));
+  return [...new Set([...(usual ? [usual] : []), ...left])];
 }
 
 /** Show a way back to the catalogue without overriding a learnt or personal choice. */
@@ -388,9 +456,10 @@ export function learntChoices(
     if (!old || key in choices) continue;
     next ??= { ...choices };
     next[key] = old;
-    // Gone back to it from another: the time is that of the one they learnt.
-    const since = changedAt(choices, key);
-    if (since !== undefined) next[SINCE + key] = `${since} ${old}`;
+    // Gone back to it from another: no choice was the one they learnt.
+    for (const kept of [LOG + key, SINCE + key])
+      if (choices[kept])
+        next[kept] = choices[kept].replace(/^(\d+) $/gm, `$1 ${old}`);
   }
   return next ?? choices;
 }

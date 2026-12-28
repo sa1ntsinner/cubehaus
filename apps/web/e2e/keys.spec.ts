@@ -43,25 +43,26 @@ test("Review Focus 5: typing 2 in the comment field changes no penalty", async (
   await expect(newest).toHaveAttribute("data-plus2", "0");
 });
 
-test("status-line Keys opens help and pointer dismissal restores focus", async ({
+test("the key list opens on its key and gives the keyboard back", async ({
   page,
 }) => {
-  const keys = page.locator('[data-action="keys"]');
+  const main = page.locator("main[data-timer-surface]");
   const help = part(page, "keys-help");
   const close = help.locator(
     ':scope > [data-action="dialog-close"]:first-child',
   );
-  await keys.click();
+  await main.focus();
+  await page.keyboard.press("Shift+Slash");
   await expect(close).toHaveText("Timer");
   await close.click();
   await expect(help).toHaveCount(0);
-  await expect(keys).toBeFocused();
+  await expect(main).toBeFocused();
 
-  await keys.click();
+  await page.keyboard.press("Shift+Slash");
   await expect(help).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(help).toHaveCount(0);
-  await expect(keys).toBeFocused();
+  await expect(main).toBeFocused();
 });
 
 test("the palette close button restores the same focus as Escape", async ({
@@ -277,16 +278,19 @@ test("rebinds actions, rejects a clash, and recovers an unbound palette", async 
   await keymap.locator('[data-action="commands-open"]').click();
   const palette = part(page, "palette");
   await expect(palette).toBeVisible();
-  await part(page, "palette-query").fill("DNF");
-  await expect(palette.locator('[data-action-id="solve.dnf"] kbd')).toHaveText(
-    "J",
-  );
+  await part(page, "palette-query").fill("picture");
+  await expect(
+    palette.locator('[data-action-id="picture.zoom"] kbd'),
+  ).toHaveText("Y");
   await page.keyboard.press("Escape");
   await expect(palette).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+KeyK");
   await expect(palette).toHaveCount(0);
+  // Escape led back to the keys; the timer is a key away.
+  await page.keyboard.press("Backquote");
 
   const main = page.locator("main");
+  await expect(main).toHaveCount(1);
   const last = solves(page).first();
   await main.focus();
   await page.keyboard.press("KeyD");
@@ -295,8 +299,7 @@ test("rebinds actions, rejects a clash, and recovers an unbound palette", async 
   await expect(last).toHaveAttribute("data-penalty", "dnf");
   await page.keyboard.press("KeyJ");
 
-  const helpButton = page.locator('[data-action="keys"]');
-  await helpButton.click();
+  await page.keyboard.press("Shift+Slash");
   const help = part(page, "keys-help");
   await expect(help.locator('[data-action-id="solve.dnf"] kbd')).toHaveText(
     "J",
@@ -307,7 +310,6 @@ test("rebinds actions, rejects a clash, and recovers an unbound palette", async 
   await help.locator('[data-action="commands-open"]').click();
   await expect(palette).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(helpButton).toBeFocused();
   await main.focus();
   await expect(part(page, "scramble-picture")).toBeVisible();
   await page.keyboard.press("KeyF");
@@ -346,7 +348,7 @@ test("rebinds actions, rejects a clash, and recovers an unbound palette", async 
   const start = page.locator("#setting-startMode");
   await choose(start, "two-hand");
   await expect(start).toHaveAttribute("data-value", "two-hand");
-  await page.locator('[data-action="settings-close"]').click();
+  await page.locator('[data-place="timer"]').click();
   await expect(part(page, "hand-keys")).toHaveText("Left ShiftRight Shift");
   await expect(part(page, "scramble")).toHaveAttribute("data-ready", "true");
   await page.keyboard.down("ShiftLeft");
@@ -553,34 +555,3 @@ for (const [system, platform, agent] of [
     );
   });
 }
-
-test("with the sets and exercises off, Keys and the commands offer no Practice; on, Q opens it", async ({
-  page,
-}) => {
-  await page.goto("/#/settings/look/shown");
-  const algorithms = page.locator("#setting-algorithms");
-  await expect(algorithms).toBeChecked();
-  const main = page.locator("main[data-timer-surface]");
-  const listed = page.locator(
-    '[data-part="keys-help"] [data-action-id^="practice"]',
-  );
-  const open = async (key: string) => {
-    await page.goto("/#/");
-    await expect(part(page, "scramble")).toHaveAttribute("data-ready", "true");
-    await main.focus();
-    await page.keyboard.press(key);
-  };
-  await open("Shift+Slash");
-  await expect(part(page, "keys-help")).toBeVisible();
-  await expect(listed).toHaveCount(1);
-  await page.keyboard.press("Escape");
-  await open("KeyQ");
-  await expect(page).toHaveURL(/#\/trainers$/);
-
-  await page.goto("/#/settings/look/shown");
-  await algorithms.click();
-  await expect(algorithms).not.toBeChecked();
-  await open("Shift+Slash");
-  await expect(part(page, "keys-help")).toBeVisible();
-  await expect(listed).toHaveCount(0);
-});

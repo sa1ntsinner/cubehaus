@@ -11,18 +11,21 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import type { AppState, AppView } from "../app-state";
 import { haptic } from "../feel/haptics";
 import { anchorPopover, growPopover, popoverScreen } from "../feel/popover";
 import { sheetVeil } from "../feel/sheet";
+import { holdToAnchor } from "../input/anchored";
 import { titleField } from "../input/fields";
 import { keepPressOnMovingControl } from "../input/moving-press";
 import { isTouchPhone } from "../input/touch-screen";
+import { LEVEL_KEPT } from "../input/window-levels";
 import { actionKey } from "../keys/keymap";
+import { Glyph } from "../learn/Glyph";
 import {
+  amongIds,
   cleanName,
-  containerIds,
-  folderPreview,
   type GridKey,
   gridMove,
   layoutRows,
@@ -31,9 +34,11 @@ import {
   parentOf,
   placeAt,
   rowStep,
+  sessionIdsIn,
 } from "../session-grid";
 import { type LayoutItem, listed, type TopNode, tree } from "../session-order";
 import {
+  findMoveRows,
   findSwitchRows,
   type Mark,
   nextEvent,
@@ -41,19 +46,23 @@ import {
   officialName,
 } from "../session-switch";
 import type { Text } from "../text";
+import { Chevron } from "./Chevron";
 import { formatFileResult } from "./file-result";
+import { NavIcon } from "./NavIcon";
+import { officialNote } from "./official-note";
 import { FolderGlyph, PuzzleGlyph } from "./PuzzleGlyph";
-import { officialNote } from "./SessionSwitch";
+import "../design/sheet.css";
+import "../design/switch.css";
 import "../design/grid.css";
 import { numberFormat } from "../intl";
 import { Back } from "./Back";
-import { Chevron } from "./Chevron";
 
 /** What the screen shows: the sessions, the archive, the trash, the puzzle picker for a
- * new session, or the sessions picked ones can merge into. */
-type Place = "list" | "archive" | "trash" | "new" | "merge";
+ * new session, or the sessions picked ones can merge into, or solves can move to. */
+type Place = "list" | "archive" | "trash" | "new" | "merge" | "move";
 
 type Tile =
+  | { kind: "add"; key: "add"; name: string }
   | {
       kind: "session";
       key: string;
@@ -73,7 +82,6 @@ type Tile =
       count: number;
       marks: Mark[];
     }
-  | { kind: "add"; key: "add" }
   | {
       kind: "event";
       key: string;
@@ -93,6 +101,9 @@ type Tile =
       entry: TrashEntry;
     };
 
+/** A group as it stands: its title over its sessions. */
+type Block = { title: Extract<Tile, { kind: "folder" }>; tiles: Tile[] };
+
 type Movable = Extract<Tile, { kind: "session" | "folder" }>;
 const movable = (tile: Tile | undefined): tile is Movable =>
   tile?.kind === "session" || tile?.kind === "folder";
@@ -107,6 +118,8 @@ const hasKeys = () => matchMedia("(hover: hover)").matches;
 const ranked = [...EVENTS].sort((x, y) => x.rank - y.rank);
 /** Up to this many sessions a touch screen's grid shows no `Find`: three phone rows. */
 const FIND_FROM = 12;
+/** How long the hand rests over a place before the sessions make room for it there. */
+const SETTLE_MS = 90;
 /** The popover's width over the dock: two cards a row. */
 const POPOVER_WIDTH = 600;
 /** The session plate in the dock, when it is on screen to hang the switch from. */
@@ -154,6 +167,11 @@ type Target =
 interface Drag {
   key: string;
   item: LayoutItem;
+  /** Where it was taken from: its place, and the room it left, against the grid. */
+  home: {
+    place: { parent: string | null; index: number };
+    box: { left: number; top: number; right: number; bottom: number } | null;
+  };
   /** The place the tiles make room at; kept while the pointer is over a tile's middle. */
   place: { parent: string | null; index: number } | null;
   target: Target | null;
@@ -199,6 +217,7 @@ function preview(
   nodes: readonly TopNode[],
   item: LayoutItem,
   place: { parent: string | null; index: number } | null,
+  mixed: boolean,
 ): TopNode[] {
   if (!place) return [...nodes];
   let lifted: TopNode | Session | undefined;
@@ -233,10 +252,26 @@ function preview(
         : null
       : lifted;
   if (place.parent === null) {
+    // Sessions outside any group stand first, the groups after them.
+    const loose = without.filter(({ kind }) => kind === "session").length;
     const node: TopNode = session
       ? { kind: "session", session }
       : (lifted as TopNode);
-    without.splice(Math.min(place.index, without.length), 0, node);
+    if (mixed) {
+      // A folded group uses one card. A move among the other cards of its kind
+      // must leave the intervening ones in their stored order.
+      const siblings = without.filter((other) => other.kind === node.kind);
+      const next = siblings[place.index];
+      without.splice(next ? without.indexOf(next) : without.length, 0, node);
+      return without;
+    }
+    without.splice(
+      session
+        ? Math.min(place.index, loose)
+        : loose + Math.min(place.index, without.length - loose),
+      0,
+      node,
+    );
     return without;
   }
   if (!session) return [...nodes];
@@ -259,10 +294,11 @@ function preview(
  * its puzzle's picture with its name under it, handled directly. A click, a tap or Enter
  * opens it; F2 or the tile's menu (right click, long press, the menu key) renames it in
  * place; a drag (a long press on a touch screen) or Alt with an arrow moves it, dropped on
- * another session it makes a folder, which opens in place under its row; Backspace or a
- * drop on the trash deletes it, with an undo. The `+` tile makes a new session from a
- * picker of puzzles. Typing anywhere finds. The archive and the trash are two words at the
- * foot, opening the same grid. A modal dialog: the page behind takes no input.
+ * another session it makes a group; Backspace or a drop on the trash deletes it, with an
+ * undo. On phones a group opens below its row. Elsewhere groups stay open and a title
+ * is its group's handle: pressed it is its name's field, dragged it takes the group among
+ * the others. New session opens a picker of puzzles. Typing anywhere finds. The archive
+ * and the trash open the same grid. A modal dialog: the page behind takes no input.
  */
 export function SessionGrid({
   app,
@@ -270,6 +306,8 @@ export function SessionGrid({
   words,
   renameCurrent = false,
   startIn = "list",
+  moving,
+  onScrambles,
   onClose,
 }: {
   app: AppState;
@@ -278,8 +316,18 @@ export function SessionGrid({
   /** Opened by F2: the open session's name is ready to edit. */
   renameCurrent?: boolean;
   startIn?: "list" | "archive" | "trash";
+  /** Solves are going to another session (M): the sheet asks which, and only that. */
+  moving?:
+    | {
+        count: number;
+        event: EventId;
+        onPick(to: string | { name: string }): void;
+      }
+    | undefined;
+  /** The kind of scrambles of one session was asked for: the caller opens its sheet. */
+  onScrambles?: ((id: string) => void) | undefined;
   /** `picked`: a session was chosen, so the keyboard goes to the timer, not the opener. */
-  onClose(picked?: "pointer" | "keyboard" | "competition"): void;
+  onClose(picked?: "pointer" | "keyboard"): void;
 }) {
   const t = words.switcher;
   const language = view.settings.language;
@@ -288,7 +336,7 @@ export function SessionGrid({
   // The pictures take the colours the person holds on top and in front (Settings).
   const holding = view.settings.holding;
   const faces = useMemo(() => holdingFaces(holding), [holding]);
-  const [place, setPlace] = useState<Place>(startIn);
+  const [place, setPlace] = useState<Place>(moving ? "move" : startIn);
   // Set when a delete or a restore done in the archive takes its last session out.
   const archiveEmptied = useRef(false);
   const [query, setQuery] = useState("");
@@ -309,7 +357,12 @@ export function SessionGrid({
   );
   const [menu, setMenu] = useState<{
     key: string;
-    page: "main" | "move" | "forever";
+    page: "main" | "move" | "entry" | "forever";
+  } | null>(null);
+  // How the session whose menu is open takes its times.
+  const [entered, setEntered] = useState<{
+    id: string;
+    entry: "timer" | "typing";
   } | null>(null);
   // Empty trash asked for: its question and answers stand in the trash's foot.
   const [emptying, setEmptying] = useState(false);
@@ -334,13 +387,14 @@ export function SessionGrid({
   const [notice, setNotice] = useState<{ text: string; undo: boolean } | null>(
     null,
   );
+  const [phone] = useState(isTouchPhone);
+  const [addAway, setAddAway] = useState(false);
+  const folderScroll = useRef(0);
   const [columns, setColumns] = useState(5);
   // With a pointer on a wide screen the switch hangs over the dock from the session plate
-  // (feel/popover.ts); there, and on a phone, a session is a card with its figures.
+  // (feel/popover.ts). A session is a card with its figures everywhere.
   // Settled as the sheet opens (the plate may not be in the page before then).
   const [anchored, setAnchored] = useState(false);
-  const [phone] = useState(isTouchPhone);
-  const cards = anchored || phone;
   const [counts, setCounts] = useState<Map<string, number> | null>(null);
   const busy = useRef(false);
   const gesture = useRef<Gesture | null>(null);
@@ -348,12 +402,14 @@ export function SessionGrid({
   const editing = useRef(renaming !== null);
   const closeAfterRename = useRef(renameCurrent);
   const focusTile = useRef(false);
+  const settling = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** What the held tile would do if it were let go now, as it is shown. */
+  const aimed = useRef<Target | null>(null);
+  /** How far the sheet was scrolled when the hand's place was last read. */
+  const scrolledTo = useRef(0);
   const noticeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const dialog = useRef<HTMLDialogElement>(null);
-  const grid = useRef<HTMLUListElement>(null);
-  // A shortcut on a phone while the New session card is out of sight.
-  const [addAway, setAddAway] = useState(false);
-  const folderScroll = useRef(0);
+  const grid = useRef<HTMLDivElement>(null);
   const ghost = useRef<HTMLDivElement>(null);
   const trashTarget = useRef<HTMLParagraphElement>(null);
   const queryInput = useRef<HTMLInputElement>(null);
@@ -375,7 +431,6 @@ export function SessionGrid({
   // The cards' solve counts: read once the sheet is up, again when the sessions change.
   const solvedKey = view.rows.length;
   useEffect(() => {
-    if (!cards) return;
     let live = true;
     void sessionsKey;
     void solvedKey;
@@ -385,7 +440,7 @@ export function SessionGrid({
     return () => {
       live = false;
     };
-  }, [app, cards, sessionsKey, solvedKey]);
+  }, [app, sessionsKey, solvedKey]);
   useEffect(() => {
     let live = true;
     void sessionsKey;
@@ -399,12 +454,12 @@ export function SessionGrid({
   }, [app, sessionsKey, trashRead]);
 
   const nodes = useMemo(
-    () => tree(listed(view.sessions, currentId), view.folders),
-    [view.sessions, view.folders, currentId],
+    () => tree(listed(view.sessions, currentId), view.folders, phone),
+    [view.sessions, view.folders, currentId, phone],
   );
   const shownNodes = useMemo(
-    () => (drag ? preview(nodes, drag.item, drag.place) : nodes),
-    [nodes, drag],
+    () => (drag ? preview(nodes, drag.item, drag.place, phone) : nodes),
+    [nodes, drag, phone],
   );
 
   // The folder open in place: the one holding the session S, Enter goes back to, else the
@@ -414,56 +469,60 @@ export function SessionGrid({
       view.sessions.find((session) => session.id === id)?.folderId ?? null;
     return by(view.previousId) ?? by(currentId);
   });
-  const folderOpen =
-    openFolder !== null &&
-    shownNodes.some(
-      (node) => node.kind === "folder" && node.folder.id === openFolder,
-    )
-      ? openFolder
-      : null;
 
   const searching = place === "list" && normalizeQuery(query) !== "";
-  /** The top level's tiles, and the open folder's. */
-  const { top, inside } = useMemo((): { top: Tile[]; inside: Tile[] } => {
+  /** A session is being chosen to take others or solves: nothing is arranged or edited. */
+  const choosing = place === "merge" || place === "move";
+  /** The tiles outside any group, and each group's title with its own. */
+  const { top: loose, blocks } = useMemo((): {
+    top: Tile[];
+    blocks: Block[];
+  } => {
     if (place === "list" && !searching) {
-      const top = shownNodes.map(
-        (node): Tile =>
-          node.kind === "session"
-            ? sessionTile(node.session, null)
-            : {
-                kind: "folder",
-                key: `folder:${node.folder.id}`,
-                id: node.folder.id,
-                name: node.folder.name,
-                events: folderPreview(node.sessions),
-                count: node.sessions.length,
-                marks: [],
-              },
-      );
-      const host = shownNodes.find(
-        (node) => node.kind === "folder" && node.folder.id === folderOpen,
-      );
       return {
-        // The `+` stays while a tile is held: on a phone the grid stands at the foot,
-        // and a row given up would drop it under the finger.
-        top: [...top, { kind: "add", key: "add" }],
-        inside:
-          host?.kind === "folder"
-            ? host.sessions.map((session) =>
-                sessionTile(session, host.folder.id),
-              )
+        top: shownNodes.flatMap((node) =>
+          node.kind === "session" ? [sessionTile(node.session, null)] : [],
+        ),
+        blocks: shownNodes.flatMap((node): Block[] =>
+          node.kind === "folder"
+            ? [
+                {
+                  title: {
+                    kind: "folder",
+                    key: `folder:${node.folder.id}`,
+                    id: node.folder.id,
+                    name: node.folder.name,
+                    events: node.sessions.slice(0, 4).map(({ event }) => event),
+                    count: node.sessions.length,
+                    marks: [],
+                  },
+                  tiles: node.sessions.map((session) =>
+                    sessionTile(session, node.folder.id),
+                  ),
+                },
+              ]
             : [],
+        ),
       };
     }
-    if (place === "list") {
-      const rows = findSwitchRows(
-        query,
-        view.sessions,
-        currentId,
-        language,
-        createEvent,
-        view.folders,
-      );
+    if (place === "list" || (place === "move" && moving)) {
+      const rows =
+        place === "move" && moving
+          ? findMoveRows(
+              query,
+              view.sessions,
+              currentId,
+              moving.event,
+              view.folders,
+            )
+          : findSwitchRows(
+              query,
+              view.sessions,
+              currentId,
+              language,
+              createEvent,
+              view.folders,
+            );
       const byId = new Map(view.sessions.map((s) => [s.id, s]));
       return {
         top: rows.flatMap((row): Tile[] => {
@@ -494,7 +553,7 @@ export function SessionGrid({
             ];
           return [];
         }),
-        inside: [],
+        blocks: [],
       };
     }
     if (place === "new")
@@ -509,7 +568,7 @@ export function SessionGrid({
             marks: [],
           }),
         ),
-        inside: [],
+        blocks: [],
       };
     if (place === "merge" && merging)
       return {
@@ -524,14 +583,14 @@ export function SessionGrid({
               !merging.ids.includes(session.id),
           )
           .map((session) => sessionTile(session, null)),
-        inside: [],
+        blocks: [],
       };
     if (place === "archive")
       return {
         top: view.sessions
           .filter(({ archived }) => archived)
           .map((session) => sessionTile(session, null)),
-        inside: [],
+        blocks: [],
       };
     return {
       top: (trash ?? []).map(
@@ -552,13 +611,12 @@ export function SessionGrid({
           entry,
         }),
       ),
-      inside: [],
+      blocks: [],
     };
   }, [
     place,
     searching,
     shownNodes,
-    folderOpen,
     query,
     view.sessions,
     view.folders,
@@ -567,26 +625,64 @@ export function SessionGrid({
     createEvent,
     words,
     merging,
+    moving,
     nodes,
     trash,
     t,
   ]);
 
-  const tiles = useMemo(() => [...top, ...inside], [top, inside]);
-  const rows = useMemo(
+  // The phone's folder cards keep their stored places among the other cards.
+  const folded = phone && blocks.length > 0;
+  const expanded = folded
+    ? blocks.find(({ title }) => title.id === openFolder)
+    : undefined;
+  const folderOpen = expanded?.title.id ?? null;
+  const inside = useMemo(() => expanded?.tiles ?? [], [expanded]);
+  const top = useMemo((): Tile[] => {
+    if (!folded) return loose;
+    const cards = new Map(
+      [...loose, ...blocks.map(({ title }) => title)].map((tile) => [
+        tile.key,
+        tile,
+      ]),
+    );
+    const ordered = shownNodes.flatMap((node) => {
+      const item = node.kind === "session" ? node.session : node.folder;
+      const tile = cards.get(`${node.kind}:${item.id}`);
+      return tile ? [tile] : [];
+    });
+    return [...ordered, { kind: "add", key: "add", name: t.newSession }];
+  }, [loose, folded, blocks, shownNodes, t.newSession]);
+  const tiles = useMemo(
     () =>
-      layoutRows(
-        top.map(({ key }) => key),
-        columns,
-        folderOpen && inside.length
-          ? {
-              after: `folder:${folderOpen}`,
-              keys: inside.map(({ key }) => key),
-            }
-          : undefined,
-      ),
-    [top, inside, columns, folderOpen],
+      folded
+        ? [...top, ...inside]
+        : [...top, ...blocks.flatMap(({ title, tiles }) => [title, ...tiles])],
+    [top, blocks, folded, inside],
   );
+  const rows = useMemo(() => {
+    if (folded) {
+      const rows = layoutRows([{ keys: top.map(({ key }) => key) }], columns);
+      const at = rows.findIndex((row) => row.includes(`folder:${folderOpen}`));
+      if (at >= 0)
+        rows.splice(
+          at + 1,
+          0,
+          ...layoutRows([{ keys: inside.map(({ key }) => key) }], columns),
+        );
+      return rows;
+    }
+    return layoutRows(
+      [
+        { keys: top.map(({ key }) => key) },
+        ...blocks.map(({ title, tiles }) => ({
+          title: title.key,
+          keys: tiles.map(({ key }) => key),
+        })),
+      ],
+      columns,
+    );
+  }, [top, blocks, columns, folded, folderOpen, inside]);
   const order = useMemo(() => rows.flat(), [rows]);
   const byKey = useMemo(
     () => new Map(tiles.map((tile) => [tile.key, tile])),
@@ -607,7 +703,6 @@ export function SessionGrid({
 
   // ---- the sheet opens: modal, focus on the tile Enter takes ----
   const [, setShown] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: it opens once, as it mounts.
   useLayoutEffect(() => {
     const sheet = dialog.current;
     if (!sheet || sheet.open) return;
@@ -632,11 +727,12 @@ export function SessionGrid({
       return;
     }
     // Opened as the page starts (a link, a test state), before the dock is there: it
-    // waits a few frames for the plate, unseen, rather than open whole and then jump.
+    // waits for the plate, unseen, rather than open whole and then jump: the dock comes
+    // with the history, which on a busy device takes a second and more.
     let frames = 0;
     let frame = requestAnimationFrame(function wait() {
       const found = sessionPlate();
-      if (found || ++frames > 30) {
+      if (found || ++frames > 300) {
         open(found);
         setShown((n) => n + 1);
       } else frame = requestAnimationFrame(wait);
@@ -660,11 +756,15 @@ export function SessionGrid({
     if (!sheet || !isTouchPhone()) return;
     return sheetVeil(sheet);
   }, []);
-  // Columns follow the grid's width.
+  // Columns follow the grid's width: any list of tiles there says how many.
   useLayoutEffect(() => {
-    const list = grid.current;
-    if (!list) return;
+    const whole = grid.current;
+    if (!whole) return;
     const measure = () => {
+      const list = whole.querySelector(
+        '[data-part="switch-tiles"]:not(:empty)',
+      );
+      if (!list) return;
       const count = getComputedStyle(list)
         .gridTemplateColumns.split(" ")
         .filter(Boolean).length;
@@ -672,7 +772,7 @@ export function SessionGrid({
     };
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(list);
+    observer.observe(whole);
     return () => observer.disconnect();
   }, []);
   // Keep the pressed card in place when closing would clamp the scroll.
@@ -713,8 +813,11 @@ export function SessionGrid({
       '[data-part="switch-band-tiles"]',
     );
     const next = tiles?.parentElement?.nextElementSibling;
-    if (!phone || !sheet || !list || !tiles || !(next instanceof HTMLElement))
+    if (!phone || !sheet || !list || !tiles) return;
+    if (!(next instanceof HTMLElement)) {
+      setAddAway(true);
       return;
+    }
     const fit = () => {
       const rows = Math.ceil(inside.length / columns);
       const gap = Number.parseFloat(getComputedStyle(tiles).rowGap);
@@ -743,6 +846,22 @@ export function SessionGrid({
     observer.observe(sheet);
     return () => observer.disconnect();
   }, [phone, columns, inside, addAway]);
+  useEffect(() => {
+    const sheet = dialog.current;
+    if (phone && inside.length) return;
+    const add = grid.current?.querySelector('li[data-tile="add"]');
+    if (!sheet || !add || typeof IntersectionObserver === "undefined") {
+      setAddAway(false);
+      return;
+    }
+    // Keep the shortcut until the entire New session card is in reach.
+    const watch = new IntersectionObserver(
+      ([entry]) => setAddAway(entry ? entry.intersectionRatio < 1 : false),
+      { root: sheet, threshold: 1 },
+    );
+    watch.observe(add);
+    return () => watch.disconnect();
+  });
   const renamingKey = renaming ? `${renaming.kind}:${renaming.id}` : null;
   useLayoutEffect(() => {
     if (renamingKey !== null) renameInput.current?.focus();
@@ -755,7 +874,7 @@ export function SessionGrid({
     const active = document.activeElement;
     const stale =
       active?.matches('[data-action="switch-pick"]') &&
-      active.closest("li[data-key]:not([data-selected])");
+      active.closest("[data-key]:not([data-selected])");
     const lost =
       hasKeys() &&
       !menu &&
@@ -766,30 +885,18 @@ export function SessionGrid({
     if (!focusTile.current && !stale && !lost) return;
     focusTile.current = false;
     const button = dialog.current?.querySelector<HTMLElement>(
-      'li[data-selected] > [data-action="switch-pick"]',
+      '[data-selected] > [data-action="switch-pick"]',
     );
     if (button) {
       button.focus({ preventScroll: true });
       button.scrollIntoView({ block: "nearest" });
     } else dialog.current?.focus({ preventScroll: true });
   });
-  const showFind = place === "list" && (finding || query !== "");
-  useEffect(() => {
-    const sheet = dialog.current;
-    if (phone && inside.length) return;
-    const add = grid.current?.querySelector('li[data-tile="add"]');
-    if (!sheet || !add || typeof IntersectionObserver === "undefined") {
-      setAddAway(false);
-      return;
-    }
-    const watch = new IntersectionObserver(
-      ([entry]) => setAddAway(entry ? !entry.isIntersecting : false),
-      { root: sheet },
-    );
-    watch.observe(add);
-    return () => watch.disconnect();
-  });
+  const showFind =
+    place === "move" || (place === "list" && (finding || query !== ""));
   useLayoutEffect(() => {
+    // Asked where solves go, a touch screen shows the sessions first, not its keyboard.
+    if (moving && !hasKeys()) return;
     if (showFind && document.activeElement !== queryInput.current) {
       const input = queryInput.current;
       if (!input) return;
@@ -798,142 +905,150 @@ export function SessionGrid({
       input.setSelectionRange(end, end);
     }
     // Only when the find line appears.
-  }, [showFind]);
+  }, [showFind, moving]);
   // A menu stays on screen: moved in from a side, or above its tile near the foot.
   useLayoutEffect(() => {
     if (!menu) return;
-    const element = dialog.current?.querySelector<HTMLElement>(
-      '[data-part="switch-menu"]',
-    );
-    if (!element) return;
-    element.style.removeProperty("--shift");
-    element.style.removeProperty("--lift");
-    delete element.dataset.above;
+    // Its own node, too, is made anew when its card goes to another group.
+    const own = () =>
+      dialog.current?.querySelector<HTMLElement>('[data-part="switch-menu"]');
+    // The card it hangs from; its node may be made anew while the menu is open.
+    const host = () =>
+      dialog.current?.querySelector<HTMLElement>(
+        `[data-key="${CSS.escape(menu.key)}"]`,
+      );
     const margin = 8;
-    // In the popover the menu stands over everything, fixed to the window, so the
-    // popover's scrolling edge never cuts it. It hangs from its card's `…` and keeps
+    // It lies beside the cards, not in its own: WebKit lays out a grid's item again when
+    // something is put into it, and drew the card as wide as the whole grid. In the popover
+    // it stands over everything, fixed to the window, so the popover's scrolling edge never
+    // cuts it; on the whole sheet it scrolls with the cards. It hangs from its card's `…` and keeps
     // inside the popover's visible box where it can (inside the window always): under
     // the card, else over it, else beside the card on the side with more room, moved
     // up or down as little as it takes. A scroll of the popover moves it with its card;
     // a card scrolled out of sight closes it.
-    const card = element.closest("li");
-    if (anchored && card) {
-      const sheet = dialog.current;
-      const place = () => {
-        if (!sheet || !card.isConnected) return;
-        const at = card.getBoundingClientRect();
-        const more =
-          card
-            .querySelector('[data-action="switch-more"]')
-            ?.getBoundingClientRect() ?? at;
-        const frame = sheet.getBoundingClientRect();
-        if (at.bottom <= frame.top || at.top >= frame.bottom) {
-          setMenu(null);
-          return;
-        }
-        // Where the menu's frame begins: the window, or the card itself while it glides
-        // into place (a transform makes it the frame of what is fixed inside it).
-        element.style.setProperty("--menu-left", "0px");
-        element.style.setProperty("--menu-top", "0px");
-        // menu-in scales around the centre. Its painted edges move during the
-        // entrance, but its centre and full layout size already tell us where
-        // it will finish. Reserve that space even on the first frame.
-        const painted = element.getBoundingClientRect();
-        const width = element.offsetWidth;
-        const height = element.offsetHeight;
-        const size = {
-          width,
-          height,
-          left: painted.left + (painted.width - width) / 2,
-          top: painted.top + (painted.height - height) / 2,
-        };
-        const room = {
-          top: Math.max(margin, frame.top + margin),
-          bottom: Math.min(innerHeight - margin, frame.bottom - margin),
-          left: Math.max(margin, frame.left + margin),
-          right: Math.min(innerWidth - margin, frame.right - margin),
-        };
-        // A popover too small for the menu lends it the window.
-        if (room.bottom - room.top < size.height) {
-          room.top = margin;
-          room.bottom = innerHeight - margin;
-        }
-        const clampX = (x: number) =>
-          Math.max(room.left, Math.min(x, room.right - size.width));
-        const clampY = (y: number) =>
-          Math.max(room.top, Math.min(y, room.bottom - size.height));
-        let left = clampX(more.right - size.width);
-        let top: number;
-        let side: "below" | "above" | "start" | "end" = "below";
-        if (at.bottom + 4 + size.height <= room.bottom) top = at.bottom + 4;
-        else if (at.top - 4 - size.height >= room.top) {
-          top = at.top - 4 - size.height;
-          side = "above";
-        } else {
-          // Beside the card, over its neighbour, so the card's name stays in view;
-          // beside the `…` when neither side has the room.
-          const before = at.left - 4 - room.left;
-          const after = room.right - (at.right + 4);
-          side = before >= after ? "start" : "end";
-          const fits = Math.max(before, after) >= size.width;
-          const from = fits ? at : more;
-          left =
-            side === "start"
-              ? Math.max(room.left, from.left - 4 - size.width)
-              : Math.min(from.right + 4, room.right - size.width);
-          top = clampY(more.top - 8);
-        }
-        element.dataset.side = side;
-        element.style.setProperty(
-          "--menu-left",
-          `${Math.round(left - size.left)}px`,
-        );
-        element.style.setProperty(
-          "--menu-top",
-          `${Math.round(top - size.top)}px`,
-        );
-        // Placed again once the card stands, when its frame is the window again.
-        const gliding = card.getAnimations();
-        if (gliding.length)
-          void Promise.all(
-            gliding.map((each) => each.finished.catch(() => {})),
-          ).then(() => {
-            if (live) place();
-          });
+    const sheet = dialog.current;
+    const place = () => {
+      const [card, element] = [host(), own()];
+      if (!sheet || !card || !element) return;
+      const at = card.getBoundingClientRect();
+      const more =
+        card
+          .querySelector('[data-action="switch-more"]')
+          ?.getBoundingClientRect() ?? at;
+      const frame = sheet.getBoundingClientRect();
+      if (at.bottom <= frame.top || at.top >= frame.bottom) {
+        setMenu(null);
+        return;
+      }
+      // Where the menu's frame begins: the window or the grid.
+      element.style.setProperty("--menu-left", "0px");
+      element.style.setProperty("--menu-top", "0px");
+      // menu-in scales around the centre. Its painted edges move during the
+      // entrance, but its centre and full layout size already tell us where
+      // it will finish. Reserve that space even on the first frame.
+      const painted = element.getBoundingClientRect();
+      const width = element.offsetWidth;
+      const height = element.offsetHeight;
+      const size = {
+        width,
+        height,
+        left: painted.left + (painted.width - width) / 2,
+        top: painted.top + (painted.height - height) / 2,
       };
-      let live = true;
-      place();
-      // The tiles' glide starts in a layout effect after this one, in the same commit:
-      // placed again once it has, before anything is painted.
-      queueMicrotask(() => {
-        if (live) place();
-      });
-      sheet?.addEventListener("scroll", place, { passive: true });
-      window.addEventListener("resize", place);
-      return () => {
-        live = false;
-        sheet?.removeEventListener("scroll", place);
-        window.removeEventListener("resize", place);
+      const room = {
+        top: Math.max(margin, frame.top + margin),
+        bottom: Math.min(innerHeight - margin, frame.bottom - margin),
+        left: Math.max(margin, frame.left + margin),
+        right: Math.min(innerWidth - margin, frame.right - margin),
       };
-    }
-    const box = element.getBoundingClientRect();
-    const shift =
-      box.left < margin
-        ? margin - box.left
-        : box.right > innerWidth - margin
-          ? innerWidth - margin - box.right
-          : 0;
-    if (shift) element.style.setProperty("--shift", `${shift}px`);
-    if (box.bottom > innerHeight - margin) {
-      element.dataset.above = "";
-      // A short window (a phone on its side): above does not fit either, so it stands
-      // as low as it can while its top stays on screen.
-      const above = element.getBoundingClientRect();
-      if (above.top < margin)
-        element.style.setProperty("--lift", `${margin - above.top}px`);
-    }
+      // A popover too small for the menu lends it the window.
+      if (room.bottom - room.top < size.height) {
+        room.top = margin;
+        room.bottom = innerHeight - margin;
+      }
+      const clampX = (x: number) =>
+        Math.max(room.left, Math.min(x, room.right - size.width));
+      const clampY = (y: number) =>
+        Math.max(room.top, Math.min(y, room.bottom - size.height));
+      let left = clampX(more.right - size.width);
+      let top: number;
+      let side: "below" | "above" | "start" | "end" = "below";
+      if (at.bottom + 4 + size.height <= room.bottom) top = at.bottom + 4;
+      else if (at.top - 4 - size.height >= room.top) {
+        top = at.top - 4 - size.height;
+        side = "above";
+      } else {
+        // Beside the card, over its neighbour, so the card's name stays in view;
+        // beside the `…` when neither side has the room.
+        const before = at.left - 4 - room.left;
+        const after = room.right - (at.right + 4);
+        side = before >= after ? "start" : "end";
+        const fits = Math.max(before, after) >= size.width;
+        const from = fits ? at : more;
+        left =
+          side === "start"
+            ? Math.max(room.left, from.left - 4 - size.width)
+            : Math.min(from.right + 4, room.right - size.width);
+        top = clampY(more.top - 8);
+      }
+      element.dataset.side = side;
+      element.style.setProperty(
+        "--menu-left",
+        `${Math.round(left - size.left)}px`,
+      );
+      element.style.setProperty(
+        "--menu-top",
+        `${Math.round(top - size.top)}px`,
+      );
+      // Placed again once the card stands.
+      const gliding = card.getAnimations();
+      if (gliding.length)
+        void Promise.all(
+          gliding.map((each) => each.finished.catch(() => {})),
+        ).then(() => {
+          if (live) place();
+        });
+    };
+    let live = true;
+    place();
+    // The tiles' glide starts in a layout effect after this one, in the same commit:
+    // placed again once it has, before anything is painted.
+    queueMicrotask(() => {
+      if (live) place();
+    });
+    window.addEventListener("resize", place);
+    // On the whole sheet it scrolls with the cards by itself, and is placed again only when
+    // its card has moved among them.
+    const among = () => {
+      const [own, all] = [host(), grid.current].map((each) =>
+        each?.getBoundingClientRect(),
+      );
+      return own && all ? `${own.left - all.left},${own.top - all.top}` : "";
+    };
+    let stood = among();
+    const letGo = holdToAnchor(host, {
+      moved: () => {
+        const stands = among();
+        if (!anchored && stands === stood) return;
+        stood = stands;
+        place();
+      },
+      gone: () => setMenu(null),
+    });
+    return () => {
+      live = false;
+      letGo();
+      window.removeEventListener("resize", place);
+    };
   }, [menu, anchored]);
   useEffect(() => {
+    if (menu?.page !== "entry") return;
+    const id = menu.key.slice("session:".length);
+    void app.sessionOptions(id).then((options) => {
+      if (options) setEntered({ id, entry: options.entry });
+    });
+  }, [app, menu]);
+  useLayoutEffect(() => {
     if (!menu || !menuByKeys.current) return;
     menuByKeys.current = false;
     // A question for good starts on its Cancel: Enter twice deletes nothing.
@@ -967,6 +1082,7 @@ export function SessionGrid({
     () => () => {
       if (gesture.current?.timer) clearTimeout(gesture.current.timer);
       cancelAnimationFrame(autoScroll.current);
+      clearTimeout(settling.current);
       clearTimeout(noticeTimer.current);
     },
     [],
@@ -996,7 +1112,7 @@ export function SessionGrid({
     const next = new Map<string, { x: number; y: number }>();
     const moving = !reduced();
     for (const li of sheet.querySelectorAll<HTMLElement>(
-      'li[data-key], [data-part="switch-places"]',
+      '[data-key], [data-part="switch-places"]',
     )) {
       const parent = li.offsetParent;
       if (!(parent instanceof HTMLElement)) continue;
@@ -1035,8 +1151,10 @@ export function SessionGrid({
           };
       const dx = before.x + drift.x - at.x;
       const dy = before.y + drift.y - at.y;
-      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+      // Ended even when it is already home: a glide to the place it was called back from
+      // would carry it past this one.
       for (const animation of li.getAnimations()) animation.cancel();
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
       // The tile let go of flies over its neighbours: the tiles after it in the page
       // would paint their grounds over it on the way.
       li.animate(
@@ -1045,13 +1163,50 @@ export function SessionGrid({
           { transform: "translate(0, 0)", zIndex: land ? 2 : 1 },
         ],
         {
-          duration: land ? 220 : 180,
+          duration: land ? 220 : 200,
           easing: "cubic-bezier(0.23, 1, 0.32, 1)",
         },
       );
     }
     if (!drag) landing.current = null;
     laidOut.current = next;
+  });
+
+  // ---- motion: the popover's height follows its cards in one move ----
+  const height = useRef<{
+    /** What its cards ask for. */
+    at: number;
+    move?: { from: number; motion: Animation };
+  }>({ at: 0 });
+  useLayoutEffect(() => {
+    const sheet = dialog.current;
+    if (!sheet || !anchored) return;
+    const { at: before, move } = height.current;
+    const seen = move ? sheet.offsetHeight : before;
+    const reached = move?.motion.currentTime ?? 0;
+    // Read without the move under way: the height asked for now.
+    move?.motion.cancel();
+    const at = sheet.offsetHeight;
+    height.current = { at };
+    if (!seen || drag || reduced()) return;
+    // Nothing new was asked for: the move under way goes on from where it was.
+    const same = move !== undefined && Math.abs(at - before) < 1;
+    const from = same ? move.from : seen;
+    if (Math.abs(from - at) < 1) return;
+    // Its foot stays on the plate, so its top edge is what moves. No scrollbar comes
+    // and goes on the way.
+    const motion = sheet.animate(
+      [
+        { height: `${from}px`, overflowY: "hidden" },
+        { height: `${at}px`, overflowY: "hidden" },
+      ],
+      { duration: 200, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+    );
+    if (same) motion.currentTime = reached;
+    height.current = { at, move: { from, motion } };
+    motion.onfinish = () => {
+      if (height.current.move?.motion === motion) height.current = { at };
+    };
   });
 
   // ---- actions ----
@@ -1074,6 +1229,10 @@ export function SessionGrid({
       // A delete undone: the tile that came back has the selection again.
       if (back) select(back);
     });
+  }
+  /** In the popover an undo stands over the find line: what is typed is seen. */
+  function seeFind() {
+    if (anchored) setNotice(null);
   }
   function clearPicks() {
     anchor.current = null;
@@ -1129,7 +1288,7 @@ export function SessionGrid({
     const id = await app.groupSessions(sessionIds, t.folder);
     if (id === null) return;
     say(t.folderMade);
-    setOpenFolder(id);
+    if (phone) setOpenFolder(id);
     setSelectedKey(`folder:${id}`);
     startRename("folder", id, t.folder);
   }
@@ -1142,33 +1301,57 @@ export function SessionGrid({
     );
   }
 
-  function remove(ids: readonly string[]) {
-    if (!ids.length) return;
-    if (emptyingArchive(ids)) archiveEmptied.current = true;
-    // The tile after the last one goes takes the selection.
+  /** The tile after the last of those that go takes the selection, else one before. */
+  function selectBeside(ids: readonly string[]) {
     const keys = ids.map((id) => `session:${id}`);
     const after = order.slice(order.indexOf(keys.at(-1) ?? "") + 1);
     const before = order.slice(0, order.indexOf(keys[0] ?? ""));
     const next =
-      after.find((key) => !keys.includes(key) && key !== "add") ??
-      before.reverse().find((key) => !keys.includes(key));
+      after.find((key) => key.startsWith("session:") && !keys.includes(key)) ??
+      before
+        .reverse()
+        .find((key) => key.startsWith("session:") && !keys.includes(key));
+    if (next) select(next);
+  }
+
+  /** What an action on a session is done to: all that are picked when it is one of them,
+   * in the order they stand in. */
+  function going(id: string): string[] {
+    if (!picked.has(id)) return [id];
+    const seen = order.flatMap((key) => {
+      const tile = byKey.get(key);
+      return tile?.kind === "session" && picked.has(tile.id) ? [tile.id] : [];
+    });
+    // Those a search leaves out of sight are picked all the same: the menu counts them.
+    return [...new Set([...seen, ...picked])];
+  }
+  /** Whether a session's menu acts on others picked with it, and says on how many. */
+  const many = (id: string) => picked.size > 1 && picked.has(id);
+  const sessionItems = (ids: readonly string[]): LayoutItem[] =>
+    ids.map((id) => ({ kind: "session", id }));
+
+  function remove(ids: readonly string[]) {
+    if (!ids.length) return;
+    if (emptyingArchive(ids)) archiveEmptied.current = true;
+    selectBeside(ids);
     clearPicks();
     setMenu(null);
-    if (next) select(next);
     void app.deleteSessions(ids).then(() => {
       say(t.trashed);
-      restoreKey.current = keys[0] ?? null;
+      restoreKey.current = `session:${ids[0]}`;
     });
   }
 
   function archive(tile: Extract<Tile, { kind: "session" }>) {
     setMenu(null);
-    if (tile.archived && emptyingArchive([tile.id]))
-      archiveEmptied.current = true;
-    changed(
-      app.archiveSession(tile.id, !tile.archived),
-      tile.archived ? t.unarchived : t.archived,
-    );
+    const ids = going(tile.id);
+    if (tile.archived && emptyingArchive(ids)) archiveEmptied.current = true;
+    selectBeside(ids);
+    clearPicks();
+    void app.archiveSession(ids, !tile.archived).then(() => {
+      say(tile.archived ? t.unarchived : t.archived);
+      restoreKey.current = `session:${ids[0]}`;
+    });
   }
 
   function startMerge(tile: { id: string; event: EventId }) {
@@ -1291,19 +1474,22 @@ export function SessionGrid({
       });
       return;
     }
+    if (place === "move" && moving) {
+      if (tile.kind !== "session" && tile.kind !== "create") return;
+      busy.current = true;
+      onClose(source);
+      moving.onPick(tile.kind === "session" ? tile.id : { name: tile.name });
+      return;
+    }
     switch (tile.kind) {
       case "folder":
-        // Keep the free space above a short grid when it grows, and vice versa.
-        if (phone && grid.current) {
-          folderScroll.current = dialog.current?.scrollTop ?? 0;
-          if (folderOpen === tile.id) setAddAway(false);
-          grid.current.style.setProperty(
-            "--folder-start",
-            getComputedStyle(grid.current).marginTop,
-          );
+        if (phone) {
+          toggleFolder(tile.id);
+          return;
         }
-        setOpenFolder((now) => (now === tile.id ? null : tile.id));
-        select(tile.key, false);
+        // A title has one thing to press for: its name.
+        setSelectedKey(tile.key);
+        startRename("folder", tile.id, tile.name);
         return;
       case "add":
         goTo("new");
@@ -1339,6 +1525,29 @@ export function SessionGrid({
     }
   }
 
+  function toggleFolder(id: string) {
+    // Keep the free space above a short grid when it grows, and vice versa.
+    if (grid.current) {
+      folderScroll.current = dialog.current?.scrollTop ?? 0;
+      if (folderOpen === id) setAddAway(false);
+      grid.current.style.setProperty(
+        "--folder-start",
+        getComputedStyle(grid.current).marginTop,
+      );
+    }
+    setOpenFolder((now) => (now === id ? null : id));
+    select(`folder:${id}`, false);
+  }
+
+  /** Whether Back leaves the sheet: nothing stands over its cards, and they are all. */
+  const leaves = () =>
+    !drag &&
+    !menu &&
+    picked.size === 0 &&
+    !query &&
+    !finding &&
+    !folderOpen &&
+    (place === "list" || place === "move");
   function back() {
     if (drag) {
       swallowClick.current = true;
@@ -1346,18 +1555,16 @@ export function SessionGrid({
     } else if (menu) {
       setMenu(null);
       focusTile.current = true;
-    } else if (picked.size) clearPicks();
+    } else if (picked.size && !query) clearPicks();
     else if (query || finding) {
       setQuery("");
       setFinding(false);
       if (beforeFind.current) setSelectedKey(beforeFind.current);
       beforeFind.current = null;
       focusTile.current = true;
-    } else if (place !== "list") goTo("list");
-    else if (folderOpen) {
-      setOpenFolder(null);
-      select(`folder:${folderOpen}`);
-    } else onClose();
+    } else if (place !== "list" && place !== "move") goTo("list");
+    else if (folderOpen) toggleFolder(folderOpen);
+    else onClose();
   }
 
   /** The session tiles from one key to another as laid out, both in. */
@@ -1405,22 +1612,52 @@ export function SessionGrid({
   const arranging = place === "list" && !searching;
 
   function endGesture() {
+    clearTimeout(settling.current);
     if (gesture.current?.timer) clearTimeout(gesture.current.timer);
     gesture.current = null;
     cancelAnimationFrame(autoScroll.current);
     autoScroll.current = 0;
     setDrag(null);
   }
+  // Let go: the popover takes the height its cards ask for again.
+  useLayoutEffect(() => {
+    if (!lifting) dialog.current?.style.removeProperty("height");
+  }, [lifting]);
+
+  /** The room a tile stands in, against the grid, so a scroll does not move it. */
+  function homeBox(key: string): Drag["home"]["box"] {
+    const whole = grid.current;
+    const li = whole?.querySelector<HTMLElement>(
+      `[data-key="${CSS.escape(key)}"]`,
+    );
+    if (!whole || !li) return null;
+    const box = li.getBoundingClientRect();
+    const frame = whole.getBoundingClientRect();
+    return {
+      left: box.left - frame.left,
+      top: box.top - frame.top,
+      right: box.right - frame.left,
+      bottom: box.bottom - frame.top,
+    };
+  }
 
   function lift(press: Gesture) {
     press.lifted = true;
+    aimed.current = null;
+    scrolledTo.current = dialog.current?.scrollTop ?? 0;
     setMenu(null);
     setSelectedKey(press.tile.key);
     const parent = parentOf(nodes, itemOf(press.tile)) ?? null;
-    const index = containerIds(nodes, parent).indexOf(press.tile.id);
+    const item = itemOf(press.tile);
+    const index = amongIds(nodes, item, parent).indexOf(item.id);
+    // Held still in height while something is carried: a row that goes or comes scrolls
+    // inside, where the popover would otherwise move everything under the hand.
+    const sheet = dialog.current;
+    if (sheet && anchored) sheet.style.height = `${sheet.offsetHeight}px`;
     setDrag({
       key: press.tile.key,
       item: itemOf(press.tile),
+      home: { place: { parent, index }, box: homeBox(press.tile.key) },
       place: { parent, index },
       target: null,
     });
@@ -1441,6 +1678,11 @@ export function SessionGrid({
       autoScroll.current = 0;
       return;
     }
+    // The cards moved under a hand at rest: a row that went took the scroll with it.
+    if (sheet.scrollTop !== scrolledTo.current) {
+      scrolledTo.current = sheet.scrollTop;
+      retarget(press.px, press.py);
+    }
     const zone = 72;
     const edge = sheet.getBoundingClientRect();
     const floor =
@@ -1460,18 +1702,30 @@ export function SessionGrid({
 
   /** What lies under the pointer, read again: the place the tiles make room at. */
   function retarget(x: number, y: number) {
+    if (!drag) return;
+    const target = targetAt(x, y, drag);
+    aimed.current = target;
     setDrag((now) => {
       if (!now) return now;
-      const target = targetAt(x, y, now);
-      const place =
-        target?.kind === "place"
-          ? { parent: target.parent, index: target.index }
-          : now.place;
+      const place = placeOf(target, x, y, now);
       const same =
         JSON.stringify(target) === JSON.stringify(now.target) &&
         JSON.stringify(place) === JSON.stringify(now.place);
       return same ? now : { ...now, target, place };
     });
+  }
+
+  /** Where the tiles make room for what lies under the pointer: its own place again once
+   * it is out of the sheet, where a drop changes nothing. */
+  function placeOf(target: Target | null, x: number, y: number, now: Drag) {
+    if (target?.kind === "place")
+      return { parent: target.parent, index: target.index };
+    const edge = dialog.current?.getBoundingClientRect();
+    const out =
+      target === null &&
+      edge !== undefined &&
+      (x < edge.left || x > edge.right || y < edge.top || y > edge.bottom);
+    return out ? now.home.place : now.place;
   }
 
   function moveGhost(x: number, y: number) {
@@ -1489,84 +1743,125 @@ export function SessionGrid({
       current.item.kind === "session" &&
       x >= bin.left &&
       x <= bin.right &&
-      y >= bin.top - 16 &&
+      y >= bin.top &&
       y <= bin.bottom
     )
       return { kind: "trash" };
-    const sheet = dialog.current;
-    if (!sheet) return null;
-    for (const li of sheet.querySelectorAll<HTMLLIElement>(
-      "li[data-key][data-tile]",
+    const whole = grid.current;
+    if (!whole) return null;
+    const { item } = current;
+    // Where a part stands at rest: a glide under way moves only what is seen of it.
+    const restOf = (element: HTMLElement) => {
+      const box = element.offsetParent?.getBoundingClientRect();
+      const top = (box?.top ?? 0) + element.offsetTop;
+      const left = (box?.left ?? 0) + element.offsetLeft;
+      return {
+        left,
+        top,
+        right: left + element.offsetWidth,
+        bottom: top + element.offsetHeight,
+        height: element.offsetHeight,
+        width: element.offsetWidth,
+      };
+    };
+    const holds = (box: ReturnType<typeof restOf>) =>
+      x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+    const groups = [
+      ...whole.querySelectorAll<HTMLElement>(
+        folded ? 'li[data-tile="folder"]' : '[data-part="switch-block"]',
+      ),
+    ].map((block) => ({ id: block.dataset.id ?? "", box: restOf(block) }));
+
+    if (item.kind === "folder") {
+      if (folded) {
+        const over = groups.find(({ box }) => holds(box));
+        if (!over) return null;
+        return { kind: "place", parent: null, index: groups.indexOf(over) };
+      }
+      // Among the other groups, by their middles as they would stand without this one: a
+      // place then does not depend on where the held one is shown, tall or short.
+      const from = groups[0]?.box.top ?? 0;
+      const gap =
+        groups[0] && groups[1] ? groups[1].box.top - groups[0].box.bottom : 0;
+      let top = from;
+      let index = 0;
+      for (const { id, box } of groups) {
+        if (id === item.id) continue;
+        if (y > top + box.height / 2) index++;
+        top += box.height + gap;
+      }
+      return { kind: "place", parent: null, index };
+    }
+
+    // Back over the room it left: it is put back, whichever card has moved there meanwhile.
+    const { box: left, place: home } = current.home;
+    if (left) {
+      const frame = whole.getBoundingClientRect();
+      if (
+        x >= frame.left + left.left &&
+        x <= frame.left + left.right &&
+        y >= frame.top + left.top &&
+        y <= frame.top + left.bottom
+      )
+        return { kind: "place", ...home };
+    }
+
+    const others = (home: string | null) =>
+      sessionIdsIn(shownNodes, home).filter((id) => id !== item.id);
+    for (const element of whole.querySelectorAll<HTMLElement>(
+      '[data-tile="session"]',
     )) {
-      const parent = li.offsetParent;
-      if (!(parent instanceof HTMLElement)) continue;
-      const box = parent.getBoundingClientRect();
-      const left = box.left + li.offsetLeft;
-      const top = box.top + li.offsetTop;
-      const width = li.offsetWidth;
-      const height = li.offsetHeight;
-      if (x < left || x > left + width || y < top || y > top + height) continue;
-      const key = li.dataset.key ?? "";
-      if (key === current.key)
-        return current.place ? placeTarget(current) : null;
+      const box = restOf(element);
+      if (!holds(box)) continue;
+      const key = element.dataset.key ?? "";
+      if (key === current.key) return placeTarget(current);
       const tile = byKey.get(key);
-      if (!tile) return null;
-      if (tile.kind === "add")
-        return {
-          kind: "place",
-          parent: null,
-          index: containerIds(nodes, null).filter(
-            (id) => id !== current.item.id,
-          ).length,
-        };
-      if (!movable(tile)) return null;
-      const container = tile.kind === "session" ? tile.parent : null;
-      // A folder stays at the top level: over a folder's tiles it stands by the folder.
-      if (current.item.kind === "folder" && container !== null) return null;
-      // The picture's middle: onto it.
-      // A card: its picture and words, short of its edges; past them, before or after it
-      // (after: its right part, or its foot where the cards stand one a row).
-      const middle = cards
-        ? x > left + 6 &&
-          x < left + width * 0.7 &&
-          y > top + height * 0.2 &&
-          y < top + height * 0.8
-        : x > left + width * 0.2 &&
-          x < left + width * 0.8 &&
-          y < top + height * 0.66;
-      if (middle && current.item.kind === "session") return { kind: "on", key };
-      const ids = containerIds(shownNodes, container).filter(
-        (id) => id !== current.item.id,
-      );
-      const at = ids.indexOf(tile.id);
-      const after = cards
-        ? x > left + width * 0.7 || y >= top + height * 0.8
-        : x > left + width / 2;
+      if (tile?.kind !== "session") return null;
+      const across = (x - box.left) / box.width;
+      const down = (y - box.top) / box.height;
+      // Onto a session outside any group: its picture and words, short of its edges. In a
+      // group there is no group to make: every place on a card is before or after it.
+      const onto =
+        tile.parent === null &&
+        x > box.left + 6 &&
+        across < 0.7 &&
+        down > 0.2 &&
+        down < 0.8;
+      if (onto) return { kind: "on", key };
+      const after =
+        tile.parent === null ? across > 0.7 || down >= 0.8 : across > 0.5;
       return {
         kind: "place",
-        parent: container,
-        index: at + (after ? 1 : 0),
+        parent: tile.parent,
+        index: others(tile.parent).indexOf(tile.id) + (after ? 1 : 0),
       };
     }
-    // Over the open folder's own ground: last in it.
-    const band = sheet.querySelector<HTMLElement>('[data-part="switch-band"]');
-    const area = band?.getBoundingClientRect();
-    if (
-      area &&
-      folderOpen &&
-      current.item.kind === "session" &&
-      x >= area.left &&
-      x <= area.right &&
-      y >= area.top &&
-      y <= area.bottom
-    )
+    // Between the cards: a group's own ground takes it, first by the title, else last;
+    // above the groups, or where there are none, it stands outside them.
+    const over = groups.find(({ box }) => holds(box));
+    if (over) {
+      const title = whole.querySelector<HTMLElement>(
+        `[data-key="folder:${CSS.escape(over.id)}"]`,
+      );
+      const first = title !== null && y <= restOf(title).bottom;
+      return {
+        kind: "place",
+        parent: over.id,
+        index: first ? 0 : others(over.id).length,
+      };
+    }
+    const band = whole.querySelector<HTMLElement>('[data-part="switch-band"]');
+    if (folderOpen && band && holds(restOf(band)))
       return {
         kind: "place",
         parent: folderOpen,
-        index: containerIds(shownNodes, folderOpen).filter(
-          (id) => id !== current.item.id,
-        ).length,
+        index: others(folderOpen).length,
       };
+    const area = restOf(whole);
+    if (x < area.left || x > area.right) return null;
+    const [first] = groups;
+    if (first ? y < first.box.top : y > area.top)
+      return { kind: "place", parent: null, index: others(null).length };
     return null;
   }
   const placeTarget = (current: Drag): Target | null =>
@@ -1577,10 +1872,7 @@ export function SessionGrid({
     // Where tiles do not move (the archive), a long touch still opens the tile's menu:
     // it is the only way to Unarchive by touch.
     const menuOnly = !arranging;
-    if (
-      menuOnly &&
-      (down.pointerType === "mouse" || place === "merge" || searching)
-    )
+    if (menuOnly && (down.pointerType === "mouse" || choosing || searching))
       return;
     if (down.shiftKey || mod(down)) return;
     swallowClick.current = false;
@@ -1612,14 +1904,45 @@ export function SessionGrid({
       handlers.current.cancel();
       stop();
     };
+    // A finger's own events come to the node it came down on, wherever that is; carried
+    // into another list the card is made anew there and its old node leaves the page. So
+    // they are heard on the node itself: the drag goes on, and the browser is still told
+    // not to scroll with it.
+    const node = down.currentTarget;
+    /** The pointer given up: with its node gone from the page the touch itself decides. */
+    const lost = () => {
+      if (press.touch && press.lifted && !node.isConnected) return;
+      cancel();
+    };
+    const held = (event: TouchEvent) => {
+      if (!press.lifted || gesture.current !== press) return;
+      event.preventDefault();
+      if (node.isConnected) return;
+      const [finger] = event.changedTouches;
+      if (event.type === "touchmove" && finger)
+        handlers.current.move({
+          pointerId: press.pointerId,
+          clientX: finger.clientX,
+          clientY: finger.clientY,
+        });
+      else if (event.type === "touchend") {
+        handlers.current.up(press);
+        stop();
+      } else if (event.type === "touchcancel") cancel();
+    };
+    if (press.touch)
+      for (const type of ["touchmove", "touchend", "touchcancel"] as const)
+        node.addEventListener(type, held, { passive: false });
     const stop = () => {
+      for (const type of ["touchmove", "touchend", "touchcancel"] as const)
+        node.removeEventListener(type, held);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("pointercancel", lost);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("pointercancel", lost);
     if (press.touch)
       press.timer = setTimeout(() => {
         if (gesture.current !== press || press.moved) return;
@@ -1658,6 +1981,24 @@ export function SessionGrid({
     press.px = move.clientX;
     press.py = move.clientY;
     moveGhost(move.clientX, move.clientY);
+    // What the hand only passes over makes no room: the card it is going to would run from
+    // it. Room is made once the hand rests for a moment.
+    clearTimeout(settling.current);
+    settling.current = undefined;
+    const now = drag;
+    const next = now && targetAt(move.clientX, move.clientY, now);
+    if (
+      now &&
+      next?.kind === "place" &&
+      now.item.kind === "session" &&
+      (next.parent !== now.place?.parent || next.index !== now.place.index)
+    ) {
+      settling.current = setTimeout(() => {
+        settling.current = undefined;
+        handlers.current.settle(press.px, press.py);
+      }, SETTLE_MS);
+      return;
+    }
     retarget(move.clientX, move.clientY);
   }
 
@@ -1665,12 +2006,23 @@ export function SessionGrid({
     const press = gesture.current;
     if (!press || press.pointerId !== up.pointerId) return;
     if (press.timer) clearTimeout(press.timer);
+    const waits = settling.current !== undefined;
+    clearTimeout(settling.current);
+    settling.current = undefined;
     if (!press.lifted) {
       gesture.current = null;
       return;
     }
     swallowClick.current = true;
-    const now = drag;
+    // Where the hand is, though no room is made there yet; once it is, what is shown: a
+    // card that made room may have come under the hand, and nobody aimed at it.
+    const target =
+      drag && ((!waits && aimed.current) || targetAt(press.px, press.py, drag));
+    const now = drag && {
+      ...drag,
+      target,
+      place: placeOf(target, press.px, press.py, drag),
+    };
     const seen = ghost.current?.getBoundingClientRect();
     gesture.current = null;
     cancelAnimationFrame(autoScroll.current);
@@ -1681,35 +2033,40 @@ export function SessionGrid({
       setMenu({ key: press.tile.key, page: "main" });
       return;
     }
-    const target = now.target;
     const item = now.item;
+    const ids = item.kind === "session" ? going(item.id) : [];
     const finish = () => setDrag(null);
     if (target?.kind === "trash") {
       finish();
-      remove([item.id]);
+      remove(ids);
       return;
     }
     if (target?.kind === "on") {
       const onto = byKey.get(target.key);
       finish();
-      if (onto?.kind === "folder")
-        changed(app.placeItem(item, { parent: onto.id, before: null }));
-      else if (onto?.kind === "session" && onto.parent !== null) {
-        const ids = containerIds(nodes, onto.parent).filter(
-          (id) => id !== item.id,
-        );
-        changed(
-          app.placeItem(item, {
-            parent: onto.parent,
-            before: ids[ids.indexOf(onto.id) + 1] ?? null,
-          }),
-        );
-      } else if (onto?.kind === "session") void makeFolder([onto.id, item.id]);
+      if (onto?.kind === "session") {
+        clearPicks();
+        void makeFolder([onto.id, ...ids.filter((id) => id !== onto.id)]);
+      }
       return;
     }
-    const goal = now.place
-      ? placeAt(nodes, item, now.place.parent, now.place.index)
-      : null;
+    // Several picked go together, before the first card after the place that stays.
+    const together =
+      now.place && ids.length > 1
+        ? {
+            parent: now.place.parent,
+            before:
+              sessionIdsIn(nodes, now.place.parent)
+                .filter((id) => id !== item.id)
+                .slice(now.place.index)
+                .find((id) => !ids.includes(id)) ?? null,
+          }
+        : null;
+    const goal =
+      together ??
+      (now.place
+        ? placeAt(nodes, item, now.place.parent, now.place.index)
+        : null);
     if (seen) {
       const sheet = dialog.current;
       const frame = sheet?.getBoundingClientRect();
@@ -1723,8 +2080,10 @@ export function SessionGrid({
       finish();
       return;
     }
+    if (phone && goal.parent) setOpenFolder(goal.parent);
     // The tiles keep the new order until the stored one arrives.
-    void app.placeItem(item, goal).then(() => {
+    if (ids.length > 1) clearPicks();
+    void app.placeItem(ids.length ? sessionItems(ids) : item, goal).then(() => {
       finish();
       say(t.moved);
     });
@@ -1736,12 +2095,14 @@ export function SessionGrid({
     cancel: endGesture,
     // The auto-scroll's frames read this render's tiles, not those of the lift.
     scroll: scrollStep,
+    settle: retarget,
   });
   handlers.current = {
     move: onPointerMove,
     up: onPointerUp,
     cancel: endGesture,
     scroll: scrollStep,
+    settle: retarget,
   };
 
   // ---- keys ----
@@ -1801,6 +2162,9 @@ export function SessionGrid({
       event.preventDefault();
       event.stopPropagation();
     };
+    // WebKit otherwise goes back in history from a button, closing the sheet.
+    // Outside a field only the card action below may use Backspace.
+    if (!inQuery && event.key === "Backspace") handled();
     if (key("sheet.close")) {
       handled();
       if (!event.repeat) back();
@@ -1841,15 +2205,15 @@ export function SessionGrid({
     const moveBy = (step: "left" | "right" | "up" | "down") => {
       handled();
       if (!movable(tile)) return;
-      const n = step === "left" ? -1 : step === "right" ? 1 : columns;
-      const place = gridMove(nodes, itemOf(tile), step === "up" ? -n : n);
+      const place = gridMove(nodes, itemOf(tile), step, columns);
       focusTile.current = true;
+      if (phone && place?.parent) setOpenFolder(place.parent);
       if (place) changed(app.placeItem(itemOf(tile), place));
     };
     if (
       key("sheet.menu") &&
       (movable(tile) || tile?.kind === "trashed") &&
-      place !== "merge"
+      !choosing
     ) {
       handled();
       menuByKeys.current = true;
@@ -1903,7 +2267,7 @@ export function SessionGrid({
       key("sheet.archive") &&
       !editingQuery &&
       tile?.kind === "session" &&
-      place !== "merge"
+      !choosing
     ) {
       handled();
       archive(tile);
@@ -1914,14 +2278,14 @@ export function SessionGrid({
       tile?.kind === "session"
     ) {
       handled();
-      remove(picked.has(tile.id) ? [...picked] : [tile.id]);
-    } else if (key("sheet.rename") && movable(tile) && place !== "merge") {
+      remove(going(tile.id));
+    } else if (key("sheet.rename") && movable(tile) && !choosing) {
       handled();
       startRename(tile.kind, tile.id, tile.name);
     } else if (key("sheet.group") && arranging && tile?.kind === "session") {
       handled();
       void makeFolder(picked.size ? [...picked] : [tile.id]);
-    } else if (key("sheet.undo") && !editingQuery && place !== "merge") {
+    } else if (key("sheet.undo") && !editingQuery && !choosing) {
       handled();
       undo();
     } else if (
@@ -1936,6 +2300,7 @@ export function SessionGrid({
       // Typing anywhere finds: the letter starts the find line.
       handled();
       beforeFind.current = selected ?? null;
+      seeFind();
       setQuery(event.key);
       setSelectedKey(null);
       setMenu(null);
@@ -1966,10 +2331,10 @@ export function SessionGrid({
 
   function tileLabel(tile: Tile): string {
     switch (tile.kind) {
-      case "folder":
-        return t.folderTile(tile.name, tile.count);
       case "add":
         return t.newSession;
+      case "folder":
+        return t.folderTile(tile.name, tile.count);
       case "create":
         return `${t.create(tile.name)}, ${eventInfo(tile.event).label}`;
       case "trashed":
@@ -1982,7 +2347,7 @@ export function SessionGrid({
         // A session named after its puzzle says it once, not "3×3, 3×3".
         const puzzle = eventInfo(tile.event).label;
         // A card says its count of solves, after the name.
-        const count = cards ? solveCount(tile) : null;
+        const count = solveCount(tile);
         const said = count !== null ? [count] : [];
         return [name, archived, ...said, puzzle === tile.name ? null : puzzle]
           .filter(Boolean)
@@ -2007,11 +2372,14 @@ export function SessionGrid({
   function picture(tile: Tile): ReactNode {
     if (tile.kind === "folder")
       return <FolderGlyph events={tile.events} faces={faces} />;
-    if (tile.kind === "add" || tile.kind === "create")
+    if (tile.kind === "create" || tile.kind === "add")
       return <span data-part="tile-plus">+</span>;
     return <PuzzleGlyph event={tile.event} faces={faces} />;
   }
 
+  /** A card's menu, put into the grid beside the cards; its keys and presses are the card's. */
+  const beside = (menu: ReactNode) =>
+    menu && grid.current ? createPortal(menu, grid.current) : null;
   function renderMenu(tile: Movable) {
     if (menu?.key !== tile.key) return null;
     if (menu.page === "move" && tile.kind === "session") {
@@ -2031,17 +2399,20 @@ export function SessionGrid({
                     : "switch-join"
               }
               onClick={() => {
+                const ids = going(tile.id);
                 setMenu(null);
+                clearPicks();
                 focusTile.current = true;
-                if (choice.kind === "new") void makeFolder([tile.id]);
-                else if (choice.kind === "out")
-                  changed(app.placeItem(itemOf(tile), choice.place));
+                if (phone && choice.kind === "folder") setOpenFolder(choice.id);
+                if (choice.kind === "new") void makeFolder(ids);
                 else
                   changed(
-                    app.placeItem(itemOf(tile), {
-                      parent: choice.id,
-                      before: null,
-                    }),
+                    app.placeItem(
+                      sessionItems(ids),
+                      choice.kind === "out"
+                        ? choice.place
+                        : { parent: choice.id, before: null },
+                    ),
                   );
               }}
             >
@@ -2055,16 +2426,42 @@ export function SessionGrid({
         </div>
       );
     }
+    if (menu.page === "entry" && tile.kind === "session")
+      return (
+        <div data-part="switch-menu" role="menu" aria-label={t.entry}>
+          {(["timer", "typing"] as const).map((entry) => (
+            <button
+              key={entry}
+              type="button"
+              role="menuitemradio"
+              aria-checked={entered?.id === tile.id && entered.entry === entry}
+              data-action="switch-entry-choice"
+              data-entry={entry}
+              onClick={() => {
+                setEntered({ id: tile.id, entry });
+                void app.setSessionOption(tile.id, "entry", entry);
+              }}
+            >
+              {entry === "timer" ? words.timer : words.entry.typing}
+            </button>
+          ))}
+        </div>
+      );
+    // The menu of several picked sessions has what is done to all of them, and nothing that
+    // would be done to the one card it was opened on.
+    const several = many(tile.id);
     return (
       <div data-part="switch-menu" role="menu">
-        <button
-          type="button"
-          role="menuitem"
-          data-action="switch-rename"
-          onClick={() => startRename(tile.kind, tile.id, tile.name)}
-        >
-          {t.rename}
-        </button>
+        {!several && (
+          <button
+            type="button"
+            role="menuitem"
+            data-action="switch-rename"
+            onClick={() => startRename(tile.kind, tile.id, tile.name)}
+          >
+            {t.rename}
+          </button>
+        )}
         {tile.kind === "session" && place === "list" && (
           <button
             type="button"
@@ -2075,7 +2472,61 @@ export function SessionGrid({
               setMenu({ key: tile.key, page: "move" });
             }}
           >
-            {t.moveTo}
+            {several ? t.movePicked(picked.size) : t.moveTo}
+          </button>
+        )}
+        {tile.kind === "session" && mergeable(tile) && (
+          <button
+            type="button"
+            role="menuitem"
+            data-action="switch-merge"
+            onClick={() => startMerge(tile)}
+          >
+            {several ? t.mergePicked(picked.size) : t.merge}
+          </button>
+        )}
+        {tile.kind === "session" && !several && <hr />}
+        {tile.kind === "session" &&
+          !several &&
+          place === "list" &&
+          tile.event === "333" &&
+          onScrambles && (
+            <button
+              type="button"
+              role="menuitem"
+              data-action="switch-scrambles"
+              onClick={() => {
+                onScrambles(tile.id);
+              }}
+            >
+              {t.scrambles}
+            </button>
+          )}
+        {tile.kind === "session" &&
+          !several &&
+          place === "list" &&
+          eventInfo(tile.event).kind === "time" && (
+            <button
+              type="button"
+              role="menuitem"
+              data-action="switch-entry"
+              onClick={() => {
+                menuByKeys.current = true;
+                setMenu({ key: tile.key, page: "entry" });
+              }}
+            >
+              {t.entry}
+            </button>
+          )}
+        {tile.kind === "session" && !several && (
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={!view.keptOut.has(tile.id)}
+            data-action="switch-records"
+            onClick={() => void app.setCountsForRecords(tile.id)}
+          >
+            {t.records}
           </button>
         )}
         {tile.kind === "folder" && (
@@ -2092,16 +2543,8 @@ export function SessionGrid({
             {t.ungroup}
           </button>
         )}
-        {tile.kind === "session" && mergeable(tile) && (
-          <button
-            type="button"
-            role="menuitem"
-            data-action="switch-merge"
-            onClick={() => startMerge(tile)}
-          >
-            {t.merge}
-          </button>
-        )}
+        {tile.kind === "session" &&
+          (!several || place === "list" || mergeable(tile)) && <hr />}
         {tile.kind === "session" && (
           <button
             type="button"
@@ -2109,7 +2552,11 @@ export function SessionGrid({
             data-action={tile.archived ? "switch-unarchive" : "switch-archive"}
             onClick={() => archive(tile)}
           >
-            {tile.archived ? t.unarchive : t.archive}
+            {several
+              ? t.archivePicked(picked.size, tile.archived)
+              : tile.archived
+                ? t.unarchive
+                : t.archive}
           </button>
         )}
         {tile.kind === "session" && (
@@ -2117,11 +2564,9 @@ export function SessionGrid({
             type="button"
             role="menuitem"
             data-action="switch-delete"
-            onClick={() =>
-              remove(picked.has(tile.id) ? [...picked] : [tile.id])
-            }
+            onClick={() => remove(going(tile.id))}
           >
-            {t.delete}
+            {several ? t.deletePicked(picked.size) : t.delete}
           </button>
         )}
       </div>
@@ -2150,7 +2595,7 @@ export function SessionGrid({
     const isSelected = tile.key === selected;
     const isCurrent = tile.kind === "session" && tile.id === currentId;
     const holdsCurrent =
-      tile.kind === "folder" && current?.folderId === tile.id;
+      phone && tile.kind === "folder" && current?.folderId === tile.id;
     const common = {
       "data-key": tile.key,
       "data-tile": tile.kind,
@@ -2161,14 +2606,18 @@ export function SessionGrid({
       "data-selected": isSelected || undefined,
       "data-current": isCurrent || holdsCurrent || undefined,
     };
+    // A group's title heads its sessions' list; every other tile is a line of one.
+    const Place = !phone && tile.kind === "folder" ? "div" : "li";
     if (
       movable(tile) &&
       renaming?.id === tile.id &&
       renaming.kind === tile.kind
     )
       return (
-        <li key={tile.key} {...common} data-renaming>
-          <span data-part="tile-picture">{picture(tile)}</span>
+        <Place key={tile.key} {...common} data-renaming>
+          {tile.kind === "session" && (
+            <span data-part="tile-picture">{picture(tile)}</span>
+          )}
           <input
             ref={renameInput}
             data-part="switch-rename"
@@ -2195,18 +2644,16 @@ export function SessionGrid({
             }}
             onBlur={() => saveRename(renaming.name)}
           />
-        </li>
+        </Place>
       );
     const name =
-      tile.kind === "add"
-        ? null
-        : tile.kind === "create"
-          ? t.create(tile.name)
-          : "marks" in tile
-            ? marked(tile.name, tile.marks)
-            : tile.name;
+      tile.kind === "create"
+        ? t.create(tile.name)
+        : "marks" in tile
+          ? marked(tile.name, tile.marks)
+          : tile.name;
     return (
-      <li
+      <Place
         key={tile.key}
         {...common}
         data-picked={
@@ -2230,19 +2677,20 @@ export function SessionGrid({
         <button
           type="button"
           data-action="switch-pick"
-          // One tile of the grid takes Tab (arrows move between them); the New session
-          // tile always does too, so it is reached without knowing the arrows.
-          tabIndex={isSelected || tile.kind === "add" ? 0 : -1}
+          // One tile of the grid takes Tab; the arrows move between them.
+          tabIndex={isSelected ? 0 : -1}
           aria-label={
             tile.kind === "session" && picked.has(tile.id)
               ? `${tileLabel(tile)}, ${words.spokenPicked}`
               : tileLabel(tile)
           }
-          aria-current={isCurrent || undefined}
           aria-expanded={
-            tile.kind === "folder" ? tile.id === folderOpen : undefined
+            phone && tile.kind === "folder" ? tile.id === folderOpen : undefined
           }
-          aria-haspopup={tile.kind === "add" ? "dialog" : undefined}
+          aria-current={isCurrent || undefined}
+          // From when, or until when, the puzzle is a WCA event: no line of its own under
+          // the name, which made its row of cards taller than the others.
+          title={(tile.kind === "event" && tile.note) || undefined}
           onFocus={() => {
             if (!isSelected) setSelectedKey(tile.key);
           }}
@@ -2312,7 +2760,7 @@ export function SessionGrid({
               setMenu({ key: tile.key, page: "main" });
               return;
             }
-            if (!movable(tile) || place === "merge" || searching) return;
+            if (!movable(tile) || choosing || searching) return;
             event.preventDefault();
             if (gesture.current?.touch) return;
             setSelectedKey(tile.key);
@@ -2331,36 +2779,14 @@ export function SessionGrid({
               pickByClick(tile, click.shiftKey);
               return;
             }
-            // The open session's name, clicked with a pointer, is its field: as in a file
-            // manager, the name of what is already chosen renames. Its picture still goes
-            // back to the timer. A card is one target instead: its name fills its middle,
-            // so a click on it goes back, and F2 or its "..." renames.
-            if (
-              !cards &&
-              isCurrent &&
-              tile.kind === "session" &&
-              arranging &&
-              hasKeys() &&
-              click.detail > 0 &&
-              click.target instanceof Element &&
-              click.target.closest('[data-part="switch-label"]')
-            ) {
-              setSelectedKey(tile.key);
-              startRename("session", tile.id, tile.name);
-              return;
-            }
             pick(tile);
           }}
         >
-          <span data-part="tile-picture">{picture(tile)}</span>
+          {(phone || tile.kind !== "folder") && (
+            <span data-part="tile-picture">{picture(tile)}</span>
+          )}
           <span data-part="switch-text">
-            {name !== null && <span data-part="switch-label">{name}</span>}
-            {tile.kind === "add" && cards && (
-              <span data-part="switch-label">{t.newSession}</span>
-            )}
-            {tile.kind === "event" && tile.note && (
-              <span data-part="switch-note">{tile.note}</span>
-            )}
+            <span data-part="switch-label">{name}</span>
             {tile.kind === "trashed" && (
               <span data-part="switch-note">{tile.note}</span>
             )}
@@ -2369,10 +2795,9 @@ export function SessionGrid({
             )}
             {tile.kind === "session" && tile.archived && place === "list" && (
               <span data-part="switch-note">{t.archivedMark}</span>
-            )}
-            {cards && tile.kind !== "add" && " "}
-            {cards && tile.kind === "session" && cardFigures(tile)}
-            {cards && tile.kind === "folder" && (
+            )}{" "}
+            {tile.kind === "session" && cardFigures(tile)}
+            {phone && tile.kind === "folder" && (
               <span data-part="switch-figures">
                 <span data-part="switch-figure">{t.sessions(tile.count)}</span>
                 {/* Opens in place: the chevron turns over while it is open. */}
@@ -2383,11 +2808,10 @@ export function SessionGrid({
             )}
           </span>
         </button>
-        {cards &&
-          movable(tile) &&
+        {movable(tile) &&
           !searching &&
           (place === "list" || place === "archive") && (
-            // A card's menu without a right click or a long press: `…` at its end.
+            // Its menu without a right click or a long press: `…` at its end.
             <button
               type="button"
               data-action="switch-more"
@@ -2426,9 +2850,9 @@ export function SessionGrid({
             {eventInfo(tile.event).label}
           </button>
         )}
-        {movable(tile) && renderMenu(tile)}
-        {tile.kind === "trashed" && renderTrashMenu(tile)}
-      </li>
+        {movable(tile) && beside(renderMenu(tile))}
+        {tile.kind === "trashed" && beside(renderTrashMenu(tile))}
+      </Place>
     );
   }
 
@@ -2467,18 +2891,31 @@ export function SessionGrid({
       // Back leaves the name before it closes the sheet.
       data-inner={renaming ? "" : undefined}
       data-layout="grid"
-      data-cards={cards || undefined}
+      data-folders={folded ? "" : undefined}
+      data-undo={notice ? "" : undefined}
+      data-cards=""
       data-no-timer
       data-dragging={drag ? "" : undefined}
       data-onto={drag?.target?.kind === "on" || undefined}
       data-searching={showFind || undefined}
       data-view={place === "list" ? undefined : place}
-      data-purpose={place === "merge" ? "merge" : undefined}
-      aria-label={place === "merge" ? t.mergeTitle : words.sessions}
+      data-purpose={choosing ? place : undefined}
+      aria-label={
+        place === "merge"
+          ? t.mergeTitle
+          : place === "move"
+            ? t.moveTitle
+            : words.sessions
+      }
       onPointerDownCapture={anchored ? keepPressOnMovingControl : undefined}
       onKeyDown={onKeys}
       onCancel={(cancel) => {
         cancel.preventDefault();
+        // Only what stood over the cards goes: the sheet stays a level of the history.
+        if (renaming ? !closeAfterRename.current : !leaves())
+          cancel.currentTarget.dispatchEvent(
+            new Event(LEVEL_KEPT, { bubbles: true }),
+          );
         if (renaming) endRename();
         else back();
       }}
@@ -2520,8 +2957,7 @@ export function SessionGrid({
         <button
           type="button"
           data-action="dialog-close"
-          data-look="plate"
-          data-size="compact"
+          data-look="icon"
           aria-label={words.backToTimer}
           title={words.backToTimer}
           onClick={() => onClose()}
@@ -2546,7 +2982,6 @@ export function SessionGrid({
           {heading !== null ? words.sessions : words.backToTimer}
         </Back>
       )}
-      {!inside.length && shortcut}
       {heading !== null ? (
         <p data-part="switch-find">
           {/* In the popover the corner's plate closes it: the way back to the sessions
@@ -2567,8 +3002,8 @@ export function SessionGrid({
               type="search"
               data-part="switch-query"
               aria-controls="switch-grid"
-              aria-label={t.query}
-              placeholder={t.query}
+              aria-label={moving ? t.moveQuery(moving.count) : t.query}
+              placeholder={moving ? t.moveQuery(moving.count) : t.query}
               autoComplete="off"
               autoCapitalize="off"
               spellCheck={false}
@@ -2576,11 +3011,12 @@ export function SessionGrid({
               value={query}
               onChange={(change) => {
                 const value = change.target.value;
+                seeFind();
                 setQuery(value);
                 setSelectedKey(null);
                 setMenu(null);
                 // Emptied with keys at hand: the line goes and the tiles take the keys.
-                if (!value && hasKeys()) {
+                if (!value && hasKeys() && place === "list") {
                   setFinding(false);
                   focusTile.current = true;
                 }
@@ -2600,7 +3036,7 @@ export function SessionGrid({
                   setFinding(false);
                   if (beforeFind.current) setSelectedKey(beforeFind.current);
                   beforeFind.current = null;
-                  focusTile.current = true;
+                  if (place === "list") focusTile.current = true;
                 }}
               >
                 <kbd>esc</kbd>
@@ -2609,48 +3045,63 @@ export function SessionGrid({
           </label>
         )
       )}
-      <ul
-        ref={grid}
-        id="switch-grid"
-        data-part="switch-grid"
-        aria-label={heading ?? words.sessions}
-      >
-        {top.map((tile) => {
-          const tileNode = renderTile(tile);
-          const row = rows.find((r) => r.includes(tile.key));
-          const endsRow =
-            folderOpen !== null &&
-            inside.length > 0 &&
-            row?.at(-1) === tile.key &&
-            row.includes(`folder:${folderOpen}`);
-          if (!endsRow) return tileNode;
-          return [
-            tileNode,
-            <li key="band" data-part="switch-band">
-              {renaming?.kind === "folder" &&
-              renaming.id === folderOpen ? null : (
-                <button
-                  type="button"
-                  data-action="switch-folder-name"
-                  aria-label={`${t.rename}: ${openName ?? ""}`}
-                  onClick={() =>
-                    folderOpen &&
-                    startRename("folder", folderOpen, openName ?? t.folder)
-                  }
-                >
-                  {openName}
-                </button>
-              )}
-              <ul data-part="switch-band-tiles">
-                {inside.map(renderTile)}
-                {phone && shortcut && (
-                  <li data-part="switch-add">{shortcut}</li>
+      <div ref={grid} id="switch-grid" data-part="switch-grid">
+        <ul data-part="switch-tiles" aria-label={heading ?? words.sessions}>
+          {top.map((tile) => {
+            const tileNode = renderTile(tile);
+            const row = rows.find((r) => r.includes(tile.key));
+            const endsRow =
+              folderOpen !== null &&
+              inside.length > 0 &&
+              row?.at(-1) === tile.key &&
+              row.includes(`folder:${folderOpen}`);
+            if (!endsRow) return tileNode;
+            return [
+              tileNode,
+              <li key="band" data-part="switch-band">
+                {renaming?.kind === "folder" &&
+                renaming.id === folderOpen ? null : (
+                  <button
+                    type="button"
+                    data-action="switch-folder-name"
+                    aria-label={`${t.rename}: ${openName ?? ""}`}
+                    onClick={() =>
+                      folderOpen &&
+                      startRename("folder", folderOpen, openName ?? t.folder)
+                    }
+                  >
+                    {openName}
+                  </button>
                 )}
+                <ul data-part="switch-band-tiles">
+                  {inside.map(renderTile)}
+                  {phone && shortcut && (
+                    <li data-part="switch-add">{shortcut}</li>
+                  )}
+                </ul>
+              </li>,
+            ];
+          })}
+        </ul>
+        {!folded &&
+          blocks.map(({ title, tiles }) => (
+            <section
+              key={title.key}
+              data-part="switch-block"
+              data-id={title.id}
+              aria-label={title.name}
+              // Carried whole: its title hangs from the hand, its sessions wait here.
+              data-held={drag?.key === title.key || undefined}
+              data-taking={drag?.place?.parent === title.id || undefined}
+            >
+              {renderTile(title)}
+              <ul data-part="switch-tiles" aria-label={title.name}>
+                {tiles.map(renderTile)}
               </ul>
-            </li>,
-          ];
-        })}
-      </ul>
+            </section>
+          ))}
+      </div>
+      {!inside.length && shortcut}
       {/* What lies here says itself how long it stays (`30 days left`). */}
       {place === "trash" && top.length === 0 && (
         <p data-part="switch-foot">{t.trashEmpty}</p>
@@ -2686,7 +3137,7 @@ export function SessionGrid({
               type="button"
               data-action="switch-empty-trash"
               data-look="plate"
-              data-tone="danger"
+              data-tone="quiet"
               data-size="compact"
               onClick={() => setEmptying(true)}
             >
@@ -2714,30 +3165,70 @@ export function SessionGrid({
           {t.mergeNone(eventInfo(merging.event).label)}
         </p>
       )}
+      {place === "move" && moving && (
+        <>
+          {top.length === 0 && (
+            <p data-part="switch-foot">
+              {t.moveNone(eventInfo(moving.event).label)}
+            </p>
+          )}
+          <p data-part="switch-places">
+            <button
+              type="button"
+              data-action="switch-new"
+              data-look="plate"
+              data-size="compact"
+              onClick={() => {
+                onClose("pointer");
+                moving.onPick({
+                  name: cleanName(query) || eventInfo(moving.event).label,
+                });
+              }}
+            >
+              <svg
+                width="24"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              {t.newSession}
+            </button>
+          </p>
+        </>
+      )}
       {place === "list" && !showFind && (
         // While a tile is held the words keep their room, hidden: the grid stands at
         // the foot on a phone, and would drop under the finger if they went.
         <p data-part="switch-places" data-hidden={drag ? "" : undefined}>
-          {/* The competition run is not a session: its results are kept apart, and
-              this is the way to it from where sessions are chosen (DESIGN.md 14e). */}
-          <button
-            type="button"
-            data-action="switch-competition"
-            data-look="plate"
-            data-size="compact"
-            onClick={() => {
-              onClose("competition");
-              location.hash = "#/competition";
-            }}
-          >
-            {t.competition}
-          </button>
+          {!folded && (
+            <button
+              type="button"
+              data-action="switch-new"
+              data-look="plate"
+              data-size="compact"
+              aria-haspopup="dialog"
+              onClick={() => goTo("new")}
+            >
+              <svg
+                width="24"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              {t.newSession}
+            </button>
+          )}
           {/* A touch screen has no typing to start a find; with a few rows the grid
               is seen whole, and `Find` would only be one more word. */}
           {liveCount > FIND_FROM && (
             <button
               type="button"
               data-action="switch-find"
+              aria-label={t.find}
               data-look="plate"
               data-size="compact"
               onClick={() => {
@@ -2745,7 +3236,8 @@ export function SessionGrid({
                 setFinding(true);
               }}
             >
-              {t.find}
+              <Glyph name="find" />
+              <span>{t.find}</span>
             </button>
           )}
           {archivedCount > 0 && (
@@ -2755,9 +3247,12 @@ export function SessionGrid({
               data-look="plate"
               data-size="compact"
               data-id="archive"
+              aria-label={t.archiveView}
+              title={t.archiveView}
               onClick={() => goTo("archive")}
             >
-              {t.archiveView}
+              <NavIcon name="archive" />
+              <span>{t.archiveView}</span>
             </button>
           )}
           {(trash?.length ?? 0) > 0 && (
@@ -2767,9 +3262,12 @@ export function SessionGrid({
               data-look="plate"
               data-size="compact"
               data-id="trash"
+              aria-label={t.trashView}
+              title={t.trashView}
               onClick={() => goTo("trash")}
             >
-              {t.trashView}
+              <NavIcon name="delete" />
+              <span>{t.trashView}</span>
             </button>
           )}
         </p>
@@ -2785,40 +3283,17 @@ export function SessionGrid({
       )}
       {drag && dragged && (
         <div ref={ghost} data-part="switch-ghost" aria-hidden="true">
-          <span data-part="tile-picture">{picture(dragged)}</span>
+          {dragged.kind !== "folder" && (
+            <span data-part="tile-picture">{picture(dragged)}</span>
+          )}
           <span data-part="switch-label">
-            {"name" in dragged ? dragged.name : ""}
+            {drag.item.kind === "session" && picked.has(drag.item.id)
+              ? t.sessions(picked.size)
+              : "name" in dragged
+                ? dragged.name
+                : ""}
           </span>
         </div>
-      )}
-      {picked.size > 0 && !notice && place !== "merge" && (
-        <p data-part="switch-picked">
-          <button
-            type="button"
-            data-action="switch-merge-picked"
-            onClick={() => {
-              const first = view.sessions.find(({ id }) => picked.has(id));
-              if (first) startMerge(first);
-            }}
-          >
-            {t.mergePicked(picked.size)}
-          </button>
-          <button
-            type="button"
-            data-action="switch-delete-picked"
-            onClick={() => remove([...picked])}
-          >
-            {t.deletePicked(picked.size)}
-          </button>
-          <button
-            type="button"
-            data-action="switch-picked-clear"
-            aria-label={words.clearSelection}
-            onClick={clearPicks}
-          >
-            ×
-          </button>
-        </p>
       )}
       <p data-heard role="status">
         {notice?.text}
@@ -2828,7 +3303,13 @@ export function SessionGrid({
           {/* Heard once, from the status line above. */}
           <span aria-hidden="true">{notice.text}</span>
           {notice.undo && (
-            <button type="button" data-action="switch-undo" onClick={undo}>
+            <button
+              type="button"
+              data-action="switch-undo"
+              data-look="plate"
+              data-size="compact"
+              onClick={undo}
+            >
               {t.undo}
             </button>
           )}

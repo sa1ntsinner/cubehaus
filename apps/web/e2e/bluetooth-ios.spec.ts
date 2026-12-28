@@ -99,7 +99,7 @@ test("a dropped Bluetooth solve is said and not saved, the timer comes back by i
   const rows = page.locator("li[data-solve-id]");
   async function leaveSettings() {
     await page.locator('[data-action="hardware-done"]').click();
-    await page.locator('[data-action="settings-close"]').click();
+    await page.locator('[data-place="timer"]').click();
     await expect(page.locator("main")).toHaveCount(1);
     await expect(timer).toHaveAttribute("data-phase", "idle");
   }

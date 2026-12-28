@@ -20,8 +20,8 @@ const SECOND_HAND_MS = 400;
 // The immediate second palm can land on a control as the results fade in.
 // Deliberate taps get their own click before the longer surface guard expires.
 const CONTROL_GUARD_MS = 150;
-/** What opens something over the timer waits out the whole of the second hand's time. */
-const OPENS = "[aria-haspopup]";
+/** What opens something over the timer, or another place, waits out the second hand. */
+const OPENS = "[aria-haspopup], [data-place]";
 /**
  * Where the thumb lies between solves: the last times, the averages, the session's name,
  * a phone's pictures of the other screens and the scramble picture. Just after a stop
@@ -34,6 +34,7 @@ const RESTING = [
   '[data-part="stats"]',
   '[data-action="session-switch"]',
   "[data-phone-nav] a",
+  '[data-part="rail"] a',
   '[data-action="picture-enlarge"]',
 ].join(", ");
 /** The few controls that are there during an attempt: Cancel, the cross to choose. */

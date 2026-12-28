@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { clientKeyOf, localWorker } from "../../server/local-fixture";
+import { linkMail } from "../../server/mail";
 
 let worker: Awaited<ReturnType<typeof localWorker>>;
 const email = "account-test@example.invalid";
@@ -323,10 +324,15 @@ it("writes each mail in the language of the request, and in English when it make
     const text = await letter(await token(purpose));
     return text.replace(/\S+#token=\S+/, "LINK");
   };
-  const russian =
-    "Откройте ссылку, чтобы подтвердить почту. Она действует 24 часа.\n\nLINK\n\nЕсли вы не создавали аккаунт, ничего делать не нужно.";
-  const english =
-    "Open the link to verify your email. It works for 24 hours.\n\nLINK\n\nIf you did not create an account, you can ignore this message.";
+  const said = (purpose: "verify" | "reset", language: "en" | "ru") =>
+    linkMail({
+      purpose,
+      link: "LINK",
+      language,
+      minutes: purpose === "verify" ? 1440 : 30,
+    }).text;
+  const russian = said("verify", "ru");
+  const english = said("verify", "en");
   const address = "language@example.invalid";
   const key = await clientKeyOf(password, address);
   const mail = async (endpoint: string, more: object) =>
@@ -341,12 +347,10 @@ it("writes each mail in the language of the request, and in English when it make
   expect(await link("verify")).toBe(english);
   await mail("resend", { language: { ru: true } });
   const last = await token("verify");
-  expect(await letter(last)).toContain("Open the link to verify your email.");
+  expect(await letter(last)).toContain("Verify it to finish.");
   expect((await request("auth/verify", { token: last, key })).status).toBe(200);
   await mail("forgot", { language: "ru" });
-  expect(await link("reset")).toBe(
-    "Откройте ссылку, чтобы задать новый пароль. Она действует 30 минут.\n\nLINK\n\nЕсли вы этого не просили, пароль останется прежним.",
-  );
+  expect(await link("reset")).toBe(said("reset", "ru"));
 }, 60_000);
 
 it("rejects cross-origin requests and rate limits repeated authentication attempts", async () => {

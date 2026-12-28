@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { action } from "./helpers";
+import { action, unfold } from "./helpers";
 
 /**
  * Back from a case (DESIGN.md section 17c, *The way back*): one step to the screen the
@@ -72,20 +72,15 @@ for (const [where, use] of [
   test.describe(where, () => {
     test.use(use);
 
-    test("from the other sets: the set, then their page, then Practice", async ({
+    test("from a set beside the four parts: the set, then Practice", async ({
       page,
     }) => {
       await openPractice(page, "learn-fast");
-      await action(page, "practice-sets").click();
-      await expect(page).toHaveURL(/#\/trainers\/sets$/);
       await page.locator('[data-entry="coll"]').click();
       await expect(part(page, "part-title").locator("h1")).toHaveText("COLL");
       await still(page);
       await page.goBack();
-      await expect(part(page, "sets")).toBeVisible();
-      await still(page);
-      await page.goBack();
-      await expect(part(page, "practice-parts")).toBeVisible();
+      await expect(part(page, "practice-puzzles")).toBeVisible();
       await still(page);
       await page.goBack();
       await expect(part(page, "practice")).toHaveCount(0);
@@ -118,7 +113,7 @@ for (const [where, use] of [
       // Beside the list a case is no screen of its own: Back leaves the page.
       await page.goBack();
       await expect(page).toHaveURL(/#\/trainers(\/learn)?$/);
-      await expect(part(page, "practice-parts")).toBeVisible();
+      await expect(part(page, "practice-puzzles")).toBeVisible();
       await still(page);
       await page.goBack();
       await expect(part(page, "practice")).toHaveCount(0);
@@ -167,20 +162,19 @@ for (const [where, use] of [
       await still(page);
       // Opened anew it asks anew.
       await page.goBack();
-      await expect(part(page, "practice-parts")).toBeVisible();
+      await expect(part(page, "practice-puzzles")).toBeVisible();
       await still(page);
       await action(page, "practice-find").click();
       await expect(field).toHaveValue("");
     });
 
-    test("from the other sets through a set of groups: each level back at its place", async ({
+    test("from Practice through a set of groups: each level back at its place", async ({
       page,
     }) => {
       await openPractice(page, "learn-fast");
-      await action(page, "practice-sets").click();
-      await expect(part(page, "sets")).toBeVisible();
+      await unfold(page);
       await still(page);
-      const set = '[data-part="sets"] a[data-set="zbll"]';
+      const set = '[data-part="practice-puzzles"] a[data-set="zbll"]';
       // Its row is near the top: a little of the page is enough to tell its place by.
       await page.evaluate(() => scrollTo(0, 60));
       await page.waitForTimeout(100);
@@ -209,7 +203,7 @@ for (const [where, use] of [
       await expect(page.locator('[data-group="pi"]')).toBeVisible();
       await still(page);
       await page.goBack();
-      await expect(part(page, "sets")).toBeVisible();
+      await expect(part(page, "practice-puzzles")).toBeVisible();
       await expect.poll(() => scrolled(page)).toBe(find);
       await still(page);
       expect(await scrolled(page)).toBe(find);

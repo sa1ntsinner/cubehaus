@@ -2,7 +2,7 @@
  * Progress (DESIGN.md section 14): four questions, a block each. Am I getting faster (the
  * average over its line), what are my bests (a timetable), how even am I (the spread),
  * when am I fast (one chart, chosen). Patterns are three lines set as the bests are; the
- * days wait behind the page's last line. No boxes, no legend.
+ * days are a section of their own. No boxes, no legend.
  * Colour is the value: a line or a bar that stands for a time takes the ramp of heat.css;
  * a count is grey.
  */
@@ -10,20 +10,43 @@
 main[data-part="progress"] {
   animation: sheet-in 110ms var(--ease);
 }
-/* The title and the profile beside it, under the way back (controls.css). */
+/* The title, and the days in a row beside it, under the way back (controls.css). */
 main[data-part="progress"] > nav {
   display: flex;
 }
-main[data-part="progress"] > [data-part="progress-heading"] {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s4);
-  min-height: 44px;
-  margin: var(--head-gap) 0 var(--s4);
+/* Its place's first screen has no way back, and nothing in its stead. */
+main[data-part="progress"] > nav:empty {
+  display: none;
 }
-main[data-part="progress"] h1 {
-  margin: 0;
+/* Its two sections stand under the title; on a phone, where the number is what the height is
+   for, in its line. */
+[data-part="progress-heading"] {
+  flex-wrap: wrap;
+}
+/* The title's line is as tall as where it is the only one. */
+[data-part="progress-heading"] > h1 {
+  display: grid;
+  align-items: center;
+  min-height: 44px;
+}
+[data-part="progress-heading"] > [data-part="progress-sections"] {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+@media (max-width: 699px) {
+  [data-part="progress-heading"][data-title-row] {
+    flex-wrap: nowrap;
+    gap: var(--s2);
+  }
+  [data-part="progress-heading"] > [data-part="progress-sections"] {
+    display: flex;
+    flex: 1 1 0;
+    justify-content: flex-end;
+    order: 1;
+  }
+  [data-part="progress-heading"] > [data-action="find"] {
+    order: 2;
+  }
 }
 main[data-part="progress"]
   > :is(
@@ -45,7 +68,7 @@ main[data-part="progress"] > [role="alert"] {
   align-items: center;
   gap: var(--s3) var(--s5);
 }
-/* One row of plates; a long one scrolls sideways and fades where names go on. */
+/* One row of plates; a long one scrolls sideways, cut clean where names go on. */
 [data-part="progress-events"] {
   display: flex;
   flex: 0 1 auto;
@@ -209,7 +232,7 @@ main[data-part="progress"] > [role="alert"] {
 }
 :is([data-part="progress-pbs"], [data-part="progress-official"]) {
   display: grid;
-  margin: 0;
+  margin: 0 calc(-1 * var(--s3));
 }
 :is([data-part="progress-pbs"], [data-part="progress-official"]) > div {
   position: relative;
@@ -219,6 +242,7 @@ main[data-part="progress"] > [role="alert"] {
   align-items: baseline;
   min-height: 52px;
   align-content: center;
+  padding-inline: var(--s3);
 }
 :is([data-part="progress-pbs"], [data-part="progress-official"])
   > div
@@ -226,7 +250,7 @@ main[data-part="progress"] > [role="alert"] {
 [data-part="progress-pbs"] + [data-part="progress-official"] > div::before {
   content: "";
   position: absolute;
-  inset: 0 0 auto;
+  inset: 0 var(--s3) auto;
   height: 1px;
   background: var(--line);
 }
@@ -283,7 +307,7 @@ main[data-part="progress"] > [role="alert"] {
 }
 /* A best opens (DESIGN.md section 14): the whole row is the press, its figures as they
    were, a quiet plate under it on hover and press; a WCA one goes to the person's page
-   on the WCA site. The plate reaches past the row into the gap, at least a finger high. */
+   on the WCA site. The plate is the row, its words inside it (rows.css), at least a finger high. */
 :is([data-part="progress-pbs"], [data-part="progress-official"])
   :is([data-action="progress-best"], [data-action="progress-wca"]) {
   margin: 0;
@@ -303,7 +327,7 @@ main[data-part="progress"] > [role="alert"] {
   :is([data-action="progress-best"], [data-action="progress-wca"])::after {
   content: "";
   position: absolute;
-  inset: 0 calc(-1 * var(--s3));
+  inset: 0;
   min-height: 52px;
   z-index: -1;
   border-radius: var(--plate-radius-compact);
@@ -324,7 +348,7 @@ main[data-part="progress"] > [role="alert"] {
     [data-action="progress-best"],
     [data-action="progress-wca"]
   ):active::after {
-  background: var(--plate-fill-hover);
+  background: var(--row-press);
   transition: none;
 }
 :is([data-part="progress-pbs"], [data-part="progress-official"])
@@ -376,10 +400,13 @@ main[data-part="progress"] > [role="alert"] {
   stroke-linejoin: round;
   stroke-linecap: round;
 }
+[data-part="progress-chart"] [data-stop="area-top"],
 [data-part="progress"] [data-stop="area-top"] {
   stop-opacity: 0.32;
 }
-:root[data-theme="light"] [data-part="progress"] [data-stop="area-top"] {
+:root[data-theme="light"]
+  :is([data-part="progress"], [data-part="progress-chart"])
+  [data-stop="area-top"] {
   stop-opacity: 0.2;
 }
 /* Each single: a thin line and no fill (a DNF is a gap); too many for a line, dots. */
@@ -727,56 +754,20 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
   stroke-width: 2;
 }
 
-/* ---- the page's last line: the days, and what few ask for, behind one row ---- */
-[data-part="progress-more"] {
-  margin-top: var(--s7);
-  border-block-start: 1px solid var(--line);
-}
-[data-action="progress-more"] {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: var(--s3);
-  width: 100%;
-  min-height: 60px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
-}
-[data-part="progress-more-says"] {
-  font: 400 15px / 24px var(--font-ui);
-  font-variant-numeric: tabular-nums;
-  color: var(--dim);
-}
-[data-action="progress-more"] > [data-part="progress-chevron"] {
-  color: var(--dim);
-  rotate: -90deg;
-  transition: rotate 200ms var(--ease);
-}
-[data-action="progress-more"][aria-expanded="true"]
-  > [data-part="progress-chevron"] {
-  rotate: 90deg;
-}
-[data-part="progress-more-body"] {
+/* ---- the second section: the days, and what few ask for ---- */
+/* It begins where Overview does, under the sessions or right under the title. */
+[data-part="progress-days"] {
   display: grid;
   gap: var(--s7);
-  padding-block: var(--s2) var(--s5);
+  margin-top: var(--s5);
+  padding-bottom: var(--s5);
   animation: sheet-in 160ms var(--ease);
 }
-[data-part="progress-more-body"] > [data-part="progress-row"] {
+[data-part="progress-days"] > [data-part="progress-row"] {
   margin-top: 0;
 }
 
-/* ---- the days: the calendar, then one line of what they come to ---- */
+/* ---- the days: the calendar, and under it the day being read ---- */
 [data-part="progress-days-body"] {
   display: grid;
   gap: var(--s4);
@@ -801,10 +792,6 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
 [data-part="progress-days-says"] > * {
   grid-area: 1 / 1;
   margin: 0;
-}
-[data-part="progress-days-says"][data-reading]
-  > [data-part="progress-practice-numbers"] {
-  visibility: hidden;
 }
 :is(
   [data-part="progress-marker-label"],
@@ -1013,6 +1000,10 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
   margin-top: var(--s7);
   animation: sheet-in 160ms var(--ease);
 }
+/* Over rows, a heading and what is said in their place take the rows' inset. */
+[data-part="progress-coach"] > :is(h2, p) {
+  padding-inline: var(--s3);
+}
 [data-part="progress-aside"] > [data-part="progress-coach"] {
   margin-top: 0;
 }
@@ -1046,7 +1037,7 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
   width: 100%;
   min-height: 52px;
   margin: 0;
-  padding: var(--s1) 0;
+  padding: var(--s1) var(--s3);
   border: 0;
   background: none;
   font: 400 15px / 24px var(--font-ui);
@@ -1077,47 +1068,30 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
   color: color-mix(in oklab, var(--warn) 75%, var(--dim));
 }
 /* The whole line is the press, on the same quiet plate as a best's. */
-:is(
-  [data-action="coach-chart"],
-  [data-action="coach-trainer"],
-  [data-action="progress-more"]
-)::after {
+:is([data-action="coach-chart"], [data-action="coach-trainer"])::after {
   content: "";
   position: absolute;
-  inset: 0 calc(-1 * var(--s3));
+  inset: 0;
   z-index: -1;
   border-radius: var(--plate-radius-compact);
   corner-shape: var(--plate-corner);
   transition: background-color 120ms ease-out;
 }
 @media (hover: hover) {
-  :is(
-    [data-action="coach-chart"],
-    [data-action="coach-trainer"],
-    [data-action="progress-more"]
-  ):hover::after {
+  :is([data-action="coach-chart"], [data-action="coach-trainer"]):hover::after {
     background: var(--plate-fill-hover);
   }
 }
-:is(
-  [data-action="coach-chart"],
-  [data-action="coach-trainer"],
-  [data-action="progress-more"]
-):active::after {
-  background: var(--plate-fill-hover);
+:is([data-action="coach-chart"], [data-action="coach-trainer"]):active::after {
+  background: var(--row-press);
   transition: none;
 }
-:is(
-  [data-action="coach-chart"],
-  [data-action="coach-trainer"],
-  [data-action="progress-more"]
-):focus-visible {
+:is([data-action="coach-chart"], [data-action="coach-trainer"]):focus-visible {
   outline: none;
 }
 :is(
   [data-action="coach-chart"],
-  [data-action="coach-trainer"],
-  [data-action="progress-more"]
+  [data-action="coach-trainer"]
 ):focus-visible:not([data-pointer-return])::after {
   outline: 2px solid var(--ring);
 }
@@ -1132,7 +1106,7 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :is([data-part="progress-coach"], [data-part="progress-more-body"]) {
+  :is([data-part="progress-coach"], [data-part="progress-days"]) {
     animation: none;
   }
 }
@@ -1189,17 +1163,10 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
   [data-part="progress-period"] {
     margin-top: var(--s7);
   }
-  /* The sessions' row runs to the screen's edges and fades where names go on. */
+  /* The sessions' row runs to the screen's edges, so a name is only ever cut by them. */
   [data-part="progress-events"] {
     margin-inline: calc(-1 * var(--page-pad));
     padding-inline: var(--page-pad);
-    mask-image: linear-gradient(
-      to right,
-      transparent,
-      black var(--s3),
-      black calc(100% - var(--s6)),
-      transparent
-    );
   }
 }
 @media (max-height: 500px) and (min-width: 600px) {
@@ -1256,22 +1223,35 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
   }
   main[data-part="progress"] > [data-part="progress-heading"] {
     grid-area: head;
+    min-height: 0;
     margin: 0;
   }
-  main[data-part="progress"] > [data-part="progress-heading"] h1 {
-    font-size: 24px;
+  [data-part="progress-heading"] > [data-part="progress-sections"] {
+    flex: 1 1 0;
+    justify-content: flex-start;
+  }
+  main[data-part="progress"] > nav:empty ~ [data-part="progress-heading"] {
+    grid-column: 1 / span 2;
+  }
+  /* The sections say the place: the title is heard, and its line is the plot's. */
+  [data-part="progress-heading"] > h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  /* No control where none is seen; the search is one place away. */
+  [data-part="progress-heading"] > [data-action="find"] {
+    display: none;
+  }
+  main[data-part="progress"] > [data-part="progress-days"] {
+    grid-row: 5;
   }
   main[data-part="progress"] > [data-part="progress-bar"] {
     grid-area: bar;
     margin-top: var(--s4);
-  }
-  /* The sessions' row fades where names go on past the column, as on an upright phone. */
-  [data-part="progress-events"] {
-    mask-image: linear-gradient(
-      to right,
-      black calc(100% - var(--s6)),
-      transparent
-    );
   }
   /* The top's boxes step aside: their parts stand in the page's own grid. */
   main[data-part="progress"]

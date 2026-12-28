@@ -6,13 +6,32 @@
  * being drawn. A link to the same address, not a step back, starts at the top.
  */
 
-import { RENAMED } from "../navigation";
+import { PLACED, RENAMED } from "../navigation";
 
 /** For this long after a step back the page may still be growing to its height. */
 const GROWS_MS = 700;
 
+/** Where each address was left, kept through a reload. */
+const KEY = "cubehaus.scroll";
+function readKept(win: Window): Map<string, number> {
+  try {
+    const kept: unknown = JSON.parse(win.sessionStorage.getItem(KEY) ?? "[]");
+    if (!Array.isArray(kept)) return new Map();
+    return new Map(
+      kept.filter(
+        (each): each is [string, number] =>
+          Array.isArray(each) &&
+          typeof each[0] === "string" &&
+          typeof each[1] === "number",
+      ),
+    );
+  } catch {
+    return new Map();
+  }
+}
+
 export function installPageReturn(win: Window = window): () => void {
-  const left = new Map<string, number>();
+  const left = readKept(win);
   /** The address of the screen the page still shows, as far as this has been told. */
   let at = win.location.hash;
   let frame = 0;
@@ -33,8 +52,10 @@ export function installPageReturn(win: Window = window): () => void {
   const changed = () => {
     const { hash } = win.location;
     if (hash === at) return;
-    // Told before the next screen is drawn: the page still stands as it was left.
-    keep();
+    // A touch Back hides the departing layer before replacing its address.
+    // The resulting zero belongs to the timer. Keep the last scroll instead.
+    if (!win.document.querySelector('[data-part="screen-layer"][hidden]'))
+      keep();
     stop();
     at = hash;
   };
@@ -50,6 +71,9 @@ export function installPageReturn(win: Window = window): () => void {
       left.delete(hash);
       return;
     }
+    giveBack(hash);
+  };
+  const giveBack = (hash: string) => {
     const y = left.get(hash) ?? 0;
     if (y <= 0) return;
     const until = win.performance.now() + GROWS_MS;
@@ -76,6 +100,23 @@ export function installPageReturn(win: Window = window): () => void {
   win.addEventListener("popstate", popped);
   win.addEventListener("hashchange", changed);
   win.addEventListener(RENAMED, changed);
+  // A place come back to as a whole has new entries (navigation.ts, openStack).
+  const placed = () => {
+    stop();
+    at = win.location.hash;
+    const y = left.get(at) ?? 0;
+    if (y > 0) giveBack(at);
+    else win.scrollTo({ top: 0, behavior: "instant" });
+  };
+  win.addEventListener(PLACED, placed);
+  const save = () => {
+    try {
+      win.sessionStorage.setItem(KEY, JSON.stringify([...left].slice(-60)));
+    } catch {
+      // Without storage a reload starts at the top.
+    }
+  };
+  win.addEventListener("pagehide", save);
   return () => {
     stop();
     for (const kind of hand) win.removeEventListener(kind, stop, quiet);
@@ -83,5 +124,7 @@ export function installPageReturn(win: Window = window): () => void {
     win.removeEventListener("popstate", popped);
     win.removeEventListener("hashchange", changed);
     win.removeEventListener(RENAMED, changed);
+    win.removeEventListener(PLACED, placed);
+    win.removeEventListener("pagehide", save);
   };
 }

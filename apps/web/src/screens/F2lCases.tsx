@@ -233,7 +233,9 @@ export function F2lCases({
       <Back data-action="dialog-close" onClick={onClose}>
         {back}
       </Back>
-      <h1 id={titleId}>{words.mark.caseTitle}</h1>
+      <h1 id={titleId} data-look="title">
+        {words.mark.caseTitle}
+      </h1>
       {order[focused] ? (
         <PairCards
           current={order[focused]}

@@ -56,11 +56,6 @@ test("the ceiling's advice comes once, Space still starts while it stands, one p
   // It stands while Space times another solve, hidden during it, back at rest.
   await keyboardSolve(page);
   await expect(line).toBeVisible();
-  // The ring counts work only: a ceiling is not a goal still to do.
-  await expect(page.locator('[data-action="today"]')).toHaveAttribute(
-    "data-all",
-    "0",
-  );
 
   // One press closes it; the next solves and a reload do not bring it back.
   await line.locator('[data-action="advice-close"]').click();

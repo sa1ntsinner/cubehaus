@@ -44,14 +44,15 @@ test("a solve survives a page that closes as the timer stops", async ({
   await expect(solves(page)).toHaveCount(1);
 });
 
-// Keep loads what checks the line before it writes: here that never comes.
-test("one's own algorithm survives a page that closes right after Keep", async ({
+// Use loads what checks the line before it writes: here that never comes.
+test("one's own algorithm survives a page that closes right after Use", async ({
   page,
 }) => {
-  await page.goto("/?algorithms=1&lang=en#/train/paste/f2l/f2l-0210");
-  await page.getByRole("textbox").fill("y U F U' F'");
-  await page.locator('[data-action="paste-read"]').click();
-  await expect(page.locator('[data-action="paste-keep"]')).toBeEnabled();
+  await page.goto("/?algorithms=1&lang=en#/train/f2l/learn/c/f2l-0210");
+  const lit = page.locator('[data-action="train-alg"][aria-checked="true"]');
+  const first = await lit.getAttribute("data-value");
+  await page.locator('[data-action="own-alg"]').fill("y U F U' F'");
+  await expect(page.locator('[data-action="own-alg-use"]')).toBeVisible();
   await page.route("**/assets/*.js", (route) => route.abort());
   await page.evaluate(() => {
     // Heard after the page's own press, in the same turn.
@@ -59,13 +60,18 @@ test("one's own algorithm survives a page that closes right after Keep", async (
   });
   const reloaded = page.waitForEvent("domcontentloaded");
   const left = page.waitForEvent("framenavigated");
-  await page.locator('[data-action="paste-keep"]').click();
+  await page.locator('[data-action="own-alg-use"]').click();
   await left;
   await page.unroute("**/assets/*.js");
   await reloaded;
   await page.goto("/?algorithms=1&lang=en#/train/f2l/learn/c/f2l-0210");
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.locator('[data-action="case-try"]')).toBeVisible();
+  // Kept, and the one in use; another one chosen, it can be taken away.
+  await expect(lit).not.toHaveAttribute("data-value", first as string);
+  await page
+    .locator(`[data-action="train-alg"][data-value="${first}"]`)
+    .click();
   await expect(page.locator('[data-action="train-own-remove"]')).toHaveCount(1);
 });
 

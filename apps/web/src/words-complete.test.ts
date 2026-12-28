@@ -5,6 +5,7 @@ import { accountWords } from "./account/words";
 import { askWords } from "./ai/words";
 import { coachWords } from "./coach-text";
 import { competitionWords } from "./competition/words";
+import { gearWords } from "./gear/words";
 import { todayWords } from "./goals/words";
 import { hardwareWords } from "./hardware/words";
 import { ACTIONS } from "./keys/actions";
@@ -25,6 +26,7 @@ const catalogues: Record<string, { en: unknown; ru: unknown }> = {
   account: { en: accountWords("en"), ru: accountWords("ru") },
   sources: { en: sourceWords("en"), ru: sourceWords("ru") },
   hardware: { en: hardwareWords("en"), ru: hardwareWords("ru") },
+  gear: gearWords,
   ask: askWords,
   coach: coachWords,
   trainers: trainerWords,

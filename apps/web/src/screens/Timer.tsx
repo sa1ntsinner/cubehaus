@@ -78,45 +78,7 @@ export function usePhoneTimeLayout(
       ':scope > [data-part="scramble-picture"]',
       ":scope > footer",
     ].join(", ");
-    // The card of last times gives way to a large timer line by line, whole lines only.
-    const crowded = (file: HTMLElement, lines: number, noteBottom: number) => {
-      const more = file.hasAttribute("data-more");
-      if (!more && !noteBottom) return false;
-      const box = file.getBoundingClientRect();
-      // Where the top of a card of so many lines would be: worked out from its foot, which stays, and
-      // never tried on the page. Trying it moved what is measured here, and the card then
-      // changed its size back and forth every frame (320 px, 2026-12-22).
-      const solves = file.querySelectorAll("li[data-solve-id]");
-      const row = solves[0]?.getBoundingClientRect().height;
-      const fileTop = row ? box.bottom - lines * row - 12 : box.top;
-      if (
-        innerHeight > innerWidth &&
-        solves.length >= lines &&
-        noteBottom >= fileTop
-      )
-        return true;
-      if (!more) return false;
-      const figure = main.querySelector(selector)?.getBoundingClientRect();
-      if (
-        figure &&
-        figure.bottom > fileTop + 0.5 &&
-        figure.top < box.bottom - 0.5 &&
-        figure.right > box.left + 0.5 &&
-        figure.left < box.right - 0.5
-      )
-        return true;
-      if (innerHeight <= innerWidth) return false;
-      const bottom = (part: string) =>
-        main.querySelector(part)?.getBoundingClientRect().bottom ?? 0;
-      const top = Math.max(
-        bottom(scrambleSelector),
-        bottom('[data-action="scramble-previous"]'),
-        bottom('[data-action="scramble-next"]'),
-      );
-      return fileTop - top < innerHeight * 0.48;
-    };
     const measure = () => {
-      const file = main.querySelector<HTMLElement>(fileSelector);
       fitNewScrambles();
       const note = main.querySelector(noteSelector);
       const comment = note?.querySelector<HTMLElement>(
@@ -125,50 +87,27 @@ export function usePhoneTimeLayout(
       // Fit the foot with one line. A second line left over from a taller
       // viewport would push the foot off screen and lift the time with it.
       const upright = innerHeight > innerWidth;
-      comment?.toggleAttribute("data-single", upright);
+      comment?.toggleAttribute("data-single", true);
       place();
-      const line = comment
-        ? Number.parseFloat(getComputedStyle(comment).lineHeight)
-        : 0;
-      const top = comment?.getBoundingClientRect().top ?? 0;
-      const bottom = comment
-        ? top + line
-        : (note
-            ?.querySelector('[data-part="time-note"]')
-            ?.getBoundingClientRect().bottom ?? 0);
-      if (file) {
-        // Keep the grid's normal gap above the plate when a row can give way.
-        const edge = bottom
-          ? bottom + Number.parseFloat(getComputedStyle(main).rowGap)
-          : 0;
-        const lines = crowded(file, 2, edge)
-          ? "1"
-          : crowded(file, 3, edge)
-            ? "2"
-            : "";
-        if (lines !== file.style.getPropertyValue("--card-lines")) {
-          if (lines) file.style.setProperty("--card-lines", lines);
-          else file.style.removeProperty("--card-lines");
-          place();
-        }
-      }
-      if (comment && upright) {
+      // The three cards share one fixed row. Only the comment can take a second line.
+      if (comment) {
+        const line = Number.parseFloat(getComputedStyle(comment).lineHeight);
+        const top = comment.getBoundingClientRect().top;
         let end = innerHeight;
-        for (const part of main.querySelectorAll(below)) {
+        // On its side the picture and cards flank the note. Leave the gaps
+        // of the three tracks between the note and the footer free.
+        for (const part of main.querySelectorAll(
+          upright ? below : ":scope > footer",
+        )) {
           const box = part.getBoundingClientRect();
           if (box.height) end = Math.min(end, box.top);
         }
+        if (!upright)
+          end -= 3 * Number.parseFloat(getComputedStyle(main).rowGap);
         if (end - top > 2 * line) comment.removeAttribute("data-single");
       }
     };
     const place = () => {
-      // On its side the averages close the file at the left edge: their figures stand on
-      // the file's right edge, so they take at least its width.
-      // The file stands over them and gives them their height.
-      const file = main.querySelector<HTMLElement>(fileSelector);
-      if (file && file.offsetWidth > 0)
-        main.style.setProperty("--phone-file-width", `${file.offsetWidth}px`);
-      else main.style.removeProperty("--phone-file-width");
       const stats = main.querySelector<HTMLElement>(statsSelector);
       main.style.setProperty(
         "--phone-stats-height",
@@ -219,7 +158,7 @@ export function usePhoneTimeLayout(
           `${Math.max(0, room - over)}px`,
         );
     };
-    // A resize may change the number of visible rows, resizing the file itself.
+    // A resize may change how many lines of the comment fit.
     // Let the observer finish delivering this layout before writing the next.
     let frame = 0;
     const resize = new ResizeObserver(() => {
@@ -244,16 +183,17 @@ export function usePhoneTimeLayout(
       measure();
     };
     const children = new MutationObserver(watch);
+    // A viewport change needs the new spacer on its first frame. The window
+    // resize event runs before layout observers, outside their delivery loop.
+    window.addEventListener("resize", measure);
     watch();
     return () => {
+      window.removeEventListener("resize", measure);
       cancelAnimationFrame(frame);
       resize.disconnect();
       children.disconnect();
-      const file = main.querySelector<HTMLElement>(fileSelector);
-      file?.style.removeProperty("--card-lines");
       main.style.removeProperty("--phone-time-room");
       main.style.removeProperty("--phone-scramble-room");
-      main.style.removeProperty("--phone-file-width");
       main.style.removeProperty("--phone-stats-height");
     };
   }, [page, phone]);

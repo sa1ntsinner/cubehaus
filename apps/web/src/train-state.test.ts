@@ -30,7 +30,7 @@ import {
   learntChoices,
   memberOf,
   myAlg,
-  myAlgSince,
+  myAlgUse,
   ollcpGroupOf,
   otherAlgs,
   parseChoices,
@@ -147,27 +147,55 @@ test("the algorithm chosen as mine is the one shown, the others are one tap away
   expect(parseChoices("nonsense")).toEqual({});
 });
 
-test("since when a case has its algorithm is kept beside the choice", () => {
+test("which algorithm a case had, and when, is kept beside the choice", () => {
   const c = { id: "pll-T" };
   const key = "pll/pll-T";
-  const since = (choices: AlgChoices) => myAlgSince(c, choices, "pll");
-  // Choices from before the time was kept.
-  expect([since({}), since({ [key]: "C D" })]).toEqual([undefined, undefined]);
-  const first = changedNow({}, { [key]: "C D" }, key, 1000);
-  expect([first[key], since(first)]).toEqual(["C D", 1000]);
+  const choose = (was: AlgChoices, moves: string | null, at: number) => {
+    const { [key]: _, ...none } = was;
+    return changedNow(was, moves ? { ...none, [key]: moves } : none, key, at);
+  };
+  /** The times of these a try of which counts for the algorithm in use. */
+  const counted = (choices: AlgChoices, ...times: number[]) => {
+    const use = myAlgUse(c, choices, "pll");
+    return use && times.filter(use.used);
+  };
+  // Choices from before this was kept.
+  expect(counted({}, 1)).toBeUndefined();
+  expect(counted({ [key]: "C D" }, 1)).toBeUndefined();
+  const [day, hour] = [100_000, 10_000];
+  const first = choose({}, "C D", day);
+  expect(counted(first, 1, day, day + 1)).toEqual([day + 1]);
   // The same one chosen again changes nothing.
-  expect(since(changedNow(first, { ...first }, key, 2000))).toBe(1000);
-  // Back to the best, which is no choice; and through the text it is stored as.
-  const { [key]: _, ...none } = first;
-  const back = changedNow(first, none, key, 3000);
-  expect(since(parseChoices(JSON.stringify(back)))).toBe(3000);
-  // Another algorithm chosen in a build that does not write the time: not known.
-  expect(since({ ...first, [key]: "E F" })).toBeUndefined();
+  expect(choose(first, "C D", day + hour)).toEqual(first);
+  // Back to the best, which is no choice: its tries from before are its own again, and
+  // those of the other one are not. The same through the text it is stored as.
+  const back = parseChoices(JSON.stringify(choose(first, null, 2 * day)));
+  expect(counted(back, 1, day + 1, 2 * day + 1)).toEqual([1, 2 * day + 1]);
+  expect(myAlgUse(c, back, "pll")?.early).toBe(true);
+  const again = choose(back, "C D", 3 * day);
+  expect(counted(again, 1, day + 1, 2 * day + 1, 3 * day + 1)).toEqual([
+    day + 1,
+    3 * day + 1,
+  ]);
+  expect(myAlgUse(c, again, "pll")?.early).toBe(false);
+  // A press taken back at once, over one more row or not, leaves no mark.
+  const stray = choose(choose(first, "E F", 5 * day), "G H", 5 * day + 900);
+  expect(choose(stray, "C D", 5 * day + 1800)).toEqual(first);
+  // Another chosen in a build that keeps the last change alone, or none at all.
+  const older = { ...again, [key]: "E F", [`since/${key}`]: `${4 * day} E F` };
+  expect(counted(older, 1, 3 * day + 1, 4 * day + 1)).toEqual([4 * day + 1]);
+  expect(counted({ ...first, [key]: "E F" }, 1)).toBeUndefined();
+  // Chosen over and over, it stays short.
+  let many: AlgChoices = {};
+  for (let n = 1; n < 40; n++)
+    many = choose(many, n % 2 ? "C D" : null, n * day);
+  expect(many[`log/${key}`]?.split("\n")).toHaveLength(12);
   // Anti-CLL plays CLL's.
   const anti = trainerSet("two-anti")[0] as TrainerCaseData;
   const played = `two-cll/${cllOf(anti)}`;
-  const cll = changedNow({}, { [played]: "R U" }, played, 9);
-  expect(myAlgSince(anti, cll, "two-anti")).toBe(9);
+  const cll = changedNow({}, { [played]: "R U" }, played, day);
+  const use = myAlgUse(anti, cll, "two-anti");
+  expect([use?.used(1), use?.used(day + 1)]).toEqual([false, true]);
 });
 
 test("a case drilled before the review changed its main algorithm keeps the one learnt", () => {
@@ -223,6 +251,21 @@ test("a case drilled before the review changed its main algorithm keeps the one 
   const back = chooseAlg(chose, "pll", e, old ?? "", implicit);
   expect(back).toEqual({});
   expect(myAlg(e, learntChoices(back, "pll", before), "pll").moves).toBe(old);
+  // And its tries from before the new one are its own again.
+  const key = `pll/${e.id}`;
+  const went = changedNow({}, chose, key, 1_000_000);
+  const { [key]: _, ...none } = went;
+  const home = learntChoices(
+    changedNow(went, none, key, 2_000_000),
+    "pll",
+    before,
+  );
+  const use = myAlgUse(e, home, "pll");
+  expect([1, 1_500_000, 2_500_000].map((n) => use?.used(n))).toEqual([
+    true,
+    false,
+    true,
+  ]);
 });
 
 test("a case drilled before the list's first place led keeps the default it learnt", () => {

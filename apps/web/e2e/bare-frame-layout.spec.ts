@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test as base, expect, type Page } from "@playwright/test";
-import { choose } from "./helpers";
+import { choose, unfold } from "./helpers";
 
 // No screen, window or part of one is ever drawn before its styles, in any frame: not
 // while its sheets are slow, not after one was lost, and not as the still copy that lies
@@ -30,6 +30,15 @@ const WAYS: Record<string, Way> = {
     at: "?state=session#/competition",
     shows: "main h1",
   },
+  "competition/Results.tsx": {
+    at: "?state=competition-rounds#/competition/results",
+    shows: '[data-part="progress-comp-runs"]',
+  },
+  "gear/Gear.tsx": {
+    at: "?state=gear-gan16#/settings/timer",
+    tap: '[data-setting="myCube"] a',
+    shows: '#gear-page[data-page="setup"]',
+  },
   "goals/Today.tsx": {
     at: "?state=today#/today",
     shows: '[data-part="today"]',
@@ -42,7 +51,7 @@ const WAYS: Record<string, Way> = {
     at: "?state=session&hardware=sim#/settings/timer",
     open: async (page) => {
       await choose(page.getByLabel("Device", { exact: true }), "stackmat");
-      await page.locator('[data-action="settings-close"]').click();
+      await page.locator('[data-place="timer"]').click();
     },
     shows: '[data-part="notice"][data-kind="hardware"]',
   },
@@ -102,10 +111,6 @@ const WAYS: Record<string, Way> = {
   },
   "screens/SessionGrid.tsx": {
     at: "?state=switch",
-    shows: '[data-part="switch"]',
-  },
-  "screens/SessionSwitch.tsx": {
-    at: "?state=move",
     shows: '[data-part="switch"]',
   },
   "screens/Settings.tsx": {
@@ -520,12 +525,13 @@ test("from screen to screen and back, what lies under the one that slides keeps 
   const walk = [
     "#/trainers/cross/practice",
     "#/train/pll/learn",
+    // Sections of one place change without a slide: no two of Compete's in a row.
     "#/progress",
-    "#/today",
-    "#/settings",
-    "#/people",
-    "#/competition",
     "#/rooms",
+    "#/today",
+    "#/people",
+    "#/settings",
+    "#/competition",
     "#/train/paste",
     "#/trainers",
   ];
@@ -551,6 +557,18 @@ test("from screen to screen and back, what lies under the one that slides keeps 
     await still();
     expect(await bare(page), `back to ${address}`).toEqual([]);
   }
+});
+
+test("Progress opened first has its magnifier at its size, however late Settings' styles come", async ({
+  page,
+}) => {
+  net.slow = 5000;
+  net.only = "ettings-";
+  await page.goto("?state=session#/progress");
+  const glyph = page.locator('main [data-action="find"] svg');
+  await expect(glyph).toBeVisible();
+  const box = await glyph.boundingBox();
+  expect([box?.width, box?.height]).toEqual([24, 24]);
 });
 
 test("a press on a slow network answers in its own frame, and the screen comes in its styles", async ({
@@ -872,13 +890,11 @@ const kept = (page: Page) =>
       CapacitorCustomPlatform: { name: "ios", plugins: {} },
     });
   });
-/** The four windows read ahead there: a sheet each needs, and how it is opened. */
+/** The windows read ahead there: a sheet each needs, and how it is opened. */
 const KEPT_AHEAD = [
   { part: "keys/Palette.tsx", sheet: "/Palette-", press: "ControlOrMeta+KeyK" },
   { part: "keys/Help.tsx", sheet: "/Help-", press: "Shift+Slash" },
   { part: "screens/SessionGrid.tsx", sheet: "/SessionGrid-", press: "KeyS" },
-  // It opens with the page: solves are picked before it by hand.
-  { part: "screens/SessionSwitch.tsx", sheet: "/SessionSwitch-", press: "" },
 ];
 
 for (const { part, sheet, press } of KEPT_AHEAD) {
@@ -929,18 +945,15 @@ for (const { part, sheet, press } of KEPT_AHEAD) {
       { shows: way.shows, sheets: sheetsOf(part) },
     );
     net.lost = sheet;
-    const state = press ? "session" : "move";
-    await page.goto(`/?state=${state}&lang=en&theme=dark&test-load=1000`, {
+    await page.goto("/?state=session&lang=en&theme=dark&test-load=1000", {
       waitUntil: "commit",
     });
     const timer = page.locator("main[data-phase]");
     await expect(timer).toBeVisible();
-    if (press) {
-      // Past the moment the page would say that it could not open.
-      await page.waitForTimeout(1500);
-      await expect(timer).toBeVisible();
-      await page.keyboard.press(press);
-    }
+    // Past the moment the page would say that it could not open.
+    await page.waitForTimeout(1500);
+    await expect(timer).toBeVisible();
+    await page.keyboard.press(press);
     // Opened, the window is refused in the app's own words, never drawn bare.
     await expect(
       page.locator('[data-part="notice"]', {
@@ -1191,7 +1204,7 @@ test("a screen too slow says so from when it is asked for, and opens when it com
 test("read ahead for longer than the wait, a screen still has its whole wait when asked for", async ({
   page,
 }) => {
-  net.only = "/Settings-";
+  net.only = "ettings-";
   net.slow = 6000;
   await page.goto("/?state=session&lang=en&theme=dark&test-load=3500");
   await expect(page.locator("main[data-phase]")).toBeVisible();
@@ -1349,9 +1362,11 @@ for (const app of [true, false])
     });
     await page.locator('[data-action="trainers"]').tap();
     setTimeout(release, 700);
-    await expect(page.locator('[data-part="solve-parts"]')).toBeInViewport({
-      timeout: 20_000,
-    });
+    await expect(page.locator('[data-part="practice-puzzles"]')).toBeInViewport(
+      {
+        timeout: 20_000,
+      },
+    );
     await page.waitForTimeout(500);
     const seen = await whole(page);
     expect(seen.empty).toEqual([]);
@@ -1370,7 +1385,7 @@ test("with reduced motion the timer stays in view until Practice has its lists",
   await expect(page.locator('[data-part="practice"]')).toBeAttached();
   await page.waitForTimeout(800);
   release();
-  await expect(page.locator('[data-part="solve-parts"]')).toBeInViewport();
+  await expect(page.locator('[data-part="practice-puzzles"]')).toBeInViewport();
   await expect(page.locator('[data-part="screen-layer"]')).toHaveCSS(
     "opacity",
     "1",
@@ -1390,7 +1405,7 @@ test("Practice whose lists do not come says so, and opens at the next try", asyn
   // Come after all they open it by themselves, so the button is pressed before that.
   await page.locator('[data-action="unloaded-again"]').tap();
   release();
-  await expect(page.locator('[data-part="solve-parts"]')).toBeInViewport();
+  await expect(page.locator('[data-part="practice-puzzles"]')).toBeInViewport();
   await page.waitForTimeout(300);
   expect((await whole(page)).empty).toEqual([]);
 });
@@ -1414,14 +1429,14 @@ test("Try again with the lists still late keeps the message, its button pressed,
   await expect(again).not.toHaveAttribute("data-held", "", { timeout: 3000 });
   await expect(said).toBeInViewport();
   release();
-  await expect(page.locator('[data-part="solve-parts"]')).toBeInViewport();
+  await expect(page.locator('[data-part="practice-puzzles"]')).toBeInViewport();
   await expect(said).toHaveCount(0);
   expect((await whole(page)).empty).toEqual([]);
 });
 
 for (const [what, files, shows] of [
-  ["file", /\/learn-[\w-]{8}\.js/, '[data-part="solve-parts"]'],
-  ["lists", /\/(oll|pll)-[\w-]{8}\.js/, '[data-part="solve-parts"]'],
+  ["file", /\/learn-[\w-]{8}\.js/, '[data-part="practice-puzzles"]'],
+  ["lists", /\/(oll|pll)-[\w-]{8}\.js/, '[data-part="practice-puzzles"]'],
 ] as const)
   for (const stays of [true, false])
     test(`Practice whose ${what} came after the limit ${stays ? "takes the place of the message by itself, whole" : "does not open for a person who has left"}`, async ({
@@ -1587,7 +1602,7 @@ for (const [what, files] of [
       const release = hold(files);
       await page.goto("/?algorithms=1&lang=en&theme=dark");
       await ready(page);
-      const link = page.locator('[data-action="trainers"]');
+      const link = page.locator('footer [data-action="trainers"]');
       await link.tap();
       await page.waitForTimeout(600);
       // The same press again changes nothing.
@@ -1599,7 +1614,9 @@ for (const [what, files] of [
       await expect(link).toHaveAttribute("data-held", "");
       const timer = page.locator("main[data-phase]");
       if (press === "Settings")
-        await page.locator('[data-action="settings"]').tap({ timeout: 2000 });
+        await page
+          .locator('footer [data-action="settings"]')
+          .tap({ timeout: 2000 });
       else if (press === "the time")
         await page
           .locator('main > output[data-part="time"]')
@@ -1625,12 +1642,14 @@ for (const [what, files] of [
       }
       // The way back of what was opened instead leads to the timer, not to Practice.
       if (press === "Settings") {
-        await page.locator('[data-action="settings-close"]').tap();
+        await page.locator('[data-place="timer"]:visible').tap();
         await expect(page.locator('[data-part="screen-layer"]')).toHaveCount(0);
       }
       // Asked for again, it opens.
       await link.tap();
-      await expect(page.locator('[data-part="solve-parts"]')).toBeInViewport();
+      await expect(
+        page.locator('[data-part="practice-puzzles"]'),
+      ).toBeInViewport();
     });
 
 for (const theme of ["dark", "light"])
@@ -1640,7 +1659,7 @@ for (const theme of ["dark", "light"])
     const release = hold(/\/(oll|pll)-[\w-]{8}\.js/);
     await page.goto(`/?state=session&algorithms=1&lang=en&theme=${theme}`);
     await ready(page);
-    const link = page.locator('[data-action="trainers"]');
+    const link = page.locator('footer [data-action="trainers"]');
     await link.tap();
     for (const at of [400, 2500]) {
       await page.waitForTimeout(at);
@@ -1652,7 +1671,9 @@ for (const theme of ["dark", "light"])
       await expect(link).toHaveCSS("scale", "0.9");
     }
     release();
-    await expect(page.locator('[data-part="solve-parts"]')).toBeInViewport();
+    await expect(
+      page.locator('[data-part="practice-puzzles"]'),
+    ).toBeInViewport();
     await expect(page.locator("[data-held], [data-held-long]")).toHaveCount(0);
   });
 
@@ -1698,7 +1719,9 @@ for (const way of ["the way back", "a swipe", "Back", "another exercise"])
     await page.goto("/?algorithms=1&lang=en&theme=dark");
     await ready(page);
     await page.locator('[data-action="trainers"]').tap();
-    await expect(page.locator('[data-part="solve-parts"]')).toBeInViewport();
+    await expect(
+      page.locator('[data-part="practice-puzzles"]'),
+    ).toBeInViewport();
     await page.locator('[data-part="practice"] [role="tab"]').nth(1).tap();
     const tile = page.locator("a[data-exercise]").first();
     await expect(tile).toBeInViewport();
@@ -1711,7 +1734,7 @@ for (const way of ["the way back", "a swipe", "Back", "another exercise"])
     });
     const other = page.locator("a[data-exercise]").nth(1);
     if (way === "the way back")
-      await page.locator('[data-action="train-close"]').tap();
+      await page.locator('[data-action="train-close"][data-back]').tap();
     else if (way === "a swipe") await pullOff(page);
     else if (way === "Back") await page.goBack();
     else await other.tap();
@@ -1745,7 +1768,7 @@ test("a press in Practice while a list it opened is on its way opens what was pr
   await page.goto("/?algorithms=1&lang=en&theme=dark");
   await ready(page);
   await page.locator('[data-action="trainers"]').tap();
-  await expect(page.locator('[data-part="solve-parts"]')).toBeInViewport();
+  await expect(page.locator('[data-part="practice-puzzles"]')).toBeInViewport();
   await page.waitForFunction(() => !document.documentElement.dataset.nav);
   const find = page.locator('[data-action="practice-find"]');
   const box = await find.boundingBox();
@@ -1900,7 +1923,7 @@ for (const [what, [files, address]] of Object.entries(LATE))
       const release = files ? hold(files) : () => {};
       await overAnother(page, "algorithms=1&lang=en&theme=dark");
       await page.locator('[data-action="trainers"]').tap();
-      const practice = page.locator('[data-part="solve-parts"]');
+      const practice = page.locator('[data-part="practice-puzzles"]');
       await expect(practice).toBeInViewport();
       await rested(page);
       if (!files) {
@@ -1923,7 +1946,11 @@ for (const [what, [files, address]] of Object.entries(LATE))
       // The task is waited for a quarter of a second; the others until they come.
       await page.waitForTimeout(files ? 600 : 60);
       expect((await places(page)).slides).toBe(0);
-      await goingBack(page, way, "z");
+      // A waiting picture keeps the phone bar. While the exercise file is
+      // still loading the live Practice header takes its place.
+      if (way === "the way back" && (what === "its list" || !files))
+        await page.locator(timerLink).tap();
+      else await goingBack(page, way, "z");
       const leaves = way === "the way back" || way === "a swipe";
       await page.waitForTimeout(900);
       expect((await places(page)).twice).toEqual([]);
@@ -1989,7 +2016,7 @@ test("Back pressed right after a screen was given up is a step back from the one
   hold(/\/Trainers-[\w-]{8}\.js/);
   await overAnother(page, "algorithms=1&lang=en&theme=dark");
   await page.locator('[data-action="trainers"]').tap();
-  const practice = page.locator('[data-part="solve-parts"]');
+  const practice = page.locator('[data-part="practice-puzzles"]');
   await expect(practice).toBeInViewport();
   await rested(page);
   await page.evaluate(() => {
@@ -2034,7 +2061,7 @@ for (const way of ["Back", "Escape"] as const)
     await page.goto("/?algorithms=1&lang=en&theme=dark");
     await ready(page);
     await page.locator('[data-action="trainers"]').tap();
-    const practice = page.locator('[data-part="solve-parts"]');
+    const practice = page.locator('[data-part="practice-puzzles"]');
     await expect(practice).toBeInViewport();
     await page.evaluate(() => {
       location.hash = "#/train/coll/learn";
@@ -2153,7 +2180,7 @@ for (const theme of ["dark", "light"]) {
       "#/",
       "#/trainers/learn",
       "#/trainers/exercises",
-      "#/trainers/sets",
+      "#/trainers/all/pll",
       "#/train/f2l/learn",
       "#/today",
       "#/settings",
@@ -2287,12 +2314,13 @@ for (const late of ["its lists", "its history"])
     );
   });
 
-test("in More sets a one-handed set can be pressed while another is on its way", async ({
+test("on Practice a one-handed set can be pressed while another is on its way", async ({
   page,
 }) => {
-  await page.goto("/?algorithms=1&lang=en&theme=dark#/trainers/sets");
-  const sets = page.locator('[data-part="sets"]');
+  await page.goto("/?algorithms=1&lang=en&theme=dark#/trainers/learn");
+  const sets = page.locator('[data-part="practice-puzzles"]');
   await expect(sets).toBeInViewport();
+  await unfold(page);
   const hand = sets
     .locator('a:has([data-part="set-picture"][data-held])')
     .first();
@@ -2380,7 +2408,7 @@ for (const [part, way] of Object.entries(WAYS)) {
           location.hash = "#/trainers";
         });
         await expect(
-          page.locator('[data-part="solve-parts"]'),
+          page.locator('[data-part="practice-puzzles"]'),
         ).toBeInViewport();
         await page.waitForFunction(() => !document.documentElement.dataset.nav);
       }
@@ -2400,6 +2428,97 @@ for (const [part, way] of Object.entries(WAYS)) {
       expect((await whole(page)).empty).toEqual([]);
     });
 }
+
+/** Settings left on its third level, the timer in view, and Settings' file held till let go. */
+async function deepAndSlow(page: Page) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/?state=session&lang=en#/settings/look/shown");
+  await expect(page.locator("main h1")).toBeVisible();
+  await page.locator('[data-place="timer"]').click();
+  await expect(page).toHaveURL(TIMER);
+  const release = hold(/\/Settings-[\w-]{8}\.js/);
+  await page.reload();
+  await expect(page.locator('[data-place="settings"]')).toBeVisible();
+  await ready(page);
+  return release;
+}
+const TIMER = /#\/$|\/[^#]*$/;
+
+for (const [how, leave] of [
+  ["Escape", (page: Page) => page.keyboard.press("Escape")],
+  ["Back", (page: Page) => page.goBack()],
+  ["a press on the timer", (page: Page) => page.mouse.click(640, 640)],
+] as const)
+  test(`a place left deeper and asked for on a slow network is given up by ${how}, and nothing of it is left under the timer`, async ({
+    page,
+  }) => {
+    const release = await deepAndSlow(page);
+    await page.locator('[data-place="settings"]').click();
+    await expect(page).toHaveURL(/#\/settings\/look\/shown$/);
+    await leave(page);
+    await expect(page).toHaveURL(TIMER);
+    release();
+    await page.waitForTimeout(1200);
+    await expect(page.locator('[data-part="screen-layer"]')).toHaveCount(0);
+    await expect(page).toHaveURL(TIMER);
+    // Under it is no screen nobody has seen: Back leaves the app, or changes nothing.
+    await page.goBack();
+    await page.waitForTimeout(300);
+    expect(page.url()).not.toContain("settings/look");
+  });
+
+test("a place come to at last stands on its own levels, where it was left", async ({
+  page,
+}) => {
+  const release = await deepAndSlow(page);
+  await page.locator('[data-place="settings"]').click();
+  await expect(page).toHaveURL(/#\/settings\/look\/shown$/);
+  release();
+  await expect(page.locator('[data-part="screen-layer"] h1')).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/settings\/look$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/settings$|#\/$|\/[^#]*$/);
+});
+
+test("from place to place on a slow network the one in view stays in use, and a press there gives the other up", async ({
+  page,
+}) => {
+  const release = await deepAndSlow(page);
+  await page.locator('[data-place="progress"]').click();
+  const progress = page.locator('main[data-part="progress"]');
+  await expect(progress).toBeVisible();
+  const link = page.locator('[data-place="settings"]');
+  await link.click();
+  await expect(page).toHaveURL(/#\/settings\/look\/shown$/);
+  await expect(link).toHaveAttribute("data-held");
+  await expect(progress).toBeVisible();
+  await page
+    .locator('[data-part="progress-tabs"] [data-section="days"]')
+    .click();
+  await expect(page).toHaveURL(/#\/progress\/days$/);
+  await expect(link).not.toHaveAttribute("data-held");
+  release();
+  await page.waitForTimeout(1200);
+  await expect(progress).toBeVisible();
+  await expect(page).toHaveURL(/#\/progress\/days$/);
+  // Progress is over the timer still, with nothing of Settings between.
+  await page.goBack();
+  await expect(page).toHaveURL(TIMER);
+});
+
+test("Results on its way leaves the round in view", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/?state=session&lang=en#/competition");
+  const round = page.locator('main[data-compete="round"]');
+  await expect(round).toBeVisible();
+  net.only = "/Results-";
+  net.slow = 1500;
+  await page.locator('[data-section="results"]').click();
+  await page.waitForTimeout(400);
+  await expect(round).toBeVisible();
+  await expect(page.locator('main[data-compete="results"]')).toBeVisible();
+});
 
 /** Runs in the page: `ms` into the next slide in, one step back is asked for. */
 const backInSlide = (page: Page, to: string, ms: number, way: string) =>
@@ -2459,7 +2578,7 @@ const FROM = {
       "#/trainers/pair/practice",
       "#/trainers/f2l/practice/first",
       "#/train/oll/learn",
-      "#/trainers/sets",
+      "#/trainers/all",
       "#/progress",
       "#/settings",
     ],
@@ -2533,7 +2652,7 @@ test("Back while a screen slides off is that same step, and nothing is seen twic
   await page.addInitScript(watchTwice);
   await overAnother(page, "algorithms=1&lang=en&theme=dark");
   await page.locator('[data-action="trainers"]').tap();
-  const practice = page.locator('[data-part="solve-parts"]');
+  const practice = page.locator('[data-part="practice-puzzles"]');
   await expect(practice).toBeInViewport();
   await rested(page);
   for (const ms of [50, 150, 250]) {
@@ -2565,7 +2684,7 @@ async function lateExercise(page: Page) {
   hold(/\/Trainers-[\w-]{8}\.js/);
   await overAnother(page, "algorithms=1&lang=en&theme=dark&test-load=90000");
   await page.locator('[data-action="trainers"]').tap();
-  await expect(page.locator('[data-part="solve-parts"]')).toBeInViewport();
+  await expect(page.locator('[data-part="practice-puzzles"]')).toBeInViewport();
   await rested(page);
 }
 const pressLate = async (page: Page) => {
@@ -2621,9 +2740,9 @@ test("a tab pressed while an exercise is on its way stays", async ({
   await lateExercise(page);
   await pressLate(page);
   await page.locator('[data-part="practice"] [role="tab"]').first().tap();
-  await expect(page.locator('[data-part="solve-parts"]')).toBeInViewport();
+  await expect(page.locator('[data-part="practice-puzzles"]')).toBeInViewport();
   await page.waitForTimeout(1500);
-  await expect(page.locator('[data-part="solve-parts"]')).toBeInViewport();
+  await expect(page.locator('[data-part="practice-puzzles"]')).toBeInViewport();
   // Back is the step it was before the exercise was pressed.
   await page.goBack();
   await expect(page.locator('[data-part="screen-layer"]')).toHaveCount(0);
@@ -2845,7 +2964,8 @@ for (const address of [
 const NAMED: Record<string, string> = {
   "": 'main:is([data-phase="idle"], [data-phase="stopped"])',
   "#/trainers": '[data-part="practice"]',
-  "#/trainers/sets": 'main[data-part="sets"]',
+  "#/trainers/learn": '[data-part="practice"]',
+  "#/trainers/all": 'main[data-part="everything"]',
   "#/train/oll/learn": '[data-part="train"]:not([data-trainers])',
   "#/trainers/cross/practice": '[data-trainers="cross"]',
   "#/progress": '[data-part="progress"]',
@@ -2881,6 +3001,15 @@ const standsNow = (page: Page) =>
     };
   }, NAMED);
 type Press = "Back" | "Forward" | "G" | "tap";
+const timerLink = '[data-part="bar"] a[data-place="timer"]';
+const backControl = (page: Page, at: string, phone: boolean) =>
+  page
+    .locator(
+      phone && ["#/trainers", "#/progress", "#/settings"].includes(at)
+        ? timerLink
+        : '[data-part="screen-layer"] a[data-back]',
+    )
+    .first();
 const BURSTS: Press[][] = [
   ["Back", "Forward"],
   ["Back", "Forward", "Back"],
@@ -3019,7 +3148,7 @@ for (const device of ["phone", "computer"] as const)
             }
             // And a press there does what it says.
             const control = at
-              ? page.locator('[data-part="screen-layer"] a[data-back]').first()
+              ? backControl(page, at, device === "phone")
               : page.locator('[data-action="trainers"]').first();
             const press = device === "phone" ? "tap" : "click";
             const went = await control[press]({ timeout: 2000 })
@@ -3047,7 +3176,7 @@ test("Back from Practice standing still and Forward at once: Practice stands, an
 }) => {
   await overAnother(page, "algorithms=1&lang=en&theme=dark");
   await page.locator('[data-action="trainers"]').tap();
-  const practice = page.locator('[data-part="solve-parts"]');
+  const practice = page.locator('[data-part="practice-puzzles"]');
   await expect(practice).toBeInViewport();
   for (const ms of [0, 5, 10, 20, 40, 80]) {
     await rested(page);
@@ -3236,11 +3365,7 @@ for (const fault of ["late", "throw", "detach", "nested", "cancel", "pause"])
             .map((layer) => layer.dataset.part),
         })),
       ).toEqual({ nav: "", bad: [] });
-      if (at)
-        await page
-          .locator('[data-part="screen-layer"] a[data-back]')
-          .first()
-          .tap();
+      if (at) await backControl(page, at, true).tap();
       else await page.touchscreen.tap(x, y);
       await expect
         .poll(() => new URL(page.url()).hash.replace(/^#\/$/, ""))
@@ -3478,7 +3603,8 @@ for (const way of ["Back", "Escape"] as const)
   test(`${way} restores the focused Practice row when a list opened by address is cancelled`, async ({
     page,
   }) => {
-    const release = hold(/\/coll-[\w-]{8}\.js/);
+    // A set of a folded group: no row on the page leads to it, so the one left has the keyboard.
+    const release = hold(/\/two-cll-[\w-]{8}\.js/);
     await page.goto("/?algorithms=1&lang=en&theme=dark");
     await ready(page);
     await page.locator('[data-action="trainers"]').tap();
@@ -3487,7 +3613,7 @@ for (const way of ["Back", "Escape"] as const)
     await rested(page);
     await row.focus();
     await page.evaluate(() => {
-      location.hash = "#/train/coll/learn";
+      location.hash = "#/train/two-cll/learn";
     });
     await expect(page.locator("still-copy")).toBeAttached();
     await goingBack(page, way, "");
@@ -3496,15 +3622,13 @@ for (const way of ["Back", "Escape"] as const)
     await expect(row).toBeFocused();
   });
 
-test("a tap on More sets while Practice leaves opens the sets", async ({
-  page,
-}) => {
+test("a tap on a set while Practice leaves opens the set", async ({ page }) => {
   await page.goto("/?algorithms=1&lang=en&theme=dark");
   await ready(page);
   await backInSlide(page, "#/trainers", 180, "Back");
   await expect(page.locator("html")).toHaveAttribute("data-nav", "back");
   // Keep the row under the same point until the browser delivers the touch.
-  const row = page.locator('[data-action="practice-sets"]');
+  const row = page.locator('main a[href="#/train/coll/learn"]');
   const { x, y } = await row.evaluate((link) => {
     const layer = link.closest('[data-part="screen-layer"]');
     for (const move of layer?.getAnimations() ?? []) move.pause();
@@ -3518,21 +3642,24 @@ test("a tap on More sets while Practice leaves opens the sets", async ({
   await page.locator('[data-part="screen-layer"]').evaluate((layer) => {
     for (const move of layer.getAnimations()) move.play();
   });
-  await expect(page).toHaveURL(/#\/trainers\/sets$/);
-  await expect(page.locator('main[data-part="sets"]')).toBeInViewport();
+  await expect(page).toHaveURL(/#\/train\/coll\/learn$/);
+  await expect(
+    page.locator('main[data-part="train"][data-mode="learn"]'),
+  ).toBeInViewport();
   await rested(page);
   expect(await standsNow(page)).toEqual({
     screens: 1,
     named: true,
     pressed: true,
-    at: "#/trainers/sets",
+    at: "#/train/coll/learn",
   });
-  await page.locator('main[data-part="sets"] a[data-back]').first().tap();
-  await expect(page).not.toHaveURL(/#\/trainers\/sets$/);
+  await page.locator('main[data-part="train"] a[data-back]').first().tap();
+  await expect(page).not.toHaveURL(/#\/train\/coll\/learn$/);
 });
 
-NAMED["#/train/pll/learn"] = 'main[data-part="train"][data-mode="learn"]';
-for (const set of ["pll", "coll", "cross"])
+for (const set of ["pll", "coll", "oll"])
+  NAMED[`#/train/${set}/learn`] = 'main[data-part="train"][data-mode="learn"]';
+for (const set of ["pll", "coll", "cross", "oll"])
   NAMED[`#/train/${set}/drill`] = 'main[data-part="run"]';
 
 const slideQuery = "algorithms=1&lang=en&theme=dark";
@@ -3552,7 +3679,7 @@ async function standingAt(page: Page, at: string) {
 
 // Hold the target still until the browser delivers the touch. The Back
 // control starts the spring on click.
-async function holdBack(page: Page, ms: number) {
+async function holdBack(page: Page, ms: number, bar = false) {
   await page.evaluate((ms) => {
     window.addEventListener(
       "click",
@@ -3567,7 +3694,8 @@ async function holdBack(page: Page, ms: number) {
       { once: true },
     );
   }, ms);
-  await page.touchscreen.tap(40, 26);
+  if (bar) await page.locator(timerLink).tap();
+  else await page.touchscreen.tap(40, 26);
 }
 async function touchInSlide(page: Page, x: number, y: number) {
   await page.touchscreen.tap(x, y);
@@ -3619,21 +3747,30 @@ for (const [width, height] of [
       });
     }
 
-    test("a set under the sticky head of More sets stays closed", async ({
+    test("a set under the sticky head of Practice stays closed", async ({
       page,
     }) => {
       await page.evaluate(() => {
-        location.hash = "#/trainers/sets";
+        location.hash = "#/trainers/learn";
       });
-      const covered = page.locator('a[href="#/train/coll/learn"]').first();
-      await expect(covered).toBeInViewport();
-      await standingAt(page, "#/trainers/sets");
+      await unfold(page);
+      const covered = page.locator('main a[href="#/train/coll/learn"]');
+      await expect(covered).toBeAttached();
+      await standingAt(page, "#/trainers/learn");
       await covered.evaluate((el) =>
-        window.scrollBy(0, el.getBoundingClientRect().top - 20),
+        window.scrollBy(0, el.getBoundingClientRect().top + 20),
       );
-      await holdBack(page, 45);
+      // The head goes on the way down, and stands again on the way up.
+      await page.waitForTimeout(100);
+      await page.evaluate(() => window.scrollBy(0, -40));
+      await expect(page.locator('[data-look="top-row"]').last()).toBeInViewport(
+        {
+          ratio: 1,
+        },
+      );
+      await holdBack(page, 45, true);
       const point = await page.evaluate(() => {
-        const el = document.querySelector('a[href="#/train/coll/learn"]');
+        const el = document.querySelector('main a[href="#/train/coll/learn"]');
         if (!el) throw Error("No COLL tile");
         const box = el.getBoundingClientRect();
         const head = document
@@ -3662,11 +3799,11 @@ for (const [width, height] of [
       page,
     }) => {
       await page.evaluate(() => {
-        location.hash = "#/train/pll/learn";
+        location.hash = "#/train/oll/learn";
       });
       const paste = page.locator('[data-action="train-paste"]');
       await expect(paste).toBeAttached();
-      await standingAt(page, "#/train/pll/learn");
+      await standingAt(page, "#/train/oll/learn");
       await paste.evaluate((el) =>
         window.scrollBy(0, el.getBoundingClientRect().top - innerHeight + 60),
       );
@@ -3690,9 +3827,9 @@ for (const [width, height] of [
       });
       expect(point.covered).toBe(true);
       await touchInSlide(page, point.x, point.y);
-      await standingAt(page, "#/train/pll/drill");
+      await standingAt(page, "#/train/oll/drill");
       await page.goBack();
-      await standingAt(page, "#/train/pll/learn");
+      await standingAt(page, "#/train/oll/learn");
     });
 
     test("tapping the arriving PLL list cannot put the lesson back in history", async ({
@@ -3726,7 +3863,7 @@ for (const [width, height] of [
     });
 
     for (const ms of [120, 180, 260])
-      test(`More sets tapped on leaving Practice after Back at ${ms} ms returns to Practice`, async ({
+      test(`a set tapped on leaving Practice after Back at ${ms} ms returns to Practice`, async ({
         page,
       }) => {
         await page.evaluate(() => {
@@ -3749,8 +3886,10 @@ for (const [width, height] of [
           () => document.documentElement.dataset.nav === "back",
         );
         const { x, y, hit } = await page.evaluate(() => {
-          const el = document.querySelector('[data-action="practice-sets"]');
-          if (!el) throw Error("No More sets link");
+          const el = document.querySelector(
+            'main a[href="#/train/coll/learn"]',
+          );
+          if (!el) throw Error("No COLL tile");
           for (const move of el
             .closest('[data-part="screen-layer"]')
             ?.getAnimations() ?? [])
@@ -3762,7 +3901,7 @@ for (const [width, height] of [
         });
         expect(hit).toBe(true);
         await touchInSlide(page, x, y);
-        await standingAt(page, "#/trainers/sets");
+        await standingAt(page, "#/train/coll/learn");
         await page.locator(wayOut).first().tap();
         await standingAt(page, "#/trainers");
         await page.goBack();

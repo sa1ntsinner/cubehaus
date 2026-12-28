@@ -16,6 +16,7 @@ import {
 } from "@cubehaus/core";
 import { parseStat, type StatId, shownAverage } from "@cubehaus/stats";
 import {
+  KEPT_OUT,
   type Layout,
   MergeError,
   type MergeReceipt,
@@ -24,6 +25,8 @@ import {
   SplitError,
   type SplitReceipt,
   type Store,
+  sessionRecordsKey,
+  sessionRecordsPrefix,
   type TrashEntry,
 } from "@cubehaus/storage";
 import { createActivityRecorder } from "./activity/recorder";
@@ -53,7 +56,7 @@ import {
   validateBindings,
 } from "./keys/keymap";
 import { isMacPlatform } from "./keys/label";
-import { cleanName, lonelyFolders } from "./session-grid";
+import { cleanName } from "./session-grid";
 import {
   type LayoutItem,
   listed,
@@ -70,6 +73,7 @@ import {
   supportsStat,
 } from "./session-stats";
 import {
+  applies,
   changeSetting,
   defaultSettings,
   loadSettings,
@@ -128,6 +132,8 @@ export interface AppView {
   settings: Settings;
   /** The open session keeps its own settings of solving (settings.ts `scopedSettings`). */
   apart: boolean;
+  /** Sessions whose solves are in no best but their own (storage records.ts). */
+  keptOut: ReadonlySet<string>;
   keymap: Keymap;
   /** The custom theme as stored, or null when none was made. */
   customTheme: ThemeDocument | null;
@@ -295,6 +301,7 @@ export function createAppState(
   let landing: { current: string; previous: string | null } | null = null;
   let settings = defaultSettings();
   let apart = false;
+  let keptOut: ReadonlySet<string> = new Set();
   // Settings stored the earlier way are moved over once, and looked at again whenever
   // the history is read anew (a restore, another device's changes).
   let scopeSettled = false;
@@ -387,6 +394,7 @@ export function createAppState(
       undoOffer: history.offer,
       settings,
       apart,
+      keptOut,
       keymap,
       customTheme,
       rescueCount: dbState?.kind === "failed" ? waiting.length : 0,
@@ -486,6 +494,7 @@ export function createAppState(
       previous: previousId,
       stored,
     } = await loadSessions(db));
+    await readKeptOut(db);
     knownSessions.clear();
     for (const session of sessions) knownSessions.add(session.id);
     if (current) await select(db, current);
@@ -500,6 +509,7 @@ export function createAppState(
     customTheme = await loadTheme(db.settings);
     const open = current?.id;
     const loaded = await loadSessions(db);
+    await readKeptOut(db);
     stored = loaded.stored;
     sessions = loaded.sessions;
     folders = loaded.folders;
@@ -751,11 +761,21 @@ export function createAppState(
     });
   }
 
+  async function readKeptOut(db: Store) {
+    const rows = await db.settings.entries(sessionRecordsPrefix);
+    keptOut = new Set(
+      rows
+        .filter(({ value }) => value === KEPT_OUT)
+        .map(({ key }) => key.slice(sessionRecordsPrefix.length)),
+    );
+  }
+
   /** Sessions and folders as stored, sessions in list order. */
   async function readLayout(db: Store) {
     const [list, held] = await Promise.all([
       db.sessions.list(),
       db.folders.list(),
+      readKeptOut(db),
     ]);
     folders = held;
     sessions = sessionOrder(tree(list, held));
@@ -823,25 +843,6 @@ export function createAppState(
     return made;
   }
 
-  /**
-   * The folders the given ones were and now hold one listed session let it go to where
-   * the folder stood; the folder, left with none, goes. Part of the change that left it,
-   * so one undo puts both back.
-   */
-  async function dissolve(db: Store, left: readonly (string | null)[]) {
-    const lonely = lonelyFolders(
-      tree(listed(sessions, current?.id), folders),
-      left,
-    );
-    for (const { sessionId, place } of lonely)
-      await db.folders.place(
-        { kind: "session", id: sessionId },
-        place.parent,
-        place.before,
-      );
-    if (lonely.length) await readLayout(db);
-  }
-
   /** Sessions into the trash, with one undo; the open one gives way to a neighbour. */
   function removeSessions(ids: readonly string[]): Promise<void> {
     return edit(async (db) => {
@@ -870,10 +871,6 @@ export function createAppState(
       for (const { id } of removed) await db.sessions.remove(id);
       void forgetAnalysis();
       await readLayout(db);
-      await dissolve(
-        db,
-        removed.map(({ folderId }) => folderId),
-      );
       history.push({
         label: text.undoSession,
         async undo() {
@@ -1611,6 +1608,46 @@ export function createAppState(
         }
       });
     },
+    /** How a session is solved, whether it is the open one or not. */
+    async sessionOptions(
+      id: string,
+    ): Promise<Pick<Settings, "entry" | "training"> | null> {
+      const session = sessions.find((item) => item.id === id);
+      if (!session || !store) return null;
+      const { entry, training } = await loadSettings(
+        store.settings,
+        id,
+        session.event,
+      );
+      return { entry, training };
+    },
+    /**
+     * One option chosen for one session (its menu in Sessions): where other sessions share
+     * the setting, it is set apart first, so theirs stays as it was.
+     */
+    setSessionOption<K extends "entry" | "training">(
+      id: string,
+      key: K,
+      value: Settings[K],
+    ): Promise<void> {
+      return edit(async (db) => {
+        const session = sessions.find((item) => item.id === id);
+        if (!session) return;
+        // The choice it has already: nothing changes, and it is not set apart for it.
+        const now = await loadSettings(db.settings, id, session.event);
+        if (JSON.stringify(now[key]) === JSON.stringify(value)) return;
+        await db.sessions.adopt(id);
+        if (
+          !(await sessionIsApart(db.settings, id)) &&
+          sessions.some((item) => item.id !== id && applies(key, item.event))
+        )
+          await setSessionApart(db.settings, id, session.event, true);
+        await changeSetting(db.settings, key, value, id, session.event);
+        if (!current) return;
+        settings = await loadSettings(db.settings, current.id, current.event);
+        apart = await sessionIsApart(db.settings, current.id);
+      });
+    },
     // A setting of the device, or one of solving: the session's own when it is set
     // apart, otherwise every session's (settings.ts `changeSetting`).
     setSetting<K extends keyof Settings>(
@@ -1688,16 +1725,6 @@ export function createAppState(
       });
       return new Map(Object.entries(counts));
     },
-    /** Every session with its newest solve, for the switch. */
-    async switchRows(): Promise<(Session & { last: Solve | null })[]> {
-      let rows: (Session & { last: Solve | null })[] = sessions.map(
-        (session) => ({ ...session, last: null }),
-      );
-      await run(async () => {
-        if (store) rows = await store.sessions.switchRows();
-      });
-      return rows;
-    },
     /**
      * Opens the puzzle's session, making one named `name` if it has none. A second pick
      * before the first lands finds the session the first made.
@@ -1755,6 +1782,29 @@ export function createAppState(
         if (current?.id === id) current = renamed;
       });
     },
+    /**
+     * Whether a session's solves count for the records: off, its bests are its own and no
+     * figure over several sessions holds them.
+     */
+    setCountsForRecords(id: string, choice?: boolean): Promise<void> {
+      return edit(async (db) => {
+        if (!sessions.some((session) => session.id === id)) return;
+        const counted = !keptOut.has(id);
+        const on = choice ?? !counted;
+        if (counted === on) return;
+        // A choice about the session: it stays after an import.
+        await db.sessions.adopt(id);
+        const say = async (counts: boolean) => {
+          await db.settings.set(
+            sessionRecordsKey(id),
+            counts ? "on" : KEPT_OUT,
+          );
+          await readLayout(db);
+        };
+        await say(on);
+        history.push({ label: text.undoRecords, undo: () => say(counted) });
+      });
+    },
     /** A folder where the first session stands, holding them in order; resolves to its id. */
     groupSessions(
       sessionIds: readonly string[],
@@ -1763,47 +1813,51 @@ export function createAppState(
       let id: string | null = null;
       return edit(async (db) => {
         id =
-          (await relayout(
-            db,
-            async () => (await db.folders.create(name, sessionIds)).id,
-          )) ?? null;
+          (await relayout(db, async () => {
+            // First of the groups, next to the sessions it is mostly made of: at the
+            // end of a long list it would be made out of sight.
+            const first = tree(listed(sessions, current?.id), folders).find(
+              (node) => node.kind === "folder",
+            );
+            const { id } = await db.folders.create(name, sessionIds);
+            if (first?.kind === "folder")
+              await db.folders.place(
+                { kind: "folder", id },
+                null,
+                first.folder.id,
+              );
+            return id;
+          })) ?? null;
       }).then(() => id);
     },
-    /** Moves a session or folder; one undo puts it back. */
-    placeItem(item: LayoutItem, place: Place): Promise<void> {
+    /** Moves a session or folder, or several sessions in their order; one undo puts all
+     * back. */
+    placeItem(
+      item: LayoutItem | readonly LayoutItem[],
+      place: Place,
+    ): Promise<void> {
       return edit(async (db) => {
-        const from = sessions.find(({ id }) => id === item.id)?.folderId;
         await relayout(db, async () => {
-          await db.folders.place(item, place.parent, place.before);
-          if (item.kind === "session" && from && from !== place.parent) {
-            await readLayout(db);
-            await dissolve(db, [from]);
-          }
+          for (const each of "id" in item ? [item] : item)
+            await db.folders.place(each, place.parent, place.before);
           return null;
         });
       });
     },
-    /** Every session out of a folder, where it stood, in order; the folder goes. One undo. */
+    /** Every session out of a group, in order, last of those outside any; the group goes.
+     * One undo. */
     ungroupFolder(id: string): Promise<void> {
       return edit(async (db) => {
-        const nodes = tree(listed(sessions, current?.id), folders);
-        const at = nodes.findIndex(
+        const host = tree(listed(sessions, current?.id), folders).find(
           (node) => node.kind === "folder" && node.folder.id === id,
         );
-        const host = nodes[at];
         if (host?.kind !== "folder") return;
-        const next = nodes[at + 1];
-        const before = next
-          ? next.kind === "folder"
-            ? next.folder.id
-            : next.session.id
-          : null;
         await relayout(db, async () => {
           for (const session of host.sessions)
             await db.folders.place(
               { kind: "session", id: session.id },
               null,
-              before,
+              null,
             );
           return null;
         });
@@ -1820,25 +1874,36 @@ export function createAppState(
         );
       });
     },
-    /** Out of the list (`value`) or back into it; one undo reverses it. */
-    archiveSession(id: string, value: boolean): Promise<void> {
+    /** One session or several out of the list (`value`) or back; one undo reverses it. */
+    archiveSession(
+      which: string | readonly string[],
+      value: boolean,
+    ): Promise<void> {
       return edit(async (db) => {
-        const session = sessions.find((item) => item.id === id);
-        if (!session || session.archived === value) return;
-        const wasCurrent = current?.id === id;
+        const asked = typeof which === "string" ? [which] : which;
+        const ids = sessions.flatMap(({ id, archived }) =>
+          asked.includes(id) && archived !== value ? [id] : [],
+        );
+        if (!ids.length) return;
+        const left = ids.find((id) => id === current?.id);
         const before = layoutNow();
-        if (value && wasCurrent) await leave(db, id);
-        await db.sessions.setArchived(id, value);
+        // The open one last: it gives way to a session that stays.
+        for (const id of ids)
+          if (id !== left) await db.sessions.setArchived(id, value);
+        if (value && left !== undefined) {
+          if (ids.length > 1) await readLayout(db);
+          await leave(db, left);
+        }
+        if (left !== undefined) await db.sessions.setArchived(left, value);
         await readLayout(db);
-        await dissolve(db, [session.folderId]);
         history.push({
           label: text.undoArchive,
           async undo() {
-            await db.sessions.setArchived(id, !value);
+            for (const id of ids) await db.sessions.setArchived(id, !value);
             await db.folders.restoreLayout(before);
             await readLayout(db);
-            const back = sessions.find((item) => item.id === id);
-            if (value && wasCurrent && back) await select(db, back);
+            const back = sessions.find((item) => item.id === left);
+            if (value && back) await select(db, back);
           },
         });
       });
@@ -1856,6 +1921,31 @@ export function createAppState(
         rows.push(...page);
         limit += pageSize;
       });
+    },
+    /**
+     * The days of the open session, newest first, each by its newest solve: read from the
+     * dates held in memory, so the whole list can be laid out before any of it is asked for.
+     */
+    days(view: AppView): readonly { first: number; at: number }[] {
+      const { count } = view.stats;
+      const dates =
+        store && series.count === count
+          ? series.dates
+          : Float64Array.from(
+              view.rows,
+              ({ solve }) => solve.startedAt,
+            ).reverse();
+      const days: { first: number; at: number }[] = [];
+      let end = dates.length;
+      while (end > 0) {
+        const at = dates[end - 1] as number;
+        days.push({ first: dates.length - end, at });
+        end = Math.min(
+          end - 1,
+          dateBound(dates, new Date(at).setHours(0, 0, 0, 0)),
+        );
+      }
+      return days;
     },
     page(view: AppView, first: number, last: number) {
       if (last <= view.rows.length || !view.current)
@@ -2182,7 +2272,13 @@ export function createAppState(
         const made =
           typeof to === "string"
             ? null
-            : await db.sessions.create({ name: to.name, event: session.event });
+            : await db.sessions.create({
+                name: freeName(to.name),
+                event: session.event,
+              });
+        // A new session's solves are as much, or as little, records as they were.
+        if (made && keptOut.has(session.id))
+          await db.settings.set(sessionRecordsKey(made.id), KEPT_OUT);
         const target = made?.id ?? (to as string);
         let moved: Array<{ id: string; from: string }>;
         try {
@@ -2317,6 +2413,9 @@ export function createAppState(
           result = { error: error.reason };
           return;
         }
+        // The part cut off is as much, or as little, a record as the whole was.
+        if (keptOut.has(session.id))
+          await db.settings.set(sessionRecordsKey(receipt.sessionId), KEPT_OUT);
         unselect();
         await readLayout(db);
         knownSessions.add(receipt.sessionId);

@@ -57,8 +57,8 @@ button {
   padding: 0;
   cursor: pointer;
   transition:
-    color 120ms ease,
-    opacity 120ms ease,
+    color var(--colour-t),
+    opacity var(--colour-t),
     var(--press-t);
 }
 /*

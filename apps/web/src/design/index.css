@@ -4,6 +4,7 @@
 @import "./field.css";
 @import "./controls.css";
 @import "./timer.css";
+@import "./solve-cards.css";
 @import "./picture.css";
 @import "./entry.css";
 @import "./drill.css";
@@ -11,6 +12,7 @@
 @import "./gestures.css";
 @import "./scrub.css";
 @import "./hover.css";
+@import "./rows.css";
 @import "./ios.css";
 
 /* Scroll bars are the theme's: a thin thumb in the gutter grey on no track. Windows and
@@ -346,7 +348,7 @@ main[data-part="phone-pad"][data-phase="running"] > output[data-part="time"] {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition:
-    background-color 120ms ease,
+    background-color var(--colour-t),
     var(--press-t);
 }
 [data-look="capsule"]:focus-visible {
@@ -376,7 +378,7 @@ main[data-part="phone-pad"][data-phase="running"] > output[data-part="time"] {
     opacity 140ms ease,
     translate 140ms ease,
     visibility 0s,
-    background-color 120ms ease,
+    background-color var(--colour-t),
     var(--press-t);
 }
 :is(main[data-touch-phone], main[data-part="phone-pad"])

@@ -31,12 +31,13 @@ import {
   inDesktopApp,
   type NativeBackups,
 } from "../db/native";
+import { useOwn } from "../gear/own-store";
+import { GEAR, gearTitles } from "../gear/routes";
 import { HardwareRows } from "../hardware/HardwareRows";
 import { setTimerButton, useTimerButton } from "../input/activation";
 import {
   type MenuId,
   optionalTrainers,
-  practiceShown,
   shortcuts,
   standardSets,
   validHiddenMenus,
@@ -47,7 +48,6 @@ import type { HostPad } from "../pad/host";
 import { PairingRows } from "../pad/PairingRows";
 import { readyLazy } from "../ready-lazy";
 import type { SocialClient } from "../social/client";
-import { socialWords } from "../social/words";
 import { PHONE_APP_BETA, PHONE_APP_URL, supportLinks } from "../support-config";
 import { BackupStamp } from "./BackupStamp";
 import { Choice } from "./Choice";
@@ -75,6 +75,7 @@ import {
   validateBindings,
 } from "../keys/keymap";
 import { isMacPlatform, keyLabel } from "../keys/label";
+import { Glyph } from "../learn/Glyph";
 import { canKeepAwake, inPhoneApp } from "../phone-app";
 import { later } from "../ready-lazy";
 import { drillName } from "../scramble/training-client";
@@ -186,6 +187,19 @@ function LinkRow({
         </button>
       )}
     </li>
+  );
+}
+
+/** The saved name is kept with the id, so Settings needs no catalogue. */
+function MyCubeRow({ view }: { view: AppView }) {
+  const { own } = useOwn(view);
+  return (
+    <LinkRow
+      setting="myCube"
+      label={gearTitles[view.settings.language === "ru" ? "ru" : "en"].title}
+      value={own?.name ?? ""}
+      href={GEAR}
+    />
   );
 }
 
@@ -352,10 +366,7 @@ function ShortcutSettings({
         <Waits>
           <Welcome
             words={words}
-            practice={
-              view.settings.algorithms &&
-              practiceShown(view.settings.hiddenMenus)
-            }
+            practice
             closeLabel={words.gestures.welcome.done}
             onClose={closeGestures}
           />
@@ -900,6 +911,7 @@ export function Settings({
   const enabled =
     database?.kind === "persistent" || database?.kind === "memory";
   const timed = eventInfo(session?.event ?? "333").kind === "time";
+  const showStart = timed || (keys && values.timerInput === "keys");
   // One setting named by the command search (`#/settings/find/<key>`): its list or page
   // opens with the keyboard on its row.
   const [jump, setJump] = useState<string | null>(null);
@@ -1075,8 +1087,7 @@ export function Settings({
     ));
   const menuSwitch = (id: MenuId, label: string) => {
     const hidden = values.hiddenMenus;
-    const visible =
-      id === "trainers" ? practiceShown(hidden) : !hidden.includes(id);
+    const visible = !hidden.includes(id);
     const last =
       visible &&
       standardSets.every((each) => each === id || hidden.includes(each));
@@ -1350,41 +1361,18 @@ export function Settings({
       {canKeepAwake() &&
         switchRow("awake", t.awake, values.awake, (on) => set("awake", on))}
       {switchRow("timer-button", t.timerButton, timerButton, setTimerButton)}
-      {timed && import.meta.env.VITE_SMART_CUBE !== "0" && (
-        <LinkRow
-          setting="smartCube"
-          label={t.smartCube}
-          href="#/rooms/practice"
-        />
-      )}
     </Group>
   );
   // What stands on the screens: the parts of the timer, then the sets and trainers.
   const shownPage = (
     <>
-      <Group id="view" title={t.shownGroups.buttons}>
+      <Group id="marks" title={t.shownGroups.timer}>
         {switchRow(
           "minimalToolbar",
           t.minimalToolbar,
           values.minimalToolbar,
           (on) => set("minimalToolbar", on),
         )}
-        {!values.minimalToolbar &&
-          shortcuts
-            // With the sets and exercises off the timer has no way into Practice to show.
-            .filter((id) => id !== "trainers" || values.algorithms)
-            .map((id) =>
-              menuSwitch(
-                id,
-                {
-                  trainers: words.train.trainers,
-                  today: words.mark.today,
-                  progress: words.progress.title,
-                }[id],
-              ),
-            )}
-      </Group>
-      <Group id="marks" title={t.shownGroups.timer}>
         {switchRow("recordCue", t.recordCue, values.recordCue, (on) =>
           set("recordCue", on),
         )}
@@ -1395,26 +1383,19 @@ export function Settings({
         {resetAveragesRow}
       </Group>
       <Group id="set-menus" title={t.shownGroups.practice}>
-        {switchRow("algorithms", t.algorithmsRow, values.algorithms, (on) =>
-          set("algorithms", on),
+        {standardSets.map((id) =>
+          menuSwitch(
+            id,
+            {
+              pll: "PLL",
+              oll: "OLL / OLLCP",
+              coll: "COLL / CMLL",
+              f2l: "F2L",
+              ls: "WV",
+            }[id],
+          ),
         )}
-        {values.algorithms && (
-          <>
-            {standardSets.map((id) =>
-              menuSwitch(
-                id,
-                {
-                  pll: "PLL",
-                  oll: "OLL / OLLCP",
-                  coll: "COLL / CMLL",
-                  f2l: "F2L",
-                  ls: "WV",
-                }[id],
-              ),
-            )}
-            {optionalTrainers.map((id) => menuSwitch(id, t.trainerMenus[id]))}
-          </>
-        )}
+        {optionalTrainers.map((id) => menuSwitch(id, t.trainerMenus[id]))}
       </Group>
     </>
   );
@@ -1490,7 +1471,6 @@ export function Settings({
     </li>
   );
   const sectionName = (id: SettingsSection) => t.sections[id];
-  const accountTitle = accountWords(words.language).title;
   // The web keeps a cookie; the apps keep a token in the Keychain or the OS keyring.
   if (accountRoute) {
     return (
@@ -1501,7 +1481,6 @@ export function Settings({
         data-no-timer
       >
         <WayBack data-action="settings-close" />
-        <h1>{accountTitle}</h1>
         <AccountSettings
           key={route}
           client={account}
@@ -1546,13 +1525,24 @@ export function Settings({
       data-no-timer
     >
       <WayBack data-action="settings-close" />
-      <header data-part="settings-heading">
+      <header data-part="settings-heading" data-title-row="">
         <h1>{t.title}</h1>
-        <AccountPill
-          client={account}
-          social={social}
-          language={words.language}
-        />
+        <span data-part="settings-tools">
+          <AccountPill
+            client={account}
+            social={social}
+            language={words.language}
+          />
+          <a
+            href="#/commands"
+            data-look="icon"
+            data-action="settings-search"
+            aria-label={words.paletteTitle}
+            title={words.paletteTitle}
+          >
+            <Glyph name="find" />
+          </a>
+        </span>
       </header>
       {view.dbState?.kind === "busy" && (
         // The rows below are off while another tab holds the database: say why, in the
@@ -1587,67 +1577,74 @@ export function Settings({
         >
           {section === "timer" && (
             <>
-              {(timed || (keys && values.timerInput === "keys")) && (
-                <Group
-                  id="start"
-                  note={
-                    keys &&
-                    values.timerInput === "keys" &&
-                    values.startMode === "two-hand" &&
-                    handBindings.length > 0 && (
-                      <span data-part="hand-note">
-                        <Keycaps
-                          bindings={handBindings}
-                          language={values.language}
-                        />
-                        <span>{t.startHandsNote}</span>
-                      </span>
-                    )
-                  }
-                >
-                  {session &&
-                    timed &&
-                    menuRow(
-                      "entry",
-                      t.entry,
-                      ["timer", "typing"] as const,
-                      values.entry === "typing" ? "typing" : "timer",
-                      (id) =>
-                        id === "timer" ? words.timer : words.entry.typing,
-                      (picked) => set("entry", picked, true),
-                    )}
-                  {timed && (
-                    <HardwareRows
-                      values={values}
-                      enabled={enabled}
-                      set={(value) => set("timerInput", value)}
-                      sheet={hardwareSheet || connectRoute}
-                      phone={phone}
-                      onSheet={(open) => {
-                        setHardwareSheet(open);
-                        if (!open && connectRoute)
-                          replaceRoute("#/settings/timer");
-                      }}
-                    />
+              <Group
+                id="start"
+                note={
+                  keys &&
+                  values.timerInput === "keys" &&
+                  values.startMode === "two-hand" &&
+                  handBindings.length > 0 && (
+                    <span data-part="hand-note">
+                      <Keycaps
+                        bindings={handBindings}
+                        language={values.language}
+                      />
+                      <span>{t.startHandsNote}</span>
+                    </span>
+                  )
+                }
+              >
+                {session &&
+                  timed &&
+                  menuRow(
+                    "entry",
+                    t.entry,
+                    ["timer", "typing"] as const,
+                    values.entry === "typing" ? "typing" : "timer",
+                    (id) => (id === "timer" ? words.timer : words.entry.typing),
+                    (picked) => set("entry", picked, true),
                   )}
-                  {!phone && (
-                    <PairingRows
-                      host={hostPad}
-                      enabled={enabled}
-                      language={values.language}
-                    />
+                {timed && (
+                  <HardwareRows
+                    values={values}
+                    enabled={enabled}
+                    set={(value) => set("timerInput", value)}
+                    sheet={hardwareSheet || connectRoute}
+                    phone={phone}
+                    onSheet={(open) => {
+                      setHardwareSheet(open);
+                      if (!open && connectRoute)
+                        replaceRoute("#/settings/timer");
+                    }}
+                  />
+                )}
+                {showStart && !phone && (
+                  <PairingRows
+                    host={hostPad}
+                    enabled={enabled}
+                    language={values.language}
+                  />
+                )}
+                <MyCubeRow view={view} />
+                {timed && import.meta.env.VITE_SMART_CUBE !== "0" && (
+                  <LinkRow
+                    setting="smartCube"
+                    label={t.smartCube}
+                    href="#/rooms/practice"
+                  />
+                )}
+                {keys &&
+                  values.timerInput === "keys" &&
+                  menuRow(
+                    "startMode",
+                    t.startMode,
+                    ["space", "two-hand"] as const,
+                    values.startMode,
+                    (id) => (id === "space" ? t.startSpace : t.startTwoHand),
+                    (picked) => set("startMode", picked),
                   )}
-                  {keys &&
-                    values.timerInput === "keys" &&
-                    menuRow(
-                      "startMode",
-                      t.startMode,
-                      ["space", "two-hand"] as const,
-                      values.startMode,
-                      (id) => (id === "space" ? t.startSpace : t.startTwoHand),
-                      (picked) => set("startMode", picked),
-                    )}
-                  {row("holdMs", t.holdMs, (id) => (
+                {showStart &&
+                  row("holdMs", t.holdMs, (id) => (
                     <Choice
                       id={id}
                       data-look="menu"
@@ -1665,8 +1662,7 @@ export function Settings({
                       ))}
                     </Choice>
                   ))}
-                </Group>
-              )}
+              </Group>
               <Group id="inspection">
                 {/* Blindfolded and Fewest Moves have no inspection to switch. */}
                 {session &&

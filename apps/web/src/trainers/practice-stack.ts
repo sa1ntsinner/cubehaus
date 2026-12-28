@@ -17,7 +17,7 @@ export function sectionAt(route: string): SectionId | null | undefined {
   return SECTIONS.find((section) => route === sectionRoute(section));
 }
 const LEARN = sectionRoute("learn");
-/** The sets beside the solve's own, on a page of theirs. */
+/** An older build's page of the sets beside the solve's own: they are on the first screen. */
 export const SETS = `${PRACTICE}/sets`;
 /** OLL and PLL are drilled in several ways: a page of their own names them. */
 const REVIEWED = ["oll", "pll"] as const;
@@ -29,19 +29,16 @@ export const reviewRoute = (set: string) =>
   isReviewed(set) ? `${PRACTICE}/review/${set}` : `${PRACTICE}/${set}/practice`;
 /** The page an exercise stands on: a set's drills, their guide with them. */
 function drillParents(route: string): string[] {
-  const [, , item = ""] = route.split("/");
+  const [, , item = "", named = ""] = route.split("/");
   if (isReviewed(item)) {
     const drills = [LEARN, listRoute(item), reviewRoute(item)];
     // A screen of PLL's lesson stands on the lesson.
     const lesson = `${PRACTICE}/${item}/guide`;
     return route.startsWith(`${lesson}/`) ? [...drills, lesson] : drills;
   }
-  if (item === "all") return [PRACTICE];
-  if (item === "sets") return [LEARN];
-  if (item === "review") {
-    const [, , , set = ""] = route.split("/");
-    return [LEARN, listRoute(set)];
-  }
+  // Find, over the set it was opened in.
+  if (item === "all") return named ? [LEARN, listRoute(named)] : [PRACTICE];
+  if (item === "review") return [LEARN, listRoute(named)];
   // F2L from a scramble is a set's drill, and its other exercises are exercises.
   const exercise =
     ["cross", "xcross", "pair", "slow"].includes(item) ||
@@ -54,8 +51,7 @@ export const listRoute = (set: string, group: string | null = null) =>
 export const caseRoute = (set: string, group: string | null, id: string) =>
   `#/train/${set}/learn/${group === null ? "" : `${group}/`}c/${encodeURIComponent(id)}`;
 
-/** The sets whose first list is groups (screens/grouped-sets.ts), and a group's address. */
-const GROUPED: readonly string[] = ["ollcp", "vls", "zbll"];
+/** The address of a group, in the sets whose first list is groups (screens/grouped-sets.ts). */
 const GROUP = /^#\/train\/(ollcp|vls|zbll)\/[^/]+\/[a-z\d-]+$/;
 const CASE = /^#\/train\/([^/]+)\/(learn|drill)\/(?:([a-z\d-]+)\/)?c\/([^/]+)$/;
 
@@ -74,16 +70,11 @@ export function routeCase(route: string): string | null {
 export function practiceParents(route: string): string[] {
   // An older build's Algorithms: the first screen itself (learn/routes.ts `aliasOf`).
   if (route === "#/train/") return [];
-  if (sectionAt(route) !== undefined) return [];
+  if (sectionAt(route) !== undefined || route === SETS) return [];
   if (route.startsWith(`${PRACTICE}/`)) return drillParents(route);
-  const paste = /^#\/train\/paste(?:\/([^/]+)\/([^/]+))?$/.exec(route);
-  if (paste) {
-    const [, set, id] = paste;
-    if (!set || !id) return [LEARN];
-    return GROUPED.includes(set)
-      ? [LEARN, listRoute(set)]
-      : [LEARN, listRoute(set), caseRoute(set, null, decodeURIComponent(id))];
-  }
+  // An older build's page for one's own algorithm: the case itself (learn/routes.ts).
+  const [, own] = /^#\/train\/paste\/([^/]+)\/[^/]+$/.exec(route) ?? [];
+  if (own) return [LEARN, listRoute(own)];
   const lesson = lessonOf(route);
   if (lesson) return [LEARN, listRoute(lesson.set)];
   const found = CASE.exec(route);

@@ -86,7 +86,7 @@ const en: TourWords = {
       "Click a time to open it. Click ao5 for its solves, right-click it to show another average.",
     session: () =>
       "Sessions and events: {switch}. {sessionPrevious} {sessionNext} go through them.",
-    commands: () => "{palette} runs any command. {help} lists every key.",
+    commands: () => "{palette} runs any command, {help} lists every key.",
   },
   demo: {
     deleted: "Deleted",
@@ -134,7 +134,8 @@ const ru: TourWords = {
       "Нажмите на время, чтобы открыть сборку. Нажмите на ao5, чтобы увидеть его сборки. Нажмите на ao5 правой кнопкой, чтобы выбрать другое среднее.",
     session: () =>
       "Сессии и дисциплины: {switch}. {sessionPrevious} {sessionNext} — листать.",
-    commands: () => "{palette} — любая команда. {help} — все клавиши.",
+    commands: () =>
+      "{palette} открывает команды, {help} показывает все клавиши.",
   },
   demo: {
     deleted: "Удалено",

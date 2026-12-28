@@ -148,8 +148,20 @@ export function AccountSettings({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  /** The link just asked for: the screen says where it went. `login`: one that creates the
+   *  account, for an address that may be new. */
+  const [sent, setSent] = useState<"forgot" | "resend" | "login">();
+  /** Where that link went: the address may be typed over since. */
+  const [sentTo, setSentTo] = useState("");
+  /** What a mailed link did: the name of the step after it. */
+  const [done, setDone] = useState<string>();
+  /** A mailed link that no longer works: the step it leads to asks for a new one. */
+  const [expired, setExpired] = useState(false);
+  /** The address a mailed link was sent to, for the reader and for password managers. */
+  const [linked, setLinked] = useState("");
   const [remove, setRemove] = useState(false);
   const [rename, setRename] = useState<string>();
+  /** The device being signed out, asked about in its own row. */
   const state = useSyncExternalStore(client.subscribe, client.snapshot);
   const online = useSyncExternalStore(watchOnline, isOnline, () => true);
   useEffect(() => client.retry(), [client]);
@@ -195,7 +207,6 @@ export function AccountSettings({
     native?.kind === "phone"
       ? [...(availability?.providers ?? []), "apple"]
       : (availability?.providers ?? null),
-    native?.kind ?? null,
   );
   // Signed in from somewhere else (the timer's offer): back there once sync has settled.
   const [returning, setReturning] = useState<string | null>(null);
@@ -247,9 +258,58 @@ export function AccountSettings({
 
   function choose(next: Mode) {
     setMode(next);
+    setSent(undefined);
+    setDone(undefined);
+    setExpired(false);
     setMessage("");
     setError("");
+    turned.current = true;
   }
+  // Another step of the same screen: the keyboard goes on from its heading, which a
+  // screen reader then reads.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const turned = useRef(false);
+  useEffect(() => {
+    if (!turned.current) return;
+    turned.current = false;
+    heading.current?.focus();
+  });
+  /** The link no longer works: the screen turns to asking for a new one. */
+  function linkExpired(purpose: "verify" | "reset") {
+    // A link that made the account has often done its work already: signing in is what is
+    // left, and with an address still not verified that sends a new one by itself.
+    choose(purpose === "reset" ? "forgot" : "login");
+    setExpired(true);
+    renameAddress("#/settings/account");
+  }
+  // Whose link it is, and whether it still works, before anything is typed.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asked once per link.
+  useEffect(() => {
+    if (!match) return;
+    let left = false;
+    const purpose = match[1] as "verify" | "reset";
+    accountRequest<{ email: string }>("link", { purpose, token: match[2] })
+      .then((answer) => {
+        if (!left) setLinked(answer.email);
+      })
+      .catch((problem) => {
+        // Offline or busy: the form says so once it is sent.
+        if (
+          !left &&
+          problem instanceof AccountError &&
+          problem.code === "link_expired"
+        )
+          linkExpired(purpose);
+      });
+    return () => {
+      left = true;
+    };
+  }, [match?.[2]]);
+  // What the form answers is seen: on a phone it may stand under the row of places.
+  const answer = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (message || error) answer.current?.scrollIntoView({ block: "nearest" });
+  }, [message, error]);
   /** `signIn`: a provider's sign-in, whose other failures offer email instead. */
   async function act(work: () => Promise<void>, signIn = false) {
     setPending(true);
@@ -275,6 +335,15 @@ export function AccountSettings({
       }
       const code =
         problem instanceof AccountError ? problem.code : "server_error";
+      // Not a mistake to put right: the screen turns to the link in the mail.
+      if (code === "verify_email") {
+        choose("resend");
+        return;
+      }
+      if (code === "link_expired" && (mode === "verify" || mode === "reset")) {
+        linkExpired(mode);
+        return;
+      }
       setError(
         signIn &&
           (code === "server_error" || !Object.hasOwn(words.errors, code))
@@ -283,7 +352,6 @@ export function AccountSettings({
             ? words.errors[code as keyof typeof words.errors]
             : words.errors.server_error,
       );
-      if (code === "verify_email") setMode("resend");
     } finally {
       setPending(false);
     }
@@ -321,10 +389,18 @@ export function AccountSettings({
           } catch {
             throw problem;
           }
-          setMessage(words.newOrWrong(email.trim()));
+          // The same answer again: the password was tried once more and is wrong.
+          if (sent === "login" && sentTo === email.trim()) throw problem;
+          setDone(undefined);
+          setSentTo(email.trim());
+          setSent("login");
+          turned.current = true;
           return;
         }
         setQuestion(undefined);
+        // Signed out again, the screen starts anew: what a link had done is past.
+        setDone(undefined);
+        setSent(undefined);
         signedIn();
         return;
       }
@@ -332,11 +408,18 @@ export function AccountSettings({
         await linkRequest(mode, match?.[2] ?? "", password);
       else await accountRequest(mode, { email, language });
       if (mode === "verify" || mode === "reset") {
-        setMode("login");
-        setMessage(mode === "verify" ? words.verified : words.resetDone);
+        choose("login");
+        setDone(mode === "verify" ? words.verified : words.resetDone);
+        if (linked) setEmail(linked);
         renameAddress("#/settings/account");
       } else {
-        setMessage(words.sent);
+        // Asked for once more, the screen is the same: it says that it was sent.
+        if (sent) setMessage(words.sentAgain);
+        else {
+          setSentTo(email.trim());
+          setSent(mode);
+          turned.current = true;
+        }
       }
     });
   }
@@ -348,7 +431,12 @@ export function AccountSettings({
   const passkeySignIn = canPasskey || !!nativeAccount();
   if (forApp)
     return (
-      <section data-part="settings-section" aria-label={words.title}>
+      <section
+        data-part="settings-section"
+        data-enter="app"
+        aria-label={words.title}
+      >
+        <h1>{words.login}</h1>
         <div data-part="account-providers">
           {appUrl ? (
             <a href={appUrl} data-action="account-open-app">
@@ -488,557 +576,637 @@ export function AccountSettings({
     ? [...account.devices].sort((a, b) => Number(b.current) - Number(a.current))
     : [];
 
+  // Signed out the screen is one block, its heading the step it is at.
+  const step = sent
+    ? words.sent
+    : expired
+      ? words.expired
+      : mode === "login"
+        ? (done ?? words.enter)
+        : mode === "resend"
+          ? words.verify
+          : mode === "reset"
+            ? words.reset
+            : mode === "verify"
+              ? words.create
+              : words.reset;
+  const submitWord =
+    mode === "login"
+      ? sent || done
+        ? words.login
+        : words.continue
+      : mode === "forgot" || mode === "resend"
+        ? sent
+          ? words.resend
+          : words.send
+        : mode === "verify"
+          ? words.create
+          : words.reset;
+  // What the step is about, where its heading and its fields do not say it.
+  const about = sent
+    ? {
+        forgot: words.sentReset,
+        resend: words.sentVerify,
+        login: words.newOrWrong,
+      }[sent](sentTo)
+    : expired
+      ? mode === "login"
+        ? words.linkUsed
+        : words.askAgain
+      : mode === "resend"
+        ? words.notVerified(email.trim())
+        : mode === "verify"
+          ? words.toVerify
+          : question && mode === "login"
+            ? words.confirmLink(
+                question.email,
+                providerNames[question.provider],
+              )
+            : undefined;
+  const choices =
+    mode === "login" &&
+    !sent &&
+    (offered.length > 0 || (passkeySignIn && !question));
+
   return (
-    <section
-      data-part="settings-section"
-      data-layout={account && !link ? "columns" : undefined}
-      aria-label={words.title}
-      data-sync={account && !link ? state.status : undefined}
-    >
-      {account && !link ? (
-        <div data-part="account-columns" ref={columns}>
-          <div data-part="account-column" data-column="start">
-            <Group id="account-identity">
-              <AccountIdentity
-                client={client}
-                social={social}
-                language={language}
-              />
-              {account.email && (
-                <ItemRow
-                  data-setting="account-email"
-                  name={words.email}
-                  value={account.email}
+    <>
+      {account && !link && <h1>{words.title}</h1>}
+      <section
+        data-part="settings-section"
+        data-layout={account && !link ? "columns" : undefined}
+        data-enter={account && !link ? undefined : sent ? "sent" : mode}
+        data-choices={(!account || link) && choices ? "" : undefined}
+        aria-label={words.title}
+        data-sync={account && !link ? state.status : undefined}
+      >
+        {account && !link ? (
+          <div data-part="account-columns" ref={columns}>
+            <div data-part="account-column" data-column="start">
+              <Group id="account-identity">
+                <AccountIdentity
+                  client={client}
+                  social={social}
+                  language={language}
                 />
-              )}
-              {state.question ? (
-                <li data-setting="sync-question">
-                  <span role="status">{words.question}</span>
-                  <span data-part="account-actions">
-                    <button
-                      type="button"
-                      data-action="account-merge"
-                      data-look="plate"
-                      data-weight="primary"
-                      data-size="compact"
-                      onClick={() => client.decide("merge")}
-                    >
-                      {words.add}
-                    </button>
-                    <button
-                      type="button"
-                      data-action="account-clean"
-                      data-look="plate"
-                      data-size="compact"
-                      onClick={() => client.decide("clean")}
-                    >
-                      {words.clean}
-                    </button>
-                  </span>
-                </li>
-              ) : (
-                // Nothing is said while sync works; only a problem gets a line.
-                (state.status === "offline" || state.status === "error") && (
-                  <li data-setting="sync-status">
-                    <span
-                      role="status"
-                      data-error={state.status === "error" || undefined}
-                      title={
-                        state.changed
-                          ? new Date(state.changed).toLocaleString(language)
-                          : undefined
-                      }
-                    >
-                      {words[state.status]}
-                    </span>
-                    {state.status === "error" && (
+                {account.email && (
+                  <ItemRow
+                    data-setting="account-email"
+                    name={words.email}
+                    value={account.email}
+                  />
+                )}
+                {state.question ? (
+                  <li data-setting="sync-question">
+                    <span role="status">{words.question}</span>
+                    <span data-part="account-actions">
                       <button
                         type="button"
-                        data-look="plate"
-                        data-size="compact"
-                        onClick={client.retry}
-                      >
-                        {words.retry}
-                      </button>
-                    )}
-                  </li>
-                )
-              )}
-            </Group>
-            <Group
-              id="account-methods"
-              title={words.methods}
-              part="account-methods"
-            >
-              {(account.email || hasPassword) &&
-                (addPassword ? (
-                  <li data-method="email">
-                    <form
-                      data-part="account-inline"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        const password = String(
-                          new FormData(event.currentTarget).get("password") ??
-                            "",
-                        );
-                        void act(async () => {
-                          await client.methods("password", password);
-                          setAddPassword(false);
-                        });
-                      }}
-                    >
-                      <input
-                        name="password"
-                        type="password"
-                        aria-label={words.newPassword}
-                        autoComplete="new-password"
-                        minLength={12}
-                        maxLength={1024}
-                        required
-                      />
-                      <button
-                        disabled={pending}
-                        type="submit"
+                        data-action="account-merge"
                         data-look="plate"
                         data-weight="primary"
                         data-size="compact"
+                        onClick={() => client.decide("merge")}
                       >
-                        {words.save}
+                        {words.add}
                       </button>
                       <button
                         type="button"
+                        data-action="account-clean"
                         data-look="plate"
                         data-size="compact"
-                        onClick={() => setAddPassword(false)}
+                        onClick={() => client.decide("clean")}
                       >
-                        {words.cancel}
+                        {words.clean}
                       </button>
-                    </form>
+                    </span>
                   </li>
                 ) : (
-                  <ItemRow
-                    data-method="email"
-                    mark={<EmailMark />}
-                    name={words.emailPassword}
-                    actions={
-                      hasPassword ? (
-                        methodCount > 1 && (
+                  // Nothing is said while sync works; only a problem gets a line.
+                  (state.status === "offline" || state.status === "error") && (
+                    <li data-setting="sync-status">
+                      <span
+                        role="status"
+                        data-error={state.status === "error" || undefined}
+                        title={
+                          state.changed
+                            ? new Date(state.changed).toLocaleString(language)
+                            : undefined
+                        }
+                      >
+                        {words[state.status]}
+                      </span>
+                      {state.status === "error" && (
+                        <button
+                          type="button"
+                          data-look="plate"
+                          data-size="compact"
+                          onClick={client.retry}
+                        >
+                          {words.retry}
+                        </button>
+                      )}
+                    </li>
+                  )
+                )}
+              </Group>
+              <Group
+                id="account-methods"
+                title={words.methods}
+                part="account-methods"
+              >
+                {(account.email || hasPassword) &&
+                  (addPassword ? (
+                    <li data-method="email">
+                      <form
+                        data-part="account-inline"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          const password = String(
+                            new FormData(event.currentTarget).get("password") ??
+                              "",
+                          );
+                          void act(async () => {
+                            await client.methods("password", password);
+                            setAddPassword(false);
+                          });
+                        }}
+                      >
+                        <input
+                          name="password"
+                          type="password"
+                          aria-label={words.newPassword}
+                          autoComplete="new-password"
+                          minLength={12}
+                          maxLength={1024}
+                          required
+                        />
+                        <button
+                          disabled={pending}
+                          type="submit"
+                          data-look="plate"
+                          data-weight="primary"
+                          data-size="compact"
+                        >
+                          {words.save}
+                        </button>
+                        <button
+                          type="button"
+                          data-look="plate"
+                          data-size="compact"
+                          onClick={() => setAddPassword(false)}
+                        >
+                          {words.cancel}
+                        </button>
+                      </form>
+                    </li>
+                  ) : (
+                    <ItemRow
+                      data-method="email"
+                      mark={<EmailMark />}
+                      name={words.emailPassword}
+                      actions={
+                        hasPassword ? (
+                          methodCount > 1 && (
+                            <button
+                              disabled={pending}
+                              type="button"
+                              data-look="plate"
+                              data-size="compact"
+                              data-tone="quiet"
+                              onClick={() =>
+                                void act(() =>
+                                  client.methods("unlink", "email"),
+                                )
+                              }
+                            >
+                              {words.unlink}
+                            </button>
+                          )
+                        ) : (
                           <button
                             disabled={pending}
                             type="button"
                             data-look="plate"
                             data-size="compact"
-                            data-tone="quiet"
-                            onClick={() =>
-                              void act(() => client.methods("unlink", "email"))
-                            }
+                            onClick={() => setAddPassword(true)}
                           >
-                            {words.unlink}
+                            {words.link}
                           </button>
                         )
-                      ) : (
-                        <button
-                          disabled={pending}
-                          type="button"
-                          data-look="plate"
-                          data-size="compact"
-                          onClick={() => setAddPassword(true)}
-                        >
-                          {words.link}
-                        </button>
-                      )
-                    }
-                  />
-                ))}
-              {offeredProviders(
-                [
+                      }
+                    />
+                  ))}
+                {offeredProviders([
                   ...offered,
                   ...methods.flatMap((item) =>
                     item.provider === "email" || item.provider === "passkey"
                       ? []
                       : [item.provider],
                   ),
-                ],
-                native?.kind ?? null,
-              ).map((provider) => {
-                const method = methods.find(
-                  (item) => item.provider === provider,
-                );
-                const detail =
-                  method &&
-                  method.provider !== "email" &&
-                  method.provider !== "passkey"
-                    ? (method.wcaId ?? method.email ?? method.name)
-                    : null;
-                return (
-                  <ItemRow
-                    key={provider}
-                    data-method={provider}
-                    mark={<ProviderMark provider={provider} />}
-                    name={providerNames[provider]}
-                    value={detail}
-                    actions={
-                      method ? (
-                        methodCount > 1 && (
+                ]).map((provider) => {
+                  const method = methods.find(
+                    (item) => item.provider === provider,
+                  );
+                  const detail =
+                    method &&
+                    method.provider !== "email" &&
+                    method.provider !== "passkey"
+                      ? (method.wcaId ?? method.email ?? method.name)
+                      : null;
+                  return (
+                    <ItemRow
+                      key={provider}
+                      data-method={provider}
+                      mark={<ProviderMark provider={provider} />}
+                      name={providerNames[provider]}
+                      value={detail}
+                      actions={
+                        method ? (
+                          methodCount > 1 && (
+                            <button
+                              disabled={pending}
+                              type="button"
+                              data-look="plate"
+                              data-size="compact"
+                              data-tone="quiet"
+                              aria-label={`${words.unlink} ${providerNames[provider]}`}
+                              onClick={() =>
+                                void act(() =>
+                                  client.methods("unlink", provider),
+                                )
+                              }
+                            >
+                              {words.unlink}
+                            </button>
+                          )
+                        ) : (
                           <button
                             disabled={pending}
                             type="button"
                             data-look="plate"
                             data-size="compact"
-                            data-tone="quiet"
-                            aria-label={`${words.unlink} ${providerNames[provider]}`}
-                            onClick={() =>
-                              void act(() => client.methods("unlink", provider))
-                            }
+                            aria-label={`${words.link} ${providerNames[provider]}`}
+                            onClick={() => void signInWith(provider, true)}
                           >
-                            {words.unlink}
+                            {words.link}
                           </button>
                         )
-                      ) : (
+                      }
+                    />
+                  );
+                })}
+                {passkeys.map((passkey) => (
+                  <ItemRow
+                    key={passkey.id}
+                    data-method="passkey"
+                    mark={<PasskeyMark />}
+                    name={words.passkey}
+                    value={plainYear(
+                      dateFormat(language === "en" ? "en-GB" : "ru", {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      }),
+                    ).format(new Date(passkey.created * 1000))}
+                    actions={
+                      methodCount > 1 && (
                         <button
                           disabled={pending}
                           type="button"
                           data-look="plate"
                           data-size="compact"
-                          aria-label={`${words.link} ${providerNames[provider]}`}
-                          onClick={() => void signInWith(provider, true)}
+                          data-tone="quiet"
+                          aria-label={`${words.removePasskey} ${words.passkey}`}
+                          onClick={() =>
+                            void act(() => client.removePasskey(passkey.id))
+                          }
                         >
-                          {words.link}
+                          {words.removePasskey}
                         </button>
                       )
                     }
                   />
-                );
-              })}
-              {passkeys.map((passkey) => (
-                <ItemRow
-                  key={passkey.id}
-                  data-method="passkey"
-                  mark={<PasskeyMark />}
-                  name={words.passkey}
-                  value={plainYear(
-                    dateFormat(language === "en" ? "en-GB" : "ru", {
-                      day: "numeric",
-                      month: "short",
-                      year: "numeric",
-                    }),
-                  ).format(new Date(passkey.created * 1000))}
-                  actions={
-                    methodCount > 1 && (
-                      <button
-                        disabled={pending}
-                        type="button"
-                        data-look="plate"
-                        data-size="compact"
-                        data-tone="quiet"
-                        aria-label={`${words.removePasskey} ${words.passkey}`}
-                        onClick={() =>
-                          void act(() => client.removePasskey(passkey.id))
-                        }
-                      >
-                        {words.removePasskey}
-                      </button>
-                    )
-                  }
-                />
-              ))}
-              {canPasskey && (
-                <ItemRow
-                  data-method="passkey-add"
-                  mark={<PasskeyMark />}
-                  name={words.passkey}
-                  actions={
-                    <button
-                      disabled={pending}
-                      type="button"
-                      data-action="account-passkey-add"
-                      data-look="plate"
-                      data-size="compact"
-                      aria-label={`${words.addPasskey} ${words.passkey}`}
-                      onClick={() => void act(() => client.addPasskey())}
-                    >
-                      {words.addPasskey}
-                    </button>
-                  }
-                />
-              )}
-            </Group>
-            {wide && leaveStart && leave}
-          </div>
-          <div data-part="account-column" data-column="end">
-            <Group id="account-devices" title={words.devices}>
-              {devices.map((device) =>
-                rename === device.id ? (
-                  <li key={device.id} data-device={device.id}>
-                    <form
-                      data-part="account-inline"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        const name = String(
-                          new FormData(event.currentTarget).get("name") ?? "",
-                        );
-                        void act(async () => {
-                          await client.devices("rename", device.id, name);
-                          setRename(undefined);
-                        });
-                      }}
-                    >
-                      <input
-                        name="name"
-                        aria-label={words.rename}
-                        defaultValue={device.name}
-                        maxLength={80}
-                        required
-                      />
-                      <button
-                        disabled={pending}
-                        type="submit"
-                        data-look="plate"
-                        data-weight="primary"
-                        data-size="compact"
-                      >
-                        {words.save}
-                      </button>
-                      <button
-                        type="button"
-                        data-look="plate"
-                        data-size="compact"
-                        onClick={() => setRename(undefined)}
-                      >
-                        {words.cancel}
-                      </button>
-                    </form>
-                  </li>
-                ) : (
+                ))}
+                {canPasskey && (
                   <ItemRow
-                    key={device.id}
-                    data-device={device.id}
-                    name={device.name}
-                    value={device.current ? words.current : null}
+                    data-method="passkey-add"
+                    mark={<PasskeyMark />}
+                    name={words.passkey}
                     actions={
-                      <>
+                      <button
+                        disabled={pending}
+                        type="button"
+                        data-action="account-passkey-add"
+                        data-look="plate"
+                        data-size="compact"
+                        aria-label={`${words.addPasskey} ${words.passkey}`}
+                        onClick={() => void act(() => client.addPasskey())}
+                      >
+                        {words.addPasskey}
+                      </button>
+                    }
+                  />
+                )}
+              </Group>
+              {wide && leaveStart && leave}
+            </div>
+            <div data-part="account-column" data-column="end">
+              <Group id="account-devices" title={words.devices}>
+                {devices.map((device) =>
+                  rename === device.id ? (
+                    <li key={device.id} data-device={device.id}>
+                      <form
+                        data-part="account-inline"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          const name = String(
+                            new FormData(event.currentTarget).get("name") ?? "",
+                          );
+                          void act(async () => {
+                            await client.devices("rename", device.id, name);
+                            setRename(undefined);
+                          });
+                        }}
+                      >
+                        <input
+                          name="name"
+                          aria-label={words.rename}
+                          defaultValue={device.name}
+                          maxLength={80}
+                          required
+                        />
                         <button
                           disabled={pending}
+                          type="submit"
+                          data-look="plate"
+                          data-weight="primary"
+                          data-size="compact"
+                        >
+                          {words.save}
+                        </button>
+                        <button
                           type="button"
                           data-look="plate"
                           data-size="compact"
-                          onClick={() => setRename(device.id)}
+                          onClick={() => setRename(undefined)}
                         >
-                          {words.rename}
+                          {words.cancel}
                         </button>
-                        {!device.current && (
-                          <AskFirst
+                      </form>
+                    </li>
+                  ) : (
+                    <ItemRow
+                      key={device.id}
+                      data-device={device.id}
+                      name={device.name}
+                      value={device.current ? words.current : null}
+                      actions={
+                        <>
+                          <button
                             disabled={pending}
+                            type="button"
                             data-look="plate"
                             data-size="compact"
-                            data-tone="quiet"
-                            question={
-                              language === "ru"
-                                ? `Выйти на устройстве «${device.name}»? Сборки останутся на нём.`
-                                : `Sign out on ${device.name}? Solves will stay on that device.`
-                            }
-                            yes={words.logout}
-                            no={words.cancel}
-                            onYes={() =>
-                              void act(() =>
-                                client.devices("revoke", device.id),
-                              )
-                            }
+                            onClick={() => setRename(device.id)}
                           >
-                            {words.logout}
-                          </AskFirst>
-                        )}
-                      </>
-                    }
+                            {words.rename}
+                          </button>
+                          {!device.current && (
+                            <AskFirst
+                              disabled={pending}
+                              data-action="device-out"
+                              data-look="plate"
+                              data-size="compact"
+                              data-tone="quiet"
+                              said={false}
+                              question={
+                                language === "ru"
+                                  ? `Выйти на устройстве «${device.name}»?`
+                                  : `Sign out on ${device.name}?`
+                              }
+                              yes={words.logout}
+                              no={words.cancel}
+                              onYes={() =>
+                                void act(() =>
+                                  client.devices("revoke", device.id),
+                                )
+                              }
+                            >
+                              {words.logout}
+                            </AskFirst>
+                          )}
+                        </>
+                      }
+                    />
+                  ),
+                )}
+                {!state.sources && (
+                  <DevicesAndSolves
+                    client={client}
+                    language={language}
+                    devices={account.devices}
                   />
-                ),
-              )}
-              {!state.sources && (
-                <DevicesAndSolves
-                  client={client}
-                  language={language}
-                  devices={account.devices}
-                />
-              )}
-            </Group>
-            {!(wide && leaveStart) && leave}
+                )}
+              </Group>
+              {!(wide && leaveStart) && leave}
+            </div>
           </div>
-        </div>
-      ) : (
-        <>
-          {/* The ways in stay put while the form under them changes, so nothing jumps. */}
-          {!link && (
-            <div data-part="account-providers">
-              {offered
-                .filter((provider) => provider !== question?.provider)
-                .map((provider) => (
+        ) : (
+          <>
+            <h1 ref={heading} tabIndex={-1}>
+              {step}
+            </h1>
+            {about && (
+              <p data-part="account-about" role={sent ? "status" : undefined}>
+                {about}
+              </p>
+            )}
+            {/* The services are ways in; the steps after that are the address's own. */}
+            {choices && (
+              <div data-part="account-providers">
+                {offered
+                  .filter((provider) => provider !== question?.provider)
+                  .map((provider) => (
+                    <ProviderButton
+                      key={provider}
+                      data-provider={provider}
+                      mark={<ProviderMark provider={provider} button />}
+                      busy={pending && opening === provider}
+                      disabled={pending || !state.available || !online}
+                      onClick={() => {
+                        setOpening(provider);
+                        void signInWith(provider);
+                      }}
+                    >
+                      {words.continueWith(providerNames[provider])}
+                    </ProviderButton>
+                  ))}
+                {passkeySignIn && !question && (
                   <ProviderButton
-                    key={provider}
-                    data-provider={provider}
-                    mark={<ProviderMark provider={provider} button />}
-                    busy={pending && opening === provider}
+                    data-provider="passkey"
+                    mark={<PasskeyMark />}
+                    busy={pending && opening === "passkey"}
                     disabled={pending || !state.available || !online}
                     onClick={() => {
-                      setOpening(provider);
-                      void signInWith(provider);
+                      setOpening("passkey");
+                      void signInWith("passkey");
                     }}
                   >
-                    {words.continueWith(providerNames[provider])}
+                    {words.continuePasskey}
                   </ProviderButton>
-                ))}
-              {passkeySignIn && !question && (
-                <ProviderButton
-                  data-provider="passkey"
-                  mark={<PasskeyMark />}
-                  busy={pending && opening === "passkey"}
-                  disabled={pending || !state.available || !online}
-                  onClick={() => {
-                    setOpening("passkey");
-                    void signInWith("passkey");
-                  }}
-                >
-                  {words.continuePasskey}
-                </ProviderButton>
-              )}
-              {(offered.length > 0 || passkeySignIn) && (
-                <p data-part="account-or">{words.or}</p>
-              )}
-            </div>
-          )}
-          {/* Offline, or with the server away, nothing in the form can act: its fields
+                )}
+              </div>
+            )}
+            {choices && <p data-part="account-or">{words.or}</p>}
+            {/* Offline, or with the server away, nothing in the form can act: its fields
               and links are disabled alike with its buttons. */}
-          <form
-            key={mode}
-            data-part="account-form"
-            onSubmit={(event) => void submit(event)}
-          >
-            {!link && (
-              <label data-part="account-field">
-                <span>{words.email}</span>
-                <input
-                  type="email"
-                  name="email"
-                  inputMode="email"
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  required
-                  disabled={closed}
-                  value={email}
-                  onChange={(event) => setEmail(event.currentTarget.value)}
-                  maxLength={254}
-                />
-              </label>
-            )}
-            {mode !== "forgot" && mode !== "resend" && (
-              <label data-part="account-field">
-                <span>
-                  {mode === "reset" ? words.newPassword : words.password}
-                </span>
-                <input
-                  type="password"
-                  name="password"
-                  autoComplete={
-                    newPassword ? "new-password" : "current-password"
-                  }
-                  minLength={newPassword ? 12 : undefined}
-                  maxLength={1024}
-                  required
-                  disabled={closed}
-                />
-              </label>
-            )}
-            {/* One place for what the form says back, kept even when it is empty. */}
-            <div data-part="account-message">
-              {error ? (
-                <p role="alert" data-error>
-                  {error}
-                </p>
-              ) : message ? (
-                <p role="status">{message}</p>
-              ) : question && mode === "login" ? (
-                <p data-part="account-question">
-                  {words.confirmLink(
-                    question.email,
-                    providerNames[question.provider],
-                  )}
-                </p>
-              ) : !state.available && !link ? (
-                <p role="status">{words.unavailable}</p>
-              ) : !online ? (
-                <p role="status">{words.errors.offline}</p>
-              ) : null}
-            </div>
-            <button
-              type="submit"
-              data-part="account-submit"
-              data-look="plate"
-              data-weight="primary"
-              aria-busy={(pending && !opening) || undefined}
-              disabled={
-                pending || !online || (mode === "login" && !state.available)
-              }
+            <form
+              key={`${mode} ${sent ?? ""}`}
+              data-part="account-form"
+              onSubmit={(event) => void submit(event)}
             >
-              {mode === "forgot"
-                ? words.send
-                : mode === "login"
-                  ? words.continue
-                  : words[mode]}
-            </button>
-            <p data-part="account-links">
-              {mode === "login" ? (
-                question ? (
+              {link && linked && (
+                <label data-part="account-field">
+                  <span>{words.email}</span>
+                  <input
+                    type="email"
+                    name="email"
+                    autoComplete="username"
+                    readOnly
+                    value={linked}
+                  />
+                </label>
+              )}
+              {(mode === "login" ||
+                (!sent && (mode === "forgot" || expired))) && (
+                <label data-part="account-field">
+                  <span>{words.email}</span>
+                  <input
+                    type="email"
+                    name="email"
+                    inputMode="email"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    required
+                    disabled={closed}
+                    value={email}
+                    onChange={(event) => setEmail(event.currentTarget.value)}
+                    maxLength={254}
+                  />
+                </label>
+              )}
+              {mode !== "forgot" && mode !== "resend" && (
+                <label data-part="account-field">
+                  <span>
+                    {mode === "reset" ? words.newPassword : words.password}
+                  </span>
+                  <input
+                    type="password"
+                    name="password"
+                    autoComplete={link ? "new-password" : "current-password"}
+                    minLength={newPassword ? 12 : undefined}
+                    maxLength={1024}
+                    required
+                    disabled={closed}
+                    aria-describedby={link ? "account-at-least" : undefined}
+                  />
+                </label>
+              )}
+              {link && (
+                <p id="account-at-least" data-part="account-hint">
+                  {words.atLeast}
+                </p>
+              )}
+              {mode === "login" && (
+                <p data-part="account-hint" data-side="end">
                   <button
                     type="button"
-                    data-action="account-question-cancel"
-                    data-look="plate"
-                    data-size="compact"
-                    disabled={pending}
-                    onClick={() =>
-                      void act(async () => {
-                        await accountRequest("pending", {});
-                        setQuestion(undefined);
-                      })
-                    }
-                  >
-                    {words.cancel}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    data-look="plate"
-                    data-size="compact"
+                    data-action="account-forgot"
+                    data-look="word"
                     onClick={() => choose("forgot")}
                     disabled={pending || closed}
                   >
                     {words.forgot}
                   </button>
+                </p>
+              )}
+              <button
+                type="submit"
+                data-part="account-submit"
+                data-look="plate"
+                data-weight={sent && mode !== "login" ? undefined : "primary"}
+                aria-busy={(pending && !opening) || undefined}
+                disabled={
+                  pending || !online || (mode === "login" && !state.available)
+                }
+              >
+                {submitWord}
+              </button>
+              {mode === "login" && !sent ? (
+                question && (
+                  <button
+                    type="button"
+                    data-part="account-other"
+                    data-action="account-question-cancel"
+                    data-look="plate"
+                    disabled={pending}
+                    onClick={() =>
+                      void act(async () => {
+                        await accountRequest("pending", {});
+                        setQuestion(undefined);
+                        turned.current = true;
+                      })
+                    }
+                  >
+                    {words.cancel}
+                  </button>
                 )
               ) : (
                 <button
                   type="button"
+                  data-part="account-other"
+                  data-action="account-back"
                   data-look="plate"
-                  data-size="compact"
                   onClick={() => {
                     if (link) renameAddress("#/settings/account");
                     choose("login");
                   }}
                   disabled={pending}
                 >
-                  {link ? words.cancel : words.login}
+                  {link
+                    ? words.cancel
+                    : mode === "login"
+                      ? words.otherWay
+                      : words.backToLogin}
                 </button>
               )}
-            </p>
-          </form>
-        </>
-      )}
-      {state.merged > 0 && <p role="status">{words.merged(state.merged)}</p>}
-      {account && !link && message && <p role="status">{message}</p>}
-      {account && !link && error && (
-        <p role="alert" data-error>
-          {error}
-        </p>
-      )}
-    </section>
+              {/* What the form says back, last in the block: it comes without moving
+                anything the hand is on. */}
+              <div ref={answer} data-part="account-message">
+                {error ? (
+                  <p role="alert" data-error>
+                    {error}
+                  </p>
+                ) : message ? (
+                  <p role="status">{message}</p>
+                ) : !state.available && !link ? (
+                  <p role="status">{words.unavailable}</p>
+                ) : !online ? (
+                  <p role="status">{words.errors.offline}</p>
+                ) : null}
+              </div>
+            </form>
+          </>
+        )}
+        {state.merged > 0 && <p role="status">{words.merged(state.merged)}</p>}
+        {account && !link && message && <p role="status">{message}</p>}
+        {account && !link && error && (
+          <p role="alert" data-error>
+            {error}
+          </p>
+        )}
+      </section>
+    </>
   );
 }

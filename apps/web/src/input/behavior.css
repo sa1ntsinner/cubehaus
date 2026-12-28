@@ -12,6 +12,12 @@
   min-height: 100dvh;
 }
 
+/* The rail's empty ground beside the timer is held as the surface is. */
+[data-part="rail"]:not([data-no-timer]) {
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
 /*
  * A region that is not a timer input (bindTouch ignores it through
  * isInteractive). touch-action is intersected with the ancestors up to the
@@ -243,13 +249,6 @@ main:is([data-phase="holding"], [data-phase="ready"], [data-phase="running"])
 
 [data-part="progress-trend"] > svg {
   touch-action: pan-y;
-}
-
-/* A long press on a session's row opens its menu: no text selection or callout first. */
-[data-part="switch-list"] button {
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
 }
 
 /* A long press on a line's time picks it: no text selection or callout first. */

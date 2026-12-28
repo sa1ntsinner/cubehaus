@@ -52,24 +52,33 @@ test("a VLS algorithm picked is remembered; each Back is one level", async ({
   await expect(cases(page)).toHaveCount(27);
   await cases(page).nth(2).locator("button").first().click();
   await expect(part(page, "train-case").locator("h2")).toHaveText("UB UL 3");
-  await expect(page.locator('[data-part="train-star"] > svg')).toHaveCount(1);
   const second = action(page, "train-alg").nth(1);
   const moves = (await second.getAttribute("data-value")) ?? "";
   await second.click();
   await expect(second).toHaveAttribute("aria-checked", "true");
+  await expect(action(page, "train-alg").first()).not.toHaveAttribute(
+    "data-value",
+    moves,
+  );
   await action(page, "train-case-close").click();
   await expect(page).toHaveURL(/#\/train\/vls\/learn\/ub-ul$/);
   await expect(wayBack(page)).toHaveText("VLS");
   await cases(page).nth(2).locator("button").first().click();
-  await expect(
-    page.locator('[data-action="train-alg"][aria-checked="true"]'),
-  ).toHaveAttribute("data-value", moves);
+  // Opened again, the one in use stands first.
+  await expect(action(page, "train-alg").first()).toHaveAttribute(
+    "data-value",
+    moves,
+  );
+  await expect(action(page, "train-alg").first()).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
   await action(page, "train-case-close").click();
   await wayBack(page).click();
   await expect(page).toHaveURL(/#\/train\/vls\/learn$/);
   await expect(group(page, "none")).toBeVisible();
   await wayBack(page).click();
-  await expect(page).toHaveURL(/#\/trainers\/sets$/);
+  await expect(page).toHaveURL(/#\/trainers\/learn$/);
 });
 
 test("the second block: one list by where the pair is, drilled with its own setups", async ({
@@ -81,14 +90,14 @@ test("the second block: one list by where the pair is, drilled with its own setu
   await expect(
     cases(page).nth(60).locator('[data-part="case-behind"]'),
   ).toBeVisible();
-  // The paste screen does not know this set: neither its list nor a case leads there.
+  // Nothing typed can be read for this set: neither its list nor a case asks for it.
   await expect(action(page, "train-paste")).toHaveCount(0);
   await cases(page).nth(60).locator("button").first().click();
   const open = part(page, "train-case");
   await expect(open.locator("h2")).toHaveText("SB 61");
   // The edge lies at the bottom's back, out of sight: its sticker is drawn beside.
   await expect(open.locator('[data-part="case-behind"]')).toBeVisible();
-  await expect(action(page, "train-own-add")).toHaveCount(0);
+  await expect(action(page, "own-alg")).toHaveCount(0);
   await action(page, "case-try").click();
   await expect(action(page, "train-setup")).toHaveAttribute("data-value", /\S/);
   await expect(

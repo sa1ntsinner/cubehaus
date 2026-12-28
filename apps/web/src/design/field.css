@@ -47,8 +47,7 @@
     [type="email"],
     [type="password"],
     [type="url"],
-    [type="number"],
-    [type="tel"]
+    [type="number"]
   ):not([data-field="bare"]),
   textarea:not([data-field="bare"]),
   [data-look="field"]
@@ -66,8 +65,8 @@
   appearance: none;
   -webkit-appearance: none;
   transition:
-    background-color 120ms ease,
-    box-shadow 120ms ease;
+    background-color var(--colour-t),
+    box-shadow var(--colour-t);
 }
 :where(textarea:not([data-field="bare"])) {
   padding-block: var(--s2);
@@ -116,8 +115,7 @@
       [type="email"],
       [type="password"],
       [type="url"],
-      [type="number"],
-      [type="tel"]
+      [type="number"]
     ):not([data-field="bare"]),
     textarea:not([data-field="bare"])
   ):where(:hover:not(:focus, :disabled)),
@@ -134,8 +132,7 @@
     [type="email"],
     [type="password"],
     [type="url"],
-    [type="number"],
-    [type="tel"]
+    [type="number"]
   ):not([data-field="bare"]),
   textarea:not([data-field="bare"])
 ):focus,
@@ -158,8 +155,7 @@
     [type="email"],
     [type="password"],
     [type="url"],
-    [type="number"],
-    [type="tel"]
+    [type="number"]
   ):not([data-field="bare"]),
   textarea:not([data-field="bare"])
 ):focus-visible,
@@ -197,8 +193,7 @@
       [type="email"],
       [type="password"],
       [type="url"],
-      [type="number"],
-      [type="tel"]
+      [type="number"]
     ):not([data-field="bare"]),
     textarea:not([data-field="bare"]),
     [data-look="field"]

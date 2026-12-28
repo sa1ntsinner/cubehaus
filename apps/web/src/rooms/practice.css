@@ -37,11 +37,6 @@ main[data-part="cube-room"]:is([data-view="result"], [data-view="review"]) {
   justify-content: space-between;
   min-height: 44px;
 }
-[data-part="cube-menu-place"] {
-  position: relative;
-  display: inline-flex;
-  margin-inline-start: auto;
-}
 [data-part="cube-name"],
 [data-part="cube-battery"] {
   display: inline-flex;
@@ -215,7 +210,7 @@ main[data-part="cube-room"]:is([data-view="result"], [data-view="review"]) {
   flex: 1;
 }
 [data-part="cube-room"] :disabled {
-  opacity: 0.5;
+  color: var(--gutter);
   cursor: default;
 }
 /* Off only until the scramble is there: a moment that short is not shown. */
@@ -225,10 +220,10 @@ main[data-part="cube-room"]:is([data-view="result"], [data-view="review"]) {
 }
 @keyframes cube-wait {
   from {
-    opacity: 1;
+    color: var(--ink);
   }
   to {
-    opacity: 0.5;
+    color: var(--gutter);
   }
 }
 
@@ -240,6 +235,7 @@ main[data-part="cube-room"]:is([data-view="result"], [data-view="review"]) {
   border-block-start: 1px solid var(--group-rule);
 }
 [data-part="cube-way"] {
+  --press: 1;
   position: relative;
   display: flex;
   align-items: center;
@@ -276,14 +272,6 @@ main[data-part="cube-room"]:is([data-view="result"], [data-view="review"]) {
   height: 100%;
   opacity: 0;
   cursor: pointer;
-}
-:is([data-part="cube-way"], button[data-part="cube-row"]):active {
-  background: var(--line);
-}
-@media (hover: hover) {
-  :is([data-part="cube-way"], button[data-part="cube-row"]):hover {
-    background: var(--line);
-  }
 }
 
 /* ---- the time ---- */
@@ -436,7 +424,7 @@ main[data-part="cube-room"]:is([data-view="result"], [data-view="review"]) {
   box-sizing: border-box;
   align-items: center;
   width: 100%;
-  min-height: 42px;
+  min-height: 44px;
   margin: 0;
   padding: var(--s1) var(--s4);
   border: 0;
@@ -446,6 +434,7 @@ main[data-part="cube-room"]:is([data-view="result"], [data-view="review"]) {
   text-align: start;
 }
 button[data-part="cube-row"] {
+  --press: 1;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -526,7 +515,6 @@ button[data-part="cube-row"] {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
-:is([data-part="cube-way"], button[data-part="cube-row"]):focus-visible,
 [data-part="cube-way"]:focus-within:has(input:focus-visible) {
   outline: 2px solid var(--ring);
   outline-offset: -3px;

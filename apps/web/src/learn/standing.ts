@@ -9,13 +9,11 @@ import {
   CROSS_STEPS,
   type CrossStep,
   type Hand,
-  IDEA_WEIGHT,
   IDEAS,
   ideaKnow,
   ideaMet,
   type PartId,
   type Standing,
-  shareOf,
   slotsOf,
   stepKnow,
   stepMoves,
@@ -80,8 +78,6 @@ function readTried(
 export type Standings = Standing & {
   /** When something of the path was tried, marked or begun last; null for never. */
   at: number | null;
-  /** How far each part is coloured in. */
-  share: Record<PartId, number>;
   /** Whether anything of a part has been begun. */
   begun: Record<PartId, boolean>;
 };
@@ -129,7 +125,6 @@ export async function readStanding(
     (step) => steps.get(step) ?? "new",
   );
   const [ollAt, pllAt] = [of("oll", oll), of("pll", pll)];
-  const plain = (knows: readonly Know[]) => knows.map((know) => ({ know }));
   const begun = (knows: readonly Know[]) =>
     knows.some((know) => know !== "new");
   const tried = readTried(new Map([...sets, ...cross]), (id) => firsts.has(id));
@@ -149,15 +144,6 @@ export async function readStanding(
     hand: now && {
       part: now.part,
       first: "first" in now ? now.first : firstOf(now.part),
-    },
-    share: {
-      cross: shareOf(plain(seeing)),
-      f2l: shareOf([
-        ...ideas.map((know) => ({ know, weight: IDEA_WEIGHT })),
-        ...plain(pairs),
-      ]),
-      oll: shareOf(plain(ollAt.all)),
-      pll: shareOf(plain(pllAt.all)),
     },
     begun: {
       cross: begun(seeing),

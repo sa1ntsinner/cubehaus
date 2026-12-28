@@ -44,7 +44,11 @@ const go = (page: Page, hash: string) =>
 const caseView = (page: Page) =>
   page.locator('[data-part="train-learn"][data-open]');
 const cases = (page: Page) => page.locator('[data-part="train-cases"]');
-const wayBack = (page: Page) => page.locator('main [data-look="back"]:visible');
+/** The screen's way back, or on a place's first screen the timer in the row at the foot. */
+const wayBack = (page: Page) =>
+  page.locator(
+    '[data-part="screen-layer"] main [data-look="back"]:visible, html:has([data-part="screen-layer"] main h1):not(:has([data-part="screen-layer"] main [data-look="back"])) [data-part="bar"] [data-place="timer"]:visible',
+  );
 const onTimer = (page: Page) =>
   expect(page.locator('[data-part="screen-layer"] main')).toHaveCount(0);
 
@@ -259,7 +263,7 @@ test("Account goes back to where it was opened: the timer, or Settings", async (
   await expect(back).toHaveText("Settings");
   await back.click();
   await expect(page).toHaveURL(/#\/settings(\/timer)?$/);
-  await action(page, "settings-close").click();
+  await page.locator('[data-place="timer"]').click();
   await onTimer(page);
 });
 

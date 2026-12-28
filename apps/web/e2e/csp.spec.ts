@@ -28,6 +28,8 @@ async function session(page: Page, origin: string) {
     performance.setResourceTimingBufferSize(2000);
     location.hash = "#/settings/timer";
   });
+  // The browser lists the first 250 files of a page alone, and the app has that many.
+  await page.evaluate(() => performance.setResourceTimingBufferSize(2000));
   await choose(page.locator("#setting-calls"), "voice");
   await expect
     .poll(() =>

@@ -12,6 +12,7 @@ import {
 } from "react";
 import { isMoveKey, moveActive, placeList, typeAhead } from "../choice";
 import { haptic } from "../feel/haptics";
+import { holdToAnchor } from "../input/anchored";
 import "../design/choice.css";
 
 export type ChoiceOption = {
@@ -186,49 +187,54 @@ export function Choice({
     } catch {
       // Already shown, or no top layer: it is fixed over the page either way.
     }
-    lines.style.maxHeight = "";
-    lines.style.minWidth = "";
-    const anchor = control.getBoundingClientRect();
-    lines.style.minWidth = `${Math.ceil(anchor.width)}px`;
-    // Laid out size: the arrival's scale is already on what the screen shows of it.
-    const box = { width: lines.offsetWidth, height: lines.offsetHeight };
-    const view = {
-      width: document.documentElement.clientWidth,
-      height: window.innerHeight,
+    let anchor = control.getBoundingClientRect();
+    const stand = () => {
+      lines.style.maxHeight = "";
+      lines.style.minWidth = "";
+      anchor = control.getBoundingClientRect();
+      lines.style.minWidth = `${Math.ceil(anchor.width)}px`;
+      // Laid out size: the arrival's scale is already on what the screen shows of it.
+      const box = { width: lines.offsetWidth, height: lines.offsetHeight };
+      const view = {
+        width: document.documentElement.clientWidth,
+        height: window.innerHeight,
+      };
+      // The layer's padding is the device's own top and bottom (design/choice.css).
+      const around = getComputedStyle(over);
+      const placed = placeList(
+        anchor,
+        box,
+        view,
+        8,
+        4,
+        {
+          top: Number.parseFloat(around.paddingTop) || 0,
+          bottom: Number.parseFloat(around.paddingBottom) || 0,
+        },
+        rowOf(control, anchor),
+      );
+      // Long lines of moves on a narrow phone: a sheet along the screen's foot, its full
+      // width, rather than a list squeezed beside the control (design/choice.css).
+      const sheet = kind === "algs" && view.width < SHEET_BELOW;
+      lines.dataset.sheet = String(sheet);
+      if (sheet) lines.style.minWidth = "";
+      else {
+        lines.style.left = `${Math.round(placed.left)}px`;
+        lines.style.top = `${Math.round(placed.top)}px`;
+        lines.style.maxHeight = `${Math.floor(placed.maxHeight)}px`;
+      }
+      lines.dataset.above = String(placed.above);
+      lines.dataset.side = placed.alignRight ? "right" : "left";
     };
-    // The layer's padding is the device's own top and bottom (design/choice.css).
-    const around = getComputedStyle(over);
-    const placed = placeList(
-      anchor,
-      box,
-      view,
-      8,
-      4,
-      {
-        top: Number.parseFloat(around.paddingTop) || 0,
-        bottom: Number.parseFloat(around.paddingBottom) || 0,
-      },
-      rowOf(control, anchor),
-    );
-    // Long lines of moves on a narrow phone: a sheet along the screen's foot, its full
-    // width, rather than a list squeezed beside the control (design/choice.css).
-    const sheet = kind === "algs" && view.width < SHEET_BELOW;
-    lines.dataset.sheet = String(sheet);
-    if (sheet) lines.style.minWidth = "";
-    else {
-      lines.style.left = `${Math.round(placed.left)}px`;
-      lines.style.top = `${Math.round(placed.top)}px`;
-      lines.style.maxHeight = `${Math.floor(placed.maxHeight)}px`;
-    }
-    lines.dataset.above = String(placed.above);
-    lines.dataset.side = placed.alignRight ? "right" : "left";
+    stand();
     // A long list opens with the chosen line in view, in its middle.
     const line = lines.children[active] as HTMLElement | undefined;
     if (line && lines.scrollHeight > lines.clientHeight)
       lines.scrollTop =
         line.offsetTop - (lines.clientHeight - line.offsetHeight) / 2;
-    // Where it stands depends on the page under it: when that moves, it goes. A scroll
-    // heard late, from before it opened, moved nothing: the control is where it was.
+    // Where it stands depends on the page under it: when that is scrolled, it goes; a
+    // control moved by anything else keeps its list by it. A scroll heard late, from
+    // before it opened, moved nothing: the control is where it was.
     const leave = (event: Event) => {
       if (event.target instanceof Node && lines.contains(event.target)) return;
       if (event.type === "scroll") {
@@ -245,7 +251,12 @@ export function Choice({
     window.addEventListener("blur", leave);
     window.addEventListener("scroll", leave, true);
     window.addEventListener("hashchange", leave);
+    const letGo = holdToAnchor(() => button.current, {
+      moved: stand,
+      gone: () => setOpen(false),
+    });
     return () => {
+      letGo();
       window.removeEventListener("resize", leave);
       window.removeEventListener("blur", leave);
       window.removeEventListener("scroll", leave, true);

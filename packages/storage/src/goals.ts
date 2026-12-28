@@ -1,6 +1,7 @@
 import { readComment, type SolveMark } from "@cubehaus/core";
 import { activityRows } from "./activity";
 import type { Db } from "./db";
+import { countsForRecords } from "./records";
 import { counted } from "./undone";
 
 /**
@@ -28,14 +29,15 @@ export function createGoalReader(db: Db) {
     },
     /**
      * Live solves started in the span that carry a mark (what cost them time, kept on the
-     * comment's last line), oldest first: for marksOn in @cubehaus/core.
+     * comment's last line), oldest first: for marksOn in @cubehaus/core. Those of a session
+     * kept out of the records say nothing of how the person solves.
      */
     async marks(from: number, to: number) {
       const rows = await db.all<{ startedAt: number; comment: string }>(
         `SELECT solve.started_at AS startedAt, solve.comment AS comment FROM session
           JOIN solve INDEXED BY solve_by_session ON solve.session_id = session.id
             AND solve.deleted_at IS NULL AND solve.started_at >= ?1 AND solve.started_at < ?2
-          WHERE solve.comment LIKE '%#%'
+          WHERE solve.comment LIKE '%#%' AND ${countsForRecords}
           ORDER BY solve.started_at, solve.id`,
         [from, to],
       );

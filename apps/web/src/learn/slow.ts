@@ -4,7 +4,7 @@ import { startIn } from "../alg-line";
 import {
   type AlgChoices,
   myAlg,
-  myAlgSince,
+  myAlgUse,
   sameClock,
   type TrainSet,
 } from "../train-state";
@@ -66,15 +66,15 @@ export function gainOf(
   tries: readonly Try[],
   done: readonly Try[],
   id: string,
-  /** Since when the case has its algorithm (`myAlgSince`). */
-  from = Number.NEGATIVE_INFINITY,
+  /** Whether a try of a time was made with the case's algorithm (`myAlgUse`). */
+  used: (at: number) => boolean = () => true,
 ): { before: number; now: number } | null {
   const mine = timedOf(done, id);
   const now = median(mine.map(({ execMs }) => execMs));
   const before = caseMedian(
     sameClock(
       tries.filter(
-        (each) => each.caseId === id && each.at > from && !failed(each),
+        (each) => each.caseId === id && used(each.at) && !failed(each),
       ),
       mine.at(-1)?.split,
     ),
@@ -116,20 +116,21 @@ function slowBy(
     [false, []],
     [true, []],
   ]);
-  const timedSince = (id: string, from = Number.NEGATIVE_INFINITY) =>
+  const timedWith = (id: string, used = (_at: number) => true) =>
     timedOf(
-      (by.get(id) ?? []).filter(({ at }) => at > from),
+      (by.get(id) ?? []).filter(({ at }) => used(at)),
       id,
     );
   for (const id of by.keys()) {
     const turns = turnsOf(id);
-    const mine = timedSince(id, turns?.from);
+    const mine = timedWith(id, turns?.used);
     const ms = mine.length < TIMED ? null : caseMedian(mine, id);
     if (ms !== null && turns)
       clocks.get(Boolean(mine.at(-1)?.split))?.push({
         id,
         ms,
-        ...turns,
+        turns: turns.turns,
+        most: turns.most,
         of: Math.min(WINDOW, mine.length),
         last: mine.slice(-LAST).map(({ execMs }) => execMs),
       });
@@ -152,9 +153,13 @@ function slowBy(
 
 /**
  * An algorithm's turns, those of the longest one its tries may have been made with, and
- * since when it is the person's, where that is known: a try from before it is of another.
+ * which tries those are, where that is known: the others are of another algorithm.
  */
-type Turns = { turns: number; most: number; from?: number };
+type Turns = {
+  turns: number;
+  most: number;
+  used?: (at: number) => boolean;
+};
 
 /**
  * The cases of one set that go slower than this person's own pace, and those that go
@@ -212,11 +217,11 @@ export function slowIn(
       const c = cases.get(id);
       if (!c?.algs.length) return null;
       const turns = turnsOf(c, of.choices);
-      const from = myAlgSince(c, of.choices, of.set);
-      if (from !== undefined) return { turns, most: turns, from };
+      const use = myAlgUse(c, of.choices, of.set);
       // A try does not say which algorithm it was made with. One chosen since must not
       // turn the times of the first one, a longer one, into slow ones.
-      return { turns, most: Math.max(turns, turnsOf(c, {})) };
+      const most = use && !use.early ? turns : Math.max(turns, turnsOf(c, {}));
+      return { turns, most, ...(use && { used: use.used }) };
     },
     said,
   );

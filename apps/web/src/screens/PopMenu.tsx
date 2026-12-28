@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { holdToAnchor } from "../input/anchored";
 import { attemptOn, onAttempt } from "../input/attempt";
 import { menuRoom, moveInMenu } from "../input/menu";
 
@@ -94,7 +95,14 @@ export function PopMenu({
     };
     place();
     window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
+    const letGo = holdToAnchor(() => plate.current, {
+      moved: place,
+      gone: () => setOpen(false),
+    });
+    return () => {
+      letGo();
+      window.removeEventListener("resize", place);
+    };
   }, [open, side]);
   useLayoutEffect(() => {
     if (!open) return;

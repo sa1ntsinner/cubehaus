@@ -1,3 +1,5 @@
+import { fitAccentWords } from "./theme";
+
 /**
  * The accent (DESIGN.md section 17c): the colour of the main action and of the value in
  * use, picked in Settings › Appearance. `ink` is no colour. The page carries it as
@@ -22,6 +24,7 @@ const mirrorKey = "cubehaus.accent";
 
 export function applyAccent(choice: AccentChoice, mirror = true): void {
   document.documentElement.dataset.accent = choice;
+  fitAccentWords();
   if (!mirror) return;
   try {
     window.localStorage.setItem(mirrorKey, choice);

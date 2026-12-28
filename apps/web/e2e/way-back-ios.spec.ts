@@ -38,8 +38,13 @@ async function phone(browser: Browser, address = "") {
   return page;
 }
 
+/** What leads out of the screen in view: its way back, or on a place's first screen the
+ * timer in the row at the foot, which has no second way beside it. The row is there before
+ * a screen is: the screen has to have come with its title. */
 const back = (page: Page) =>
-  page.locator('[data-part="screen-layer"] main a[data-back]:visible');
+  page.locator(
+    '[data-part="screen-layer"] main a[data-back]:visible, html:has([data-part="screen-layer"] main h1):not(:has([data-part="screen-layer"] main a[data-back])) [data-part="bar"] [data-place="timer"]:visible',
+  );
 const still = (page: Page) =>
   page.waitForFunction(
     () =>
@@ -87,15 +92,13 @@ const PATHS: Record<string, [selector: string, says: string][]> = {
     ['[data-solve-part="pll"]', "Practice"],
     ['[data-part="train-case-list"] li button[aria-label^="Ga,"]', "PLL"],
   ],
-  "Progress, the profile and the account": [
-    ['[data-action="progress"]', "Timer"],
-    ['a[href="#/profile"]', "Progress"],
-    ['[data-action="profile-sign-in"]', "Profile"],
-  ],
-  "Settings, a page and the smart cube": [
+  "Settings and the smart cube": [
     ['[data-action="settings"]', "Timer"],
-    ['a[href="#/settings/timer/device"]', "Settings"],
-    ['a[href="#/rooms/practice"]', "This device"],
+    ['a[href="#/rooms/practice"]', "Settings"],
+  ],
+  "Settings and the account": [
+    ['[data-action="settings"]', "Timer"],
+    ['a[href="#/settings/account"]', "Settings"],
   ],
 };
 for (const [name, steps] of Object.entries(PATHS))
@@ -139,7 +142,10 @@ test("a deep screen opened from the timer goes back to the timer", async ({
   await page.evaluate(() => {
     location.hash = "#/trainers/pll/practice/recognise";
   });
-  await expect(back(page)).toHaveText("Timer");
+  // Its own, not the row's timer, which is no way back out of a deeper screen.
+  await expect(
+    page.locator('[data-part="screen-layer"] main a[data-back]:visible'),
+  ).toHaveText("Timer");
   await back(page).tap();
   await onTimer(page);
 });
@@ -525,9 +531,12 @@ test("a step back returns to the place on the page it left", async ({
   await page.locator('[data-solve-part="pll"]').tap();
   await expect(back(page)).toHaveText("Practice");
   await still(page);
+  // As high as Safari leaves it with its bars: without the row of a way back the page is
+  // shorter, and the whole screen leaves it under 200 px to scroll.
+  await page.setViewportSize({ width: 390, height: 664 });
   await page.evaluate(() => window.scrollTo(0, 400));
   const top = () => page.evaluate(() => Math.round(window.scrollY));
-  await expect.poll(top).toBeGreaterThan(100);
+  await expect.poll(top).toBeGreaterThan(200);
   const left = await top();
   await page
     .locator('[data-part="train-case-list"] li button[aria-label^="Ga,"]')

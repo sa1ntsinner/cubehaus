@@ -16,8 +16,6 @@ dialog[data-part="f2l-cases"] {
 }
 [data-part="f2l-cases"] > h1 {
   margin: 0 auto var(--s5);
-  font: 600 32px / 1.1 var(--font-ui);
-  letter-spacing: -0.02em;
 }
 [data-part="f2l-cases-list"] {
   min-height: 60vh;
@@ -87,8 +85,8 @@ dialog[data-part="f2l-cases"] {
   border-radius: 50%;
   vertical-align: 0.05em;
   transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
+    background-color var(--colour-t),
+    border-color var(--colour-t);
 }
 [data-action="f2l-case"][data-mine] > span {
   color: var(--ink);
@@ -98,9 +96,6 @@ dialog[data-part="f2l-cases"] {
   background: var(--ink);
 }
 @media (max-width: 699px) {
-  [data-part="f2l-cases"] > h1 {
-    font-size: 28px;
-  }
   [data-part="f2l-cases-list"] ul {
     grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
   }

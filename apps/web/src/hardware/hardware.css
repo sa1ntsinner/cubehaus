@@ -21,7 +21,6 @@ dialog[data-part="hardware-sheet"] {
 }
 [data-part="hardware-sheet"] h1 {
   margin: var(--s4) 0 var(--s4);
-  font: 700 28px var(--font-solid);
 }
 [data-part="hardware-sheet"] p {
   margin: 0 0 var(--s3);
@@ -85,7 +84,7 @@ dialog[data-part="hardware-sheet"] {
 [data-part="capture-rows"] > li + li::before {
   content: "";
   position: absolute;
-  inset: 0 var(--group-pad) auto;
+  inset: 0 0 auto;
   height: 1px;
   background: var(--group-rule);
 }
@@ -167,7 +166,6 @@ dialog[data-part="hardware-sheet"] {
 
   [data-part="hardware-sheet"] h1 {
     margin-block: var(--s3) var(--s5);
-    font-size: 24px;
   }
 }
 

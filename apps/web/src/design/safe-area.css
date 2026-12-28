@@ -19,5 +19,4 @@
     env(safe-area-inset-right)
   );
   --phone-foot: max(var(--s3), env(safe-area-inset-bottom));
-  --phone-rail: max(var(--s1), env(safe-area-inset-right));
 }

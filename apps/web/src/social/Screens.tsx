@@ -29,6 +29,7 @@ import "../design/account.css";
 import "../design/profile.css";
 import { signInFrom } from "../account/return-to";
 import { accountWords } from "../account/words";
+import { Compete } from "../competition/Compete";
 import { goBack } from "../navigation";
 import { ShareButton } from "../screens/ShareButton";
 import { Switch } from "../screens/Switch";
@@ -172,14 +173,6 @@ function Profile({ words, account, social, stats }: Props) {
                   data-size="compact"
                 >
                   {t.edit}
-                </a>
-                <a
-                  href="#/people"
-                  data-action="profile-people"
-                  data-look="plate"
-                  data-size="compact"
-                >
-                  {t.people}
                 </a>
                 {me?.public && me.handle && !me.hidden && (
                   <HandLink
@@ -713,15 +706,13 @@ function People({ words, account, social }: Props) {
       .finally(() => setPending(false));
   }
   return (
-    <main
-      data-look="page"
+    <Compete
+      section="people"
+      language={language}
       data-part="settings"
       data-screen="account"
       data-view="people"
-      data-no-timer
     >
-      <WayBack data-action="settings-close" />
-      <h1>{t.people}</h1>
       {signedIn ? (
         <>
           <form data-part="people-follow" onSubmit={follow}>
@@ -851,7 +842,7 @@ function People({ words, account, social }: Props) {
           </a>
         </p>
       )}
-    </main>
+    </Compete>
   );
 }
 

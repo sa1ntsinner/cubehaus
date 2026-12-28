@@ -33,10 +33,12 @@ import {
   onLeave,
   openRoute,
   type Step,
+  standLevels,
   stepBelow,
   TIMER,
   trailHere,
   undoOpening,
+  waitForScreens,
 } from "../navigation";
 import { loadMs } from "../ready-lazy";
 import { haptic } from "./haptics";
@@ -112,7 +114,7 @@ let mounted: Picture | null = null;
 let opened = false;
 /** When that was, and the place of the entry it was opened from. */
 let openedAt = 0;
-let openedFrom = 0;
+let openedFrom: Step = { route: TIMER, at: 0 };
 /** A screen was asked for and nothing of it has come into view yet. */
 let coming = false;
 /** It is being given up: the address goes back at once, and nothing moves (App.tsx). */
@@ -149,9 +151,28 @@ function letGo() {
   held = [];
 }
 
+// The bar lives outside the copied layer. Keep it usable while a picture
+// taken with it stands in for the screen a person is still looking at.
+let waitingBar = false;
+const barChanges = new Set<() => void>();
+export const waitingWithBar = () => waitingBar;
+export function watchWaitingBar(change: () => void) {
+  barChanges.add(change);
+  return () => {
+    barChanges.delete(change);
+  };
+}
+function showWaitingBar(on: boolean) {
+  if (waitingBar === on) return;
+  waitingBar = on;
+  for (const change of barChanges) change();
+}
+
 /** What was on its way is not any more: its wait ends, and nothing stays pressed for it. */
 function stopComing() {
+  document.documentElement.removeAttribute("data-coming");
   coming = false;
+  showWaitingBar(false);
   opened = false;
   arrival++;
   letGo();
@@ -164,14 +185,15 @@ function keepPicture(from: Step, doc: Document): void {
   // The one asked for before was still on its way: there is nothing of it to copy.
   const unseen = opened;
   opened = true;
+  doc.documentElement.toggleAttribute("data-coming", from.route === TIMER);
   coming = true;
   openedAt = performance.now();
-  openedFrom = from.at;
+  openedFrom = from;
   letGo();
   if (pressed?.control.isConnected && openedAt - pressed.at < PRESS_MS)
     hold(pressed.control);
   pressed = null;
-  if (from.route === TIMER) return;
+  if (from.route === TIMER || from.at < 0) return;
   if (unseen) {
     pictures.delete(from.at);
     return;
@@ -187,6 +209,10 @@ function keepPicture(from: Step, doc: Document): void {
     ...still,
     scroll: doc.scrollingElement?.scrollTop ?? 0,
   });
+}
+
+export function forgetPictures(): void {
+  pictures.clear();
 }
 
 function unmount() {
@@ -427,7 +453,10 @@ export function screenArrived(doc: Document = document): void {
   opened = false;
   // Said again while it moves (its code came in two parts): the move goes on.
   if (slide || (!push && returned)) return;
-  const found = layersTo(push ? stepBelow() : null, doc);
+  const found = layersTo(
+    push ? (openedFrom.at < 0 ? openedFrom : stepBelow()) : null,
+    doc,
+  );
   if (!found) return;
   const { parts } = found;
   const direct = !push && !parts.under.hasAttribute("data-hidden");
@@ -441,6 +470,7 @@ export function screenArrived(doc: Document = document): void {
   };
   if ((!push && !direct) || !found.shown || (!moves && ready())) {
     stopComing();
+    standLevels();
     unmount();
     return;
   }
@@ -458,6 +488,7 @@ export function screenArrived(doc: Document = document): void {
   }
   const go = () => {
     stopComing();
+    standLevels();
     parts.under.inert = true;
     if (moves) settle(parts, width, 0, width, 0);
     else {
@@ -476,6 +507,7 @@ export function screenArrived(doc: Document = document): void {
       go();
       return;
     }
+    showWaitingBar(!!mounted?.room.parentElement?.hasAttribute("data-bar"));
     heedTimer(doc);
     if (!told && performance.now() > last) {
       told = true;
@@ -685,7 +717,7 @@ export function screenShown(doc: Document = document): void {
   // Gone back from before it came into view, whether its code was here or not: nothing is
   // on its way any more, and nothing slides. A copy in view stands for the screen gone back
   // to until that is drawn behind it.
-  if (coming && !undoing && here.at <= openedFrom) {
+  if (coming && !undoing && here.at <= openedFrom.at) {
     stopComing();
     if (over && mounted) uncover(doc, mounted, over);
   }
@@ -1002,10 +1034,20 @@ export function heedPresses(
   doc: Document = document,
 ): () => void {
   atOnce = now;
-  const overTimer = () => !mounted && stepBelow()?.route === TIMER;
+  const overTimer = () => !mounted && openedFrom.route === TIMER;
   let movingPress = false;
   const down = (event: PointerEvent) => {
     landed = null;
+    // The rail stands outside both sliding layers. Settle the incoming screen
+    // before its neighbour is opened so the rail keeps the whole press.
+    if (
+      slide &&
+      !slide.leaving &&
+      !slide.wanted &&
+      event.target instanceof Element &&
+      event.target.closest('[data-part="rail"] [data-place]')
+    )
+      finish(slide);
     movingPress = sliding(doc);
     if (movingPress) {
       event.stopImmediatePropagation();
@@ -1031,7 +1073,13 @@ export function heedPresses(
     if (!browsers && (overTimer() || (mounted && edge))) undo(doc);
     else landed = { id: event.pointerId, x: event.clientX, y: event.clientY };
   };
-  const up = ({ pointerId, clientX, clientY }: PointerEvent) => {
+  const up = ({
+    pointerId,
+    clientX,
+    clientY,
+    target,
+    pointerType,
+  }: PointerEvent) => {
     const from = landed;
     landed = null;
     if (from?.id !== pointerId) return;
@@ -1057,7 +1105,31 @@ export function heedPresses(
     }
     if (!coming) return;
     const copy = mounted !== null;
+    const link =
+      target instanceof Element
+        ? target.closest<HTMLAnchorElement>("a[href]")
+        : null;
     undo(doc);
+    // The bar is live even over a picture. Let its own click act once.
+    if (link?.closest('[data-part="bar"]')) return;
+    // Cancelling a loading exercise restores the phone bar and removes its
+    // temporary Back link before the browser can send the click.
+    if (link?.matches('a[data-back][href="#/"]') && !link.isConnected) {
+      wayBackTo(stepBelow(), pointerType === "touch", doc);
+      return;
+    }
+    // Losing that header can also move a tab or exercise out from under
+    // a finger. Send the press to the original link, never its replacement.
+    if (
+      !copy &&
+      pointerType === "touch" &&
+      link?.isConnected &&
+      !link.contains(doc.elementFromPoint(clientX, clientY))
+    ) {
+      movingPress = true;
+      link.click();
+      return;
+    }
     // The press went to a picture: what it shows there is pressed for it.
     if (copy)
       requestAnimationFrame(() =>
@@ -1069,6 +1141,9 @@ export function heedPresses(
   };
   const key = (event: KeyboardEvent) => {
     if (!coming || event.repeat) return;
+    // The timer key works on both sides of an opening. Its own handler
+    // checks for typing and timed attempts before giving up the screen.
+    if (event.code === "Backquote") return;
     if (/^(?:Shift|Control|Alt|Meta|CapsLock|Tab)$/.test(event.key)) return;
     if (event.key === "Escape") {
       event.preventDefault();
@@ -1118,6 +1193,7 @@ export function installScreens(
   options: { ownsEdge: boolean },
 ): void {
   ownsEdge = options.ownsEdge;
+  waitForScreens();
   onLeave((from) => keepPicture(from, doc));
   warmSoon(doc);
   doc.addEventListener(

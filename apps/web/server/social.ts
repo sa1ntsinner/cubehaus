@@ -32,6 +32,7 @@ import {
   type Session,
   session,
 } from "./auth";
+import { mailFrom } from "./mail";
 import { type PictureProvider, renewPictures } from "./picture";
 import {
   ApiError,
@@ -733,7 +734,7 @@ async function ownApi(
       const mail = Promise.resolve()
         .then(() =>
           mailer(env, request).send({
-            from: "no-reply@cubehaus.app",
+            from: mailFrom,
             to: env.ADMIN_EMAIL as string,
             subject: `cubehaus: profile reported (${input.reason})`,
             text: [

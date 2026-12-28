@@ -1,0 +1,56 @@
+/* Compete's first screen (DESIGN.md section 17h): the sections are Settings' own row and
+   column; what is open fills the room beside or under them. */
+main[data-compete] {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  max-width: none;
+  margin-inline: 0;
+  box-sizing: border-box;
+}
+main[data-compete] > [data-look="back"] {
+  align-self: flex-start;
+}
+/* Whole, also where a section brings the measure of the account's screen with it. */
+main[data-compete][data-layout] > :is(header, [data-part="settings-body"]) {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+}
+[data-part="compete-head"] {
+  flex: none;
+}
+main[data-compete] > [data-part="settings-body"] {
+  flex: 1 0 auto;
+}
+main[data-compete][data-layout="tabs"] > [data-part="settings-body"] {
+  display: flex;
+  flex-direction: column;
+}
+[data-part="compete-section"] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-self: stretch;
+  min-width: 0;
+  animation: settings-section-in 200ms var(--ease);
+}
+/* One right edge for everything of a section: a chart, its rows, a form, a list. */
+[data-part="compete-section"] > * {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 40rem;
+}
+[data-part="compete-section"] > form {
+  margin-top: 0;
+}
+[data-part="results-empty"] {
+  margin: 0;
+  color: var(--dim);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-part="compete-section"] {
+    animation: none;
+  }
+}

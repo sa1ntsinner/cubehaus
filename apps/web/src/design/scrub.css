@@ -23,7 +23,7 @@ main > [data-part="scramble"] {
   pointer-events: none;
   opacity: 0;
   transition:
-    opacity 120ms ease,
+    opacity var(--colour-t),
     transform var(--spring-press-ms) var(--spring-press);
 }
 [data-part="scrub-mark"][data-on] {
@@ -31,7 +31,7 @@ main > [data-part="scramble"] {
 }
 /* Onto another line it does not fly across the page: it is there. */
 [data-part="scrub-mark"][data-jump] {
-  transition: opacity 120ms ease;
+  transition: opacity var(--colour-t);
 }
 /* The look goes: quietly, as the moves take their colours back. */
 [data-part="scrub-mark"]:not([data-on]) {

@@ -118,10 +118,6 @@ test("a solve and a trainer round move the counts, and a goal opens its work", a
   await expect(page.locator("[data-timer-surface]")).toBeVisible();
   await keyboardSolve(page);
   await page.waitForTimeout(250);
-  await expect(page.locator('[data-action="today"]')).toHaveAttribute(
-    "data-all",
-    "2",
-  );
   await page.keyboard.press("KeyG");
   await expect(part(page, "today-left")).toHaveText("3 solves left");
 
@@ -148,9 +144,7 @@ test("a solve and a trainer round move the counts, and a goal opens its work", a
   await expect(count(page, "cross")).toHaveText(/^1\s*\/\s*10\b/);
 });
 
-test("a rest day is kept, and the timer's ring says nothing is asked", async ({
-  page,
-}) => {
+test("a rest day is kept", async ({ page }) => {
   await page.goto("/#/today");
   await page.locator('[data-action="today-plans"]').click();
   await page.locator('[data-action="today-starter"]').first().click();
@@ -162,9 +156,10 @@ test("a rest day is kept, and the timer's ring says nothing is asked", async ({
     "rest",
   );
   await page.keyboard.press("Escape");
-  await expect(page.locator('[data-action="today"] svg')).toHaveAttribute(
-    "data-today",
-    "none",
+  await page.keyboard.press("KeyG");
+  await expect(page.locator('main[data-part="today"]')).toHaveAttribute(
+    "data-state",
+    "rest",
   );
 });
 

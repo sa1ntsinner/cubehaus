@@ -28,6 +28,11 @@ export {
 } from "./import-batch";
 export { migrate, NewerSchemaError, SCHEMA_VERSION } from "./migrations";
 export {
+  KEPT_OUT,
+  sessionRecordsKey,
+  sessionRecordsPrefix,
+} from "./records";
+export {
   type ColourSeries,
   createStore,
   type ImportedSolve,

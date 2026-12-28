@@ -23,6 +23,7 @@ export function AskFirst({
   yes,
   no,
   onYes,
+  said = true,
   children,
   ...look
 }: {
@@ -30,6 +31,8 @@ export function AskFirst({
   yes: string;
   no: string;
   onYes(): void;
+  /** Off: beside the name of what it is about, the answers alone are the question. */
+  said?: boolean;
   children: ReactNode;
 } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onClick" | "type">) {
   const [asking, setAsking] = useState(false);
@@ -81,7 +84,7 @@ export function AskFirst({
         setAsking(false);
       }}
     >
-      <span role="alert">{question}</span>
+      {said && <span role="alert">{question}</span>}
       <button
         type="button"
         data-action="ask-yes"

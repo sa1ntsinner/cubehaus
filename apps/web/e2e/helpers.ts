@@ -99,13 +99,9 @@ export async function choose(control: Locator, value: string) {
   await expect(control).toHaveAttribute("data-value", value);
 }
 
-/** Opt in through Settings before opening the trainer in a persistent test. */
+/** Practice is one of the app's places on every device: the timer, with its way there. */
 export async function enableAlgorithms(page: Page) {
-  await page.goto("/#/settings/look/shown");
-  await choose(page.locator("#setting-algorithms"), "on");
-  await page.evaluate(() => {
-    location.hash = "#/";
-  });
+  await page.goto("/#/");
   await expect(action(page, "trainers")).toBeVisible();
 }
 
@@ -114,7 +110,7 @@ export async function setResultEntry(page: Page, mode: "typing" | "timer") {
     location.hash = "#/settings/timer";
   });
   await choose(page.getByLabel("Time entry"), mode);
-  await action(page, "settings-close").click();
+  await page.locator('[data-place="timer"]').click();
   await expect(page.locator("main[data-phase]")).toBeVisible();
   await expect(page.locator('[data-part="entry-input"]')).toHaveCount(
     mode === "timer" ? 0 : 1,
@@ -137,7 +133,10 @@ export async function openSwitch(page: Page) {
 /** Waits until a sheet stands still in its place, so its parts can be measured. */
 export async function settledSheet(page: Page, sheet = switchSheet(page)) {
   await sheet.evaluate((element) =>
-    Promise.all(element.getAnimations().map(({ finished }) => finished)),
+    // One that is let go for the next is over too.
+    Promise.all(
+      element.getAnimations().map(({ finished }) => finished.catch(() => {})),
+    ),
   );
 }
 
@@ -216,7 +215,10 @@ export async function currentSessionAction(
     '[data-part="switch-grid"] li[data-tile="session"][data-current]',
   );
   await tile.locator('[data-action="switch-pick"]').click({ button: "right" });
-  await tile.locator(`[data-action="${name}"]`).click();
+  // The menu stands beside the cards, not in one.
+  await page
+    .locator(`[data-part="switch-grid"] [data-action="${name}"]`)
+    .click();
 }
 
 export async function renameCurrentSession(page: Page, name: string) {
@@ -461,13 +463,26 @@ export async function tapNewestSolve(page: Page) {
     .click();
 }
 
+/** Every group of Practice's first screen open: which are folded is the person's. */
+export async function unfold(page: Page) {
+  const groups = page.locator('[data-part="practice-puzzles"]');
+  await expect(groups).toBeVisible();
+  const folded = groups.locator(
+    '[data-action="practice-fold"][aria-expanded="false"]',
+  );
+  for (let left = await folded.count(); left > 0; left--)
+    await folded.first().click();
+  await expect(folded).toHaveCount(0);
+}
+
 /** Opens one set of the algorithms from the learning section of Practice. */
 export async function openSet(page: Page, set: string) {
   await page.evaluate(() => {
-    location.hash = "#/trainers/sets";
+    location.hash = "#/trainers/learn";
   });
+  await unfold(page);
   await page
-    .locator(`[data-part="sets"] a[href="#/train/${set}/learn"]`)
+    .locator(`[data-part="practice-puzzles"] a[href="#/train/${set}/learn"]`)
     .first()
     .click();
   await expect(page.locator('[data-part="part-title"] h1')).toBeVisible();

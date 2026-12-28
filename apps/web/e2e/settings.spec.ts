@@ -71,13 +71,7 @@ test("the old addresses open, and a page behind a row goes back to its list", as
   await page.locator("#setting-inspection").click();
   await expect(page.locator("#setting-calls")).toHaveCount(0);
   await tab(page, "look").click();
-  // The layout, what is shown and the sizes say themselves what they are; the heading over
-  // the timer's buttons is inside What's shown.
-  await expect(page.locator('[data-group="view"] h2')).toHaveCount(0);
   await page.locator('[data-setting="shown"] a').click();
-  await expect(page.locator('[data-group="view"] h2')).toHaveText(
-    "Buttons under the timer",
-  );
   await expect(page).toHaveURL(/#\/settings\/look\/shown$/);
   await expect(page.locator("h1")).toHaveText("What’s shown");
   await page.locator("body").press("Escape");
@@ -247,7 +241,8 @@ test("the key list: the search keeps the rows that match, says when none does, a
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
-  await action(page, "keys").click();
+  await expect(sessionButton(page)).toBeEnabled();
+  await page.keyboard.press("Shift+Slash");
   const help = page.locator('[data-part="keys-help"]');
   await expect(help).toBeVisible();
   const search = help.locator('[data-part="keys-search"] input');
@@ -279,7 +274,8 @@ test("the key list keeps a Tab stop after hiding the row last reached by arrows"
   page,
 }) => {
   await page.goto("/");
-  await action(page, "keys").click();
+  await expect(sessionButton(page)).toBeEnabled();
+  await page.keyboard.press("Shift+Slash");
   const help = page.locator('[data-part="keys-help"]');
   const rows = help.locator("li[data-action-id]");
   const stop = rows.and(help.locator('[tabindex="0"]'));
@@ -320,16 +316,13 @@ test("minimal toolbar keeps Sessions and Settings and can be reversed", async ({
   await expect(sessionButton(page)).toBeVisible();
   for (const target of ["train", "trainers", "progress", "today", "keys"])
     await expect(action(page, target)).toHaveCount(0);
+  // Settings opens where it was left: on this very page.
   await action(page, "settings").click();
-  await tab(page, "look").click();
-  await page.locator('[data-setting="shown"] a').click();
   await toggle.click();
   await action(page, "settings-back").click();
-  await action(page, "settings-close").click();
+  await page.locator('[data-place="timer"]').click();
   for (const target of ["trainers", "progress", "settings"])
     await expect(action(page, target)).toBeVisible();
-  // Today's picture is for a person with a plan.
-  await expect(action(page, "today")).toHaveCount(0);
 });
 test.describe("small touch toolbar", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 568 } });
@@ -343,26 +336,13 @@ test.describe("small touch toolbar", () => {
   });
 });
 
-test("the switch for Practice's button stands only while there is a Practice", async ({
-  page,
-}) => {
-  await page.goto("/?state=session&lang=en#/settings/look/shown");
-  const sets = page.locator("#setting-algorithms");
-  const practice = page.locator("#setting-menu-trainers");
-  await expect(sets).toHaveAttribute("aria-checked", "false");
-  await expect(page.locator("#setting-menu-progress")).toBeVisible();
-  await expect(practice).toHaveCount(0);
-  await sets.click();
-  await expect(practice).toHaveAttribute("aria-checked", "true");
-});
-
-test("hidden shortcuts and 3×3 sets stay hidden after reload and remain available by link", async ({
+test("hidden 3×3 sets stay hidden after reload and remain available by link", async ({
   page,
 }) => {
   await page.goto("/#/train/pll/learn");
   await expect(action(page, "train-close")).toBeVisible();
   await page.goto("/#/settings/look/shown");
-  for (const id of ["pll", "oll", "today"]) {
+  for (const id of ["pll", "oll"]) {
     const control = page.locator(`#setting-menu-${id}`);
     await control.click();
     await expect(control).toHaveAttribute("aria-checked", "false");
@@ -370,12 +350,13 @@ test("hidden shortcuts and 3×3 sets stay hidden after reload and remain availab
   await page.goto("/#/");
   await page.reload();
   await expect(sessionButton(page)).toBeEnabled();
-  await expect(action(page, "today")).toHaveCount(0);
+  // Practice opens where it was left, on the set; pressed again, on its first screen.
+  await action(page, "trainers").click();
+  await expect(page).toHaveURL(/#\/train\/pll\/learn$/);
   await action(page, "trainers").click();
   const parts = page.locator("[data-solve-part]");
   await expect(parts).toHaveCount(2);
   await expect(page.locator('[data-solve-part="pll"]')).toHaveCount(0);
-  await action(page, "practice-sets").click();
   await expect(page.locator('[data-entry="coll"]')).toBeVisible();
   for (const section of ["pll", "oll"])
     await expect(page.locator(`[data-section="${section}"]`)).toHaveCount(0);

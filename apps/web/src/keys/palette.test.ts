@@ -114,3 +114,40 @@ test("the palette keeps controls device-aware and resolves family shortcuts to r
   ]);
   expect(search("Bluetooth", false)).toEqual([]);
 });
+
+test("what is typed finds first what begins with it", async () => {
+  const { paletteMatches } = await import("./Palette");
+  const first = (query: string, language: "en" | "ru") =>
+    paletteMatches(actions, query, language, true, () => {}, true).map(
+      ({ title }) => title[language],
+    );
+  expect(first("pra", "en")[0]).toBe("Practice");
+  expect(first("тре", "ru")[0]).toBe("Тренировка");
+  const sessions = first("ses", "en");
+  const divide = sessions.findIndex((title) => /^Divide session/.test(title));
+  expect(sessions[0]).toMatch(/^Session/);
+  expect(divide).toBeGreaterThan(
+    sessions.findLastIndex((title) => /^Session/.test(title)),
+  );
+});
+
+test("Find opens the cube guide even outside timed sessions", async () => {
+  const { paletteMatches } = await import("./Palette");
+  for (const language of ["en", "ru"] as const)
+    for (const query of [
+      "cube",
+      "lube",
+      "gear",
+      "setup",
+      "куб",
+      "смазка",
+      "настройка",
+    ]) {
+      let route = "";
+      const found = paletteMatches(actions, query, language, false, (to) => {
+        route = to;
+      });
+      found.find(({ id }) => id === "setting.myCube")?.run();
+      expect(route, query).toBe("#/gear");
+    }
+});

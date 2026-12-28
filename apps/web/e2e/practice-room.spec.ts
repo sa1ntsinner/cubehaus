@@ -27,10 +27,10 @@ test.describe("the smallest phone, in Russian", () => {
     ).toBeLessThanOrEqual(0);
   });
 
-  test("the other sets and the exercises begin at the page's edge, their names unbroken", async ({
+  test("the sets and the exercises begin at the page's edge, their names unbroken", async ({
     page,
   }) => {
-    for (const route of ["sets", "exercises"]) {
+    for (const route of ["learn", "exercises"]) {
       await open(page, `#/trainers/${route}`);
       const tiles = page.locator("main ul[data-row] > li");
       await expect(tiles.first()).toBeVisible();
@@ -163,12 +163,12 @@ for (const [width, height] of [
   [390, 844],
   [320, 568],
 ] as const)
-  test(`the four layers have their names over the button at ${width}×${height}`, async ({
+  test(`the four parts have their names over the button at ${width}×${height}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
     await page.goto("/?state=train-learn&lang=ru#/trainers/learn");
-    const names = page.locator('[data-part="tower"] > li > a > span');
+    const names = page.locator('[data-solve-part] > [data-part="cell-word"]');
     await expect(names).toHaveCount(4);
     const go = await page.locator('[data-action="practice-go"]').boundingBox();
     for (const name of await names.all()) {
@@ -253,7 +253,11 @@ test("the main button of Practice and of a set stands at the foot of the page", 
       );
       await expect(go).toBeVisible();
       const box = await go.boundingBox();
-      at.push(Math.round(height - (box?.y ?? 0) - (box?.height ?? 0)));
+      // Over the row of places on a phone, over the window's edge on a computer.
+      const row = page.locator('[data-part="bar"]');
+      const foot =
+        width < 700 ? ((await row.boundingBox())?.y ?? Number.NaN) : height;
+      at.push(Math.round(foot - (box?.y ?? 0) - (box?.height ?? 0)));
     }
     expect(at[0], `${width}`).toBe(at[1]);
     expect(at[0], `${width}`).toBeLessThanOrEqual(24);

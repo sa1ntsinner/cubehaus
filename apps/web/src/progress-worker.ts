@@ -2,7 +2,13 @@ import { type Coach, coach } from "@cubehaus/coach/history";
 import { type CrossColour, eventInfo, faceOfCrossColour } from "@cubehaus/core";
 import { crossLengths } from "@cubehaus/cube/cross";
 import type { BestName } from "@cubehaus/stats";
-import type { ProgressScope, ProgressSeries, Store } from "@cubehaus/storage";
+import {
+  KEPT_OUT,
+  type ProgressScope,
+  type ProgressSeries,
+  type Store,
+  sessionRecordsKey,
+} from "@cubehaus/storage";
 import { type DailyTotal, dailyMedians, dailyTotals, localDayKey } from "./day";
 import {
   mainKind,
@@ -449,6 +455,12 @@ export function createProgressReader(store: Store) {
       const later = async (signal: AbortSignal): Promise<Coach | null> => {
         // What it says is of full solves.
         if (kind !== "time" || drills) return null;
+        // A session kept out of the records is not how the person solves.
+        if (
+          scope.kind === "session" &&
+          (await store.settings.get(sessionRecordsKey(scope.id))) === KEPT_OUT
+        )
+          return null;
         // The parts of a session timed in parts; a folder's sessions may be cut differently.
         const splits =
           scope.kind === "session"

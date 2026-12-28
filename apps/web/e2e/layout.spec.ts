@@ -968,13 +968,13 @@ stored.describe("a finger's targets", () => {
             await fingerSized(page, `[data-action="${action}"]`),
             action,
           ).toBe("44");
-        await page.goto(
-          `/?state=progress&lang=${lang}&now=2026-11-22T12:00#/progress`,
-        );
-        await expect(page.locator('[data-action="profile"]')).toBeVisible();
+        await page.goto(`/?state=progress&lang=${lang}#/settings`);
+        await expect(
+          page.locator('[data-action="settings-search"]'),
+        ).toBeVisible();
         expect(
-          await fingerSized(page, '[data-action="profile"]'),
-          "profile",
+          await fingerSized(page, '[data-action="settings-search"]'),
+          "search",
         ).toBe("44");
       }
     },
@@ -1151,12 +1151,12 @@ test("on its side a long comment and a long scramble push nothing out of a solve
 });
 
 stored(
-  "a compact desktop keeps navigation clear of the penalty controls",
+  "a compact desktop keeps the session clear of the rail and of the penalty controls",
   async ({ page }) => {
     for (const width of [700, 760, 900, 1024, 1280]) {
       await page.setViewportSize({ width, height: 560 });
       await page.goto("/?state=session&lang=ru&algorithms=1");
-      const nav = page.locator('[data-part="status-line"] > nav:last-child');
+      const nav = page.locator('[data-action="session-switch"]');
       const actions = page.locator('[data-part="last-actions"]');
       await expect(nav).toBeVisible();
       await expect(actions).toBeVisible();
@@ -1165,9 +1165,7 @@ stored(
       const penalty = await actions.boundingBox();
       if (!dock || !penalty) throw new Error("Missing timer controls");
       expect(dock.x + dock.width, String(width)).toBeLessThanOrEqual(penalty.x);
-      await expect(
-        page.locator('[data-action="session-switch"]'),
-      ).toBeVisible();
+      expect(dock.x, String(width)).toBeGreaterThanOrEqual(80);
     }
   },
 );

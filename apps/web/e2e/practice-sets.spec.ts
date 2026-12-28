@@ -289,7 +289,7 @@ test("Practice does not wait for own algorithms that none of its pictures show",
   page.on("worker", (worker) => started.push(worker.url()));
   await page.locator('[data-action="trainers"]').first().click();
   await expect(
-    page.locator('[data-part="practice-parts"] li').first(),
+    page.locator('[data-part="practice-puzzles"] li').first(),
   ).toBeVisible();
   expect(started.filter((url) => url.includes("paste"))).toEqual([]);
 });
@@ -382,10 +382,12 @@ test("a learner is told what a scramble in an exercise is for, a fast solver is 
   }
 });
 
-for (const [where, width, height, under] of [
-  ["an upright tablet", 820, 1180, 48],
-  ["a phone on its side", 844, 390, 12],
-  ["a small phone on its side", 667, 375, 12],
+// Beside the rail of places on a tablet (80 px), over their row on a phone (48 px; a drill
+// has the foot to itself).
+for (const [where, width, height, under, rail] of [
+  ["an upright tablet", 820, 1180, 48, 80],
+  ["a phone on its side", 844, 390, 12, 0],
+  ["a small phone on its side", 667, 375, 12, 0],
 ] as const)
   test.describe(`on ${where}`, () => {
     test.use({ viewport: { width, height }, hasTouch: true });
@@ -414,8 +416,8 @@ for (const [where, width, height, under] of [
               : [];
           }, route)
           .toEqual([
-            Math.round((width - 420) / 2),
-            height - under - 54,
+            Math.round(rail + (width - rail - 420) / 2),
+            height - under - (rail || route.endsWith("drill") ? 0 : 48) - 54,
             420,
             54,
           ]);

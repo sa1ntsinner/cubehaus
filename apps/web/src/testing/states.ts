@@ -165,6 +165,10 @@ export const namedStates = [
   "switch-many",
   "switch-folder",
   "switch-group",
+  // A person's own list: seven sessions of 3×3 in two groups beside four others.
+  "switch-groups",
+  // Forty sessions, twelve groups, long names.
+  "switch-crowd",
   "switch-new",
   "switch-menu",
   "switch-rename",
@@ -296,6 +300,10 @@ export const namedStates = [
   "learn-slow-4-long",
   "learn-slow-6-long",
   "learn-known",
+  // The gear guide with the person's cube told (testing/gear-seed.ts).
+  "gear-gan16",
+  "gear-weilong",
+  "gear-own-name",
 ] as const;
 
 export const eventStates = EVENTS.map(({ id }) => `event-${id}` as const);

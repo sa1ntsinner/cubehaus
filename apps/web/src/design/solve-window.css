@@ -62,14 +62,20 @@ dialog[data-window]::backdrop {
   }
 }
 @media (prefers-reduced-transparency: reduce) {
-  [data-part="sheet-scrim"][data-layout="solve"] {
+  :is(
+    [data-part="sheet-scrim"][data-layout="solve"],
+    [data-part="picture-veil"]
+  ) {
     background: var(--veil-plain);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 }
 :root[data-reduced-transparency]
-  [data-part="sheet-scrim"][data-layout="solve"] {
+  :is(
+    [data-part="sheet-scrim"][data-layout="solve"],
+    [data-part="picture-veil"]
+  ) {
   background: var(--veil-plain);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -530,7 +536,7 @@ dialog[data-window]::backdrop {
   }
   /* A megaminx line is ten turns and its U: it stays one line down to the narrowest phone. */
   [data-part="solve-window-scramble"][data-event="minx"] {
-    font-size: min(13px, 3.3vw);
+    font-size: max(var(--text-floor), min(13px, 3.3vw));
     text-wrap: wrap;
   }
   [data-part="solve-window-time"] {
@@ -613,25 +619,25 @@ dialog[data-window]::backdrop {
   align-items: center;
   justify-content: space-between;
   gap: var(--s4);
-  min-height: 44px;
+  min-height: var(--menu-item-h);
   margin: 0;
   padding: 0 var(--s3);
   border: 0;
   border-radius: var(--menu-item-radius);
   background: none;
   color: var(--ink);
-  font: 400 calc(17px * var(--ts, 1)) / 1.25 var(--font-ui);
+  font: 400 calc(var(--menu-item-t) * var(--ts, 1)) / 1.25 var(--font-ui);
   text-align: start;
   white-space: nowrap;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 [data-part="pop-menu"] > button:active {
-  background: var(--line);
+  background: var(--row-press);
 }
 @media (hover: hover) {
-  [data-part="pop-menu"] > button:hover {
-    background: var(--line);
+  [data-part="pop-menu"] > button:hover:not(:active) {
+    background: var(--plate-fill-hover);
   }
 }
 [data-part="pop-menu"] > button:focus-visible {
@@ -648,7 +654,7 @@ dialog[data-window]::backdrop {
   -webkit-mask: var(--tick) center / contain no-repeat;
   mask: var(--tick) center / contain no-repeat;
 }
-/* Delete last, set apart by a hairline, in the error's hue; the date stands over a
+/* Delete last, set apart by a hairline, red only as it is pressed; the date stands over a
    hairline of its own. */
 [data-part="pop-menu-rule"] {
   height: 1px;
@@ -661,6 +667,6 @@ dialog[data-window]::backdrop {
   padding-inline: 0;
   border-bottom: 1px solid var(--line);
 }
-[data-part="pop-menu"] > button[data-tone="danger"] {
+[data-part="pop-menu"] > button[data-tone="danger"]:active {
   color: var(--error);
 }

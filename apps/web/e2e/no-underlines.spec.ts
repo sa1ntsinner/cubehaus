@@ -134,6 +134,21 @@ const screens: Screen[] = [
     },
   },
   {
+    name: "the gear guide",
+    open: async (page) => {
+      await page.goto(at("gear-gan16", "#/gear/pros"));
+      await expect(part(page, "gear-steps")).toBeVisible();
+    },
+  },
+  {
+    name: "a cube being chosen",
+    open: async (page) => {
+      await page.goto(at("gear-gan16", "#/gear/mine"));
+      await page.locator('[data-action="gear-cube"]').click();
+      await expect(part(page, "case-search")).toBeVisible();
+    },
+  },
+  {
     name: "progress with a target",
     open: async (page) => {
       await page.goto(at("progress-target", "#/progress"));

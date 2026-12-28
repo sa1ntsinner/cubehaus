@@ -249,9 +249,10 @@ test("Tab walks the timer's controls with a visible ring on each", async ({
     await page.keyboard.press("Tab");
     const state = await focusState(page);
     if (state.tag === "body") continue;
+    // The places come first, then the timer's own: all round, back to the first of them.
+    if (state.tag === seen[0]) break;
     seen.push(state.tag);
     expect(state, state.tag).toMatchObject({ ring: true, visible: true });
-    if (state.tag.includes("settings")) break;
   }
   // The file is one stop: its lines are walked with arrows.
   expect(seen.filter((tag) => tag.includes("solve-show"))).toHaveLength(1);
@@ -322,7 +323,6 @@ test("Escape closes each sheet and gives focus back to what opened it", async ({
   await ready(page);
   for (const [opener, sheet] of [
     ['[data-action="session-switch"]', 'dialog[data-part="switch"]'],
-    ['[data-action="keys"]', '[data-part="keys-help"]'],
     ['[data-part="stats-now"] button', '[data-part="stat-picker"]'],
   ] as const) {
     const control = page.locator(opener).first();
@@ -593,15 +593,9 @@ test("a case opened from the keyboard closes on Escape onto its tile", async ({
 test("the page title follows the screen and language", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveTitle("cubehaus");
-  // The trainer is on by default; a stored Off sends its links back to the timer.
+  // Practice is always there.
   await expect(page.locator('[data-action="train"]')).toHaveCount(0);
   await expect(page.locator('[data-action="trainers"]')).toHaveCount(1);
-  await page.goto("/#/settings/look/shown");
-  await choose(page.locator("#setting-algorithms"), "off");
-  await page.goto("/#/train/pll/learn");
-  await expect(page).toHaveURL(/#\/$/);
-  await expect(page).toHaveTitle("cubehaus");
-  await enableAlgorithms(page);
   await page.locator('[data-action="progress"]').click();
   await expect(page).toHaveTitle("Progress · cubehaus");
   await page.evaluate(() => {

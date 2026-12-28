@@ -87,16 +87,17 @@ for (const [timezoneId, said] of [
       await expect(sessionButton(page)).toBeEnabled();
       await openSwitch(page);
       const grid = part(page, "switch-grid");
-      await grid
-        .locator('li[data-tile="add"] [data-action="switch-pick"]')
-        .click();
+      await page.locator('[data-action="switch-new"]').click();
       const fto = grid
         .locator('li[data-tile="event"][data-event="fto"]')
-        .locator('[data-part="switch-note"]');
+        .locator('[data-action="switch-pick"]');
       await expect(grid.locator('li[data-tile="event"]')).toHaveCount(18);
       if (said)
-        await expect(fto).toHaveText("Joins the WCA events on 2 January 2027");
-      else await expect(fto).toHaveCount(0);
+        await expect(fto).toHaveAttribute(
+          "title",
+          "Joins the WCA events on 2\u00a0January 2027",
+        );
+      else await expect(fto).not.toHaveAttribute("title");
     });
   });
 
@@ -112,7 +113,7 @@ test("the switch shows sessions as tiles; + opens a picker of puzzles and opens 
   await expect(current.locator('[data-part="switch-label"]')).toHaveText("3×3");
   // No catalogue of puzzles under the sessions: one + tile makes a new one.
   await expect(grid.locator('li[data-tile="event"]')).toHaveCount(0);
-  await grid.locator('li[data-tile="add"] [data-action="switch-pick"]').click();
+  await page.locator('[data-action="switch-new"]').click();
   await expect(part(page, "switch")).toHaveAttribute("data-view", "new");
   const events = grid.locator('li[data-tile="event"]');
   await expect(events).toHaveCount(18);
@@ -122,14 +123,29 @@ test("the switch shows sessions as tiles; + opens a picker of puzzles and opens 
   const event = (id: string) =>
     events.and(page.locator(`[data-event="${id}"]`));
   // FTO is official from 2 January 2027 (draft 12f), Clock until WC2027: said only here.
-  const fto = event("fto").locator('[data-part="switch-note"]');
+  const fto = event("fto").locator('[data-action="switch-pick"]');
   if (Date.now() < Date.UTC(2027, 0, 2))
-    await expect(fto).toHaveText("Joins the WCA events on 2 January 2027");
-  else await expect(fto).toHaveCount(0);
-  const clock = event("clock").locator('[data-part="switch-note"]');
+    await expect(fto).toHaveAttribute(
+      "title",
+      "Joins the WCA events on 2\u00a0January 2027",
+    );
+  else await expect(fto).not.toHaveAttribute("title");
+  const clock = event("clock").locator('[data-action="switch-pick"]');
   if (Date.now() < Date.UTC(2027, 6, 19))
-    await expect(clock).toHaveText("WCA event until 18 July 2027");
-  else await expect(clock).toHaveCount(0);
+    await expect(clock).toHaveAttribute(
+      "title",
+      "WCA event until 18\u00a0July 2027",
+    );
+  else await expect(clock).not.toHaveAttribute("title");
+  // It is no line on the card: the cards are one height.
+  await expect(events.locator('[data-part="switch-note"]')).toHaveCount(0);
+  expect(
+    new Set(
+      await events.evaluateAll((all) =>
+        all.map((each) => Math.round(each.getBoundingClientRect().height)),
+      ),
+    ).size,
+  ).toBe(1);
 
   // A pick makes the session, last in the grid, and opens it: back on the timer.
   await event("222").locator('[data-action="switch-pick"]').click();
@@ -356,7 +372,7 @@ test("the inspection choice holds for every session, and a session set apart kee
   // Set apart, the session keeps what it had, and its change is its own.
   await page.goto("/#/settings/timer");
   await choose(page.locator("#setting-apart"), "on");
-  await action(page, "settings-close").click();
+  await page.locator('[data-place="timer"]').click();
   await expect(main).toHaveAttribute("data-inspection", "off");
   await page.waitForTimeout(250);
   await page.keyboard.press("KeyI");
@@ -369,35 +385,23 @@ test("the inspection choice holds for every session, and a session set apart kee
   await expect(main).not.toHaveAttribute("data-inspection", "off");
 });
 
-/**
- * The switch's tiles as shown, in order: a folder as `▸ name` (closed) or `▾ name` (open)
- * with its own tiles after it as `  name`.
- */
+/** The switch as shown, in order: a group as `# name` with its sessions after it, `  name`. */
 async function layoutRows(page: Page) {
-  return part(page, "switch-grid").evaluate((grid) => {
-    const name = (li: Element) =>
-      li.querySelector('[data-part="switch-label"]')?.textContent ?? "";
-    const out: string[] = [];
-    const band = [
-      ...grid.querySelectorAll(
-        '[data-part="switch-band"] li[data-tile="session"]',
-      ),
-    ].map((li) => `  ${name(li)}`);
-    for (const li of grid.querySelectorAll(":scope > li[data-tile]")) {
-      const kind = li.getAttribute("data-tile");
-      if (kind === "folder") {
-        const open = li.hasAttribute("data-open");
-        out.push(`${open ? "▾" : "▸"} ${name(li)}`);
-        if (open) out.push(...band);
-      } else if (kind === "session") out.push(name(li));
-    }
-    return out;
-  });
+  return part(page, "switch-grid").evaluate((grid) =>
+    [...grid.querySelectorAll("[data-tile]")].flatMap((tile) => {
+      const name =
+        tile.querySelector('[data-part="switch-label"]')?.textContent ?? "";
+      const kind = tile.getAttribute("data-tile");
+      if (kind === "folder") return [`# ${name}`];
+      if (kind !== "session") return [];
+      return [tile.closest('[data-part="switch-block"]') ? `  ${name}` : name];
+    }),
+  );
 }
 
 const tileNamed = (page: Page, name: string) =>
   part(page, "switch-grid")
-    .locator("li[data-tile]")
+    .locator("[data-tile]")
     .filter({
       has: page.locator(
         ':scope > [data-action="switch-pick"] [data-part="switch-label"]',
@@ -443,7 +447,7 @@ test("keys alone: arrows walk the grid, Alt moves a tile, Move to… groups, Bac
   await page.keyboard.press("Alt+ArrowLeft");
   await expect.poll(() => layoutRows(page)).toEqual(["3×3", "B", "C"]);
 
-  // The menu key: Move to… › New folder, then C joins it by the same way.
+  // The menu key: Move to… › New group, then C joins it by the same way.
   await page.keyboard.press("Shift+F10");
   await expect(action(page, "switch-rename")).toBeFocused();
   await page.keyboard.press("ArrowDown");
@@ -451,20 +455,15 @@ test("keys alone: arrows walk the grid, Alt moves a tile, Move to… groups, Bac
   await page.keyboard.press("Enter");
   await expect(action(page, "switch-group")).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(part(page, "switch-rename")).toHaveValue("Folder");
+  await expect(part(page, "switch-rename")).toHaveValue("Group");
   await part(page, "switch-rename").fill("Mine");
   await part(page, "switch-rename").press("Enter");
   await expect
     .poll(() => layoutRows(page))
-    .toEqual(["▾ Mine", "  3×3", "B", "C"]);
-  // → walks the tiles in their order; how many presses reach C depends on how many cards
-  // stand in a row (two in the popover over the dock).
-  const pick = tileNamed(page, "C").locator('[data-action="switch-pick"]');
-  for (let press = 0; press < 4; press++) {
-    if (await pick.evaluate((element) => element === document.activeElement))
-      break;
-    await page.keyboard.press("ArrowRight");
-  }
+    .toEqual(["B", "C", "# Mine", "  3×3"]);
+  // The keys are on the group just named; ← goes to C, the last outside it.
+  await focused("Mine");
+  await page.keyboard.press("ArrowLeft");
   await focused("C");
   await page.keyboard.press("Shift+F10");
   await page.keyboard.press("ArrowDown");
@@ -474,7 +473,7 @@ test("keys alone: arrows walk the grid, Alt moves a tile, Move to… groups, Bac
     .press("Enter");
   await expect
     .poll(() => layoutRows(page))
-    .toEqual(["▾ Mine", "  3×3", "  C", "B"]);
+    .toEqual(["B", "# Mine", "  3×3", "  C"]);
 
   // Backspace puts the selected session in the trash; the undo line brings it back.
   await focused("C");
@@ -482,11 +481,12 @@ test("keys alone: arrows walk the grid, Alt moves a tile, Move to… groups, Bac
   await expect(part(page, "switch-undo")).toContainText(
     "In the trash for 30 days.",
   );
-  await expect.poll(() => layoutRows(page)).toEqual(["3×3", "B"]);
+  // A group of one keeps its name: it goes with its last session, or by Ungroup.
+  await expect.poll(() => layoutRows(page)).toEqual(["B", "# Mine", "  3×3"]);
   await action(page, "switch-undo").click();
   await expect
     .poll(() => layoutRows(page))
-    .toEqual(["▾ Mine", "  3×3", "  C", "B"]);
+    .toEqual(["B", "# Mine", "  3×3", "  C"]);
   // The trash word at the foot shows only while the trash holds something.
   await expect(
     page.locator('[data-action="switch-view"][data-id="trash"]'),
@@ -518,7 +518,7 @@ test("Mod+Backspace archives a session out of the grid; search, the archive and 
   await tileNamed(page, "B")
     .locator('[data-action="switch-pick"]')
     .click({ button: "right" });
-  await tileNamed(page, "B").locator('[data-action="switch-archive"]').click();
+  await page.locator('[data-action="switch-archive"]').click();
   await expect.poll(() => layoutRows(page)).toEqual(["3×3", "C"]);
   await archive.click();
   await expect(part(page, "switch")).toHaveAttribute("data-view", "archive");
@@ -549,9 +549,7 @@ test("Mod+Backspace archives a session out of the grid; search, the archive and 
   await tileNamed(page, "B")
     .locator('[data-action="switch-pick"]')
     .click({ button: "right" });
-  await tileNamed(page, "B")
-    .locator('[data-action="switch-unarchive"]')
-    .click();
+  await page.locator('[data-action="switch-unarchive"]').click();
   await expect(part(page, "switch-undo")).toContainText("Back in the list.");
   await expect(tileNamed(page, "B")).not.toHaveAttribute("data-archived");
   await page.keyboard.press("Escape");
@@ -573,13 +571,13 @@ test("Z5: deleting the archive's last session goes back to the list with its und
   await tileNamed(page, "B")
     .locator('[data-action="switch-pick"]')
     .click({ button: "right" });
-  await tileNamed(page, "B").locator('[data-action="switch-archive"]').click();
+  await page.locator('[data-action="switch-archive"]').click();
   await page.locator('[data-action="switch-view"][data-id="archive"]').click();
   await expect(part(page, "switch")).toHaveAttribute("data-view", "archive");
   await tileNamed(page, "B")
     .locator('[data-action="switch-pick"]')
     .click({ button: "right" });
-  await tileNamed(page, "B").locator('[data-action="switch-delete"]').click();
+  await page.locator('[data-action="switch-delete"]').click();
   await expect(part(page, "switch")).not.toHaveAttribute("data-view");
   await expect(part(page, "switch-undo")).toContainText(
     "In the trash for 30 days.",
@@ -711,7 +709,7 @@ test("the archive opens on its sessions after a reload, and leaves only once emp
   await tileNamed(page, "B")
     .locator('[data-action="switch-pick"]')
     .click({ button: "right" });
-  await tileNamed(page, "B").locator('[data-action="switch-archive"]').click();
+  await page.locator('[data-action="switch-archive"]').click();
   await expect.poll(() => layoutRows(page)).toEqual(["3×3", "C"]);
   await page.keyboard.press("Escape");
   await expect(part(page, "switch")).toHaveCount(0);
@@ -730,9 +728,7 @@ test("the archive opens on its sessions after a reload, and leaves only once emp
   await tileNamed(page, "B")
     .locator('[data-action="switch-pick"]')
     .click({ button: "right" });
-  await tileNamed(page, "B")
-    .locator('[data-action="switch-unarchive"]')
-    .click();
+  await page.locator('[data-action="switch-unarchive"]').click();
   await expect(part(page, "switch")).not.toHaveAttribute("data-view");
   await expect.poll(() => layoutRows(page)).toEqual(["3×3", "B", "C"]);
 });
@@ -781,7 +777,7 @@ test("the trash keeps a session and a solve 30 days by the clock, then lets them
   await openSwitch(page);
   const b = tileNamed(page, "B");
   await b.locator('[data-action="switch-pick"]').click({ button: "right" });
-  await b.locator('[data-action="switch-delete"]').click();
+  await page.locator('[data-action="switch-delete"]').click();
   await expect(part(page, "switch-undo")).toContainText(
     "In the trash for 30 days.",
   );
@@ -895,7 +891,7 @@ test("M moves the solve on show to another session of its puzzle; undo and a rep
   await expect(query).toBeFocused();
   await expect(query).toHaveAttribute("placeholder", "Move this solve to…");
   // Only the other session of the puzzle is offered.
-  await expect(part(page, "switch-list").locator("> li")).toHaveText([/^B/]);
+  await expect(part(page, "switch-tiles").locator("> li")).toHaveText([/^B/]);
   await query.fill("B");
   await query.press("Enter");
   await expect(part(page, "switch")).toHaveCount(0);
@@ -925,8 +921,8 @@ test("M moves the solve on show to another session of its puzzle; undo and a rep
   await expect(rows(page).and(page.locator("[data-selected]"))).toHaveCount(2);
   await moveButton(page).click();
   await expect(query).toHaveAttribute("placeholder", "Move 2 solves to…");
-  // Where solves go is a plain list of the puzzle's other sessions.
-  await part(page, "switch-list")
+  // Where solves go is the sessions' own sheet, with the puzzle's other ones alone.
+  await part(page, "switch-tiles")
     .locator("> li")
     .filter({ hasText: /^B/ })
     .locator('[data-action="switch-pick"]')
@@ -1071,9 +1067,7 @@ for (const viewport of [{ width: 390, height: 844 }]) {
       await expect(sheet).toBeVisible();
       await expect(part(page, "switch-query")).toHaveCount(0);
       // + and the picker make a 2×2 session; a tap on its tile opens it.
-      await part(page, "switch-grid")
-        .locator('li[data-tile="add"] [data-action="switch-pick"]')
-        .tap();
+      await page.locator('[data-action="switch-new"]').tap();
       await part(page, "switch-grid")
         .locator(
           'li[data-tile="event"][data-event="222"] [data-action="switch-pick"]',
@@ -1150,13 +1144,13 @@ test.describe("solve actions and input", () => {
     await ready(page, "333");
     for (const [index, ms] of [1000, 2000, 3000, 8000, 4000].entries()) {
       await solve(page, index + 1, ms);
-      await expect(rows(page)).toHaveCount(index + 1);
+      // A phone's timer keeps the last three in sight.
+      await expect(rows(page)).toHaveCount(Math.min(3, index + 1));
     }
     const latest = rows(page).first();
     const plus2 = action(page, "penalty-plus2");
     const dnf = action(page, "penalty-dnf");
     const undo = action(page, "undo-delete");
-    await expect(rows(page)).toHaveCount(5);
     await expect(stat(page, "ao5")).toHaveText("3.00");
 
     await plus2.focus();
@@ -1165,7 +1159,6 @@ test.describe("solve actions and input", () => {
     await expect(timer(page)).toHaveAttribute("data-phase", "idle");
     await expect(latest).toHaveAttribute("data-plus2", "1");
     await expect(stat(page, "ao5")).toHaveText("3.67");
-    await expect(latest.locator('[data-part="solve-ao5"]')).toHaveText("3.67");
 
     await dnf.press("Enter");
     await expect(timer(page)).toHaveAttribute("data-phase", "idle");
@@ -1176,11 +1169,11 @@ test.describe("solve actions and input", () => {
     const id = await solveId(latest);
     await action(page, "solve-delete").press("Enter");
     await expect(timer(page)).toHaveAttribute("data-phase", "idle");
-    await expect(rows(page)).toHaveCount(4);
+    await expect(latest).not.toHaveAttribute("data-solve-id", id);
     await expect(stat(page, "ao5")).toHaveText("in 1");
     await undo.tap();
     await expect(timer(page)).toHaveAttribute("data-phase", "idle");
-    await expect(rows(page)).toHaveCount(5);
+    await expect(rows(page)).toHaveCount(3);
     await expect(stat(page, "ao5")).toHaveText("4.33");
     await expect(latest).toHaveAttribute("data-solve-id", id);
     await action(page, "undo").press("Enter");
@@ -1211,7 +1204,7 @@ test.describe("solve actions and input", () => {
     await expect(plus2).toBeFocused();
     await plus2.press("Enter");
     await expect(timer(page)).toHaveAttribute("data-phase", "idle");
-    await expect(rows(page)).toHaveCount(6);
+    await expect(latest).not.toHaveAttribute("data-solve-id", id);
 
     // Safari's Tab skips buttons unless the person turned that on, so focus
     // the button directly: what matters is Space on a focused button.
@@ -1261,21 +1254,22 @@ test("sessions picked with Shift merge into another of their puzzle by keyboard;
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("Shift+ArrowRight");
   await expect(picked).toHaveText(["B", "C"]);
-  await expect(part(page, "switch-picked")).toContainText("Merge 2 into…");
-  await expect(part(page, "switch-picked")).toContainText("Delete 2");
 
   // With Two picked too the merge is refused and the pick stays. Two's own menu offers
   // no Merge: there is no other 2×2 session.
   await page.keyboard.press("Shift+ArrowRight");
   await expect(picked).toHaveText(["B", "C", "Two"]);
   await page.keyboard.press("Shift+F10");
-  await expect(action(page, "switch-rename")).toBeFocused();
+  await expect(action(page, "switch-move")).toBeFocused();
   await expect(action(page, "switch-merge")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(
     tileNamed(page, "Two").locator('[data-action="switch-pick"]'),
   ).toBeFocused();
-  await action(page, "switch-merge-picked").click();
+  await tileNamed(page, "B").locator('[data-action="switch-pick"]').focus();
+  await page.keyboard.press("Shift+F10");
+  await expect(action(page, "switch-delete")).toHaveText("Delete 3");
+  await action(page, "switch-merge").click();
   await expect(part(page, "switch-undo")).toHaveText(
     "Only sessions of the same event can be merged.",
   );
@@ -1286,9 +1280,10 @@ test("sessions picked with Shift merge into another of their puzzle by keyboard;
   await page.keyboard.press("Shift+ArrowLeft");
   await expect(picked).toHaveText(["B", "C"]);
   await page.keyboard.press("Shift+F10");
-  await expect(action(page, "switch-rename")).toBeFocused();
-  for (let step = 0; step < 2; step++) await page.keyboard.press("ArrowDown");
+  await expect(action(page, "switch-move")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   await expect(action(page, "switch-merge")).toBeFocused();
+  await expect(action(page, "switch-merge")).toHaveText("Merge 2 into…");
   await page.keyboard.press("Enter");
   await expect(part(page, "switch")).toHaveAttribute("data-view", "merge");
   await expect(part(page, "switch-find")).toHaveText(/Merge 2 sessions into…/);
@@ -1461,7 +1456,7 @@ test("timer layouts keep solve identity, display precision and quiet records", a
   const layout = (value: string) =>
     expect(timer(page)).toHaveAttribute("data-layout", value);
   const settings = () => action(page, "settings").click();
-  const closeSettings = () => action(page, "settings-close").click();
+  const closeSettings = () => page.locator('[data-place="timer"]').click();
   const settingLayout = page.locator("#setting-layout");
   const fileTimes = rows(page).locator('[data-part="solve-time"]');
 
@@ -1555,7 +1550,7 @@ test("timer layouts keep solve identity, display precision and quiet records", a
   await expect(rows(page)).toHaveCount(7);
 });
 
-test("A3 N6: Tab reaches the New session tile and comes round to Timer, never out of the sheet", async ({
+test("A3 N6: Tab reaches New session and comes round to Timer, never out of the sheet", async ({
   page,
 }) => {
   await page.goto("/");
@@ -1579,7 +1574,7 @@ test("A3 N6: Tab reaches the New session tile and comes round to Timer, never ou
   }
   expect(seen).not.toContain("body");
   expect(seen).not.toContain("outside");
-  expect(seen).toContain("add");
+  expect(seen).toContain("switch-new");
   // Round and round: Timer comes again after the last control.
   expect(
     seen.filter((where) => where === "dialog-close").length,

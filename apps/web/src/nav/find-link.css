@@ -1,0 +1,6 @@
+/* The magnifier of a title row, wherever that row is drawn: it comes with the link. */
+[data-action="find"] > [data-part="learn-glyph"] {
+  display: block;
+  width: 24px;
+  height: 24px;
+}

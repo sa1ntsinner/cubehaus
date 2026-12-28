@@ -66,20 +66,6 @@
   }
 }
 
-/* The status line's `?` opens the gestures: on a touch screen only, where Keys is not. */
-[data-part="status-line"] > nav:last-child [data-action="gestures"] {
-  display: none;
-}
-@media (hover: none) and (pointer: coarse) {
-  [data-part="status-line"] > nav:last-child [data-action="gestures"] {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 44px;
-    min-height: 44px;
-  }
-}
-
 /*
  * The scramble under a finger: its moves travel, its two steps stay where they are, and
  * the step the swipe will take stands in ink once letting go acts, a little on its way.
@@ -120,16 +106,6 @@ main
 [data-part="swipe-word"] {
   padding: 0 var(--s1);
   background: var(--ground);
-}
-
-/* Phones open the list from Settings or a hint. The tablet keeps its status shortcut. */
-@media (max-width: 699px) and (min-height: 431px),
-  (max-height: 460px) and (orientation: landscape) and (hover: none) and (
-    pointer: coarse
-  ) {
-  [data-part="status-line"] > nav:last-child [data-action="gestures"] {
-    display: none;
-  }
 }
 
 [data-part="swipe-departure"] {

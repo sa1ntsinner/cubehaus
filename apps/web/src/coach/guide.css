@@ -6,7 +6,7 @@
  */
 [data-part="solve-plate"][data-turned][data-guide] {
   --cell-h: 48px;
-  --way-h: 42px;
+  --way-h: 44px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -195,20 +195,23 @@
   text-align: start;
 }
 button[data-part="guide-way"] {
+  --press: 1;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 p[data-part="guide-way"] {
   color: var(--dim);
 }
-button[data-part="guide-way"][data-lit],
-button[data-part="guide-way"]:active {
-  background: var(--line);
+button[data-part="guide-way"][data-lit] {
+  background: var(--plate-fill-hover);
 }
 @media (hover: hover) {
   button[data-part="guide-way"]:hover {
-    background: var(--line);
+    background: var(--plate-fill-hover);
   }
+}
+button[data-part="guide-way"]:active {
+  background: var(--row-press);
 }
 button[data-part="guide-way"]:focus-visible {
   outline: 2px solid var(--ring);

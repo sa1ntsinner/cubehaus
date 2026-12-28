@@ -84,6 +84,159 @@ test("Back while a session is renamed leaves the name, and the next one the page
   await expect(timer(page)).toBeVisible();
 });
 
+test("two quick Backs with a card's menu open close the menu and the sessions, not the page", async ({
+  page,
+}) => {
+  await page.goto("/?lang=en");
+  await expect(timer(page)).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await action(page, "session-switch").click();
+  const card = page.locator('[data-part="switch"] li[data-current]');
+  await card.hover();
+  await card.locator('[data-action="switch-more"]').click();
+  await expect(page.locator('[data-part="switch-menu"]')).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (history.state as Record<string, number> | null)?.cubehausWindows,
+      ),
+    )
+    .toBeGreaterThan(0);
+  const address = page.url();
+  await page.evaluate(async () => {
+    const gone = () =>
+      new Promise((done) =>
+        window.addEventListener("popstate", done, { once: true }),
+      );
+    for (let back = 0; back < 2; back++) {
+      const past = gone();
+      history.back();
+      await past;
+      await new Promise((next) => setTimeout(next, 40));
+    }
+  });
+  await expect(page.locator('[data-part="switch"]')).toHaveCount(0);
+  expect(page.url()).toBe(address);
+  await expect(timer(page)).toBeVisible();
+});
+
+for (const over of ["a new session", "a find", "a pick"])
+  test(`two quick Backs from ${over} in the sessions never leave the page`, async ({
+    page,
+  }) => {
+    await page.goto("/?state=switch-groups&lang=en");
+    await expect(timer(page)).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    // This state opens with the sessions up.
+    await expect(page.locator('[data-part="switch"]')).toBeVisible();
+    const sheet = page.locator('[data-part="switch"]');
+    if (over === "a new session") {
+      await action(page, "switch-new").click();
+      await expect(sheet).toHaveAttribute("data-view", "new");
+    } else if (over === "a find") {
+      await page.keyboard.type("e");
+      await expect(page.locator('[data-part="switch-query"]')).toHaveValue("e");
+    } else {
+      await sheet
+        .locator('li[data-tile="session"] [data-action="switch-pick"]')
+        .last()
+        .click({ modifiers: ["ControlOrMeta"] });
+      await expect(sheet.locator("li[data-picked]")).toHaveCount(1);
+    }
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (history.state as Record<string, number> | null)?.cubehausWindows,
+        ),
+      )
+      .toBe(1);
+    const address = page.url();
+    await page.evaluate(async () => {
+      for (let back = 0; back < 2; back++) {
+        const past = new Promise((done) =>
+          window.addEventListener("popstate", done, { once: true }),
+        );
+        history.back();
+        await past;
+        await new Promise((next) => setTimeout(next, 40));
+      }
+    });
+    await expect(page.locator('[data-part="switch"]')).toHaveCount(0);
+    expect(page.url()).toBe(address);
+    await expect(timer(page)).toBeVisible();
+  });
+
+test("a place pressed the moment a window closes opens", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?state=session&lang=en");
+  await expect(timer(page)).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await action(page, "session-switch").click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (history.state as Record<string, number> | null)?.cubehausWindows,
+      ),
+    )
+    .toBe(1);
+  await page.evaluate(() => {
+    const go = history.go.bind(history);
+    history.go = (steps) => {
+      history.go = go;
+      go(steps);
+      document
+        .querySelector<HTMLElement>('[data-part="rail"] [data-place="compete"]')
+        ?.click();
+    };
+  });
+  await page.keyboard.press("Escape");
+  await expect
+    .poll(() => page.evaluate(() => location.hash))
+    .toMatch(/^#\/competition/);
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => location.hash)).toMatch(/^#\/competition/);
+  await page.goBack();
+  await expect(timer(page)).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => location.hash))
+    .toMatch(/^(#\/)?$/);
+});
+
+test("a place opened the moment a window closes stays open", async ({
+  page,
+}) => {
+  await page.goto("/?lang=en");
+  await expect(timer(page)).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await action(page, "session-switch").click();
+  await expect(page.locator('[data-part="switch"]')).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (history.state as Record<string, number> | null)?.cubehausWindows,
+      ),
+    )
+    .toBe(1);
+  // The press comes between the step back being asked for and its landing.
+  await page.evaluate(() => {
+    const go = history.go.bind(history);
+    history.go = (steps) => {
+      history.go = go;
+      location.hash = "#/settings";
+      setTimeout(() => go(steps), 20);
+    };
+  });
+  await page.keyboard.press("Escape");
+  await expect(page.locator('[data-part="switch"]')).toHaveCount(0);
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => location.hash)).toMatch(/^#\/settings/);
+  await expect(page.locator("main h1").last()).toHaveText("Settings");
+  await page.goBack();
+  await expect(page).not.toHaveURL(/settings/);
+  await expect(timer(page)).toBeVisible();
+});
+
 test("undo brings back a solve let go by Escape, and leaves the one before it alone", async ({
   page,
 }) => {
@@ -174,7 +327,8 @@ test("with typed times, undo works from the empty field, and the key list has no
   await field.focus();
   await page.keyboard.press("ControlOrMeta+KeyZ");
   await expect(rows(page)).toHaveCount(2);
-  await page.locator('main [data-action="keys"]').click();
+  await page.locator("main").focus();
+  await page.keyboard.press("Shift+Slash");
   const list = page.locator('[data-part="keys-help"]');
   await expect(list).toContainText("Undo");
   await expect(list).not.toContainText("DNF");

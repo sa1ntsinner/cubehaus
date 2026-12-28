@@ -310,7 +310,7 @@ test("one answer does not change the first screen of a person who knows it all",
     location.hash = "#/trainers/learn";
   });
   await expect(part(page, "practice")).toHaveAttribute("data-for", "expert");
-  await expect(part(page, "practice-parts")).toBeVisible();
+  await expect(part(page, "practice-puzzles")).toBeVisible();
   await expect(action(page, "practice-go")).toHaveText("Go on with PLL");
 });
 

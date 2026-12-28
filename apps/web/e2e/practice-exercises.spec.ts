@@ -442,7 +442,7 @@ for (const [name, keys, wait] of [
     const letThrough = await holdReads(page);
     await page.keyboard.press("q");
     await expect(part(page, "practice")).toBeVisible();
-    await expect(part(page, "tower")).toHaveCount(0);
+    await expect(part(page, "practice-puzzles")).toHaveCount(0);
     for (const key of keys) await page.keyboard.press(key);
     await page.waitForTimeout(wait);
     await letThrough();
@@ -457,7 +457,7 @@ test("Find opened right after Q takes the digits typed into it", async ({
   await expect(part(page, "time")).toHaveText("10.00");
   // Its code is here already: the search opens well within the two seconds after Q.
   await page.keyboard.press("q");
-  await expect(part(page, "tower")).toBeVisible();
+  await expect(part(page, "practice-puzzles")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(part(page, "practice")).toHaveCount(0);
   await page.reload();
@@ -548,12 +548,14 @@ for (const exercise of ["first", "free", "keyhole"])
       const box = range.getBoundingClientRect();
       return box.x + box.width / 2;
     });
-    expect(Math.abs(words - 410)).toBeLessThanOrEqual(2);
+    // The middle of the screen beside the rail of places (80 px).
+    const centre = 80 + (820 - 80) / 2;
+    expect(Math.abs(words - centre)).toBeLessThanOrEqual(2);
     for (const each of [
       part(page, "f2l-picture"),
       side.locator('[data-weight="primary"], [data-part="f2l-slots-map"]'),
     ])
-      expect(Math.abs((await middle(each)) - 410)).toBeLessThanOrEqual(2);
+      expect(Math.abs((await middle(each)) - centre)).toBeLessThanOrEqual(2);
   });
 
 for (const exercise of ["cross/practice/cross", "xcross/practice"])

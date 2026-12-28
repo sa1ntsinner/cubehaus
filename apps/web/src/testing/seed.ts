@@ -10,6 +10,7 @@ import type { TimerInput, TimerPhase } from "@cubehaus/timer";
 import { currentSessionKey, previousSessionKey } from "../db/flow";
 import type { BackupMeta, NativeBackups } from "../db/native";
 import { type DbState, openDatabase } from "../db/open";
+import { OWN_KEY } from "../gear/own-store";
 import { targetKey } from "../screens/ProgressTarget";
 import {
   DEFAULT_SETTINGS,
@@ -28,6 +29,7 @@ import {
 import { seedBests, seedDrills } from "./bests-history";
 import { history as madeHistory } from "./coach-history";
 import { seedCompetition } from "./competition-seed";
+import { gearSeeds } from "./gear-seed";
 import { seedAdvice, seedGoals } from "./goals-seed";
 import { seedLearn } from "./learn-seed";
 import { seedMarks } from "./marks-seed";
@@ -118,6 +120,8 @@ const rowCounts: Partial<Record<string, number>> = {
   "switch-many": 12,
   "switch-folder": 12,
   "switch-group": 12,
+  "switch-groups": 12,
+  "switch-crowd": 12,
   "switch-new": 12,
   "switch-menu": 12,
   "switch-rename": 12,
@@ -142,6 +146,50 @@ const crossStates = new Set([
   "drill-cross",
   "progress-cross",
 ]);
+
+type Arranged = (typeof switchSessions)[number] & { group?: string };
+/** One person's sessions as they are kept: a puzzle in many sessions, some of them
+ * grouped by what they are for, one with a long name. */
+const ownSessions: readonly Arranged[] = [
+  { name: "Second scheme", event: "333", timeMs: 11_840, group: "3×3 tests" },
+  { name: "PLL time attack", event: "333", timeMs: 31_200, group: "3×3 tests" },
+  { name: "Yellow cross", event: "333", timeMs: 12_310, group: "3×3 tests" },
+  {
+    name: "Two algorithms for the same case, by turns",
+    event: "333",
+    timeMs: 6_160,
+    group: "3×3 tests",
+  },
+  { name: "Chill", event: "333", timeMs: 12_900 },
+  { name: "One-Handed", event: "333oh", timeMs: 19_870, group: "Side events" },
+  { name: "Blindfolded", event: "333bf", timeMs: 71_500, group: "Side events" },
+  { name: "2×2", event: "222", timeMs: 3_410 },
+  { name: "4×4", event: "444", timeMs: 47_020 },
+];
+/** Forty sessions in twelve groups and beside them. */
+const crowdedSessions: readonly Arranged[] = Array.from(
+  { length: 40 },
+  (_, index) => {
+    const events = ["333", "222", "444", "333oh", "pyram", "skewb"] as const;
+    const group = index % 14;
+    return {
+      name:
+        index % 9 === 4
+          ? `Practice before the open championship ${index + 1}`
+          : `Practice ${index + 1}`,
+      event: events[index % events.length] ?? "333",
+      timeMs: 10_000 + index * 370,
+      ...(group < 12
+        ? {
+            group:
+              group === 3
+                ? "Everything kept from the first year of cubing"
+                : `Group ${group + 1}`,
+          }
+        : {}),
+    };
+  },
+);
 
 // The switch shows a practice of several puzzles, each session with its last result.
 const switchSessions: readonly {
@@ -906,6 +954,8 @@ export async function openSeed(seed: Seed): Promise<DbState> {
     );
   if (seed.state === "goals-marks") await seedMarks(store, session.id);
   if (seed.state === "competition-rounds") await seedCompetition(store);
+  const gear = gearSeeds[seed.state];
+  if (gear) await store.settings.set(OWN_KEY, JSON.stringify(gear));
   if (seed.state.startsWith("weak-"))
     await seedWeak(store, seed.state, session.id);
   if (seed.state.startsWith("learn-"))
@@ -1119,10 +1169,17 @@ export async function openSeed(seed: Seed): Promise<DbState> {
             { name: `Comp ${index + 1}`, event, timeMs: 12_000 + index * 991 },
           ])
         : [];
+    const arranged =
+      seed.state === "switch-groups"
+        ? ownSessions
+        : seed.state === "switch-crowd"
+          ? crowdedSessions
+          : null;
     const list: readonly (typeof switchSessions)[number][] =
-      seed.state === "switch-few"
+      arranged ??
+      (seed.state === "switch-few"
         ? switchSessions.slice(0, 2)
-        : [...switchSessions, ...extra];
+        : [...switchSessions, ...extra]);
     for (const [index, item] of list.entries()) {
       const other = await store.sessions.create({
         event: item.event,
@@ -1160,7 +1217,14 @@ export async function openSeed(seed: Seed): Promise<DbState> {
     }
     // One folder, open: the side events together.
     const [, oh, , blind] = made;
-    if (oh && blind && seed.state !== "switch-few")
+    if (arranged)
+      for (const name of new Set(arranged.map(({ group }) => group)))
+        if (name)
+          await store.folders.create(
+            name,
+            made.filter((_, index) => arranged[index]?.group === name),
+          );
+    if (oh && blind && !arranged && seed.state !== "switch-few")
       await store.folders.create("Side events", [oh, blind]);
     // Put away: two old sessions in the archive, one in the trash with its solves, and a
     // solve deleted on its own.

@@ -126,19 +126,6 @@ export const stepKnow = (
   return know === "new" && taken && !said ? "known" : know;
 };
 
-/** How far a part is known, 0 to 1: a thing being learnt is half of one. */
-export const shareOf = (knows: readonly { know: Know; weight?: number }[]) => {
-  const total = knows.reduce((sum, { weight = 1 }) => sum + weight, 0);
-  const got = knows.reduce(
-    (sum, { know, weight = 1 }) =>
-      sum + weight * (know === "known" ? 1 : know === "learning" ? 0.5 : 0),
-    0,
-  );
-  return total === 0 ? 0 : got / total;
-};
-/** An idea of F2L weighs as four of its cases. */
-export const IDEA_WEIGHT = 4;
-
 /** Where the path stands: what the button teaches next. Null when all of it is known. */
 export type Step =
   | { part: "cross" | "f2l" }

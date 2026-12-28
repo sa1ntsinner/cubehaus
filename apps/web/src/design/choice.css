@@ -188,6 +188,10 @@
   background: var(--choice-on);
   color: var(--ink);
 }
+/* Over the pointer's own ground, which a pressed line has too. */
+[data-part="choice-list"] > [role="option"]:active {
+  background: var(--row-press);
+}
 /* Forms of one choice stand on its line (a cross, and the same with pairs): each a word
    to press, the chosen one in ink. */
 [data-part="choice-list"] > [role="option"][data-forms] {
@@ -379,7 +383,7 @@
   right: 8px;
   bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   max-width: none;
-  max-height: min(72vh, calc(100dvh - 72px));
+  max-height: min(72dvh, calc(100dvh - 72px));
   transform-origin: bottom center;
 }
 [data-part="choice-list"][data-list="algs"] [data-part="choice-word"] {
@@ -390,14 +394,6 @@
   /* Moves close, as the case's own line writes them (design/train.css). */
   word-spacing: -0.25ch;
   line-height: 1.4;
-}
-/* The list's last line is words, not moves: "Add your own…" (aw-51). */
-[data-part="choice-list"][data-list="algs"]
-  > [data-value="+add"]
-  [data-part="choice-word"] {
-  font-family: var(--font-ui);
-  word-spacing: normal;
-  color: var(--dim);
 }
 
 /*

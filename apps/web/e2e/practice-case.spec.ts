@@ -304,13 +304,15 @@ test.describe("on a wide window", () => {
   test("Escape closes a case to its list also after a look at one's own algorithm, and after a reload", async ({
     page,
   }) => {
-    for (const leave of ["paste", "reload"]) {
+    for (const leave of ["own", "reload"]) {
       await page.goto(at("learn-ten", "#/train/pll/learn"));
       await page.locator("li[data-case-id] button").first().click();
       await expect(action(page, "case-try")).toBeVisible();
-      if (leave === "paste") {
-        await action(page, "train-own-add").click();
-        await action(page, "paste-close").click();
+      if (leave === "own") {
+        // Out of the field first, and then out of the case.
+        await action(page, "own-alg").click();
+        await page.keyboard.press("Escape");
+        await expect(action(page, "own-alg")).not.toBeFocused();
       } else await page.reload();
       await expect(action(page, "case-try")).toBeVisible();
       await page.keyboard.press("Escape");
@@ -322,15 +324,21 @@ test.describe("on a wide window", () => {
   test("one's own algorithm taken away after a try leaves the list, and no line stands twice", async ({
     page,
   }) => {
+    // An older build's page for it leads to the case, where its field is.
     await page.goto(at("empty", "#/train/paste/f2l/f2l-0210"));
-    await page.getByRole("textbox").fill("y U F U' F'");
-    await action(page, "paste-read").click();
-    await action(page, "paste-keep").click();
-    await action(page, "paste-close").click();
-    const own = page.locator(
-      '[data-part="train-alg-row"]:has([data-action="train-own-remove"])',
-    );
-    await own.locator('[data-action="train-alg"]').click();
+    await expect(page).toHaveURL(/#\/train\/f2l\/learn\/c\/f2l-0210$/);
+    const lit = page.locator('[data-action="train-alg"][aria-checked="true"]');
+    const was = (await lit.getAttribute("data-value")) as string;
+    await action(page, "own-alg").fill("y U F U' F'");
+    await action(page, "own-alg-use").click();
+    await expect(lit).not.toHaveAttribute("data-value", was);
+    await expect(lit).toBeInViewport();
+    // In use, it is not taken away by a press beside it: another one is chosen first.
+    await expect(action(page, "train-own-remove")).toHaveCount(0);
+    await page
+      .locator(`[data-action="train-alg"][data-value="${was}"]`)
+      .click();
+    await expect(action(page, "train-own-remove")).toHaveCount(1);
     await action(page, "case-try").click();
     await page.keyboard.press("Escape");
     await expect(action(page, "case-try")).toBeVisible();
@@ -365,11 +373,14 @@ test.describe("on a wide window", () => {
   test("one's own algorithm is with its case when the page was closed while it was still being saved", async ({
     page,
   }) => {
-    await page.goto(at("empty", "#/train/paste/f2l/f2l-0210"));
-    await page.getByRole("textbox").fill("y U F U' F'");
-    await action(page, "paste-read").click();
-    await expect(action(page, "paste-keep")).toBeVisible();
-    // Before it saves, Keep loads what checks the line. On a slow network that comes
+    await page.goto(at("empty", "#/train/f2l/learn/c/f2l-0210"));
+    const first = (await page
+      .locator('[data-action="train-alg"]')
+      .first()
+      .getAttribute("data-value")) as string;
+    await action(page, "own-alg").fill("y U F U' F'");
+    await expect(action(page, "own-alg-use")).toBeVisible();
+    // Before it saves, Use loads what checks the line. On a slow network that comes
     // after the page has been closed; what the case's own page asks for comes at once.
     let asked = 0;
     let closed = false;
@@ -384,13 +395,21 @@ test.describe("on a wide window", () => {
       }
       await route.continue();
     });
-    await action(page, "paste-keep").click();
+    await action(page, "own-alg-use").click();
     await expect.poll(() => asked).toBeGreaterThan(0);
     closed = true;
-    await action(page, "paste-close").click();
-    await expect(action(page, "case-try")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(part(page, "train-case")).toHaveCount(0);
     await still(page);
+    await page.locator('[data-case-id="f2l-0210"] button').click();
     letGo();
+    // It is there and in use: the one the list began with is not.
+    const lit = page.locator('[data-action="train-alg"][aria-checked="true"]');
+    await expect(lit).toBeVisible();
+    await expect(lit).not.toHaveAttribute("data-value", first);
+    await page
+      .locator(`[data-action="train-alg"][data-value="${first}"]`)
+      .click();
     await expect(action(page, "train-own-remove")).toHaveCount(1);
   });
 
@@ -439,25 +458,90 @@ test.describe("on a wide window", () => {
     }
   });
 
-  test("one's own algorithm is asked for by the case's name, and only what stands in the field can be kept", async ({
+  test("the field takes only what solves its case, and says so of the rest", async ({
     page,
   }) => {
-    await page.goto(at("learn-ten", "#/train/f2l/learn"));
-    await page.locator("li[data-case-id] button").nth(36).click();
-    await action(page, "train-own-add").click();
-    await expect(page.locator("h1")).toHaveText("Your own algorithm");
-    await expect(part(page, "paste-for")).toHaveText("F2L 37 · FR");
-    const field = part(page, "paste-field");
-    await field.fill("U U' F' U F U' R U2 R' U2 R U' R'");
-    await action(page, "paste-read").click();
-    const row = part(page, "paste-row");
-    await expect(row).toHaveCount(1);
-    await expect(action(page, "paste-keep")).toBeEnabled();
-    await expect(row).not.toContainText(/\d of \d|than yours/);
-    // Another text: nothing of the first one is left to be kept.
-    await field.fill("R U R' U' R U2 R' U' R U R'");
-    await expect(row).toHaveCount(0);
-    await expect(action(page, "paste-keep")).toHaveCount(0);
+    await page.goto(at("learn-ten", "#/train/pll/learn/c/pll-03210132"));
+    const field = action(page, "own-alg");
+    const use = action(page, "own-alg-use");
+    const says = part(page, "own-alg-says");
+    // Ja, on T's page.
+    await field.fill("R U R' F' R U R' U' R' F R2 U' R' U'");
+    await expect(says).toHaveText(/^This solves J[ab], not T\.$/);
+    await expect(use).toHaveCount(0);
+    await field.press("Enter");
+    await expect(field).toHaveValue(/^R U R'/);
+    // Every key that means something on the page is a letter here.
+    await field.fill("");
+    await page.keyboard.type("1 2 3 g z p t");
+    await expect(field).toHaveValue("1 2 3 g z p t");
+    await expect(says).not.toBeEmpty();
+    await expect(action(page, "case-try")).toBeVisible();
+    // One the list has already is chosen there, not kept a second time.
+    const rows = action(page, "train-alg");
+    const lit = page.locator('[data-action="train-alg"][aria-checked="true"]');
+    const known = (await rows.nth(2).getAttribute("data-value")) as string;
+    const before = await rows.count();
+    await field.fill(known);
+    await expect(use).toBeVisible();
+    await expect(says).toBeEmpty();
+    await field.press("Enter");
+    await expect(lit).toHaveAttribute("data-value", known);
+    await expect(rows).toHaveCount(before);
+    await expect(field).toHaveValue("");
+    // Another text: what was read of the first one is not left to be used.
+    await field.fill(known);
+    await expect(use).toBeVisible();
+    await field.fill("R U R'");
+    await expect(use).toHaveCount(0);
+  });
+
+  test("a slow case is still slow after another algorithm was tried on and given back", async ({
+    page,
+  }) => {
+    await page.goto(at("learn-slow-3", "#/train/pll/learn"));
+    await page.locator('[data-action="know-filter"][data-know="slow"]').click();
+    const tile = page.locator("li[data-case-id]").first();
+    const id = await tile.getAttribute("data-case-id");
+    await tile.locator("button").click();
+    const why = part(page, "case-why");
+    await expect(why).toBeVisible();
+    const said = await why.textContent();
+    const rows = action(page, "train-alg");
+    await rows.nth(1).click();
+    await expect(rows.nth(1)).toHaveAttribute("aria-checked", "true");
+    // Its own tries say nothing yet of the new one.
+    await expect(why).toHaveCount(0);
+    await rows.nth(0).click();
+    await expect(why).toHaveText(said as string);
+    // The same when the set was left in between and all of it is read again.
+    const first = (await rows.nth(0).getAttribute("data-value")) as string;
+    await rows.nth(1).click();
+    await page.waitForTimeout(3200);
+    const away = async () => {
+      await page.evaluate(() => {
+        location.hash = "#/train/oll/learn";
+      });
+      await expect(
+        page.locator('[data-case-id^="oll-"]').first(),
+      ).toBeVisible();
+      await page.evaluate((to) => {
+        location.hash = `#/train/pll/learn/c/${to}`;
+      }, id);
+      await expect(part(page, "train-case")).toBeVisible();
+    };
+    await away();
+    await expect(rows.first()).not.toHaveAttribute("data-value", first);
+    // The one they learnt it with has left the catalogue: it is still here to go back to.
+    await expect(rows.nth(1)).toHaveAttribute("data-value", first);
+    await expect(why).toHaveCount(0);
+    await page
+      .locator(`[data-action="train-alg"][data-value="${first}"]`)
+      .click();
+    await expect(why).toHaveText(said as string);
+    await away();
+    await expect(rows.first()).toHaveAttribute("data-value", first);
+    await expect(why).toHaveText(said as string);
   });
 });
 
@@ -809,4 +893,54 @@ test.describe("under a quick finger", () => {
     await page.waitForTimeout(500);
     await expect(part(page, "try")).toBeVisible();
   });
+});
+
+test("all lines of an own algorithm fit before and after Use takes its place", async ({
+  page,
+}) => {
+  const field = action(page, "own-alg");
+  const use = action(page, "own-alg-use");
+  const moves = "R U R' U R U R' F' R U R' U' R' F R2 U' R' U2 R U' R'";
+  const clipped = () =>
+    field.evaluate((el) => el.scrollHeight - el.clientHeight);
+  for (const lang of ["en", "ru"]) {
+    await page.setViewportSize({ width: 375, height: 844 });
+    await page.goto(at("learn-fast", "#/train/pll/learn/c/pll-03210321", lang));
+    await field.fill(moves);
+    expect(await clipped()).toBeLessThanOrEqual(1);
+    await expect(use).toBeVisible();
+    expect(await clipped()).toBeLessThanOrEqual(1);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await expect.poll(clipped).toBeLessThanOrEqual(1);
+  }
+});
+
+test("the empty field and Use stay above the keyboard as the viewport shrinks", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 844 });
+  await page.goto(at("learn-fast", "#/train/pll/learn/c/pll-03210321"));
+  const field = action(page, "own-alg");
+  await field.click();
+  await page.setViewportSize({ width: 375, height: 508 });
+  const visible = async () => {
+    await expect(field).toBeFocused();
+    await expect(part(page, "own-alg-field")).toBeInViewport({ ratio: 1 });
+    await expect
+      .poll(async () => {
+        const box = await part(page, "own-alg-field").boundingBox();
+        const next = await action(page, "case-try").boundingBox();
+        return box && next ? next.y - box.y - box.height : -1;
+      })
+      .toBeGreaterThanOrEqual(0);
+  };
+  await visible();
+  await field.fill("R U R' U R U R' F' R U R' U' R' F R2 U' R' U2 R U' R'");
+  await expect(action(page, "own-alg-use")).toBeVisible();
+  await visible();
+  // The next line can wrap after the window resize has already been heard.
+  for (const width of [430, 386, 320]) {
+    await page.setViewportSize({ width, height: 508 });
+    await visible();
+  }
 });

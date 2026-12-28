@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { afterEach, expect, test, vi } from "vitest";
-import { applyTheme, resolveTheme, watchTheme } from "./theme";
+import { applyTheme, resolveTheme, watchTheme, wordsOnAccent } from "./theme";
 
 function browser(
   stored: string | null,
@@ -41,6 +41,7 @@ function browser(
   const window = { localStorage: storage, matchMedia: () => scheme };
   vi.stubGlobal("window", window);
   vi.stubGlobal("document", document);
+  vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: () => "" }));
   return { root, meta, other, storage, scheme, window, document };
 }
 
@@ -165,4 +166,13 @@ test("the first paint takes a custom theme from its mirror, and ignores a broken
     document: missing.document,
   });
   expect(missing.root.dataset).toEqual({ theme: "light" });
+});
+
+test("the words on the main button read on any custom ground", () => {
+  // The page's own grounds read on every accent: nothing to change.
+  expect(wordsOnAccent("#000000", "#6df2a4")).toBeNull();
+  expect(wordsOnAccent("#ffffff", "#0b7a40")).toBeNull();
+  // A cream ground on the light green is 4.26:1.
+  expect(wordsOnAccent("#efe3c8", "#0b7a40")).toBe("#ffffff");
+  expect(wordsOnAccent("#8a8a8a", "#6df2a4")).toBe("#000000");
 });

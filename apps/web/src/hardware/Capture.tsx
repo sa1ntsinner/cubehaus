@@ -15,7 +15,6 @@ import {
 import { backupFileName, download } from "../backup-file";
 import { inPhoneApp, shareFile } from "../phone-app";
 import { Choice } from "../screens/Choice";
-import { bluetoothReach } from "./bluetooth";
 import { connectHardware, disconnectHardware } from "./connect";
 import {
   type HardwareKind,
@@ -25,6 +24,7 @@ import {
   setTap,
   watchLink,
 } from "./link";
+import { bluetoothReach } from "./reach";
 import { hardwareWords } from "./words";
 import "./hardware.css";
 import { Back } from "../screens/Back";

@@ -1390,9 +1390,11 @@ test("a press on a control that the other hand's attempt overtook does nothing",
 });
 test("the other hand, late after a stop, opens nothing; a penalty meant then is set", () => {
   for (const [opens, taken] of [
-    [true, true],
-    [false, false],
-  ]) {
+    // A menu over the timer, or another of the app's places in the rail.
+    ["[aria-haspopup]", true],
+    ["[data-place]", true],
+    [null, false],
+  ] as const) {
     const { emit } = withTimer();
     emit("pointerdown", 1, 100);
     emit("pointerup", 1, 500);
@@ -1402,7 +1404,7 @@ test("the other hand, late after a stop, opens nothing; a penalty meant then is 
     const target = {
       tagName: "BUTTON",
       closest: (selector: string) =>
-        opens && selector === "[aria-haspopup]" ? {} : null,
+        opens && selector.split(", ").includes(opens) ? {} : null,
     };
     emit("pointerdown", 3, 3800, { target });
     emit("pointerup", 3, 3850, { target });
@@ -1448,6 +1450,7 @@ test.each([60, 250, 600, 1500])(
       '[data-part="stats"]',
       '[data-action="session-switch"]',
       "[data-phone-nav] a",
+      '[data-part="rail"] a',
       '[data-action="picture-enlarge"]',
     ]) {
       const timer = withTimer(null, undefined, true);

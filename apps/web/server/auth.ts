@@ -3,7 +3,7 @@ import {
   normalizeEmail,
 } from "../../../packages/sync/src/credential";
 import { revokeAppleFor } from "./apple-token";
-import { letter, linkSeconds, type MailPurpose, mailLanguage } from "./mails";
+import { linkMail, linkSeconds, mailFrom, mailLanguage } from "./mail";
 import { accountMethods, linkPending } from "./oauth";
 import { passwordScheme, storedHash } from "./password";
 import { ApiError, type Env, json, mailer, readBody } from "./platform";
@@ -194,8 +194,8 @@ async function sendLink(
   env: Env,
   request: Request,
   account: Account,
-  purpose: MailPurpose,
-  language: "en" | "ru",
+  purpose: "verify" | "reset",
+  language: unknown,
 ) {
   const sender = mailer(env, request);
   const token = random(32);
@@ -212,9 +212,17 @@ async function sendLink(
   const link = `${origin}/?account=${purpose}#token=${token}`;
   try {
     await sender.send({
-      from: "no-reply@cubehaus.app",
+      from: mailFrom,
       to: account.email,
-      ...letter(purpose, language, link),
+      ...linkMail({
+        purpose,
+        link,
+        language: mailLanguage(
+          request.headers.get("accept-language"),
+          language,
+        ),
+        minutes: linkSeconds[purpose] / 60,
+      }),
     });
   } catch {
     await env.DB.prepare("DELETE FROM auth_link WHERE token = ?")
@@ -315,7 +323,7 @@ async function mailFlow(
   endpoint: string,
   email: string,
   key: string | undefined,
-  language: "en" | "ru",
+  language: unknown,
 ) {
   const account = await accountByEmail(env, email);
   if (endpoint === "register" && !account && key) {
@@ -419,7 +427,7 @@ export async function auth(
         endpoint,
         email,
         key,
-        mailLanguage(request, input.language),
+        input.language,
       ).catch((error) =>
         console.error(
           "Account email flow failed",

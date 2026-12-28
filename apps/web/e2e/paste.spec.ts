@@ -116,7 +116,7 @@ test("a messy pasted block: each line in its case, two kept and in their lists",
     page.locator(`[data-action="train-alg"][data-value="${moves}"]`);
   await expect(algOf(AA)).toBeVisible();
   await expect(page.locator('[data-action="train-own-remove"]')).toHaveCount(1);
-  await expect(page.locator('[data-action="train-own-add"]')).toBeVisible();
+  await expect(page.locator('[data-action="own-alg"]')).toBeVisible();
   await page
     .locator('[data-part="train-case-list"] li button[aria-label^="Gd,"]')
     .click();

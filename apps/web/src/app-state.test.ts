@@ -292,6 +292,43 @@ test("archive and trash: out of the list, back by undo or from the trash, the la
     expect(app.view.stats.count).toBe(3);
     expect(app.view.rows[0]?.solve.id).toBe("00003");
 
+    // Several at once are one step each way: archived with the open one among them, the
+    // one that stays opens; a new group stands first; moved together they keep their order.
+    const listing = () =>
+      app.view.sessions.map(({ id, archived, folderId }) => [
+        id,
+        archived,
+        folderId,
+      ]);
+    const before = listing();
+    await app.archiveSession([a.id, fresh.id], true);
+    expect(app.view.current?.id).toBe(b.id);
+    await app.undo();
+    expect(app.view.current?.id).toBe(a.id);
+    expect(listing()).toEqual(before);
+    const late = await app.groupSessions([b.id], "Late");
+    const early = await app.groupSessions([fresh.id], "Early");
+    expect(
+      [...app.view.folders]
+        .sort((x, y) => (x.orderKey < y.orderKey ? -1 : 1))
+        .map(({ id }) => id),
+    ).toEqual([early, late]);
+    await app.placeItem(
+      [
+        { kind: "session", id: a.id },
+        { kind: "session", id: fresh.id },
+      ],
+      { parent: late, before: b.id },
+    );
+    expect(
+      app.view.sessions
+        .filter(({ folderId }) => folderId === late)
+        .sort((x, y) => (x.orderKey < y.orderKey ? -1 : 1))
+        .map(({ id }) => id),
+    ).toEqual([a.id, fresh.id, b.id]);
+    for (let step = 0; step < 3; step++) await app.undo();
+    expect(listing()).toEqual(before);
+
     // With every other session put away, archiving the last shown one opens a new 3×3.
     await app.archiveSession(b.id, true);
     await app.archiveSession(fresh.id, true);
@@ -1252,6 +1289,76 @@ test("a comment the history refused is kept, and written when the history opens 
     });
     expect(again.unkeptComment(row.id)).toBeUndefined();
     expect(storage.map.size).toBe(0);
+  } finally {
+    await db.close();
+  }
+});
+
+test("a session kept out of the records stays so when it is divided, and a reset of the settings leaves it", async () => {
+  const { db, app, store, open } = await setup();
+  try {
+    await open();
+    const session = app.view.current;
+    ok(session);
+    expect(app.view.keptOut.size).toBe(0);
+    for (let n = 1; n <= 4; n++)
+      await app.add(solve(session, n * 1000, 9000 + n * 10));
+    await app.setCountsForRecords(session.id, false);
+    expect([...app.view.keptOut]).toEqual([session.id]);
+    // It is not set apart: its settings of solving are still everyone's.
+    expect(app.view.apart).toBe(false);
+    expect(app.view.stats.best).toBe(9010);
+    const made = await app.splitBefore("03000", () => "Before");
+    ok("into" in made);
+    expect(app.view.keptOut).toEqual(new Set([session.id, made.into.id]));
+    await app.resetSettings();
+    await open();
+    expect(app.view.keptOut).toEqual(new Set([session.id, made.into.id]));
+    await app.setCountsForRecords(session.id, true);
+    expect([...app.view.keptOut]).toEqual([made.into.id]);
+    expect(await store.settings.get(`session.records.${session.id}`)).toBe(
+      "on",
+    );
+  } finally {
+    await db.close();
+  }
+});
+
+test("solves that go to a new session count as much, or as little, as where they were", async () => {
+  const { db, app, open } = await setup();
+  try {
+    await open();
+    const session = app.view.current;
+    ok(session);
+    for (let n = 1; n <= 4; n++)
+      await app.add(solve(session, n * 1000, 9000 + n * 10));
+    await app.setCountsForRecords(session.id, false);
+    await app.undo();
+    expect(app.view.keptOut.size).toBe(0);
+    await app.setCountsForRecords(session.id, false);
+    const moved = await app.moveSolves({ name: session.name });
+    ok("to" in moved);
+    // As kept out as where they were, and told from it by its name.
+    expect(moved.to.name).toBe(`${session.name} 2`);
+    expect(app.view.keptOut).toEqual(new Set([session.id, moved.to.id]));
+  } finally {
+    await db.close();
+  }
+});
+
+test("two quick presses on the records choice are two, not one", async () => {
+  const { db, app, open } = await setup();
+  try {
+    await open();
+    const session = app.view.current;
+    ok(session);
+    await Promise.all([
+      app.setCountsForRecords(session.id),
+      app.setCountsForRecords(session.id),
+    ]);
+    expect(app.view.keptOut.size).toBe(0);
+    await app.setCountsForRecords(session.id);
+    expect([...app.view.keptOut]).toEqual([session.id]);
   } finally {
     await db.close();
   }

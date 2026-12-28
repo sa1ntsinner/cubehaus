@@ -27,8 +27,6 @@ const go = (page: Page) =>
     .locator('[data-part="part-foot"]')
     .locator('> [data-weight="primary"], > :only-child')
     .first();
-const block = (page: Page, of: string) =>
-  page.locator(`[data-part="part-block"][data-block="${of}"]`);
 const openPractice = async (page: Page, section = "learn") => {
   await action(page, "trainers").click();
   await expect(part(page, "practice")).toHaveAttribute("data-for", /./);
@@ -84,20 +82,22 @@ test.describe("on a phone", () => {
   }) => {
     await page.goto(at("empty"));
     await expect(action(page, "train")).toHaveCount(0);
-    // Without a plan nothing asks about today.
-    await expect(action(page, "today")).toHaveCount(0);
     await openPractice(page);
     await expect(part(page, "practice")).toHaveAttribute("data-for", "learner");
-    // The solve as it stands: the cross under everything.
-    await expect(part(page, "tower").locator("li")).toHaveText([
-      "PLL",
-      "OLL",
-      "F2L",
+    // The parts of the solve in their order, first of all the sets there are.
+    await expect(page.locator("[data-solve-part]")).toHaveText([
       "Cross",
+      "F2L",
+      "OLL",
+      "PLL",
     ]);
-    await expect(part(page, "tower").locator("[data-now]")).toHaveText("Cross");
-    for (const of of ["pll", "oll", "f2l", "cross"])
-      await expect(block(page, of)).toHaveAttribute("data-filled", "none");
+    expect(
+      await part(page, "practice-puzzles")
+        .locator("li a")
+        .evaluateAll((all) =>
+          all.slice(0, 4).every((a) => a.hasAttribute("data-solve-part")),
+        ),
+    ).toBe(true);
     await expect(go(page)).toHaveText("Learn the cross");
     await go(page).click();
     // What a cross is, and moves that play on the cube over them.
@@ -111,18 +111,21 @@ test.describe("on a phone", () => {
   test("day one from F2L: the button leads there on the next visit, whether anything was tried or not", async ({
     page,
   }) => {
-    const now = part(page, "tower").locator("[data-now]");
     const open = (name: string) =>
-      part(page, "tower").getByRole("link", { name }).click();
+      part(page, "practice-puzzles")
+        .getByRole("link", { name, exact: true })
+        .click();
     await page.goto(at("empty"));
     await openPractice(page);
     await expect(go(page)).toHaveText("Learn the cross");
     // She makes a cross already: F2L is what she opens, and only looks at it.
     await open("F2L");
     await expect(part(page, "part-title").locator("h1")).toHaveText("F2L");
+    // In view: gone back from before that, it was not opened.
+    await expect(part(page, "part-title")).toBeInViewport();
+    await page.waitForFunction(() => !document.documentElement.dataset.nav);
     await page.goBack();
     await expect(go(page)).toHaveText("Learn F2L");
-    await expect(now).toHaveText("F2L");
     await page.goto(at("empty"));
     await openPractice(page);
     await expect(go(page)).toHaveText("Learn F2L");
@@ -134,7 +137,6 @@ test.describe("on a phone", () => {
     await expect(part(page, "part-title").locator("h1")).toHaveText("PLL");
     await page.goBack();
     await expect(go(page)).toHaveText("Learn F2L");
-    await expect(now).toHaveText("F2L");
   });
 
   test("the first pair: what it is, how it goes in, then her own cube and the next one", async ({
@@ -142,8 +144,7 @@ test.describe("on a phone", () => {
   }) => {
     await page.goto(at("learn-pairs"));
     await openPractice(page);
-    await expect(block(page, "cross")).toHaveAttribute("data-filled", "all");
-    await expect(part(page, "tower").locator("[data-now]")).toHaveText("F2L");
+    await expect(go(page)).toContainText("F2L");
     await go(page).click();
     await expect(part(page, "lesson").locator("h1")).toContainText("a pair");
     const moves = (await part(page, "play-move").allTextContents())
@@ -179,7 +180,6 @@ test.describe("on a phone", () => {
   }) => {
     await page.goto(at("learn-ten"));
     await openPractice(page);
-    await expect(block(page, "f2l")).toHaveAttribute("data-filled", "some");
     await expect(go(page)).toHaveText("Go on with F2L");
     await go(page).click();
     await toTheEnd(page);
@@ -200,7 +200,7 @@ test.describe("on a phone", () => {
   }) => {
     await page.goto(at("learn-ten"));
     await openPractice(page);
-    await part(page, "tower").getByRole("link", { name: "F2L" }).click();
+    await page.locator('[data-solve-part="f2l"]').click();
     const tiles = part(page, "train-case-list").locator("li");
     await expect(tiles.first().locator("button")).toHaveAttribute(
       "data-know",
@@ -460,11 +460,11 @@ test.describe("from the keys", () => {
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/#\/train\/coll\/drill$/);
     await page.keyboard.press("Escape");
-    await expect(part(page, "practice-parts")).toBeVisible();
+    await expect(part(page, "practice-puzzles")).toBeVisible();
     await page.keyboard.press("4");
     await expect(part(page, "part-title").locator("h1")).toHaveText("PLL");
     await page.keyboard.press("Escape");
-    await expect(part(page, "practice-parts")).toBeVisible();
+    await expect(part(page, "practice-puzzles")).toBeVisible();
     await page.keyboard.press("/");
     await expect(part(page, "everything-field")).toBeFocused();
     await page.keyboard.type("oll 27");
@@ -540,10 +540,13 @@ test.describe("what an older build kept", () => {
     page,
   }) => {
     await page.goto(at("learn-fast", "#/train/pll/learn/c/pll-03210132"));
-    // The second algorithm was chosen for the T perm.
-    await expect(
-      part(page, "train-case").locator('[data-action="train-alg"]').nth(1),
-    ).toHaveAttribute("aria-checked", "true");
+    // The second algorithm was chosen for the T perm: it is the one in use, and first.
+    const rows = part(page, "train-case").locator('[data-action="train-alg"]');
+    await expect(rows.first()).toHaveAttribute("aria-checked", "true");
+    await expect(rows.nth(1)).toHaveAttribute(
+      "data-value",
+      "R U R' U' R' F R2 U' R' U' R U R' F'",
+    );
     // One of his own stands among them, and only that one can be taken out.
     await expect(action(page, "train-own-remove")).toHaveCount(1);
     await expect(
@@ -618,14 +621,17 @@ test.describe("what an older build kept", () => {
   }) => {
     const routes: (string | null)[] = [];
     for (const [route, first] of [
-      ["#/trainers/learn", "learning"],
-      ["#/trainers/sets", "practice-puzzles"],
+      ["#/trainers/learn", "practice-puzzles"],
       ["#/trainers/exercises", "practice-exercises"],
       ["#/trainers/review/pll", "drills"],
       ["#/trainers/review/oll", "drills"],
     ] as const) {
       await page.goto(at("learn-fast", route));
       await expect(part(page, first).locator("a").first()).toBeVisible();
+      const folded = page.locator(
+        '[data-action="practice-fold"][aria-expanded="false"]',
+      );
+      while (await folded.count()) await folded.first().click();
       routes.push(
         ...(await page
           .locator("main a")

@@ -166,11 +166,23 @@ export function usePageTurn(
       heard();
       if (event.pointerType === "mouse" || !event.isPrimary) return;
       if (event.clientX < EDGE_PX || !latest.current.enabled()) return;
-      if (
-        event.target instanceof Element &&
-        event.target.closest("input, textarea, [data-part='choice-layer']")
-      )
-        return;
+      if (event.target instanceof Element) {
+        const field = event.target.closest(
+          "input, textarea, [data-part='choice-layer']",
+        );
+        // An empty, unfocused entry is still page ground until a tap edits it.
+        // Once it has text or focus, swipes belong to the editor and selection.
+        if (
+          field &&
+          !(
+            field instanceof HTMLTextAreaElement &&
+            field.matches('[data-action="own-alg"]') &&
+            field.value === "" &&
+            document.activeElement !== field
+          )
+        )
+          return;
+      }
       let from = 0;
       if (moving) {
         const { animation, to } = moving;

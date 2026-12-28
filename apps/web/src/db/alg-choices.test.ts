@@ -1,6 +1,5 @@
 import type { Store } from "@cubehaus/storage";
 import { afterEach, expect, test, vi } from "vitest";
-import { myAlgSince } from "../train-state";
 import { readAlgChoices, writeAlgChoice } from "./alg-choices";
 import { memoryStorage } from "./pending";
 
@@ -10,8 +9,11 @@ afterEach(() => {
 });
 
 const key = "pll/pll-T";
-const since = (choices: Record<string, string>) =>
-  myAlgSince({ id: "pll-T" }, choices, "pll");
+/** Since when the case has its algorithm: what an older build reads as well. */
+const since = (choices: Record<string, string>) => {
+  const at = choices[`since/${key}`]?.split(" ")[0];
+  return at ? Number(at) : undefined;
+};
 
 /** The one row the choices are kept in; `deaf` loses every write, as a reload does. */
 function settings(row: { value: string | null; deaf?: boolean }) {

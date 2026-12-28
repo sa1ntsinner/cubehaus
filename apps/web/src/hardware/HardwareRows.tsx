@@ -5,10 +5,10 @@ import { inPhoneApp, openPhoneSettings } from "../phone-app";
 import { Choice } from "../screens/Choice";
 import type { Settings } from "../settings";
 import { PHONE_APP_URL } from "../support-config";
-import { bluetoothReach } from "./bluetooth";
 import { connectHardware, disconnectHardware } from "./connect";
 import { type HardwareKind, linkState, watchLink } from "./link";
 import { rememberTimer } from "./nearby";
+import { bluetoothReach } from "./reach";
 import { hardwareWords, statusWord } from "./words";
 import "./hardware.css";
 import { Back } from "../screens/Back";
@@ -243,7 +243,9 @@ function ConnectSheet({
         <Back data-action="dialog-close" onClick={onClose}>
           {words.back}
         </Back>
-        <h1 id="hardware-title">{words.title[kind]}</h1>
+        <h1 id="hardware-title" data-look="title">
+          {words.title[kind]}
+        </h1>
         {!blocked && <p data-part="hardware-plug">{words.plug[kind]}</p>}
         {microphones.length > 0 && (
           <div data-part="hardware-microphone">

@@ -1,0 +1,323 @@
+/*
+ * The app's places (DESIGN.md section 17h): on a tablet and a computer a rail at the left,
+ * on a phone a row at the foot. Glyph over word, no body of their own; the open place's are
+ * `ink`, the others `dim`.
+ */
+:root[data-rail] {
+  --rail: 80px;
+}
+:root[data-bar] {
+  /* A touch over the home indicator, as the timer's own row. */
+  --bar-foot: max(var(--s1), calc(env(safe-area-inset-bottom) - var(--s3)));
+  --bar: calc(56px + var(--bar-foot));
+}
+
+/* What the app draws stands beside the rail: screens in the page, and the timer. */
+:root[data-rail]
+  :is([data-part="screen-layer"], [data-part="timer-layer"] > main) {
+  margin-inline-start: var(--rail);
+}
+:root[data-rail] [data-part="timer-layer"][data-covered],
+:root[data-rail] still-copy {
+  inset-inline-start: var(--rail);
+}
+:root[data-rail] [data-part="timer-layer"][data-covered] > main {
+  margin-inline-start: 0;
+}
+
+:is([data-part="rail"], [data-part="bar"]) {
+  position: fixed;
+  z-index: 3;
+  box-sizing: border-box;
+  display: flex;
+  background: var(--ground);
+  font-family: var(--font-ui);
+  user-select: none;
+  -webkit-user-select: none;
+}
+[data-part="rail"] {
+  inset: 0 auto 0 0;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s1);
+  width: var(--rail, 80px);
+  padding-block: calc(var(--s4) + env(safe-area-inset-top)) var(--s4);
+}
+/* Settings stands apart at the foot, as the last of any list of places. */
+[data-part="rail"] > [data-place="settings"] {
+  margin-block-start: auto;
+}
+[data-part="bar"] {
+  inset: auto 0 0;
+  align-items: flex-start;
+  height: var(--bar);
+  padding-inline: var(--phone-inline, var(--s4));
+  box-shadow: 0 -1px 0 var(--line);
+}
+
+[data-place] {
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  text-decoration: none;
+}
+:is([data-part="rail"], [data-part="bar"]) > a {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: var(--dim);
+  border-radius: var(--plate-radius);
+  --press: 0.94;
+  transition:
+    background-color var(--colour-t),
+    color var(--colour-t),
+    var(--press-t);
+}
+[data-part="rail"] > a {
+  width: 72px;
+  height: 60px;
+}
+:is([data-part="rail"], [data-part="bar"]) > a[aria-current] {
+  color: var(--ink);
+}
+@media (hover: hover) {
+  :is([data-part="rail"], [data-part="bar"]) > a:hover {
+    background: var(--plate-fill-hover);
+    color: var(--ink);
+  }
+}
+/* On a phone, where there are no names on the narrowest, the open place is in the accent. */
+[data-part="bar"] > a[aria-current] {
+  color: var(--accent);
+}
+/* Where one is: a ground of its own, a step over the one the pointer lays, which leaves it. */
+[data-part="rail"] > a[aria-current] {
+  background: var(--plate-step);
+}
+@media (hover: hover) {
+  [data-part="rail"] > a[aria-current]:hover {
+    background: var(--plate-step);
+  }
+}
+:is([data-part="rail"], [data-part="bar"]) > a:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+  color: var(--ink);
+}
+[data-part="place-name"] {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+/*
+ * A phone's row: the timer at the start, the other four at the end, each a step wide. The
+ * timer's own row at its foot has the same four at the same step, so none moves under the
+ * thumb from one screen to the next.
+ */
+:root {
+  --place-step: clamp(46px, 14.4vw, 60px);
+  /* From the middle of the last glyph's own edge in: its name needs the room. */
+  --place-end: 0px;
+}
+@media (min-width: 360px) and (max-width: 699px) {
+  :root {
+    /* The longest two names side by side, Тренировка and Прогресс, and air between them. */
+    --place-step: clamp(58px, 16vw, 60px);
+    --place-end: 5px;
+  }
+}
+/* The timer owns its row while waiting for a screen and as Back uncovers it.
+   The fixed bar must not cover the timer's links during the slide. */
+:root[data-coming] [data-part="bar"],
+:root[data-nav="back"]
+  [data-part="timer-layer"]:not([data-hidden])
+  ~ [data-part="bar"] {
+  visibility: hidden;
+}
+[data-part="bar"] > a {
+  flex: none;
+  width: var(--place-step);
+  height: 56px;
+}
+[data-part="bar"] > [data-place="timer"] {
+  margin-inline: calc((26px - var(--place-step)) / 2) auto;
+}
+[data-part="bar"] > [data-place="settings"] {
+  margin-inline-end: calc((26px - var(--place-step)) / 2 + var(--place-end));
+}
+[data-part="bar"] [data-part="place-name"] {
+  font-size: var(--text-floor);
+  letter-spacing: -0.01em;
+}
+[data-part="status-line"] [data-part="place-name"] {
+  display: none;
+}
+@media (max-width: 699px), (max-height: 500px) {
+  [data-part="status-line"] > nav[data-look="track"] > [data-place] {
+    width: var(--place-step);
+  }
+  [data-part="status-line"] > nav[data-phone-nav] {
+    margin-inline-end: calc((26px - var(--place-step)) / 2 + var(--place-end));
+  }
+}
+/* Where the names would run into each other the row is glyphs alone, as the timer's is. */
+@media (max-width: 359px) {
+  [data-part="bar"] [data-part="place-name"] {
+    display: none;
+  }
+}
+/* On its side too. */
+@media (max-height: 500px) and (orientation: landscape) {
+  :root {
+    /* No words to hold apart, and what the timer says stands beside them. */
+    --place-step: 46px;
+  }
+  :root[data-bar] {
+    --bar: calc(44px + var(--bar-foot));
+  }
+  [data-part="bar"] > a {
+    height: 44px;
+  }
+  [data-part="bar"] [data-part="place-name"] {
+    display: none;
+  }
+}
+
+/* A screen over the bar ends above it. */
+:root[data-bar] [data-part="screen-layer"] > main {
+  padding-block-end: calc(var(--bar) + var(--s6));
+  scroll-padding-block-end: var(--bar);
+}
+:root[data-bar] {
+  scroll-padding-block-end: var(--bar);
+}
+/* One screen with no scrolling: what it is sized by ends at the bar. */
+:root[data-bar] [data-part="screen-layer"] > main[data-part="practice"] {
+  --room: calc(100dvh - env(safe-area-inset-top, 0px) - var(--bar));
+  padding-block-end: calc(var(--bar) + var(--s3));
+  &:has([data-part="part-foot"]) {
+    padding-block-end: var(--bar);
+  }
+}
+/* A set's next step stays in reach over the bar, which has the home indicator's room. */
+:root[data-bar]
+  [data-part="screen-layer"]
+  > main[data-part="train"][data-mode="learn"] {
+  padding-block-end: var(--bar);
+  &:has(> [data-part="train-learn"][data-open]) {
+    padding-block-end: calc(var(--bar) + var(--s3));
+  }
+}
+:root[data-bar]
+  main:is(
+    [data-part="train"][data-mode="learn"],
+    [data-part="practice"][data-part]
+  )
+  [data-part="part-foot"] {
+  /* As far over the row on every screen of Practice: it stays under the thumb. */
+  bottom: var(--bar);
+  padding-block-end: var(--s3);
+}
+/* Back uncovers the timer's own row. The leaving list has the full height
+   again, so its sticky action covers the links at the foot of the screen. */
+:root[data-bar][data-nav="back"]
+  [data-part="timer-layer"]:not([data-hidden])
+  ~ [data-part="screen-layer"]
+  main[data-part="train"][data-mode="learn"]
+  [data-part="part-foot"] {
+  bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/*
+ * Nothing leads away from an attempt: with a hold, inspection, a solve or a drill's round
+ * the places leave as the timer's own row does, and come back as it does. Their room stays,
+ * so nothing moves.
+ */
+:is([data-part="rail"], [data-part="bar"]) {
+  transition:
+    opacity var(--stage-ms) ease,
+    visibility 0s;
+}
+:root:has(
+    :is(
+        [data-part="timer-layer"]:not([data-covered]),
+        [data-part="screen-layer"]
+      )
+      :is(
+        [data-inspecting],
+        [data-solving="true"],
+        [data-phase="holding"],
+        [data-phase="ready"],
+        [data-phase="running"],
+        [data-phase="inspecting"],
+        [data-phase="inspect"],
+        [data-phase="execute"]
+      )
+  )
+  :is([data-part="rail"], [data-part="bar"]),
+:root:has(
+    main[data-part="competition"]:is(
+        [data-stage="solving"],
+        [data-stage="pause"]
+      )
+  )
+  :is([data-part="rail"], [data-part="bar"]) {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--stage-ms) ease,
+    visibility 0s var(--stage-ms);
+}
+/* On a short phone a case being tried needs the foot: its clock stands over the buttons. */
+@media (max-width: 699px) and (max-height: 700px) {
+  :root[data-bar]:has([data-part="train-case"][data-act="try"]) {
+    --bar: env(safe-area-inset-bottom, 0px);
+    [data-part="bar"] {
+      visibility: hidden;
+    }
+  }
+}
+/* A window opened inside a screen lies over the whole of it, the foot too. */
+:root:has([data-part="screen-layer"] dialog[open]) [data-part="bar"] {
+  visibility: hidden;
+}
+/* A field typed in on a phone has the keyboard at the foot. */
+@media (pointer: coarse) {
+  :root:has(
+      [data-part="screen-layer"]
+        :is(input:not([type="checkbox"], [type="radio"]), textarea):focus
+    )
+    [data-part="bar"] {
+    visibility: hidden;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is([data-part="rail"], [data-part="bar"]) {
+    transition: none;
+  }
+}
+
+/* With the rail the timer's foot holds the session alone, on the axis of the time. */
+:root[data-rail] main > footer[data-part="status-line"] > nav:last-child:empty {
+  display: none;
+}
+@media (hover: hover) and (min-width: 700px) {
+  :root[data-rail] main > footer[data-part="status-line"] {
+    /* On a narrow window the session gives up the axis and moves left, clear of the
+       penalties, before anything runs under anything. */
+    grid-template-columns:
+      minmax(0, calc(var(--side) + var(--s6))) minmax(0, 1fr)
+      max-content minmax(0, 1fr);
+  }
+  :root[data-rail]
+    main
+    > footer[data-part="status-line"]
+    > [data-part="sessions"] {
+    grid-area: 1 / 3;
+    padding-inline-end: 0;
+  }
+}

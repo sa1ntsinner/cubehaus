@@ -69,7 +69,7 @@ describe("paste rows", () => {
     );
     expect(next.mains.size).toBe(0);
     expect([...next.picks]).toEqual(["1"]);
-    groups = groupRows([row], order, null, next.moved);
+    groups = groupRows([row], order, next.moved);
     expect(groups.map((g) => g.set)).toEqual(["ollcp"]);
     const moved = groups[0]?.shown[0];
     expect(alsoOf(row, moved?.match ?? null).map((m) => m.set)).toEqual([
@@ -77,11 +77,10 @@ describe("paste rows", () => {
     ]);
   });
 
-  it("shows a line as the trainer's set first, the case it was opened for before that", () => {
+  it("shows a line as the trainer's set first, unless it was moved to another", () => {
     expect(shownMatch(pll(1), ORDER)?.set).toBe("pll");
-    expect(shownMatch(pll(1), ORDER, { set: "zbll", caseId: "z" })?.set).toBe(
-      "zbll",
-    );
+    const moved = new Map([[1, { set: "zbll", caseId: "z" }]]);
+    expect(shownMatch(pll(1), ORDER, moved)?.set).toBe("zbll");
   });
 
   it("groups by set in the trainer's order, other lines last, repeats pointing up", () => {
@@ -123,10 +122,6 @@ describe("paste rows", () => {
       ORDER,
     );
     expect([...firstPicks(groups)].sort()).toEqual(["1", "2"]);
-    // Opened from a case: its own lines, quicker or not, and no other case's.
-    const at = { set: "pll", caseId: "pll-b" };
-    const two = groupRows([pll(1), pll(2, { caseId: "pll-b" })], ORDER);
-    expect([...firstPicks(two, at)]).toEqual(["2"]);
   });
 
   it("keeps a main line, one per case, and drops the main with the tick", () => {

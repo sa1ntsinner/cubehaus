@@ -465,21 +465,26 @@ test("Find: a set found by a few letters and walked to with the arrows", async (
   await expect(page.getByText("Nothing by that name")).toBeVisible();
 });
 
-test("The learning section in a 2×2 session has the 2×2's sets first", async ({
+test("The learning section in a 2×2 session has the 2×2's sets open", async ({
   page,
 }) => {
   await page.goto("/");
-  const first = part(page, "learning").locator("> *").first();
+  const group = (id: string) =>
+    part(page, "practice-puzzles").locator(`[data-section="${id}"]`);
+  const heading = (id: string) =>
+    group(id).locator('[data-action="practice-fold"]');
   await page.goto("/#/trainers/learn");
-  await expect(first).toHaveAttribute("data-part", "solve-parts");
+  await expect(heading("222")).toHaveAttribute("aria-expanded", "false");
   await page.goto("/#/");
   await createSession(page, "Two", "222");
+  // Practice is come back to where it was left: on Everything.
   await action(page, "trainers").click();
-  await expect(first).toHaveAttribute("data-section", "222");
-  await action(page, "practice-sets").click();
+  await expect(heading("222")).toHaveAttribute("aria-expanded", "true");
+  await expect(group("222").locator('[data-entry="two-cll"]')).toBeVisible();
+  // Every puzzle keeps its place, whichever is timed.
   await expect(
     part(page, "practice-puzzles").locator("[data-section]").first(),
-  ).toHaveAttribute("data-section", "222");
+  ).toHaveAttribute("data-section", "333");
 });
 
 test("last slot: two inserts, each learnt and drilled", async ({ page }) => {
@@ -682,7 +687,7 @@ test("a wide window tabs from the picked tile through its case and back", async 
     );
     await page.keyboard.press("Tab");
   }
-  for (const name of ["know", "train-alg", "train-own-add", "case-try"])
+  for (const name of ["know", "train-alg", "own-alg", "case-try"])
     expect(seen).toContain(name);
   // Out at the end, to the tile after the one picked; and back in from there.
   expect(await inCase()).toBe(false);

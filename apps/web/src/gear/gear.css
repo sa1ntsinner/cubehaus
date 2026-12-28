@@ -1,0 +1,380 @@
+/*
+ * The gear guide (DESIGN.md section 14j). The page's column and the shared controls
+ * (controls.css) by their hooks; here only where things stand, the cut cube of a step and
+ * the marks of a setting that is counted.
+ */
+main[data-part="gear"] {
+  animation: sheet-in 110ms var(--ease);
+  /* This screen can open before Practice and its header styles. */
+  > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 44px;
+    > * {
+      margin-block: 0;
+    }
+    > [data-look="icon"] {
+      margin-inline-end: -10px;
+    }
+  }
+}
+/* The keys are for a keyboard. */
+@media (hover: none) {
+  main[data-part="gear"] [data-action="keys-open"] {
+    display: none;
+  }
+}
+main[data-part="gear"] > h1 {
+  margin-bottom: var(--s5);
+}
+[data-part="gear-heading"] {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+  margin: var(--head-gap) 0 var(--s4);
+  > h1 {
+    flex: none;
+    margin: 0;
+  }
+  > a {
+    min-width: 0;
+    text-decoration: none;
+  }
+}
+[data-part="gear-pages"] {
+  margin-bottom: var(--s5);
+}
+/* A word and what stands beside it, or a long name that is cut. */
+main[data-part="gear"] [data-look="plate"] {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  max-width: 100%;
+  > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+#gear-page p {
+  max-width: 34rem;
+  margin: 0;
+  line-height: 1.4;
+}
+#gear-page h2 {
+  margin: 0;
+  font: 600 calc(var(--t-head) * var(--ts, 1)) / 1.3 var(--font-ui);
+  color: var(--ink);
+}
+
+/* ---- what to buy ---- */
+[data-part="gear-top"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3) var(--s4);
+  margin-bottom: var(--s5);
+}
+[data-part="gear-picks"] {
+  display: grid;
+  gap: var(--s6);
+  margin: var(--s5) 0 0;
+  padding: 0;
+  list-style: none;
+  > li {
+    display: grid;
+    justify-items: start;
+    align-content: start;
+    gap: var(--s2);
+  }
+  h2 {
+    font-size: calc(var(--t-figure) * var(--ts, 1));
+  }
+}
+
+/* ---- a set-up ---- */
+[data-part="gear-steps"] {
+  display: grid;
+  gap: var(--s5);
+  margin: var(--s5) 0;
+  padding: 0;
+  list-style: none;
+}
+[data-part="gear-step"] {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s4);
+  > div {
+    display: grid;
+    gap: 2px;
+  }
+}
+[data-part="gear-inside"] {
+  display: block;
+  width: 100%;
+  fill: none;
+  stroke: var(--gutter);
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  /* What is only there to be lit. */
+  [data-shows]:not([data-lit]) {
+    display: none;
+  }
+  [data-lit] {
+    stroke: var(--on-ink);
+    stroke-width: 2.5;
+  }
+  [data-shows="dots"] {
+    stroke-width: 6;
+  }
+}
+[data-part="gear-what"] {
+  font-weight: 500;
+}
+/* A second lube on the same place, after the first. */
+[data-part="gear-coat"] + [data-part="gear-coat"] {
+  margin-top: var(--s3);
+}
+[data-part="gear-lubes"] {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  line-height: 1.5;
+}
+[data-part="gear-step"] p::first-letter {
+  text-transform: uppercase;
+}
+[data-part="gear-has"]::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-inline-end: var(--s2);
+  background: var(--on-ink);
+  -webkit-mask: var(--tick) center / contain no-repeat;
+  mask: var(--tick) center / contain no-repeat;
+  vertical-align: -1px;
+}
+[data-part="gear-scale"] {
+  display: grid;
+  gap: 6px;
+  padding-block: 3px;
+}
+:is([data-part="gear-scale"], [data-part="gear-magnet"]) b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+[data-part="gear-marks"] {
+  display: flex;
+  gap: 4px;
+  > i {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    box-shadow: inset 0 0 0 1px var(--plate-line);
+  }
+  > [data-from] {
+    background: var(--plate-line);
+  }
+  > [data-on] {
+    background: var(--accent);
+    box-shadow: none;
+  }
+}
+[data-part="gear-sources"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  margin-top: var(--s4);
+}
+/* Who says it and when, clear of the links over it. */
+#gear-page
+  :is(
+    [data-part="gear-picks"],
+    [data-part="gear-sources"],
+    [data-part="gear-from"]
+  )
+  + [data-part="gear-after"] {
+  margin-top: var(--s4);
+}
+[data-part="gear-from"] {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--s6);
+}
+[data-part="gear-source"] {
+  gap: var(--s1);
+  text-decoration: none;
+  > svg {
+    width: 18px;
+    height: 18px;
+    margin-inline-end: -6px;
+  }
+}
+
+/* ---- how the fast ones set theirs ---- */
+[data-part="gear-pros"] {
+  display: grid;
+  justify-items: start;
+  gap: var(--s4);
+  > #gear-setup {
+    width: 100%;
+    min-width: 0;
+  }
+  &[data-wide] {
+    grid-template-columns: 240px minmax(0, 1fr);
+    align-items: start;
+    gap: var(--s7);
+  }
+}
+
+/* ---- the person's cube: rows as in Settings ---- */
+[data-part="gear-mine"][data-look="group"] {
+  --group-pad: 0px;
+  max-width: 40rem;
+  > li {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s4);
+    min-height: 52px;
+    padding: 4px var(--group-pad);
+    line-height: 1.3;
+  }
+  > li + li::before {
+    content: "";
+    position: absolute;
+    inset: 0 var(--group-pad) auto;
+    height: 1px;
+    background: var(--group-rule);
+  }
+  label {
+    flex: 1 1 6em;
+    min-width: 0;
+  }
+  [data-look] {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 62%;
+  }
+}
+
+/* ---- the chooser ---- */
+dialog[data-for="gear"] {
+  > [data-look="plate"] {
+    margin-top: var(--s4);
+  }
+}
+[data-part="gear-group"] {
+  margin-top: var(--s5);
+  > h2 {
+    margin: 0;
+    font: 600 calc(var(--t-body) * var(--ts, 1)) / 1.4 var(--font-ui);
+    color: var(--dim);
+  }
+  > ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+}
+[data-action="gear-item"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  width: calc(100% + 2 * var(--s3));
+  min-height: 44px;
+  margin: 0 calc(-1 * var(--s3));
+  padding: 6px var(--s3);
+  border: 0;
+  border-radius: var(--r-item);
+  background: none;
+  color: var(--ink);
+  font: 400 calc(var(--t-head) * var(--ts, 1)) / 1.3 var(--font-ui);
+  text-align: start;
+  cursor: pointer;
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+  &[aria-current="true"]::after {
+    content: "";
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin-inline-start: var(--s3);
+    background: var(--on-ink);
+    -webkit-mask: var(--tick) center / contain no-repeat;
+    mask: var(--tick) center / contain no-repeat;
+  }
+}
+@media (hover: hover) {
+  [data-action="gear-item"]:hover {
+    background: var(--plate-fill-hover);
+  }
+}
+
+@media (min-width: 700px) {
+  /* Side by side: a set-up reads along one line, a cube to buy beside its neighbours. */
+  [data-part="gear-steps"],
+  [data-part="gear-picks"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--s6);
+  }
+  [data-part="gear-steps"] {
+    max-width: 1200px;
+  }
+}
+@media (min-width: 1100px) {
+  [data-part="gear-steps"] {
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  }
+}
+/* A phone on its side: the picture beside the words, two steps to a line. */
+@media (min-width: 700px) and (max-height: 500px) {
+  [data-part="gear-steps"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s4) var(--s6);
+  }
+  /* Two titles beside each other stand on one line. */
+  [data-part="gear-step"] {
+    align-items: start;
+  }
+}
+/* A phone: four words stand whole on one line in Russian too. */
+@media (max-width: 429px) {
+  [data-part="gear-shelf"] [data-part="plate-option"] {
+    --opt-pad: 8px;
+  }
+}
+@media (max-width: 389px) {
+  :is([data-part="gear-goal"], [data-part="gear-shelf"])
+    [data-part="plate-option"] {
+    --opt-pad: 6px;
+    font-size: calc(14px * var(--ts-option, 1));
+  }
+}
+@media (min-width: 700px) and (min-height: 501px) {
+  [data-part="gear-step"] {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    > svg {
+      max-width: 168px;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  main[data-part="gear"] {
+    animation: none;
+  }
+}

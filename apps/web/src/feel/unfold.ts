@@ -1,11 +1,11 @@
 /**
- * The list of times opening out of itself (DESIGN.md section 8, *Past solves*). The times on
- * the timer and the whole session are one object at two sizes: the surface starts exactly
- * over the times it grows from and ends at its own place, and every part of it (its edges,
- * where its lines stand, how close they stand) follows from one number, `p`, 0 folded and
- * 1 open. A finger sets `p` one to one, a tap and the way back run it on the sheet spring
- * from wherever it is and at the speed it has, so it can be taken or turned round at any
- * moment. Up from the foot on a phone, to the left out of the file with a pointer.
+ * The cards of the last times opening into the whole session (DESIGN.md section 8, *Past
+ * solves*). They are one object at two sizes: the open list is drawn whole and made small
+ * enough that its first three cards lie on the three of the timer, then grows from there.
+ * Nothing in it is cut or set again on the way, and all of it follows from one number, `p`,
+ * 0 folded and 1 open. A finger sets `p` one to one, a tap and the way back run it on a
+ * spring from wherever it is and at the speed it has, so it can be taken or turned round at
+ * any moment. With a pointer the list comes whole out of the column of times it lies on.
  */
 import { haptic } from "./haptics";
 import {
@@ -17,32 +17,13 @@ import {
 } from "./history-grab";
 import { projection, reducedMotion, SPRINGS, springAt } from "./spring";
 
-export interface Box {
-  top: number;
-  right: number;
-  bottom: number;
-  left: number;
-}
-
-export interface Fold {
-  /** The times it opens out of, in the window; null when none are on screen. */
-  from: Box;
-  /** Where it stands open. */
-  to: Box;
-  /** From an open line to the same solve's line in the folded times. */
-  shift: { x: number; y: number };
-  /** The folded lines' pitch less the open lines', px. */
-  pitch: number;
-  /** From the open surface's chevron to the one it was opened by. */
-  mark: { x: number; y: number };
-}
-
 export type Start = "tap" | "grab" | "key";
 
 export interface Unfold {
   /** Folds it back and closes it; at once for a key. */
   shut(byPointer: boolean): void;
-  open(): void;
+  /** The list under it was laid out anew: its places are read again. */
+  refit(): void;
   destroy(): void;
 }
 
@@ -75,21 +56,28 @@ export function eased(p: number): number {
   return 1 + (over * 0.12) / (0.12 + over);
 }
 
+/** Less motion asked for: the list and the timer fade into each other, ms. */
+const FADE_MS = 120;
+
 export function unfold(
   dialog: HTMLElement,
   {
     start,
     axis,
     measure,
+    paint,
     scroller,
     onShut,
   }: {
     start: Start;
+    /** `y`: out of a phone's three cards, by a finger too. `x`: out of the column. */
     axis: "x" | "y";
-    /** Read with the surface open (`p` 1), so its own lines stand at their places. */
-    measure(): Fold;
+    /** Read with the list open (`p` 1); the way it goes, px. */
+    measure(): number;
+    /** Draws it at `p`. */
+    paint(p: number): void;
     scroller(): HTMLElement | null;
-    /** Folded onto the times: the surface is to close. */
+    /** Folded onto the times: the list is to close. */
     onShut(): void;
   },
 ): Unfold {
@@ -99,69 +87,31 @@ export function unfold(
   let goal: 0 | 1 = 1;
   let frame = 0;
   let gone = false;
-  /** Folding from a list scrolled away from its newest line. */
-  let far = false;
-  let fold = read();
+  let way = read();
 
-  function read(): Fold {
-    set("--p", "1");
-    for (const name of ["--cut-t", "--cut-r", "--cut-b", "--cut-l"])
-      set(name, "0px");
-    for (const name of ["--dx", "--dy", "--squash", "--mx", "--my"])
-      set(name, "0px");
-    return measure();
-  }
-
-  function set(name: string, value: string) {
-    dialog.style.setProperty(name, value);
+  function read(): number {
+    place(1);
+    return Math.max(1, measure());
   }
 
   function place(next: number) {
     p = next;
-    const left = 1 - p;
-    const px = (value: number) => `${Math.round(value * 100) / 100}px`;
-    const { from, to, shift, pitch, mark } = fold;
-    set("--p", String(Math.round(Math.min(1, p) * 1000) / 1000));
-    // A line under a finger that moves the surface is not pressed (design/history.css).
-    dialog.toggleAttribute("data-moving", p < 1);
-    set("--cut-t", px((from.top - to.top) * left));
-    set("--cut-r", px(Math.max(0, (to.right - from.right) * left)));
-    set("--cut-b", px(Math.max(0, (to.bottom - from.bottom) * left)));
-    set("--cut-l", px(Math.max(0, (from.left - to.left) * left)));
-    set("--dx", px(shift.x * left));
-    set("--dy", px(shift.y * left));
-    set("--squash", px(pitch * Math.max(0, left)));
-    set("--mx", px(mark.x * Math.max(0, left)));
-    set("--my", px(mark.y * Math.max(0, left)));
-    // Folding from far down the list: the lines dip out half way and the newest, the ones
-    // it folds onto, come back in.
-    if (far && p < 0.5) {
-      const list = scroller();
-      if (list) list.scrollTop = newest(list);
-    }
-  }
-
-  /** Where the newest line is in sight: the top on a phone, else the foot. */
-  function newest(list: HTMLElement): number {
-    return axis === "y" ? 0 : list.scrollHeight - list.clientHeight;
-  }
-
-  const travel = () =>
-    Math.max(
-      1,
-      axis === "y"
-        ? fold.from.top - fold.to.top
-        : fold.from.left - fold.to.left,
+    dialog.style.setProperty(
+      "--p",
+      String(Math.round(Math.min(1, p) * 1000) / 1000),
     );
+    // A card under a finger that moves the list is not pressed (design/history.css).
+    dialog.toggleAttribute("data-moving", p !== 1);
+    paint(p);
+  }
+
+  const travel = () => way;
 
   function settle(next: 0 | 1, speed = speedNow) {
     cancelAnimationFrame(frame);
     if (gone) return;
     goal = next;
     dialog.toggleAttribute("data-open", next === 1);
-    const list = scroller();
-    far = next === 0 && !!list && Math.abs(list.scrollTop - newest(list)) > 1;
-    dialog.toggleAttribute("data-far", far);
     const from = p;
     const done = () => {
       speedNow = 0;
@@ -171,11 +121,22 @@ export function unfold(
         onShut();
       }
     };
-    if (reducedMotion() || Math.abs(next - from) < 0.002) {
+    // In landscape a card crosses much more of the sheet than the finger
+    // travels vertically. Let that sideways motion settle below half a pixel.
+    const rest =
+      axis === "y" && dialog.clientWidth > dialog.clientHeight
+        ? 0.5 / dialog.clientWidth
+        : 1 / travel();
+    if (Math.abs(next - from) < Math.min(0.002, rest)) {
       done();
       return;
     }
-    const spring = { ...SPRINGS.sheet, velocity: speed / (next - from) };
+    if (reducedMotion()) {
+      if (next === 1 && from > 0) done();
+      else fade(next);
+      return;
+    }
+    const spring = { ...SPRINGS.snappy, velocity: speed / (next - from) };
     const began = performance.now();
     let last = began;
     const step = (now: number) => {
@@ -183,8 +144,8 @@ export function unfold(
       const at = from + (next - from) * springAt(spring, t);
       if (now > last) speedNow = ((at - p) * 1000) / (now - last);
       last = now;
-      // Under half a pixel of the way, and not on its way past.
-      if (t > 0.05 && Math.abs(next - at) * travel() < 0.5) {
+      // Under a pixel of the way, and not on its way past.
+      if (t > 0.05 && Math.abs(next - at) < rest) {
         done();
         return;
       }
@@ -192,6 +153,23 @@ export function unfold(
       frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
+  }
+
+  function fade(next: 0 | 1) {
+    if (next === 1) place(1);
+    dialog.toggleAttribute("data-fade", true);
+    const run = dialog.animate(
+      { opacity: next === 1 ? [0, 1] : [1, 0] },
+      { duration: FADE_MS, easing: "ease", fill: "forwards" },
+    );
+    run.onfinish = () => {
+      dialog.removeAttribute("data-fade");
+      if (next === 1) run.cancel();
+      else if (!gone) {
+        gone = true;
+        onShut();
+      }
+    };
   }
 
   function release(
@@ -335,7 +313,7 @@ export function unfold(
   function onResize() {
     if (gone) return;
     const at = p;
-    fold = read();
+    way = read();
     place(at);
     if (!pull && p !== goal) settle(goal, 0);
   }
@@ -358,7 +336,7 @@ export function unfold(
         onShut();
       }
     },
-    open: () => settle(1),
+    refit: onResize,
     destroy() {
       cancelAnimationFrame(frame);
       gone = true;

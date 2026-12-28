@@ -1,7 +1,7 @@
 /**
  * A popover that grows out of the control that opened it and goes back into it (DESIGN.md
  * section 10, the sessions over the dock, 2026-12-07). With a pointer on a wide screen the
- * session switch stands over the timer above the session plate, its corner on the plate,
+ * session switch stands over the timer above the session plate, its middle on the plate's,
  * instead of covering the screen. It opens on the snappy spring from 0.94 of its size and
  * a little lower, its transform origin on the plate's middle, and leaves the same way in
  * a shorter time. Either can be cut short: a close mid-opening leaves from wherever the
@@ -27,8 +27,8 @@ export function popoverScreen(): boolean {
 }
 
 /**
- * Places the dialog over the anchor: its left edge on the anchor's (kept inside the
- * window), its foot `GAP` above the anchor's top, its height what the window leaves above.
+ * Places the dialog over the anchor: its middle on the anchor's (kept inside the window),
+ * so it covers the time the anchor stands under, its foot `GAP` above the anchor's top, its height what the window leaves above.
  * Marks it `data-anchored`; the look is the sheet's (design/grid.css).
  */
 export function anchorPopover(
@@ -39,7 +39,8 @@ export function anchorPopover(
   const box = anchor.getBoundingClientRect();
   const room = window.innerWidth;
   const shown = Math.min(width, room - 2 * EDGE);
-  const left = Math.max(EDGE, Math.min(box.left, room - EDGE - shown));
+  const middle = box.left + box.width / 2 - shown / 2;
+  const left = Math.max(EDGE, Math.min(middle, room - EDGE - shown));
   const bottom = window.innerHeight - box.top + GAP;
   dialog.style.setProperty("--pop-left", `${left}px`);
   dialog.style.setProperty("--pop-bottom", `${bottom}px`);

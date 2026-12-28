@@ -1,7 +1,7 @@
 /*
  * Tabs (DESIGN.md sections 17a and 17c): one row for every screen's views, in the
  * segmented look of design/controls.css (the track, the plates, the bright plate that
- * slides, the faded ends of a row that scrolls). What is the tabs' own: the room round
+ * slides, the clean cut of a row that scrolls). What is the tabs' own: the room round
  * each word, which Tabs.tsx narrows (down to 8 px) before a row has to scroll.
  */
 [data-tabs] {

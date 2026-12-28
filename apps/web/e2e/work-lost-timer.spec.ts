@@ -142,14 +142,14 @@ test("on a page kept for offline use the sheets the keys open are there before t
   await expect
     .poll(() =>
       page.evaluate(() =>
-        ["SessionGrid", "SessionSwitch", "Palette", "Help"].filter((name) =>
+        ["SessionGrid", "Palette", "Help"].filter((name) =>
           performance
             .getEntriesByType("resource")
             .some((entry) => entry.name.includes(`/assets/${name}-`)),
         ),
       ),
     )
-    .toEqual(["SessionGrid", "SessionSwitch", "Palette", "Help"]);
+    .toEqual(["SessionGrid", "Palette", "Help"]);
   await expect(page.locator('[data-part="scramble"] [data-move]')).toHaveCount(
     0,
   );

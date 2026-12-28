@@ -96,9 +96,10 @@ test("progress compares stored solves and shows DNF-only days", {
       "2026-03-03",
     );
   }
-  // The days wait behind the page's last line; the days in a row are the flame's to say.
-  await page.locator('[data-action="progress-more"]').click();
-  await expect(part("practice-numbers")).toHaveText("2 days");
+  // The days are a section of their own; the days in a row are the flame's to say.
+  await page
+    .locator('[data-part="progress-tabs"] [data-section="days"]')
+    .click();
   await expect(
     part("calendar").locator('rect:not([data-level="0"])'),
   ).toHaveCount(2);
@@ -127,7 +128,7 @@ test("progress compares stored solves and shows DNF-only days", {
   await expect(day.locator("span").nth(1)).toHaveText("no solves");
   await part("calendar").press("Escape");
   await expect(day).toHaveCount(0);
-  await expect(page).toHaveURL(/#\/progress$/);
+  await expect(page).toHaveURL(/#\/progress\/days$/);
 
   // A day under the pointer is read without a click, and the picked one comes back.
   await part("calendar").locator('rect[data-day="2026-03-03"]').click();
@@ -139,6 +140,9 @@ test("progress compares stored solves and shows DNF-only days", {
   await part("calendar").press("Escape");
   await expect(day).toHaveCount(0);
 
+  await page
+    .locator('[data-part="progress-tabs"] [data-section="overview"]')
+    .click();
   // The spread is on the page: whole seconds from 6 to 12, the 12s tallest, the median
   // drawn through them and named.
   const bars = part("distribution").locator("rect[data-count]");
@@ -190,8 +194,9 @@ test("progress compares stored solves and shows DNF-only days", {
   await expect(part("needs")).toHaveText("An average needs 5 solves.");
   await expect(part("line")).toHaveCount(0);
   await expect(part("pbs").locator("[data-name]")).toHaveCount(0);
-  await page.locator('[data-action="progress-more"]').click();
-  await expect(part("practice-numbers")).toHaveText(/^1 day( |$)/);
+  await page
+    .locator('[data-part="progress-tabs"] [data-section="days"]')
+    .click();
   await part("calendar").locator('rect[data-day="2026-03-04"]').click();
   await expect(day.locator('[data-key="count"]')).toHaveText("1 solve");
   await expect(day.locator('[data-key="mean"]')).toHaveCount(0);
@@ -229,11 +234,16 @@ test("folder and selected sessions combine one puzzle in chronological order", a
     "ao100 · needs 100 solves in one session",
   );
   // The folder's day holds both sessions' solves.
-  await action("more").click();
+  await page
+    .locator('[data-part="progress-tabs"] [data-section="days"]')
+    .click();
   await part("calendar").locator('rect[data-day="2026-11-01"]').click();
   await expect(part("day").locator('[data-key="count"]')).toHaveText(
     "105 solves",
   );
+  await page
+    .locator('[data-part="progress-tabs"] [data-section="overview"]')
+    .click();
 
   for (const name of ["ao5", "ao12"]) {
     await stat(name).click();
@@ -330,9 +340,12 @@ test("on a phone the days are read by a tap, and today counts in the file", asyn
 
   await page.goto("/#/progress");
   const part = (name: string) => page.locator(`[data-part="progress-${name}"]`);
-  await page.locator('[data-action="progress-more"]').click();
+  await page
+    .locator('[data-part="progress-tabs"] [data-section="days"]')
+    .click();
   await expect(part("calendar")).toHaveAttribute("data-shape", "weeks");
-  await expect(part("practice-numbers")).toContainText("2 today");
+  const today = part("calendar").locator("rect[data-day]").last();
+  await expect(today).toHaveAttribute("data-count", "2");
   // Nothing runs off the side of a phone.
   expect(
     await page.evaluate(
@@ -685,18 +698,26 @@ test("Progress answers four questions, and the days wait behind its last line", 
   await expect(page.locator('[data-part="progress-pbs"]')).toBeVisible();
   // One chart of how the solves spread, one of when they are fast.
   await expect(page.locator("[data-chart]")).toHaveCount(2);
-  const more = page.locator('[data-action="progress-more"]');
-  await expect(more).toHaveAttribute("aria-expanded", "false");
+  const section = (name: string) =>
+    page.locator(`[data-part="progress-tabs"] [data-section="${name}"]`);
+  await expect(section("overview")).toHaveAttribute("aria-selected", "true");
   await expect(page.locator('[data-part="progress-practice"]')).toHaveCount(0);
-  await more.click();
-  await expect(more).toHaveAttribute("aria-expanded", "true");
+  await section("days").click();
+  await expect(page).toHaveURL(/#\/progress\/days$/);
+  await expect(section("days")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator('[data-part="progress-trend"]')).toHaveCount(0);
   await expect(page.locator('[data-part="progress-calendar"]')).toBeVisible();
-  // The calendar's figures are one line of text.
-  await expect(
-    page.locator('[data-part="progress-practice-numbers"]'),
-  ).toHaveText(/^\d+ days( · .+)*$/);
-  await more.click();
+  // Nothing is said under the days until one is read.
+  const says = page.locator('[data-part="progress-days-says"]');
+  await expect(says).toHaveText("");
+  await page
+    .locator('[data-part="progress-calendar"] rect[data-day]')
+    .last()
+    .click();
+  await expect(says).not.toHaveText("");
+  await section("overview").click();
   await expect(page.locator('[data-part="progress-practice"]')).toHaveCount(0);
+  await expect(page.locator('[data-part="progress-trend"]')).toBeVisible();
 });
 
 test("the line of an empty Progress leaves no word alone", async ({ page }) => {

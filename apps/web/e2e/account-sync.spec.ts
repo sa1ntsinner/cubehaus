@@ -38,8 +38,8 @@ async function signIn(page: Page, address = email) {
   await expect(page.locator('[data-sync="synced"]')).toHaveCount(1, {
     timeout: 15000,
   });
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
-  await page.locator('[data-action="settings-close"]').click();
+  await page.locator('main [data-action="settings-close"]').click();
+  await page.locator('[data-place="timer"]').click();
 }
 
 async function timeSolve(page: Page) {
@@ -477,8 +477,8 @@ test("signing in to another account asks once, and starting clean leaves the oth
     await expect(page.locator('[data-sync="synced"]')).toHaveCount(1, {
       timeout: 15000,
     });
-    await page.getByRole("link", { name: "Settings", exact: true }).click();
-    await page.locator('[data-action="settings-close"]').click();
+    await page.locator('main [data-action="settings-close"]').click();
+    await page.locator('[data-place="timer"]').click();
     await expect(solves(page)).toHaveCount(0);
     expect(await waiting()).toEqual([]);
     // What this account has waiting itself is left alone by its later rounds.
@@ -594,17 +594,19 @@ test("a reset link sets a new password in the browser, and deleting the account 
     // The page learns the address from the link and derives the new key from it.
     await page.goto(`/#/settings/account/reset/${await worker.token("reset")}`);
     await page.getByLabel("New password", { exact: true }).fill(replacement);
-    await page.getByRole("button", { name: "Reset password" }).click();
-    await expect(page.getByRole("status")).toHaveText("Password changed");
-    await page.getByLabel("Email", { exact: true }).fill(address);
+    await page.getByRole("button", { name: "Set a new password" }).click();
+    await expect(page.getByRole("heading")).toHaveText("Password changed");
+    await expect(page.getByLabel("Email", { exact: true })).toHaveValue(
+      address,
+    );
     await page.getByLabel("Password", { exact: true }).fill(password);
-    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
     // A wrong password gets the answer a new address gets: nobody learns which it was.
     await expect(page.getByRole("status")).toHaveText(
-      `If ${address} is new here, we sent it a link to create your account. If you have an account, check the password.`,
+      `If ${address} is new here, we sent it a link to create your account. If you already have one, enter the password again.`,
     );
     await page.getByLabel("Password", { exact: true }).fill(replacement);
-    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await synced(page);
     await page.getByRole("button", { name: "Delete account" }).click();
     await page.getByLabel("Password", { exact: true }).fill(password);

@@ -76,8 +76,9 @@ test("PLL Ja: choosing an algorithm with a turn before it turns the picture and 
     .first();
   const line =
     (await other.locator('[data-part="train-moves"]').textContent()) ?? "";
-  // The list holds each unit of moves together with no-break spaces: read as spaces.
-  const moves = line.replace(/\s+/g, " ").trim();
+  // The list holds each unit of moves together with no-break spaces: read as spaces. In
+  // use, its turn of the top is in the picture and not in the line.
+  const moves = line.replace(/\s+/g, " ").trim().replace(/^U'? /, "");
   await other.click();
   await expect
     .poll(async () =>

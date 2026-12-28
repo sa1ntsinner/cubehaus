@@ -45,7 +45,8 @@ dialog[data-part="scramble-reading"] [data-part="reading-parts"] > li {
   cursor: pointer;
   transition:
     opacity 160ms ease,
-    background-color 160ms ease;
+    background-color 160ms ease,
+    var(--press-t);
 }
 [data-part="reading-parts"][data-event="minx"] [data-action="reading-part"] {
   --cols: 6;

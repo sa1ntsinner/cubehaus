@@ -234,7 +234,7 @@ test("a setting of solving holds for every session; one session can be set apart
   // One session: nothing to set apart from.
   await page.goto("/#/settings/timer");
   await expect(page.locator("#setting-apart")).toHaveCount(0);
-  await action(page, "settings-close").click();
+  await page.locator('[data-place="timer"]').click();
   // A second session, of another puzzle, starts with it.
   await createSession(page, "Two", "222");
   await expect(page.locator("main")).toHaveAttribute("data-inspection", "off");
@@ -246,7 +246,7 @@ test("a setting of solving holds for every session; one session can be set apart
   await page.goto("/#/settings/timer");
   await expect(inspection).toHaveAttribute("data-value", "off");
   await choose(inspection, "official");
-  await action(page, "settings-close").click();
+  await page.locator('[data-place="timer"]').click();
   await expect(page.locator("main[data-phase]")).not.toHaveAttribute(
     "data-inspection",
     "off",
@@ -258,11 +258,28 @@ test("a setting of solving holds for every session; one session can be set apart
   await page.goto("/#/settings/timer");
   await expect(apart).toHaveAttribute("data-value", "off");
   // Brought back, the second session follows the others again.
-  await action(page, "settings-close").click();
+  await page.locator('[data-place="timer"]').click();
   await switchSession(page, "Two");
   await page.goto("/#/settings/timer");
   await expect(apart).toHaveAttribute("data-value", "on");
   await choose(apart, "off");
   await page.goto("/#/settings/timer");
   await expect(inspection).toHaveAttribute("data-value", "off");
+});
+
+test("a line pressed with the mouse lies on the pressed ground, not on the pointer's", async ({
+  page,
+}) => {
+  await page.goto("/#/settings/look");
+  await page.locator("#setting-holdingTop").click();
+  const line = page.locator(`${list} [role="option"]`).first();
+  await line.hover();
+  await expect(line).toHaveAttribute("data-active");
+  const ground = () =>
+    line.evaluate((option) => getComputedStyle(option).backgroundColor);
+  const under = await ground();
+  await page.mouse.down();
+  await expect.poll(ground).not.toBe(under);
+  await page.mouse.move(2, 2);
+  await page.mouse.up();
 });

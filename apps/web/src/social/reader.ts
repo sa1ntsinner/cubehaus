@@ -20,8 +20,11 @@ export function createSocialReader(store: Store) {
       const series: SolveSeries[] = [];
       for (const { id: event, kind } of EVENTS) {
         if (!sessions.some((session) => session.event === event)) continue;
+        // Every solve is practice: it counts in the days and the solves. The bests are of
+        // the sessions that count for records.
+        const all = await readEvent(store, sessions, event, true);
+        if (all.values.length === 0) continue;
         const read = await readEvent(store, sessions, event);
-        if (read.values.length === 0) continue;
         const { values, startedAt, session, averages } = solvesOfKind(
           read,
           event,
@@ -33,7 +36,7 @@ export function createSocialReader(store: Store) {
           startedAt,
           session,
           averages,
-          practised: read.startedAt,
+          practised: all.startedAt,
         });
       }
       const learnt = async (set: string) => {

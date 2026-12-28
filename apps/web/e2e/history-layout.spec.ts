@@ -40,50 +40,6 @@ test.describe("a phone", () => {
     isMobile: true,
   });
 
-  for (const [width, lang, averages] of [
-    [320, "ru", 1],
-    [390, "en", 2],
-  ] as const) {
-    test(`the figures of a line stand under their names at ${width}px in ${lang}`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
-      await ready(page, lang);
-      await page.locator('main > [data-part="file"]').click();
-      await opened(page);
-      const labels = sheet(page).locator(
-        '[data-part="history-labels"] > span:visible',
-      );
-      await expect(labels).toHaveCount(averages);
-      const edges = await labels.evaluateAll((items) =>
-        items.map((item) => item.getBoundingClientRect().right),
-      );
-      const rows = sheet(page).locator('[data-action="history-show"]');
-      await expect(rows.first()).toBeVisible();
-      const aligned = await rows.evaluateAll(
-        (items, cols) =>
-          items.every((item) => {
-            const right = (part: string) =>
-              item
-                .querySelector(`[data-part="${part}"]`)
-                ?.getBoundingClientRect().right ?? Number.NaN;
-            const time = item.querySelector('[data-part="history-time"]');
-            return (
-              cols.every(
-                (col, i) =>
-                  Math.abs(right(i ? "history-ao12" : "history-ao5") - col) <
-                  1.5,
-              ) &&
-              right("history-time") <= innerWidth - 16 &&
-              (time?.scrollWidth ?? 0) <= (time?.clientWidth ?? 0) + 1
-            );
-          }),
-        edges,
-      );
-      expect(aligned).toBe(true);
-    });
-  }
-
   test("a query finds a solve, which opens and comes back to its line; emptied, the list is back where it was", async ({
     page,
   }) => {
@@ -92,25 +48,38 @@ test.describe("a phone", () => {
     await expect(sheet(page).locator("li").first()).toBeVisible();
     // On a touch screen the sheet takes the focus, not the field: no keys jump up.
     await expect(sheet(page)).toBeFocused();
-    // The newest first, and its day on its line.
-    const newest = sheet(page)
-      .locator('[data-part="history-lines"] > li')
-      .first();
-    await expect(newest.locator('[data-part="history-no"]')).toHaveText("460");
-    await expect(newest.locator('[data-part="history-day"]')).toHaveText(
-      /^\d{1,2} \w+/,
-    );
+    // The newest first, under its day.
+    await expect(
+      sheet(page).locator('[data-part="history-day"]').first(),
+    ).toHaveText(/^\d{1,2} \w+/);
+    await expect(
+      sheet(page).locator("li[data-solve-id]").first(),
+    ).toHaveAttribute("aria-posinset", "1");
+    await opened(page);
+    const head = sheet(page).locator('[data-part="history-head"]');
+    const before = await head.boundingBox();
     await scroller(page).evaluate((element) => {
       element.scrollTop = 4000;
     });
     await expect
       .poll(() => scroller(page).evaluate((element) => element.scrollTop))
       .toBe(4000);
-
+    expect(await head.boundingBox()).toEqual(before);
+    await expect(field(page)).toBeInViewport({ ratio: 1 });
+    await expect(head).toHaveCSS("background-image", "none");
+    await expect(head).toHaveCSS(
+      "background-color",
+      await sheet(page)
+        .locator('[data-part="history-veil"]')
+        .evaluate((veil) => getComputedStyle(veil).backgroundColor),
+    );
     await field(page).fill("lucky");
-    const lines = sheet(page).locator('[data-part="history-lines"] > li');
+    const lines = sheet(page).locator("li[data-solve-id]");
     await expect(lines).toHaveCount(1);
-    await expect(lines.locator('[data-part="history-no"]')).toHaveText("305");
+    // The matches stand in one run, with no dates over them.
+    await expect(sheet(page).locator('[data-part="history-day"]')).toHaveCount(
+      0,
+    );
 
     // Enter goes to the match; opened and closed, the focus is back on it, the query kept.
     await field(page).press("Enter");
@@ -119,6 +88,12 @@ test.describe("a phone", () => {
     await line.press("Enter");
     const solve = page.locator('dialog[data-part="solve-window"]');
     await expect(solve).toBeVisible();
+    // Its number and the averages it closed are in its window, once.
+    await expect(solve.locator('[data-part="solve-window-no"]')).toContainText(
+      "305",
+    );
+    for (const stat of ["ao5", "ao12"])
+      await expect(solve.locator(`[data-stat="${stat}"]`)).toHaveText(/^\d/);
     await page.keyboard.press("Escape");
     await expect(solve).toHaveCount(0);
     await expect(line).toBeFocused();
@@ -139,6 +114,7 @@ test.describe("a phone", () => {
     await sheet(page).locator('[data-action="history-find-clear"]').click();
     await expect(field(page)).toHaveValue("");
     await expect(field(page)).toBeFocused();
+    await expect(lines.nth(20)).toBeAttached();
     await expect
       .poll(() => scroller(page).evaluate((element) => element.scrollTop))
       .toBe(4000);
@@ -149,6 +125,7 @@ test.describe("a phone", () => {
     await field(page).press("Escape");
     await expect(field(page)).toHaveValue("");
     await expect(sheet(page)).toBeVisible();
+    await expect(lines.nth(20)).toBeAttached();
     await expect
       .poll(() => scroller(page).evaluate((element) => element.scrollTop))
       .toBe(4000);
@@ -198,14 +175,10 @@ for (const viewport of [
       await field(page).fill("+2");
       // The matches take the whole list's place: until then the first line is the old one's.
       await expect(
-        sheet(page).locator(
-          '[data-part="history-lines"] > li[data-penalty="ok"]',
-        ),
+        sheet(page).locator('li[data-solve-id][data-penalty="ok"]'),
       ).toHaveCount(0);
-      // The lines are built newest first.
-      const newest = sheet(page)
-        .locator('[data-part="history-lines"] > li')
-        .first();
+      // The cards are built newest first.
+      const newest = sheet(page).locator("li[data-solve-id]").first();
       await expect(newest).toBeVisible();
       // Measured once the sheet has risen into place.
       await expect
@@ -227,31 +200,21 @@ for (const viewport of [
 test.describe("a desktop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("the file opens to the left where it stands, by a press on the times, H or the session's menu", async ({
+  test("the list comes out over the times, clear of the time, by a press on the times, H or the session's menu", async ({
     page,
   }) => {
     await ready(page);
-    const time = (from: Page | ReturnType<typeof sheet>, part: string) =>
-      from
-        .locator(`li[data-solve-id] [data-part="${part}"]`)
-        .filter({ hasText: "8.28" })
-        .first();
     const file = page.locator('main > [data-part="file"]');
-    const before = await time(page, "solve-time").boundingBox();
     const figure = page.locator('main > [data-part="time"]');
     const large = await figure.boundingBox();
-    if (!before || !large) throw new Error("no box");
+    if (!large) throw new Error("no box");
     await file.locator("li[data-solve-id]").nth(4).click();
     await opened(page);
-    // The same time on the same pixels, and the time on the timer in the clear.
-    const after = await time(sheet(page), "history-time").boundingBox();
-    if (!after) throw new Error("no box");
-    expect(
-      Math.abs(after.x + after.width - before.x - before.width),
-    ).toBeLessThan(1.5);
-    expect(
-      Math.abs(after.y + after.height / 2 - before.y - before.height / 2),
-    ).toBeLessThan(1.5);
+    // Cards of the same size as on a phone, the newest first, and the time in the clear.
+    const first = await sheet(page).locator('li[data-index="0"]').boundingBox();
+    expect(first?.width ?? 0).toBeGreaterThanOrEqual(107);
+    expect(first?.height).toBe(60);
+    await expect(sheet(page).locator('li[data-index="0"]')).toBeInViewport();
     const panel = await sheet(page)
       .locator('[data-part="history-panel"]')
       .boundingBox();
@@ -261,27 +224,20 @@ test.describe("a desktop", () => {
     await page.mouse.click(200, 300);
     await expect(sheet(page)).toHaveCount(0);
 
-    // Scrolled back into the past, it opens on the same solves in the same place.
+    // Scrolled back into the past, it opens on the same solves.
     await file.locator('[data-part="solves"]').evaluate((list) => {
       list.scrollTop = -400;
     });
     const seen = file.locator('li[data-solve-id]:has-text("18.19")');
-    const old = await seen.boundingBox();
-    if (!old) throw new Error("no box");
     await seen.click();
     await opened(page);
-    const there = await sheet(page)
-      .locator('li:has-text("18.19") [data-part="history-time"]')
-      .boundingBox();
-    expect(
-      Math.abs(
-        (there?.y ?? 0) + (there?.height ?? 0) / 2 - old.y - old.height / 2,
-      ),
-    ).toBeLessThan(2);
+    await expect(
+      sheet(page).locator('li[data-solve-id]:has-text("18.19")').first(),
+    ).toBeInViewport({ ratio: 1 });
     await page.mouse.click(200, 300);
     await expect(sheet(page)).toHaveCount(0);
 
-    // H, there at once; ↑ from the newest line walks into the past.
+    // H, there at once; the arrows walk along a row and from row to row.
     await page.locator("main").focus();
     await page.keyboard.press("KeyH");
     await expect(field(page)).toBeFocused();
@@ -289,8 +245,19 @@ test.describe("a desktop", () => {
     const line = (index: number) =>
       sheet(page).locator(`li[data-index="${index}"] > button`);
     await expect(line(0)).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect(line(1)).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    const below = await sheet(page)
+      .locator("li:has(> button:focus)")
+      .boundingBox();
+    const above = await line(1).boundingBox();
+    expect(below?.x).toBe(above?.x);
+    expect(below?.y ?? 0).toBeGreaterThan(above?.y ?? 0);
     await page.keyboard.press("ArrowUp");
     await expect(line(1)).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
+    await expect(line(0)).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(sheet(page)).toHaveCount(0);
 
@@ -298,14 +265,20 @@ test.describe("a desktop", () => {
     await name.click({ button: "right" });
     await page.locator('[data-action="session-history"]').click();
     await expect(sheet(page)).toBeVisible();
-    // With a pointer and no on-screen keys the field takes the keyboard at once.
+    // With a pointer and no on-screen keys the field takes the keyboard at once, and stays
+    // over the cards: the words gone, the list is where it was.
     await expect(field(page)).toBeFocused();
+    await scroller(page).evaluate((element) => {
+      element.scrollTop = 1500;
+    });
+    await expect(field(page)).toBeInViewport({ ratio: 1 });
     await page.keyboard.type("lucky");
-    await expect(
-      sheet(page).locator('[data-part="history-lines"] > li'),
-    ).toHaveCount(1);
+    await expect(sheet(page).locator("li[data-solve-id]")).toHaveCount(1);
     // Escape twice: the words, then the window; the focus goes back to the name.
     await page.keyboard.press("Escape");
+    await expect
+      .poll(() => scroller(page).evaluate((element) => element.scrollTop))
+      .toBe(1500);
     await page.keyboard.press("Escape");
     await expect(sheet(page)).toHaveCount(0);
     await expect(name).toBeFocused();
@@ -333,7 +306,7 @@ test("with reduced motion the list opens over the times and on the newest, as wi
     await page.locator("main[data-timer-surface]").focus();
     await page.keyboard.press("KeyH");
     await opened(page);
-    // The newest solve stands on the list's foot.
+    // The newest solve leads the list.
     await expect(
       sheet(page).locator('li[data-index="0"] button'),
     ).toBeInViewport({ ratio: 1 });

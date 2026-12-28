@@ -77,7 +77,10 @@ async function pair(page: Page, browserName: string) {
   await page.getByLabel("Cube MAC address").fill(mac);
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.locator("[data-turn]")).toBeVisible();
-  await page.getByRole("link", { name: "Timer", exact: true }).click();
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Timer", exact: true })
+    .click();
   const main = page.locator("main[data-timer-surface]");
   await expect(main).toHaveAttribute("data-cube-phase", "setup");
   let serial = 5;

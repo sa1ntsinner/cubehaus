@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 const PAGES = [
   "#/train/oll/learn",
   "#/trainers/oll/guide",
-  "#/trainers/sets",
+  "#/train/f2l/learn",
 ] as const;
 
 for (const route of PAGES)

@@ -1,7 +1,8 @@
 import { loadTrainerSet } from "@cubehaus/algs/trainer";
 import { expect, test } from "vitest";
 import { evenCells } from "./alg-cells";
-import { algParts, algTable, cellsIn } from "./alg-table";
+import { algParts, lineOf } from "./alg-line";
+import { algTable, cellsIn } from "./alg-table";
 
 test("a turn of the cube before the moves stands apart from them", () => {
   expect(algParts("y' R2 U2 R y")).toEqual({
@@ -25,6 +26,13 @@ test("a case's rows take as few lines as they can, in even halves", () => {
     }
 });
 
+test("the shared width keeps a final pair together across the PLL list", () => {
+  const rows = [9, 10, 11, 12, 13, 14, 18];
+  const cells = cellsIn(13, { rows }, true);
+  expect(cells).toBeLessThanOrEqual(13);
+  for (const n of rows) expect(n % cells).not.toBe(1);
+});
+
 test("the setup leaves no move alone under the cells of the rows", () => {
   // T: fourteen moves over rows of thirteen.
   expect(evenCells(14, 13)).toBe(7);
@@ -37,14 +45,13 @@ test("the setup leaves no move alone under the cells of the rows", () => {
     }
 });
 
-test("the table reads the listed rows: a column for a held cube, the longest name", () => {
+test("the table reads every row as it is written, and the longest name", () => {
   const table = (...moves: string[]) =>
-    algTable("coll", {
-      id: "coll-01230012",
-      algs: moves.map((m) => ({ moves: m, auf: 0 })) as never,
-    });
-  expect(table("R U R' U'").held).toBe(false);
-  expect(table("R U R' U'", "x R U R' U'").held).toBe(true);
+    algTable(
+      { algs: moves.map((m) => ({ moves: m, auf: 0 })) as never },
+      (alg) => lineOf("coll", alg, undefined).moves,
+    );
+  expect(table("R U R' U'", "x R U R' U'").rows).toEqual([4, 5]);
   expect(table("R U2 R'").signs).toBe(2);
   expect(table("3Rw' U R").signs).toBe(4);
 });

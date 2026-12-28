@@ -262,12 +262,12 @@ async function algorithms(
   const star = { moves: entry.preferred };
   const rows = [star, ...page.filter((alg) => alg.moves !== star.moves)];
   const { folded, all } = algRows(entry.id, rows, star, () => false);
-  const shown = new Set(folded.map(({ alg }) => alg.moves));
+  const shown = new Set(folded.map((alg) => alg.moves));
   // The person's own first, then the star and the page's order, never the fewest moves.
   const writings = new Set([
     choice,
     ...shown,
-    ...all.map(({ alg }) => alg.moves),
+    ...all.map((alg) => alg.moves),
     ...variants.map((v) => v.moves),
   ]);
   for (const algorithm of writings) {

@@ -2,9 +2,9 @@ import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
 // The last times over ao5 and ao12 on a phone (DESIGN.md sections 4 and 8, *Past solves*):
-// one card, newest first, more of them running off its lower edge. The card itself opens
-// into the whole session: a tap anywhere on it, or a pull up that it follows, and folds
-// back the same way. No half stop, and nothing on the timer moves.
+// three cards in a row, newest first. The row is one control that opens into the whole
+// session: a tap anywhere on it, or a pull up that it follows, and folds back the same way.
+// No half stop, and nothing on the timer moves.
 
 async function phone(
   context: BrowserContext,
@@ -91,7 +91,7 @@ for (const viewport of [
           Number(element.style.getPropertyValue("--p") || Number.NaN),
         );
 
-    test("the card shows three whole times and opens at a tap, a pull and nowhere half way", async ({
+    test("the row shows three whole cards and opens at a tap, a pull and nowhere half way", async ({
       context,
     }) => {
       const { page, main } = await phone(
@@ -102,22 +102,25 @@ for (const viewport of [
       const list = file.locator('[data-part="solves"]');
       const opener = file.locator('[data-action="solves-history"]');
       await expect(opener).toHaveAccessibleName("All solves");
-      const { height, row, first } = await list.evaluate((element) => {
-        const lines = [...element.querySelectorAll("li[data-solve-id]")];
-        const box = element.getBoundingClientRect();
-        return {
-          height: box.height,
-          row: lines[0]?.getBoundingClientRect().height ?? 0,
-          first:
-            (lines[0]?.getBoundingClientRect().top ?? Number.NaN) - box.top,
-        };
-      });
-      // The newest at the top, and whole lines only: no figure is cut by the card's edge.
-      expect(Math.abs(first)).toBeLessThan(1);
-      expect(height / row).toBeGreaterThan(1.5);
-      expect(Math.abs(height / row - Math.round(height / row))).toBeLessThan(
-        0.03,
+      // Three, in one row, each with its whole time.
+      const cards = await list.locator("li[data-solve-id]").evaluateAll((all) =>
+        all.map((card) => {
+          const box = card.getBoundingClientRect();
+          const text = card.querySelector('[data-part="solve-time"]');
+          const time = text?.getBoundingClientRect() ?? new DOMRect();
+          return {
+            top: box.top,
+            whole:
+              time.width > 0 &&
+              time.left >= box.left + 1 &&
+              time.right <= box.right - 1 &&
+              (text?.textContent ?? "").length > 0,
+          };
+        }),
       );
+      expect(cards).toHaveLength(3);
+      expect(cards.every(({ top }) => top === cards[0]?.top)).toBe(true);
+      expect(cards.every(({ whole }) => whole)).toBe(true);
       const card = await file.boundingBox();
       if (!card) throw new Error("no card");
       expect(card.height).toBeGreaterThanOrEqual(44);
@@ -163,6 +166,8 @@ for (const viewport of [
           touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }],
         });
       await touch("touchStart", from);
+      const resting = await file.locator("li[data-newest]").boundingBox();
+      if (!resting) throw new Error("no newest card");
       const pulled = Math.round(card.y / 2);
       for (let y = 12; y <= pulled; y += 12) {
         await touch("touchMove", from - y);
@@ -170,12 +175,10 @@ for (const viewport of [
       }
       await touch("touchMove", from - pulled);
       await expect(history).toBeVisible();
-      await expect.poll(() => share(page)).toBeCloseTo(0.5, 1);
-      // Its upper edge moved exactly as far as the finger.
-      const edge = await history.evaluate((element) =>
-        Number.parseFloat(element.style.getPropertyValue("--cut-t")),
-      );
-      expect(Math.abs(edge - (card.y - pulled))).toBeLessThan(2);
+      await expect.poll(() => share(page)).toBeGreaterThan(0.4);
+      // Its first card moved exactly as far as the finger.
+      const first = await history.locator('li[data-index="0"]').boundingBox();
+      expect(Math.abs((first?.y ?? 0) - (resting.y - pulled))).toBeLessThan(2);
       // Back down to where it began and let go: it folds, the timer as it was.
       for (let y = pulled; y >= 0; y -= 12) {
         await touch("touchMove", from - y);
@@ -267,7 +270,7 @@ for (const viewport of [{ width: 320, height: 568 }])
     });
     const { page } = await phone(context, "/?state=event-333&rows=40&lang=en");
     const file = page.locator('main > [data-part="file"]');
-    await expect(file).toHaveAttribute("data-more", "");
+    await expect(file.locator("li[data-solve-id]")).toHaveCount(3);
     const button = file.locator('[data-action="solves-history"]');
     const rect = await file.boundingBox();
     const time = await page.locator('main > [data-part="time"]').boundingBox();
@@ -276,7 +279,7 @@ for (const viewport of [{ width: 320, height: 568 }])
     expect(rect?.y ?? 0).toBeGreaterThanOrEqual(
       (time?.y ?? 0) + (time?.height ?? 0) - 1,
     );
-    await button.tap({ position: { x: 20, y: 20 } });
+    await button.tap({ position: { x: 75, y: 9 } });
     await expect(
       page.locator('dialog[data-part="solve-history"]'),
     ).toBeVisible();

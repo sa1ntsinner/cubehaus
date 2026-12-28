@@ -8,7 +8,7 @@ test("tests a wired timer, then saves exactly one hardware result", async ({
   await page.goto("/?hardware=sim#/settings/timer");
   await choose(page.getByLabel("Device", { exact: true }), "stackmat");
   await expect(page.locator('[data-action="hardware-connect"]')).toBeVisible();
-  await page.locator('[data-action="settings-close"]').click();
+  await page.locator('[data-place="timer"]').click();
   await page.locator('[data-action="hardware-reconnect"]').click();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("button", { name: "Connect", exact: true }).click();
@@ -83,7 +83,7 @@ test("keys time solves while the chosen device is not connected yet", async ({
 }) => {
   await page.goto("/#/settings/timer");
   await choose(page.getByLabel("Device", { exact: true }), "stackmat");
-  await page.locator('[data-action="settings-close"]').click();
+  await page.locator('[data-place="timer"]').click();
   await expect(page.locator('[data-kind="hardware"]')).toContainText(
     "Stackmat: Not connected",
   );
@@ -116,12 +116,12 @@ test("Escape closes the device sheet only, and the device line stays", async ({
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
   await expect(page).toHaveURL(/#\/settings\/timer$/);
-  await page.locator('[data-action="settings-close"]').click();
+  await page.locator('[data-place="timer"]').click();
   await page.locator('[data-action="hardware-reconnect"]').click();
   await expect(sheet).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/#\/settings\/timer$/);
-  await page.locator('[data-action="settings-close"]').click();
+  await page.locator('[data-place="timer"]').click();
   await expect(page.locator('[data-kind="hardware"]')).toBeVisible();
 });
 

@@ -5,7 +5,7 @@ import { type RefObject, useLayoutEffect } from "react";
  * by the segmented choice and the tabs: it measures the plate in use (`[data-on]`) and
  * hands its edges to CSS, which moves the one ground shape to it, so a second choice in
  * mid-move turns it from where it stands. A row too long for its room scrolls; its ends
- * are marked where plates go on (the fade), and the plate in use is kept whole in view
+ * are marked where plates go on, and the plate in use is kept whole in view
  * with the edge of its neighbour showing. `fit`, when given, runs first on every measure
  * (Tabs draws its words closer before the row has to scroll).
  */
@@ -21,10 +21,20 @@ export function usePlateRow(
     const plates = list.current;
     if (!row || !plates) return;
     const edges = () => {
-      const view = row.scrollLeft;
-      const more = row.scrollWidth - row.clientWidth;
-      row.toggleAttribute("data-more-start", more > 1 && view > 1);
-      row.toggleAttribute("data-more-end", more > 1 && view < more - 1);
+      // By the plates themselves: the room round them is nothing that goes on.
+      const { left } = row.getBoundingClientRect();
+      const start = left + row.clientLeft;
+      const first = plates.querySelector(":scope > :not([aria-hidden])");
+      const last = plates.lastElementChild;
+      if (!first || !last) return;
+      row.toggleAttribute(
+        "data-more-start",
+        first.getBoundingClientRect().left < start - 1,
+      );
+      row.toggleAttribute(
+        "data-more-end",
+        last.getBoundingClientRect().right > start + row.clientWidth + 1,
+      );
     };
     let disposed = false;
     let frame: number | undefined;

@@ -48,23 +48,13 @@
   text-align: start;
 }
 button[data-part="advice-row"] {
+  --press: 1;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: background-color 120ms ease;
+  transition: background-color var(--colour-t);
 }
-button[data-part="advice-row"]:active,
 [data-part="advice-lines"] > li[data-open] {
   background: var(--line);
-}
-@media (hover: hover) {
-  button[data-part="advice-row"]:hover {
-    background: var(--line);
-  }
-}
-button[data-part="advice-row"]:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -4px;
-  border-radius: var(--r-control);
 }
 [data-part="advice-label"] {
   font-weight: 500;

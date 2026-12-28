@@ -502,7 +502,7 @@ test("a csTimer file's ordinary 3×3 sessions come without a warning, and the pr
   );
   // Only the name that speaks of another puzzle is worth a word.
   await expect(preview.locator('[data-part="import-issue"]')).toHaveText([
-    "“OH” names no puzzle, so it becomes a 3×3 session.",
+    "“OH” becomes a 3×3 session: the file gives it no puzzle.",
   ]);
   // The list has arrived and stands still.
   await settledSheet(page, preview);

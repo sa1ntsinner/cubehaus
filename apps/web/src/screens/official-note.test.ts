@@ -1,7 +1,7 @@
 import { eventInfo } from "@cubehaus/core";
 import { expect, test } from "vitest";
 import { texts } from "../text";
-import { officialNote } from "./SessionSwitch";
+import { officialNote } from "./official-note";
 
 const fto = eventInfo("fto");
 

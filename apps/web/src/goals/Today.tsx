@@ -1592,14 +1592,7 @@ function AddGoal({
               aria-checked={on}
               aria-disabled={off || undefined}
               tabIndex={on ? 0 : -1}
-              title={
-                off
-                  ? t.inPlan
-                  : algorithmKinds.includes(each.kind) &&
-                      !view.settings.algorithms
-                    ? t.needsAlgorithms
-                    : undefined
-              }
+              title={off ? t.inPlan : undefined}
               onClick={() => {
                 if (!off) pick(each);
               }}

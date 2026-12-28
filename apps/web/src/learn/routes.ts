@@ -9,6 +9,7 @@ import {
   SETS,
   type SectionId,
   sectionAt,
+  sectionRoute,
 } from "../trainers/practice-stack";
 import { isOnly, type Only } from "./know";
 import { type CrossStep, type IdeaId, isCrossStep, isIdea } from "./parts";
@@ -21,6 +22,8 @@ import { ROUTE_SETS } from "./sets";
  * the two old drills of Algorithms are the short set of that set.
  */
 export const EVERYTHING = `${PRACTICE}/all`;
+/** Find opened inside a set: that set's cases first. */
+export const findRoute = (set: string) => `${EVERYTHING}/${set}`;
 
 export type RunRoute =
   | { kind: "cross"; step: CrossStep | null }
@@ -38,8 +41,7 @@ export type RunRoute =
 export type LearnRoute =
   /** `section` is null for the bare address: the one left last. */
   | { screen: "home"; section: SectionId | null }
-  | { screen: "everything" }
-  | { screen: "sets" }
+  | { screen: "everything"; set: TrainSet | null }
   | { screen: "cross" }
   | { screen: "review"; set: Reviewed }
   | { screen: "run"; of: RunRoute };
@@ -61,9 +63,9 @@ const isSet = (value: string | undefined): value is TrainSet =>
 export function learnRoute(route: string): LearnRoute | null {
   const section = sectionAt(route);
   if (section !== undefined) return { screen: "home", section };
-  if (route === EVERYTHING) return { screen: "everything" };
-  if (route === SETS) return { screen: "sets" };
   const [, place, set, mode, word, last] = route.split("/");
+  if (route === EVERYTHING || route.startsWith(`${EVERYTHING}/`))
+    return { screen: "everything", set: isSet(mode) ? mode : null };
   if (place === "trainers" && set === "review" && mode && isReviewed(mode))
     return { screen: "review", set: mode };
   if (place !== "train") return null;
@@ -123,6 +125,8 @@ export function aliasOf(route: string): Alias | null {
   // Algorithms opened on its last list; its place is on the first screen now.
   if (route === "#/train" || route === "#/train/" || OLD_HOME.test(route))
     return { to: PRACTICE };
+  // The sets beside the solve's own had a page of theirs until 2026-12-28.
+  if (route === SETS) return { to: sectionRoute("learn") };
   if (!PLL_BOOK && /^#\/trainers\/pll\/guide(\/|$)/.test(route))
     return { to: listRoute("pll") };
   const [, set, group, id] = OLD_CASE.exec(route) ?? [];
@@ -133,6 +137,12 @@ export function aliasOf(route: string): Alias | null {
           tries: decodeURIComponent(id),
         }
       : { to: PRACTICE };
+  // One's own algorithm for a case had a page until 2026-12-28; its field is the case's own.
+  const [, of, own] = /^#\/train\/paste\/([^/]+)\/([^/]+)$/.exec(route) ?? [];
+  if (of && own)
+    return {
+      to: isSet(of) ? caseRoute(of, null, decodeURIComponent(own)) : PRACTICE,
+    };
   const [, place, named, mode] = route.split("/");
   if (place !== "train" || named === "paste" || named === "cross") return null;
   if (!isSet(named)) return { to: PRACTICE };

@@ -1,123 +1,114 @@
-import type { EventId, Session } from "@cubehaus/core";
 import type { LayoutItem, Place, TopNode } from "./session-order";
 
 /**
  * The session grid's own rules (DESIGN.md section 10, the grid): how the arrows walk the
- * tiles, where a tile moved by keys or a drag lands, which folder a move leaves with one
- * session (and so dissolves), and what a name may be.
+ * tiles, where one moved by keys or a drag lands, and what a name may be.
  */
 
 export type GridKey = "left" | "right" | "up" | "down" | "home" | "end";
 
-const nodeId = (node: TopNode) =>
-  node.kind === "folder" ? node.folder.id : node.session.id;
+/** What stands together: the sessions outside any group (null), or one group's. */
+type Home = string | null;
 
-/** The ids of a container as shown: the top level (null) or one folder's sessions. */
-export function containerIds(
-  nodes: readonly TopNode[],
-  parent: string | null,
-): string[] {
-  if (parent === null) return nodes.map(nodeId);
+/** The groups in order. */
+export function groupIds(nodes: readonly TopNode[]): string[] {
+  return nodes.flatMap((node) =>
+    node.kind === "folder" ? [node.folder.id] : [],
+  );
+}
+
+/** The sessions of a home as shown: those outside any group (null) or one group's. */
+export function sessionIdsIn(nodes: readonly TopNode[], home: Home): string[] {
+  if (home === null)
+    return nodes.flatMap((node) =>
+      node.kind === "session" ? [node.session.id] : [],
+    );
   const host = nodes.find(
-    (node) => node.kind === "folder" && node.folder.id === parent,
+    (node) => node.kind === "folder" && node.folder.id === home,
   );
   return host?.kind === "folder" ? host.sessions.map(({ id }) => id) : [];
 }
 
-/** The container an item stands in now: null for the top level; undefined if absent. */
+/** Where an item stands among its kind: a session's home, null for a group. */
 export function parentOf(
   nodes: readonly TopNode[],
   item: LayoutItem,
-): string | null | undefined {
-  for (const node of nodes) {
-    if (nodeId(node) === item.id) return null;
-    if (
-      node.kind === "folder" &&
-      item.kind === "session" &&
-      node.sessions.some(({ id }) => id === item.id)
-    )
-      return node.folder.id;
-  }
+): Home | undefined {
+  if (item.kind === "folder")
+    return groupIds(nodes).includes(item.id) ? null : undefined;
+  for (const home of [null, ...groupIds(nodes)])
+    if (sessionIdsIn(nodes, home).includes(item.id)) return home;
   return undefined;
 }
 
+/** The ids an item is ordered among: the groups, or the sessions of a home. */
+export const amongIds = (
+  nodes: readonly TopNode[],
+  item: LayoutItem,
+  home: Home,
+) => (item.kind === "folder" ? groupIds(nodes) : sessionIdsIn(nodes, home));
+
 /**
- * Where an item goes to stand at `index` of a container, counted without the item. Null
- * when it already stands there or cannot go there (folders do not nest).
+ * Where an item goes to stand at `index` of a home (a group: among the groups), counted
+ * without the item. Null when it already stands there or cannot go there (groups do not
+ * nest).
  */
 export function placeAt(
   nodes: readonly TopNode[],
   item: LayoutItem,
-  parent: string | null,
+  parent: Home,
   index: number,
 ): Place | null {
   if (item.kind === "folder" && parent !== null) return null;
-  const others = containerIds(nodes, parent).filter((id) => id !== item.id);
+  const ids = amongIds(nodes, item, parent);
+  const others = ids.filter((id) => id !== item.id);
   const at = Math.max(0, Math.min(others.length, index));
-  const place: Place = { parent, before: others[at] ?? null };
-  const from = parentOf(nodes, item);
-  if (from === parent) {
-    const now = containerIds(nodes, parent).filter((id) => id !== item.id);
-    const own = containerIds(nodes, parent).indexOf(item.id);
-    if (own === at && now.length === others.length) return null;
-  }
-  return place;
+  if (ids.indexOf(item.id) === at) return null;
+  return { parent, before: others[at] ?? null };
 }
 
 /**
- * Alt with an arrow: `step` places along the item's own container (±1 sideways, ±columns
- * up and down), held at its ends. A session at a folder's edge steps out of it, before
- * or after the folder's tile. Null when there is nowhere to go.
+ * Alt with an arrow. A group goes one place among the groups. A session goes one place on
+ * or back, or a row up or down, through the list as it is seen: past the end of its home
+ * into the next one, past its start into the one before. Null when there is nowhere to go.
  */
 export function gridMove(
   nodes: readonly TopNode[],
   item: LayoutItem,
-  step: number,
+  way: "left" | "right" | "up" | "down",
+  columns = 1,
 ): Place | null {
   const parent = parentOf(nodes, item);
-  if (parent === undefined || step === 0) return null;
-  const ids = containerIds(nodes, parent);
+  if (parent === undefined) return null;
+  const on = way === "right" || way === "down";
+  const ids = amongIds(nodes, item, parent);
   const at = ids.indexOf(item.id);
-  const target = at + step;
-  if (parent !== null && (target < 0 || target >= ids.length)) {
-    const top = containerIds(nodes, null);
-    const host = top.indexOf(parent);
-    return target < 0
-      ? { parent: null, before: parent }
-      : { parent: null, before: top[host + 1] ?? null };
-  }
-  const index = Math.max(0, Math.min(ids.length - 1, target));
-  if (index === at) return null;
-  return placeAt(nodes, item, parent, index);
-}
-
-/**
- * Folders that the given ones were and now hold one session: it steps out to where the
- * folder stood, and the folder, left empty, goes. A folder made for one session on
- * purpose is not among those a session just left, so it stays.
- */
-export function lonelyFolders(
-  nodes: readonly TopNode[],
-  left: readonly (string | null)[],
-): { folderId: string; sessionId: string; place: Place }[] {
-  const leaving = new Set(left);
-  return nodes.flatMap((node) => {
-    if (node.kind !== "folder" || !leaving.has(node.folder.id)) return [];
-    const [only, ...rest] = node.sessions;
-    if (!only || rest.length) return [];
-    return [
-      {
-        folderId: node.folder.id,
-        sessionId: only.id,
-        place: { parent: null, before: node.folder.id },
-      },
-    ];
-  });
-}
-
-/** A folder's tile shows its first four sessions' puzzles. */
-export function folderPreview(sessions: readonly Session[]): EventId[] {
-  return sessions.slice(0, 4).map(({ event }) => event);
+  if (item.kind === "folder")
+    return at + (on ? 1 : -1) < 0
+      ? null
+      : placeAt(nodes, item, null, at + (on ? 1 : -1));
+  const cols = Math.max(1, columns);
+  const row = way === "up" || way === "down";
+  const target = at + (on ? 1 : -1) * (row ? cols : 1);
+  const lastRow = Math.floor((ids.length - 1) / cols);
+  // A shorter row under it still takes it, at its end.
+  if (row && on && target >= ids.length && Math.floor(at / cols) < lastRow)
+    return placeAt(nodes, item, parent, ids.length - 1);
+  if (target >= 0 && target < ids.length)
+    return placeAt(nodes, item, parent, target);
+  const homes: Home[] = [null, ...groupIds(nodes)];
+  const next = homes[homes.indexOf(parent) + (on ? 1 : -1)];
+  if (next === undefined) return null;
+  const there = sessionIdsIn(nodes, next);
+  const column = at % cols;
+  const index = on
+    ? row
+      ? column
+      : 0
+    : row
+      ? Math.floor(Math.max(0, there.length - 1) / cols) * cols + column
+      : there.length;
+  return placeAt(nodes, item, next, index);
 }
 
 export const NAME_LIMIT = 64;
@@ -138,8 +129,8 @@ export type MoveChoice =
   | { kind: "out"; place: Place };
 
 /**
- * Move to…, the way to group without a drag: a session at the top level can start a
- * folder or join one; one in a folder can leave it or join another.
+ * Move to…, the way to group without a drag: a session outside any group can start one or
+ * join one; one in a group can leave it or join another.
  */
 export function moveTo(
   nodes: readonly TopNode[],
@@ -148,43 +139,34 @@ export function moveTo(
   if (item.kind !== "session") return [];
   const parent = parentOf(nodes, item);
   if (parent === undefined) return [];
-  const folders = nodes.flatMap((node): MoveChoice[] =>
+  const others = nodes.flatMap((node): MoveChoice[] =>
     node.kind === "folder" && node.folder.id !== parent
       ? [{ kind: "folder", id: node.folder.id, name: node.folder.name }]
       : [],
   );
-  if (parent === null) return [{ kind: "new" }, ...folders];
-  const top = containerIds(nodes, null);
   return [
-    {
-      kind: "out",
-      place: { parent: null, before: top[top.indexOf(parent) + 1] ?? null },
-    },
-    ...folders,
+    parent === null
+      ? { kind: "new" }
+      : { kind: "out", place: { parent: null, before: null } },
+    ...others,
   ];
 }
 
 /**
- * The tiles as they stand on screen: rows of `columns`, an open folder's own tiles in
- * rows under the row that holds the folder.
+ * The tiles as they stand on screen: rows of `columns`, each group's title in a row of its
+ * own over its sessions' rows.
  */
 export function layoutRows(
-  keys: readonly string[],
+  blocks: readonly { title?: string; keys: readonly string[] }[],
   columns: number,
-  open?: { after: string; keys: readonly string[] },
 ): string[][] {
   const cols = Math.max(1, columns);
-  const chunk = (list: readonly string[]) => {
-    const rows: string[][] = [];
-    for (let i = 0; i < list.length; i += cols)
-      rows.push(list.slice(i, i + cols));
+  return blocks.flatMap(({ title, keys }) => {
+    const rows: string[][] = title === undefined ? [] : [[title]];
+    for (let i = 0; i < keys.length; i += cols)
+      rows.push(keys.slice(i, i + cols));
     return rows;
-  };
-  const rows = chunk(keys);
-  if (!open) return rows;
-  const at = rows.findIndex((row) => row.includes(open.after));
-  if (at < 0) return rows;
-  return [...rows.slice(0, at + 1), ...chunk(open.keys), ...rows.slice(at + 1)];
+  });
 }
 
 /** The tile an arrow goes to in rows as laid out; an unknown key starts at the first. */

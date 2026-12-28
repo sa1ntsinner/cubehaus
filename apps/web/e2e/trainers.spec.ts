@@ -1674,6 +1674,9 @@ test.describe("on a phone", () => {
     ]) {
       await page.setViewportSize(size);
       await page.goto("/");
+      // A new visit: Practice is not come back to where the last size left it.
+      await page.evaluate(() => sessionStorage.clear());
+      await page.reload();
       const link = action(page, "trainers");
       await expect(link).toBeVisible();
       const box = await link.boundingBox();
@@ -2578,8 +2581,9 @@ test("opened from another screen, the way back names it and leads there over the
     await expect(page.locator('main[data-part="today"]')).toHaveCount(0);
     await expect(page).toHaveURL(/#\/$|\/$/);
   }
-  // Opened from Practice an exercise stands on it, and Practice on the timer.
-  await action(page, "trainers").click();
+  // Opened from Practice an exercise stands on it, and Practice on the timer. The key
+  // opens its first screen; the picture would open it where it was left.
+  await page.keyboard.press("KeyQ");
   await openExercise(page, "cross-cross");
   await expect(close).toHaveText("Practice");
   await close.click();

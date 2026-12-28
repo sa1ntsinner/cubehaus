@@ -1,5 +1,10 @@
 import { eventBests } from "@cubehaus/stats";
-import { createStore, migrate, type Store } from "@cubehaus/storage";
+import {
+  createStore,
+  migrate,
+  type Store,
+  sessionRecordsKey,
+} from "@cubehaus/storage";
 import { createNodeDb } from "@cubehaus/storage/node";
 import { expect, test } from "vitest";
 import { readEvent, resultSizes, solvesOfKind } from "./event-solves";
@@ -250,4 +255,92 @@ test("a folder and a selection state their own sessions' bests, and which of the
     const next = await reader.readProgress(one, { ...options, revision: 2 });
     expect(figures(next)[0]).toBe(15_000);
   });
+});
+
+test("a session kept out of the records holds its own bests and lends them to nothing", async () => {
+  const db = createNodeDb(":memory:");
+  try {
+    await migrate(db);
+    const store = createStore(db, () => now);
+    const main = await store.sessions.create({ name: "Main", event: "333" });
+    const tests = await store.sessions.create({ name: "Tests", event: "333" });
+    let n = 0;
+    const add = (sessionId: string, timeMs: number, daysAgo: number) =>
+      store.solves.add({
+        id: `s${String(n).padStart(3, "0")}`,
+        sessionId,
+        event: "333",
+        timeMs,
+        plus2: 0,
+        dnf: false,
+        scramble: standard,
+        startedAt: now - daysAgo * 86_400_000 + n++ * 60_000,
+        inspectionMs: null,
+        comment: null,
+        mark: "cross",
+        crossColour: "white",
+        input: "keyboard",
+      });
+    for (const ms of [11_000, 11_200, 11_400, 11_600, 11_800])
+      await add(main.id, ms, 1);
+    for (const ms of [6_160, 6_300, 6_400, 6_500, 6_600])
+      await add(tests.id, ms, 0);
+    const { id: folderId } = await store.folders.create("Both", [
+      main.id,
+      tests.id,
+    ]);
+    const reader = createProgressReader(store);
+    let revision = 1;
+    const read = async (scope: Parameters<typeof reader.readProgress>[0]) => {
+      const model = await reader.readProgress(scope, {
+        ...options,
+        revision: ++revision,
+      });
+      return { model, single: model.records[0]?.value, count: model.count };
+    };
+    const folder = { kind: "folder", id: folderId, event: "333" } as const;
+    const selection = {
+      kind: "selection",
+      ids: [main.id, tests.id],
+      event: "333",
+    } as const;
+    const own = { kind: "session", id: tests.id, event: "333" } as const;
+    const profile = async () => (await profileBests(store)).single;
+    const marks = async () =>
+      (await store.goals.marks(now - 9 * 86_400_000, now + 86_400_000)).length;
+
+    expect(await profile()).toBe(6_160);
+    expect(await read(folder)).toMatchObject({ single: 6_160, count: 10 });
+
+    await store.settings.set(sessionRecordsKey(tests.id), "off");
+    expect(await profile()).toBe(11_000);
+    for (const scope of [folder, selection])
+      expect(await read(scope)).toMatchObject({ single: 11_000, count: 5 });
+    expect((await store.solves.colourSeries(selection)).colours).toHaveLength(
+      5,
+    );
+    expect(
+      (await store.solves.scopedScrambles(selection)).scrambles,
+    ).toHaveLength(5);
+    expect(await marks()).toBe(5);
+    // Its own page keeps them; the coach says nothing of it.
+    const kept = await read(own);
+    expect(kept).toMatchObject({ single: 6_160, count: 5 });
+    expect(await reader.coach(kept.model.key)).toBeNull();
+    // The main session is not told that a faster single stands elsewhere.
+    expect((await read(folder)).model.beaten).toEqual([]);
+    // The days at the cube and the solves are practice all the same.
+    const { summary, streak, earned } =
+      await createSocialReader(store).read(now);
+    expect(summary.solves).toBe(10);
+    expect(streak).toEqual({ days: 2, today: true });
+    expect(earned.map(({ id }) => id)).not.toContain("s:333:10");
+
+    await store.settings.set(sessionRecordsKey(tests.id), "on");
+    expect(await profile()).toBe(6_160);
+    expect(await read(folder)).toMatchObject({ single: 6_160, count: 10 });
+    expect(await marks()).toBe(10);
+  } finally {
+    await db.close();
+  }
 });

@@ -22,7 +22,7 @@ const en = {
     minutes: "Practice time",
     inspection: "Inspection",
     "cross-plan": "Cross plan within +1",
-    competition: "Competition",
+    competition: "Compete",
   } satisfies Record<GoalKind, string>,
   /** What a count is of, said after it to a screen reader and in tips. */
   units: {
@@ -138,7 +138,6 @@ const en = {
   ],
   dayShort: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
   notToday: "Not today",
-  needsAlgorithms: "Turns on Practice",
   // History.
   days12: "Days",
   inARow: "plan streak",
@@ -185,7 +184,7 @@ const ru: TodayWords = {
     minutes: "Время тренировки",
     inspection: "Инспекция",
     "cross-plan": "План креста до +1",
-    competition: "Соревнование",
+    competition: "Турнир",
   },
   units: {
     solves: "сборок",
@@ -308,7 +307,6 @@ const ru: TodayWords = {
   ],
   dayShort: ["пн", "вт", "ср", "чт", "пт", "сб", "вс"],
   notToday: "Не сегодня",
-  needsAlgorithms: "Включит «Тренировку»",
   days12: "Дни",
   inARow: "план подряд",
   longest: "лучшая серия",

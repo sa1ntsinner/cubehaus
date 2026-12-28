@@ -4,9 +4,11 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   memo,
+  type Ref,
   useCallback,
   useEffect,
   useId,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -14,35 +16,31 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { AppState, AppView, SolveRow } from "../app-state";
-import { type Fold, type Start, type Unfold, unfold } from "../feel/unfold";
+import { type Start, type Unfold, unfold } from "../feel/unfold";
 import { findSolves, readQuery } from "../history-search";
 import { focusControl } from "../input/focus-intent";
 import type { Text } from "../text";
-import {
-  formatFileResult,
-  isSessionBest,
-  solveTip,
-  spokenResult,
-} from "./file-result";
+import { isSessionBest, solveTip, spokenResult } from "./file-result";
 import { HistoryMark } from "./HistoryMark";
 import { SolveWindow } from "./SolveWindow";
 import "../design/history.css";
 
-import {
-  currentTextScale,
-  followScale,
-  historyRowHeight,
-} from "../feel/type-size";
+import { flushSync } from "react-dom";
+import { currentTextScale, followScale } from "../feel/type-size";
 import { dateFormat, plainYear } from "../intl";
-import { historyColumns, historyValues } from "./history-columns";
+import { CARD_GAP, type CardPlan, columnsFor, planCards } from "../list/cards";
+import { deskFold, type HistoryFold, phoneFold } from "./history-fold";
+import { cardText, emsOf, paceOf, toneGround, toneOf } from "./solve-card";
 
-/** Lines built beyond the ones in view, either side. */
-const OVERSCAN = 12;
-/** Lines come and go in runs of this many, so most frames of a scroll build nothing. */
-const RUN = 8;
-
-/** The lines' height with a pointer when no file is on screen to take it from. */
-const FILE_LINE = 29;
+/** Rows built beyond the ones in view, either side. */
+const OVERSCAN = 5;
+/** Rows come and go in runs of this many, so most frames of a scroll build nothing. */
+const RUN = 4;
+/** A card's height and the height a date takes over its cards, at the usual text size. */
+const CARD_HEIGHT = 60;
+const DATE_HEIGHT = 34;
+/** The cards built before the list has been measured: a tall phone's screen and more. */
+const FIRST = 48;
 
 /** The narrowest the list stands beside the time. */
 const LEAST = 400;
@@ -63,165 +61,67 @@ const stepAside = (by: number) => {
   }, 300);
 };
 
-/**
- * Where the list folds to (feel/unfold.ts): the times on the timer, or the edge it comes
- * from when none are on screen. With a pointer the surface is first set over the file, so
- * the times stand on the same pixels open and folded.
- */
-function foldOf(dialog: HTMLElement, phone: boolean): Fold {
-  const panel = dialog.querySelector<HTMLElement>(
-    '[data-part="history-panel"]',
+/** With a pointer the list lies over the column of times, and clear of the time. */
+function dock(dialog: HTMLElement) {
+  const list = document.querySelector(
+    'main > [data-part="file"] > [data-part="solves"]',
   );
-  const file = document.querySelector<HTMLElement>('main > [data-part="file"]');
-  const list = file?.querySelector<HTMLElement>('[data-part="solves"]');
-  const edges = (element: Element | null | undefined) => {
-    const box = element?.getBoundingClientRect();
-    return box && box.width > 0 && box.height > 0 ? box : null;
-  };
-  const card = edges(phone ? file : list);
-  // The newest line on both, by its solve.
-  const pair = () => {
-    const scrolled = !phone && !!list && list.scrollTop < -1;
-    for (const line of (!scrolled &&
-      list?.querySelectorAll<HTMLElement>("li[data-solve-id]")) ||
-      []) {
-      const twin = dialog.querySelector<HTMLElement>(
-        `li[data-solve-id="${CSS.escape(line.dataset.solveId ?? "")}"]`,
-      );
-      const a = edges(line.querySelector('[data-part="solve-time"]'));
-      const b = edges(twin?.querySelector('[data-part="history-time"]'));
-      if (a && b) return { line, a, b };
-    }
-    // The file was scrolled back, so the newest line is not drawn on it: where that line
-    // stands at rest is known, one line over the file's foot.
-    const line = list?.querySelector<HTMLElement>("li[data-solve-id]");
-    const a = edges(line?.querySelector('[data-part="solve-time"]'));
-    const b = edges(
-      dialog.querySelector('li[data-index="0"] [data-part="history-time"]'),
-    );
-    if (!line || !list || !a || !b) return null;
-    const middle =
-      list.getBoundingClientRect().bottom -
-      line.getBoundingClientRect().height / 2;
-    return {
-      line,
-      a: new DOMRect(a.left, middle - a.height / 2, a.width, a.height),
-      b,
-    };
-  };
-  // Measured on its newest lines, then put back where it was scrolled. Read before
-  // anything is written: a read after a write has the browser style the page once more.
-  const scroller = dialog.querySelector<HTMLElement>(
-    '[data-part="history-scroll"]',
+  const box = list?.getBoundingClientRect();
+  const column = box && box.width > 0 && box.height > 0 ? box : null;
+  const height = dialog.clientHeight;
+  // The time and its averages stay whole beside it: where the window is too narrow for
+  // both (a tablet) they step aside, as far as the list needs (2026-12-22: at 820 px it
+  // covered half the time). Read from the layout, not from where they are seen: they may
+  // be on their way already.
+  const beside = [
+    ...document.querySelectorAll<HTMLElement>(
+      'main > output[data-part="time"], main > [data-part="stats"]',
+    ),
+  ].filter((part) => part.offsetWidth > 0);
+  const left = Math.min(...beside.map((part) => part.offsetLeft));
+  // The timer itself stands beside the rail.
+  const from = beside[0]?.offsetParent?.getBoundingClientRect().left ?? 0;
+  const right = Math.max(
+    0,
+    ...beside.map((part) => from + part.offsetLeft + part.offsetWidth),
   );
-  const away = scroller && dialog.style.getPropertyValue("--dock") !== "";
-  const kept = scroller?.scrollTop ?? 0;
-  // Opened from a file scrolled back, the list opens at the same solves; the file waits
-  // under it on its newest again, which is where it folds to.
-  const back = !phone && !away && list ? list.scrollTop : 0;
-  // The figures at the size they have on the timer: kept with a pointer, grown from on a
-  // phone.
-  const folded = file?.querySelector('[data-part="solve-time"]');
-  const size = folded
-    ? Number.parseFloat(getComputedStyle(folded).fontSize)
-    : 0;
-  const type =
-    Number.parseFloat(
-      document.documentElement.style.getPropertyValue("--type"),
-    ) || 1;
-  if (card && size > 0)
-    if (phone) dialog.style.setProperty("--time-fold", `${size / 18 / type}`);
-    else dialog.style.setProperty("--time-size", `${size}px`);
-  const middle = (box: DOMRect) => box.top + box.height / 2;
-  const toNewest = () => {
-    if (scroller) scroller.scrollTop = phone ? 0 : scroller.scrollHeight;
-  };
-  dialog.style.setProperty("--dock", "1");
-  if (!phone) {
-    const set = (name: string, value: number) =>
-      dialog.style.setProperty(name, `${Math.round(value * 100) / 100}px`);
-    const height = dialog.clientHeight;
-    const bottom = card ? card.bottom + 8 : height - 24;
-    set("--dock-bottom", height - bottom);
-    set(
-      "--dock-top",
-      Math.round(Math.max(16, Math.min((card?.top ?? 96) - 12, bottom - 320))),
-    );
-    // The time and its averages stay whole beside it: where the window is too narrow for
-    // both (a tablet) they step aside, as far as the list needs (2026-12-22: at 820 px it
-    // covered half the time). Read from the layout, not from where they are seen: they may
-    // be on their way already.
-    const beside = [
-      ...document.querySelectorAll<HTMLElement>(
-        'main > output[data-part="time"], main > [data-part="stats"]',
-      ),
-    ].filter((part) => part.offsetWidth > 0);
-    const left = Math.min(...beside.map((part) => part.offsetLeft));
-    const right = Math.max(
-      0,
-      ...beside.map((part) => part.offsetLeft + part.offsetWidth),
-    );
-    const room = innerWidth - 16 - right - 24;
-    set("--dock-width", Math.min(520, Math.max(LEAST, room)));
-    stepAside(Math.max(room - LEAST, 16 - left));
-    toNewest();
-    const at = card ? pair() : null;
-    if (at) {
-      set("--dock-bottom", height - bottom + middle(at.b) - middle(at.a));
-      const edge = panel?.getBoundingClientRect().right ?? innerWidth;
-      set("--dock-edge", Math.max(16, edge - at.a.right));
-    }
-  }
-  toNewest();
-  const to = (panel ?? dialog).getBoundingClientRect();
-  const at = card ? pair() : null;
-  const marks = [
-    edges(file?.querySelector('[data-action="solves-history"] svg')),
-    edges(dialog.querySelector('[data-part="history-mark"]')),
-  ] as const;
-  const [closedMark, openMark] = marks;
-  if (scroller && away) scroller.scrollTop = kept;
-  else if (scroller && list && back < -1) {
-    scroller.scrollTop += back;
-    list.scrollTop = 0;
-  }
-  return {
-    from: card ?? {
-      top: phone ? to.bottom : to.top,
-      right: to.right,
-      bottom: to.bottom,
-      left: phone ? to.left : to.right,
-    },
-    to,
-    shift:
-      phone && at
-        ? { x: at.a.right - at.b.right, y: middle(at.a) - middle(at.b) }
-        : { x: 0, y: 0 },
-    pitch:
-      phone && at
-        ? at.line.getBoundingClientRect().height -
-          (at.b ? (edges(dialog.querySelector("li"))?.height ?? 0) : 0)
-        : 0,
-    mark:
-      closedMark && openMark
-        ? {
-            x:
-              closedMark.left +
-              closedMark.width / 2 -
-              openMark.left -
-              openMark.width / 2,
-            y: middle(closedMark) - middle(openMark),
-          }
-        : { x: 0, y: 0 },
-  };
+  const room = innerWidth - 16 - right - 24;
+  const bottom = column ? column.bottom + 8 : height - 24;
+  const set = (name: string, value: number) =>
+    dialog.style.setProperty(name, `${Math.round(value * 100) / 100}px`);
+  set("--dock-bottom", height - bottom);
+  set(
+    "--dock-top",
+    Math.round(Math.max(16, Math.min((column?.top ?? 96) - 12, bottom - 320))),
+  );
+  set("--dock-width", Math.min(520, Math.max(LEAST, room)));
+  stepAside(Math.max(room - LEAST, 16 - left));
+}
+
+/** The newest solve in sight on the column of times, scrolled back into the past or not. */
+function columnAt(): number {
+  const list = document.querySelector<HTMLElement>(
+    'main > [data-part="file"] > [data-part="solves"]',
+  );
+  const line = list?.querySelector("li[data-solve-id]");
+  if (!list || !line || list.scrollTop > -2) return 0;
+  return Math.round(-list.scrollTop / line.getBoundingClientRect().height);
+}
+
+/** Where a list was left: the card at its upper edge, and how far that was scrolled. */
+interface Place {
+  index: number;
+  top: number;
+  /** The columns and the row height it was read with. */
+  set: string;
 }
 
 /**
  * The whole session, opened out of the times on the timer (DESIGN.md section 8, *Past
- * solves*): on a phone the card of last times grows to the screen, newest first; with a
- * pointer the file opens to the left where it stands, newest at the foot. Only the lines in
- * view are built; one opens its solve in the solve window (screens/SolveWindow.tsx), over
- * the list, which stays where it was. One field finds solves (history-search.ts): the
+ * solves*), as cards, newest first: on a phone the three last times grow into it, with a
+ * pointer it comes out over the column of times. Only the cards in view are built; one
+ * opens its solve in the solve window (screens/SolveWindow.tsx), over the list, which stays
+ * where it was. One field finds solves (history-search.ts): the
  * session's solves are read once, at the first letter, and each letter after filters them
  * in memory.
  */
@@ -257,13 +157,13 @@ export function SolveHistory({
   const heading = useId();
   // The solve open in its window, by the line that was tapped.
   const [open, setOpen] = useState<HTMLElement | null>(null);
-  // The line last opened stays marked in the list, where the list was left.
+  // The card last opened stays marked in the list, where the list was left.
   const [marked, setMarked] = useState<string>();
-  const scrolled = useRef<number | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const cards = useRef<CardsHandle>(null);
+  const scrolled = useRef<Place | null>(null);
   const repeating = useRef(false);
   const count = view.stats.count;
-  const event = view.current?.event ?? "333";
-  const columns = historyColumns(event, count);
   const field = useRef<HTMLInputElement>(null);
   // The solve dialog keeps the list inert until its layout cleanup runs.
   const returning = useRef<HTMLElement | null>(null);
@@ -299,7 +199,7 @@ export function SolveHistory({
   );
   // Where the matches were scrolled, kept while one is open; the full list's own place
   // (`scrolled`) waits meanwhile, so an emptied field gives the list back where it was.
-  const foundScroll = useRef<number | null>(null);
+  const foundScroll = useRef<Place | null>(null);
   const clear = () => {
     setQuery("");
     foundScroll.current = null;
@@ -333,24 +233,22 @@ export function SolveHistory({
     const dialog = modal.current;
     if (!dialog) return;
     const { phone, start } = opening.current;
+    let look: HistoryFold | null = null;
+    if (!phone) {
+      const at = columnAt();
+      if (at > 0) scrolled.current = { index: at, top: 0, set: "" };
+    }
     const controller = unfold(dialog, {
       start,
       axis: phone ? "y" : "x",
       measure: () => {
-        const fold = foldOf(dialog, phone);
-        const list = dialog.querySelector<HTMLElement>(
-          '[data-part="history-scroll"]',
-        );
-        const line = dialog.querySelector("li[data-index]");
-        // Opened where the file was scrolled to: the lines are to stand there too.
-        if (!phone && list && line && scrolled.current === null)
-          if (list.scrollHeight - list.clientHeight - list.scrollTop > 1)
-            scrolled.current =
-              list.scrollTop / line.getBoundingClientRect().height;
-        return fold;
+        if (!phone) dock(dialog);
+        cards.current?.lay();
+        look = phone ? phoneFold(dialog) : deskFold(dialog);
+        return look.way;
       },
-      scroller: () =>
-        dialog.querySelector<HTMLElement>('[data-part="history-scroll"]'),
+      paint: (p) => look?.paint(p),
+      scroller: () => scroller.current,
       onShut: () => closeLatest.current(),
     });
     fold.current = controller;
@@ -360,15 +258,32 @@ export function SolveHistory({
       stepAside(0);
     };
   }, []);
-  const leave = useCallback((byPointer: boolean) => {
-    // It folds onto the newest times, so the whole session is back under it.
-    stepAside(0);
-    setQuery("");
-    // Caught on its way and pulled up again, it reads them anew.
-    setAsked(false);
-    setAll(null);
-    fold.current?.shut(byPointer);
-  }, []);
+  const leave = useCallback(
+    (byPointer: boolean) => {
+      // It folds onto the newest times, so the whole session is back under it, at its start.
+      stepAside(0);
+      flushSync(() => {
+        setQuery("");
+        // Caught on its way and pulled up again, it reads them anew.
+        setAsked(false);
+        setAll(null);
+      });
+      const list = scroller.current;
+      if (
+        byPointer &&
+        opening.current.phone &&
+        list &&
+        (list.scrollTop > 1 || query)
+      ) {
+        list.scrollTop = 0;
+        flushSync(() => cards.current?.lay());
+        modal.current?.toggleAttribute("data-far", true);
+        fold.current?.refit();
+      }
+      fold.current?.shut(byPointer);
+    },
+    [query],
+  );
   const openSolve = useCallback(
     (id: string, line: HTMLElement) => {
       setMarked(id);
@@ -397,7 +312,6 @@ export function SolveHistory({
       ref={modal}
       data-part="solve-history"
       data-level=""
-      data-columns={columns}
       data-phone={phone || undefined}
       data-no-timer
       aria-labelledby={heading}
@@ -417,87 +331,85 @@ export function SolveHistory({
       />
       <div data-part="history-panel">
         <h1 id={heading}>{view.current?.name ?? words.solveHistory}</h1>
-        <header data-part="history-head">
-          <label data-look="field" data-part="history-find">
-            <svg width="24" viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="10.5" cy="10.5" r="6" />
-              <path d="M15 15l5 5" />
-            </svg>
-            <input
-              ref={field}
-              type="search"
-              value={query}
-              placeholder={words.history.find}
-              aria-label={words.history.find}
-              autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              enterKeyHint="search"
-              onChange={(change) => {
-                const value = change.currentTarget.value;
-                setQuery(value);
-                foundScroll.current = null;
-                if (!asked && readQuery(value) === null) setAll(null);
-              }}
-              onPointerDown={() => setAsked(true)}
-              onKeyDown={(down) => {
-                // Escape empties the field first; on an empty one it closes the list.
-                if (down.key === "Escape" && query) {
-                  down.preventDefault();
-                  down.stopPropagation();
-                  clear();
-                }
-                // Enter goes to the newest match, and on a phone puts the keys away; the
-                // arrows go to the newest line of whatever is listed.
-                if (
-                  (down.key === "Enter" && found?.length) ||
-                  down.key === "ArrowDown" ||
-                  down.key === "ArrowUp"
-                ) {
-                  down.preventDefault();
-                  modal.current
-                    ?.querySelector<HTMLElement>('li[data-index="0"] > button')
-                    ?.focus();
-                }
-              }}
-            />
-            {query && (
-              <button
-                type="button"
-                data-action="history-find-clear"
-                aria-label={words.history.clear}
-                title={words.history.clear}
-                onClick={clear}
+        <div ref={scroller} data-part="history-scroll" tabIndex={-1}>
+          <header data-part="history-head">
+            <label data-look="field" data-part="history-find">
+              <svg width="24" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="10.5" cy="10.5" r="6" />
+                <path d="M15 15l5 5" />
+              </svg>
+              <input
+                ref={field}
+                type="search"
+                value={query}
+                placeholder={words.history.find}
+                aria-label={words.history.find}
+                autoComplete="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                enterKeyHint="search"
+                onChange={(change) => {
+                  const value = change.currentTarget.value;
+                  setQuery(value);
+                  foundScroll.current = null;
+                  if (!asked && readQuery(value) === null) setAll(null);
+                }}
+                onPointerDown={() => setAsked(true)}
+                onKeyDown={(down) => {
+                  // Escape empties the field first; on an empty one it closes the list.
+                  if (down.key === "Escape" && query) {
+                    down.preventDefault();
+                    down.stopPropagation();
+                    clear();
+                  }
+                  // Enter goes to the newest match, and on a phone puts the keys away; the
+                  // arrows go to the newest card of whatever is listed.
+                  if (
+                    (down.key === "Enter" && found?.length) ||
+                    down.key === "ArrowDown" ||
+                    down.key === "ArrowUp"
+                  ) {
+                    down.preventDefault();
+                    modal.current
+                      ?.querySelector<HTMLElement>(
+                        'li[data-index="0"] > button',
+                      )
+                      ?.focus();
+                  }
+                }}
               />
-            )}
-          </label>
-          {columns !== "clock" && (
-            <div data-part="history-labels" aria-hidden="true">
-              <span>{words.ao5}</span>
-              {columns === "both" && <span>{words.ao12}</span>}
-            </div>
+              {query && (
+                <button
+                  type="button"
+                  data-action="history-find-clear"
+                  aria-label={words.history.clear}
+                  title={words.history.clear}
+                  onClick={clear}
+                />
+              )}
+            </label>
+          </header>
+          {found?.length === 0 ? (
+            <p data-part="history-none" role="status">
+              {words.history.none}
+            </p>
+          ) : (
+            <Cards
+              key={found ? `found:${query}` : "all"}
+              ref={cards}
+              app={app}
+              view={view}
+              words={words}
+              count={found ? found.length : count}
+              found={found}
+              markId={marked}
+              memory={found ? foundScroll : scrolled}
+              scroller={scroller}
+              onOpen={openSolve}
+              onLaid={() => fold.current?.refit()}
+            />
           )}
-        </header>
-        {found?.length === 0 ? (
-          <p data-part="history-none" role="status">
-            {words.history.none}
-          </p>
-        ) : (
-          <Lines
-            key={found ? `found:${query}` : "all"}
-            app={app}
-            view={view}
-            words={words}
-            count={found ? found.length : count}
-            found={found}
-            markId={marked}
-            memory={found ? foundScroll : scrolled}
-            onOpen={openSolve}
-            newestFirst={phone}
-            columns={columns}
-          />
-        )}
-        <span data-part="history-fade" aria-hidden="true" />
+        </div>
         <button
           type="button"
           data-action="dialog-close"
@@ -554,22 +466,18 @@ export function SolveHistory({
   );
 }
 
-/** The day a solve was done, for the first line of each day: `26 Nov`, `3 Mar 2025`. */
-function dayOf(at: number, language: "en" | "ru") {
+/** The day over its cards, `26 Dec`; `long` is how it is said, `26 December`. */
+function dayOf(at: number, language: "en" | "ru", month: "short" | "long") {
   const date = new Date(at);
   return plainYear(
     dateFormat(language === "en" ? "en-GB" : "ru", {
       day: "numeric",
-      month: "short",
+      month,
       year:
         date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
     }),
   ).format(date);
 }
-
-const sameDay = (a: number, b: number) =>
-  Math.abs(a - b) < 26 * 3_600_000 &&
-  new Date(a).getDate() === new Date(b).getDate();
 
 /** The same solve read again (a page read twice gives new objects): nothing to redraw. */
 export function sameSolve(a: Solve, b: Solve): boolean {
@@ -581,23 +489,18 @@ export function sameSolve(a: Solve, b: Solve): boolean {
   );
 }
 
-/** One line; drawn again only when something it shows has changed. */
-const Line = memo(
-  function Line({
+/** One solve; drawn again only when something it shows has changed. */
+const Card = memo(
+  function Card({
     solve,
-    no,
-    ao5,
-    ao12,
     index,
+    column,
     top,
-    height,
-    startsDay,
+    tone,
     record,
     shown,
     stop,
-    position,
     count,
-    columns,
     precision,
     words,
     onOpen,
@@ -605,67 +508,51 @@ const Line = memo(
     onStop,
   }: {
     solve: Solve;
-    no: number;
-    ao5: number;
-    ao12: number;
     index: number;
+    column: number;
     top: number;
-    height: number;
-    startsDay: boolean;
+    /** Its place on the session's scale (screens/solve-card.ts). */
+    tone: number;
     record: boolean;
     shown: boolean;
-    /** The one line Tab stops at. */
+    /** The one card Tab stops at. */
     stop: boolean;
-    position: number;
     count: number;
-    columns: ReturnType<typeof historyColumns>;
     precision: AppView["settings"]["precision"];
     words: Text;
-    onOpen(id: string, line: HTMLElement): void;
+    onOpen(id: string, card: HTMLElement): void;
     onWalk(key: KeyboardEvent<HTMLElement>): void;
     onStop(id: string): void;
   }) {
-    const stats = historyValues(columns, ao5, ao12, precision);
-    const result = formatFileResult(solve, precision);
+    const { main, note } = cardText(solve, precision);
     const mark = solve.mark ? words.mark.names[solve.mark] : null;
-    const day = dayOf(solve.startedAt, words.language);
-    const clock =
-      columns === "clock"
-        ? dateFormat(words.locale, {
-            hour: "2-digit",
-            minute: "2-digit",
-            hourCycle: "h23",
-          }).format(solve.startedAt)
-        : null;
     const summary = [
-      no,
       spokenResult(solve, precision),
-      startsDay ? day : null,
-      clock,
-      ...stats.map((value, i) =>
-        value === "—" ? null : `${i ? words.ao12 : words.ao5} ${value}`,
-      ),
+      record ? words.best : null,
+      dayOf(solve.startedAt, words.language, "long"),
       mark,
       solve.comment,
     ]
       .filter(Boolean)
       .join(", ");
-    const note = [mark, solve.comment?.trim()].filter(Boolean).join(" · ");
     return (
       <li
+        data-card=""
         data-solve-id={solve.id}
         data-index={index}
         data-penalty={penaltyOf(solve)}
         data-plus2={solve.plus2}
+        data-tone={tone}
         data-record={record || undefined}
         data-shown={shown || undefined}
-        aria-posinset={position}
+        aria-posinset={index + 1}
         aria-setsize={count}
         style={
           {
-            height,
+            ...toneGround(tone),
+            "--column": column,
+            "--ems": emsOf(main),
             top,
-            "--i": index,
           } as CSSProperties
         }
       >
@@ -680,18 +567,13 @@ const Line = memo(
           onKeyDown={onWalk}
           onClick={(click) => onOpen(solve.id, click.currentTarget)}
         >
-          <span data-part="history-no">{no}</span>
-          {startsDay && <span data-part="history-day">{day}</span>}
-          <span data-part="history-comment">{note}</span>
-          {columns === "clock" ? (
-            <span data-part="history-clock">{clock}</span>
-          ) : (
-            <span data-part="history-ao5">{stats[0]}</span>
+          <span data-part="card-text">
+            <span data-part="history-time">{main}</span>
+            {note && <span data-part="card-note">{note}</span>}
+          </span>
+          {(solve.comment || mark) && (
+            <span data-part="card-comment">{words.commentPrefix.trim()}</span>
           )}
-          {columns === "both" && (
-            <span data-part="history-ao12">{stats[1]}</span>
-          )}
-          <span data-part="history-time">{result}</span>
         </button>
       </li>
     );
@@ -707,7 +589,13 @@ const Line = memo(
   },
 );
 
-function Lines({
+interface CardsHandle {
+  /** Sets the list where it was left, and builds the cards in view there. */
+  lay(): void;
+}
+
+function Cards({
+  ref,
   app,
   view,
   words,
@@ -715,10 +603,11 @@ function Lines({
   found,
   markId,
   memory,
+  scroller,
   onOpen,
-  newestFirst,
-  columns,
+  onLaid,
 }: {
+  ref: Ref<CardsHandle>;
   app: AppState;
   view: AppView;
   words: Text;
@@ -727,60 +616,70 @@ function Lines({
   found: readonly SolveRow[] | null;
   markId: string | undefined;
   /** Where the list was scrolled, kept while a solve is open. */
-  memory: { current: number | null };
-  onOpen(id: string, line: HTMLElement): void;
-  /** On a phone the newest stands at the top; with a pointer at the foot, as in the file. */
-  newestFirst: boolean;
-  columns: ReturnType<typeof historyColumns>;
+  memory: { current: Place | null };
+  scroller: { readonly current: HTMLDivElement | null };
+  onOpen(id: string, card: HTMLElement): void;
+  /** The cards were set again, in more or fewer columns. */
+  onLaid(): void;
 }) {
-  const scroller = useRef<HTMLDivElement>(null);
-  const scale = useSyncExternalStore(followScale, currentTextScale, () => 1);
-  // With a pointer the lines keep the file's own pitch, so the times stay where they were.
-  const [fileLine] = useState(() =>
-    newestFirst || matchMedia("(pointer: coarse)").matches
-      ? 0
-      : (document
-          .querySelector('main > [data-part="file"] li[data-solve-id]')
-          ?.getBoundingClientRect().height ??
-          0) ||
-        FILE_LINE,
+  const list = useRef<HTMLOListElement>(null);
+  const scale = Math.max(
+    1,
+    useSyncExternalStore(followScale, currentTextScale, () => 1),
   );
-  const rowHeight = fileLine || historyRowHeight(scale);
+  // Until it is measured: a phone's own three, or as many as its width takes.
+  const [columns, setColumns] = useState(() =>
+    columnsFor(typeof innerWidth === "number" ? innerWidth - 32 : 358),
+  );
+  const height = Math.ceil(CARD_HEIGHT * scale);
+  // The matches stand in one run: a date over each of a few scattered solves says more than
+  // they do.
+  const plan: CardPlan = useMemo(
+    () =>
+      planCards({
+        count,
+        days: found ? [] : app.days(view),
+        columns,
+        pitch: height + CARD_GAP,
+        label: Math.ceil(DATE_HEIGHT * scale),
+      }),
+    [app, view, count, found, columns, height, scale],
+  );
+  const set = `${columns}:${height}`;
+  const searched = found !== null;
   // Index 0 is the newest solve.
-  const [range, setRange] = useState({ first: 0, last: 40 });
+  const [range, setRange] = useState({ first: 0, last: FIRST });
   const [paged, setPaged] = useState<{
     first: number;
     rows: readonly SolveRow[];
-  }>({ first: 0, rows: view.rows.slice(0, 41) });
-  // The matches are in memory already; the whole session is read a page at a time.
-  const loaded = found
-    ? { first: range.first, rows: found.slice(range.first, range.last + 1) }
-    : paged;
+  }>({ first: 0, rows: [] });
   const precision = view.settings.precision;
+  const pace = paceOf(view.rows, precision);
 
   const measure = useCallback(() => {
     const element = scroller.current;
-    // Not shown yet, it has no room to count lines in: the newest, built first, stay.
-    if (!element || element.clientHeight === 0) return;
-    const top = Math.floor(element.scrollTop / rowHeight);
-    const bottom = Math.ceil(
-      (element.scrollTop + element.clientHeight) / rowHeight,
-    );
-    const from = (newestFirst ? top : count - bottom) - OVERSCAN;
-    const to = (newestFirst ? bottom : count - top) + OVERSCAN;
-    const first = Math.max(0, Math.floor(from / RUN) * RUN);
-    const last = Math.min(count, Math.ceil(to / RUN) * RUN);
+    const lines = list.current;
+    // Not shown yet, it has no room to count cards in: the newest, built first, stay.
+    if (!element || !lines || lines.clientWidth === 0) return;
+    setColumns(columnsFor(lines.clientWidth));
+    const row = height + CARD_GAP;
+    const run = row * RUN;
+    const top = element.scrollTop - lines.offsetTop;
+    const from = Math.floor((top - OVERSCAN * row) / run) * run;
+    const to =
+      Math.ceil((top + element.clientHeight + OVERSCAN * row) / run) * run;
+    const next = plan.between(Math.max(0, from), Math.max(0, to));
     setRange((was) =>
-      was.first === first && was.last === last ? was : { first, last },
+      was.first === next.first && was.last === next.last ? was : next,
     );
-  }, [count, rowHeight, newestFirst]);
+  }, [scroller, plan, height]);
 
-  // One line more than shown, the older neighbour of the oldest: a day starts where it
-  // differs.
+  // The newest are held already; older ones are read a page at a time.
+  const held = found ?? view.rows;
   useEffect(() => {
-    if (found) return;
+    const last = Math.min(count, range.last);
+    if (found || last <= view.rows.length) return;
     let stale = false;
-    const last = Math.min(count, range.last + 1);
     void app.page(view, range.first, last).then((rows) => {
       if (!stale && rows) setPaged({ first: range.first, rows });
     });
@@ -789,135 +688,169 @@ function Lines({
     };
   }, [app, view, range, count, found]);
 
-  // Opened on the newest line; back from a solve, where the list was left.
-  const placed = useRef(0);
-  const place = useCallback(() => {
+  // Opened on the newest card; back from a solve, or from a search, where it was left.
+  const placed = useRef("");
+  const keep = useCallback(() => {
     const element = scroller.current;
-    if (!element || placed.current === rowHeight || element.clientHeight === 0)
+    if (
+      !element ||
+      !list.current ||
+      !placed.current ||
+      element.clientHeight === 0
+    )
       return;
-    // Placed before, the lines have another height now: it stays where it stands, told of
-    // by a scroll event or not yet.
-    if (placed.current > 0) memory.current = element.scrollTop / placed.current;
-    placed.current = rowHeight;
-    element.scrollTop =
-      memory.current !== null
-        ? memory.current * rowHeight
-        : newestFirst
-          ? // It opens at the top by itself; scrolled before it was placed, it stays.
-            element.scrollTop
-          : element.scrollHeight;
-    memory.current = element.scrollTop / rowHeight;
-  }, [memory, newestFirst, rowHeight]);
-  useLayoutEffect(() => {
-    place();
+    // As it is put back: the first card clear of the field over it.
+    const top = element.scrollTop;
+    memory.current = {
+      top,
+      index: plan.between(top, plan.height).first,
+      set,
+    };
+  }, [memory, plan, scroller, set]);
+  const laid = useRef(onLaid);
+  laid.current = onLaid;
+  const lay = useCallback(() => {
+    const element = scroller.current;
+    const width = list.current?.clientWidth;
+    if (!element || !width) return;
+    // Built for another width, it is set again first: put in place now, it would keep a
+    // place of columns it does not have.
+    if (columnsFor(width) !== columns) {
+      measure();
+      return;
+    }
+    if (placed.current !== set) {
+      placed.current = set;
+      const at = memory.current;
+      if (at)
+        element.scrollTop =
+          at.set === set || at.index === 0 ? at.top : plan.spot(at.index).top;
+      else if (searched) element.scrollTop = 0;
+      laid.current();
+    }
     measure();
-  }, [place, measure]);
-
+  }, [columns, measure, memory, plan, scroller, searched, set]);
+  useImperativeHandle(ref, () => ({ lay }), [lay]);
+  useLayoutEffect(lay, [lay]);
   // Another list takes its place (a query): where it stands is kept, even when its last
   // scroll was not told of yet.
-  useLayoutEffect(() => {
-    const element = scroller.current;
-    return () => {
-      if (element && placed.current > 0 && element.clientHeight > 0)
-        memory.current = element.scrollTop / placed.current;
-    };
-  }, [memory]);
+  const kept = useRef(keep);
+  kept.current = keep;
+  useLayoutEffect(
+    () => () => {
+      if (!searched) kept.current();
+    },
+    [searched],
+  );
 
   useEffect(() => {
     const element = scroller.current;
     if (!element) return;
-    const observer = new ResizeObserver(() => {
-      place();
+    const onScroll = () => {
+      keep();
       measure();
-    });
+    };
+    onScroll();
+    element.addEventListener("scroll", onScroll, { passive: true });
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
-    return () => observer.disconnect();
-  }, [measure, place]);
+    return () => {
+      element.removeEventListener("scroll", onScroll);
+      observer.disconnect();
+    };
+  }, [measure, keep, scroller]);
 
-  const rows = loaded.rows;
-  const lines = rows
-    .map((row, offset) => ({ row, index: loaded.first + offset }))
-    .filter(({ index }) => index >= range.first && index < range.last);
-  // One stop of Tab for the whole list: the line last walked to, else the one marked. Once
-  // both are scrolled away it is a line in the middle of what is drawn, so Tab goes to what
+  const built: { solve: Solve; index: number }[] = [];
+  for (let index = range.first; index < Math.min(count, range.last); index++) {
+    const row = held[index] ?? paged.rows[index - paged.first];
+    if (row) built.push({ solve: row.solve, index });
+  }
+  // One stop of Tab for the whole list: the card last walked to, else the one marked. Once
+  // both are scrolled away it is a card in the middle of what is drawn, so Tab goes to what
   // is looked at; at the newest end it is the newest.
   const [stop, setStop] = useState<string | null>(null);
-  const near = lines[range.first === 0 ? 0 : lines.length >> 1];
+  const near = built[range.first === 0 ? 0 : built.length >> 1];
   const stopId = (
-    lines.find(({ row }) => row.solve.id === stop) ??
-    lines.find(({ row }) => row.solve.id === markId) ??
+    built.find(({ solve }) => solve.id === stop) ??
+    built.find(({ solve }) => solve.id === markId) ??
     near
-  )?.row.solve.id;
-  // ↑ ↓ walk the lines, as they do in the file.
-  const walk = useCallback(
-    (key: KeyboardEvent<HTMLElement>) => {
-      const step = key.key === "ArrowDown" ? 1 : key.key === "ArrowUp" ? -1 : 0;
-      const line = (key.target as Element).closest<HTMLElement>(
-        "li[data-index]",
-      );
-      if (!step || !line) return;
-      key.preventDefault();
-      const index = Number(line.dataset.index) + (newestFirst ? step : -step);
-      const next = scroller.current?.querySelector<HTMLElement>(
-        `li[data-index="${index}"] > button`,
-      );
-      next?.focus();
-      next?.scrollIntoView({ block: "nearest" });
-    },
-    [newestFirst],
-  );
+  )?.solve.id;
+  // The arrows walk the cards: along a row, and from row to row in one column.
+  const planned = useRef(plan);
+  planned.current = plan;
+  const walk = useCallback((key: KeyboardEvent<HTMLElement>) => {
+    const from = Number(
+      (key.target as Element).closest<HTMLElement>("li[data-index]")?.dataset
+        .index,
+    );
+    const to =
+      key.key === "ArrowRight"
+        ? from + 1
+        : key.key === "ArrowLeft"
+          ? from - 1
+          : key.key === "ArrowDown"
+            ? planned.current.beside(from, 1)
+            : key.key === "ArrowUp"
+              ? planned.current.beside(from, -1)
+              : Number.NaN;
+    if (Number.isNaN(to)) return;
+    key.preventDefault();
+    const next = list.current?.querySelector<HTMLElement>(
+      `li[data-index="${to}"] > button`,
+    );
+    next?.focus({ preventScroll: true });
+    next?.scrollIntoView({ block: "nearest" });
+  }, []);
   return (
-    <div
-      ref={scroller}
-      data-part="history-scroll"
-      onScroll={(scroll) => {
-        if (placed.current)
-          memory.current = scroll.currentTarget.scrollTop / rowHeight;
-        measure();
-      }}
-      tabIndex={-1}
+    <ol
+      ref={list}
+      data-part="history-lines"
+      aria-label={words.solveHistory}
+      style={
+        {
+          height: plan.height,
+          "--columns": columns,
+          "--card-height": `${height}px`,
+        } as CSSProperties
+      }
     >
-      <ol
-        data-part="history-lines"
-        aria-label={words.solveHistory}
-        style={
-          {
-            height: count * rowHeight,
-            "--history-row": `${rowHeight}px`,
-          } as CSSProperties
-        }
-      >
-        {lines.map(({ row: { solve, no, ao5, ao12 }, index }) => {
-          // The day stands on the first line of each day, going down.
-          const above = rows[index - loaded.first + (newestFirst ? -1 : 1)];
-          const startsDay =
-            !above || !sameDay(above.solve.startedAt, solve.startedAt);
-          return (
-            <Line
-              key={solve.id}
-              solve={solve}
-              no={no}
-              ao5={ao5}
-              ao12={ao12}
-              index={index}
-              top={(newestFirst ? index : count - 1 - index) * rowHeight}
-              height={rowHeight}
-              startsDay={startsDay}
-              record={isSessionBest(solve, view)}
-              shown={solve.id === markId}
-              stop={solve.id === stopId}
-              position={found ? count - index : no}
-              count={count}
-              columns={columns}
-              precision={precision}
-              words={words}
-              onOpen={onOpen}
-              onWalk={walk}
-              onStop={setStop}
-            />
-          );
-        })}
-      </ol>
-    </div>
+      {plan.days
+        .filter(
+          ({ first, count: cards }) =>
+            first < range.last && first + cards > range.first,
+        )
+        .map(({ first, at, top }) => (
+          <li
+            key={`day:${first}`}
+            data-part="history-day"
+            aria-hidden="true"
+            style={{ top }}
+          >
+            {dayOf(at, words.language, "short")}
+          </li>
+        ))}
+      {built.map(({ solve, index }) => {
+        const { column, top } = plan.spot(index);
+        return (
+          <Card
+            key={solve.id}
+            solve={solve}
+            index={index}
+            column={column}
+            top={top}
+            tone={toneOf(solve, pace, precision)}
+            record={isSessionBest(solve, view)}
+            shown={solve.id === markId}
+            stop={solve.id === stopId}
+            count={count}
+            precision={precision}
+            words={words}
+            onOpen={onOpen}
+            onWalk={walk}
+            onStop={setStop}
+          />
+        );
+      })}
+    </ol>
   );
 }

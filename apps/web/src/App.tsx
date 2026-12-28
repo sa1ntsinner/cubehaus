@@ -5,7 +5,7 @@ import { type AccountClient, createAccountClient } from "./account/client";
 import { SourceChoice } from "./account/SourceChoice";
 import { accountWords } from "./account/words";
 import { useActivityRoute, useTimerActivity } from "./activity/hooks";
-import { hardwareWords } from "./hardware/words";
+import { captureTitle } from "./hardware/labels";
 import { EarlyTyping } from "./keys/early";
 import { type HostPad, useHostPad, useHostTimer } from "./pad/host";
 import { PadLine } from "./pad/PadLine";
@@ -49,7 +49,7 @@ import { flushSync } from "react-dom";
 import { type AppState, type AppView, createAppState } from "./app-state";
 import { formatSolveLine } from "./average-copy";
 import { backupFileName, handOff } from "./backup-file";
-import { competitionWords } from "./competition/words";
+import { isCompete } from "./competition/sections";
 import { colourNews, createCrossAssigner, crossHistory } from "./cross-assign";
 import { DesktopEndFoot, DesktopEndLine, useEndFoot } from "./DesktopEnd";
 import { DbFailure } from "./db/DbFailure";
@@ -80,6 +80,8 @@ import {
   screenArrived,
   screenLayer,
   screenShown,
+  waitingWithBar,
+  watchWaitingBar,
   wholeBehind,
 } from "./feel/screens";
 import { leaveSheet } from "./feel/sheet";
@@ -93,11 +95,11 @@ import {
 import { firstScramble } from "./first-scramble";
 import { type Box, freeGround } from "./free-ground";
 import { canFullscreen, toggleFullscreen } from "./fullscreen";
+import { GEAR, gearTitles, isGear, MINE } from "./gear/routes";
 import type { GestureId } from "./gesture-hints";
 import { DayAdvice, useDayAdvice } from "./goals/DayAdvice";
 import { noteGoalRoute } from "./goals/goal-return";
-import { TodayRing, todayStanding } from "./goals/TodayRing";
-import { usePlanned, useToday } from "./goals/useToday";
+import { useToday } from "./goals/useToday";
 import { todayWords } from "./goals/words";
 import {
   attemptOn,
@@ -129,16 +131,25 @@ import {
 import { isMacPlatform, keyLabel } from "./keys/label";
 import { listsAhead } from "./learn/lists-ahead";
 import { isLearns } from "./learn/routes";
-import { learnWords } from "./learn/words";
-import { practiceShown } from "./menu-visibility";
+import { DESTINATIONS, isActivity } from "./nav/destinations";
+import { noteLeft } from "./nav/kept";
+import { PlaceLink, Places, useTimerKey, watchHash } from "./nav/Places";
+import { useSearchKey } from "./nav/search";
+import { useRail } from "./nav/wide";
+import { navWords } from "./nav/words";
 import {
+  backToTimer,
+  goBack,
   leaveTour,
   noteRoute,
   noteTour,
   onTrail,
+  openRoute,
+  routesHere,
   type Screen,
   type Step,
   TIMER,
+  type Trail,
   trailHere,
 } from "./navigation";
 import {
@@ -206,9 +217,9 @@ import { listed } from "./session-order";
 import { selectedSlots } from "./session-stats";
 import { activeSplitNames, coloursInPlay } from "./settings";
 import { createSocialClient } from "./social/client";
+import { profileLabels } from "./social/labels";
 import { createSocialReader } from "./social/reader";
 import { createLocalStats, type LocalStats } from "./social/stats";
-import { socialWords } from "./social/words";
 import type { LoadedSeed } from "./testing/load";
 import { gestureList, gestureMarks, type Text, textFor } from "./text";
 import {
@@ -309,11 +320,8 @@ const OwnRecon = later(() =>
 const [SessionGrid, warmGrid] = warm(() =>
   import("./screens/SessionGrid").then(({ SessionGrid }) => SessionGrid),
 );
-const [SessionSwitch, warmSwitch] = warm(() =>
-  import("./screens/SessionSwitch").then(({ SessionSwitch }) => SessionSwitch),
-);
 const sheets = () => {
-  for (const start of [warmGrid, warmSwitch, warmPalette, warmHelp])
+  for (const start of [warmGrid, warmPalette, warmHelp])
     void start().catch(() => {});
 };
 // On the device already, they are asked for as soon as the timer is drawn (App below), so
@@ -335,7 +343,7 @@ const learnScreen = readyLazy(() => {
 });
 const Learn = learnScreen.Component;
 const loadLearn = learnScreen.warm;
-// Many algorithms pasted at once (`#/train/paste`, or `…/paste/<set>/<case>` from a case).
+// Many algorithms pasted at once (`#/train/paste`).
 const pasteScreen = readyLazy(() =>
   import("./paste/Paste").then((m) => m.Paste),
 );
@@ -357,6 +365,7 @@ const loadSettings = settingsScreen.warm;
 const Tour = later(() => import("./screens/Tour").then((m) => m.Tour));
 
 // The competition run (#/competition): loaded when it is opened.
+import { cubeReach } from "./rooms/cube-known";
 import { clearExpired as clearExpiredRooms } from "./rooms/recovery";
 
 const roomScreen = readyLazy(() =>
@@ -374,6 +383,11 @@ const competitionScreen = readyLazy(() =>
   import("./competition/Competition").then((m) => m.Competition),
 );
 const Competition = competitionScreen.Component;
+const loadCompetition = competitionScreen.warm;
+const resultsScreen = readyLazy(() =>
+  import("./competition/Results").then((m) => m.Results),
+);
+const Results = resultsScreen.Component;
 const moveScreen = readyLazy(() =>
   import("./screens/SiteMoveReceiver").then((m) => m.default),
 );
@@ -397,10 +411,13 @@ const todayScreen = readyLazy(() =>
 );
 const loadToday = todayScreen.warm;
 const Today = todayScreen.Component;
+const gearScreen = readyLazy(() => import("./gear/Gear").then((m) => m.Gear));
+const Gear = gearScreen.Component;
 // The profile, People and someone's profile: loaded when one is opened.
-const SocialScreens = later(() =>
+const socialScreen = readyLazy(() =>
   import("./social/Screens").then((m) => m.SocialScreens),
 );
+const SocialScreens = socialScreen.Component;
 
 export function App({
   seed: fixture,
@@ -429,7 +446,12 @@ export function App({
   // The address the page came up on: a key can change it before it is marked.
   const [opened] = useState(() => location.hash);
   // The address and what it stands on go to the screen together (navigation.ts).
-  const [{ route, trail }, setShown] = useState(() => {
+  const [{ route, trail, arrival = 0 }, setShown] = useState<{
+    route: string;
+    trail: Trail;
+    /** Counts the addresses come to: the same one again is another arrival. */
+    arrival?: number;
+  }>(() => {
     const shown = (route: string) => ({ route, trail: trailHere() });
     const purpose = new URLSearchParams(location.search).get("account");
     if (
@@ -505,12 +527,8 @@ export function App({
   useEffect(() => {
     if (keptHere()) sheets();
   }, []);
-  const warmProgress =
-    !view.settings.minimalToolbar &&
-    !view.settings.hiddenMenus.includes("progress");
-  const warmToday =
-    !view.settings.minimalToolbar &&
-    !view.settings.hiddenMenus.includes("today");
+  const warmProgress = !view.settings.minimalToolbar;
+  const warmToday = !view.settings.minimalToolbar;
   // In the app, or on a page kept for offline use, the code is a file on the device: no
   // press waits for it. A page on the web the first time
   // fetches Practice when the finger reaches their pictures, or when one of
@@ -520,10 +538,7 @@ export function App({
   // Practice itself, and the lists its first screen is drawn from, come ahead everywhere
   // its picture stands: pressed, it opens whole.
   const warmPractice =
-    warmTrain ||
-    (view.settings.algorithms &&
-      !view.settings.minimalToolbar &&
-      practiceShown(view.settings.hiddenMenus));
+    warmTrain || (view.settings.algorithms && !view.settings.minimalToolbar);
   useEffect(() => {
     if (!warmPractice || !keptHere()) return;
     let gone = false;
@@ -851,9 +866,13 @@ export function App({
     // Each entry a screen over the timer stands on knows the screens under it, so its way
     // back goes back in the history to the one it was opened from (navigation.ts).
     noteRoute(null, layerOf(shown), parentsOf(shown));
-    // What is shown late (a slide has to end first) is the address as it is by then.
-    const setRoute = (next: string) =>
-      setShown({ route: next, trail: trailHere() });
+    const left = () => noteLeft(routesHere());
+    left();
+    let arrivals = 0;
+    const setRoute = (next: string) => {
+      const arrival = ++arrivals;
+      setShown({ route: next, trail: trailHere(), arrival });
+    };
     count("open");
     const update = () => {
       const next = location.hash;
@@ -862,6 +881,7 @@ export function App({
       const to = layerOf(next);
       const same = screenOf(shown) === screenOf(next);
       noteRoute(from, to, [], window, samePlace);
+      left();
       noteTrainersRoute(shown, next);
       noteTour(shown, next);
       notePracticeRoute(shown, next);
@@ -900,7 +920,7 @@ export function App({
     update();
     // A level opened or closed, or a step named, at the same address.
     const off = onTrail(() =>
-      setShown((was) => ({ route: was.route, trail: trailHere() })),
+      setShown((was) => ({ ...was, trail: trailHere() })),
     );
     return () => {
       off();
@@ -1059,26 +1079,14 @@ export function App({
     return () => root.removeAttribute("data-protect-reload");
   }, [protectReload]);
   const words = textFor(language);
+  useTimerKey();
+  useSearchKey(view.keymap, isOver);
+  const rail = useRail();
   const trainRoute = screenOf(route) === "train";
-  // A shared lesson can be tried without permanently changing the toolbar.
-  const lessonEntry = /^#\/train\/f2l\/learn\/(?:v\d+|scdb)\//.test(route);
-  const [lessonVisit, setLessonVisit] = useState(false);
-  useLayoutEffect(() => {
-    if (lessonEntry) setLessonVisit(true);
-    else if (!trainRoute) setLessonVisit(false);
-  }, [lessonEntry, trainRoute]);
-  const trainEnabled = view.settings.algorithms || lessonEntry || lessonVisit;
   // Settings › Timer › Vibration (the phone app's haptics).
   const vibration = view.settings.vibration;
   useLayoutEffect(() => allowHaptics(vibration), [vibration]);
-  useLayoutEffect(() => {
-    if (!trainRoute || trainEnabled || (dbKind !== "failed" && !view.current))
-      return;
-    // Replace a disabled deep link so Back cannot return to it.
-    history.replaceState(history.state, "", "#/");
-    window.dispatchEvent(new HashChangeEvent("hashchange"));
-  }, [trainRoute, trainEnabled, dbKind, view.current]);
-  const routeScreen = trainRoute && !trainEnabled ? "timer" : screenOf(route);
+  const routeScreen = screenOf(route);
   // A page of its own, without the timer: until its code is here the timer stays in sight.
   const apart =
     route === "#/capture"
@@ -1132,27 +1140,26 @@ export function App({
   );
   const heading =
     route === "#/capture"
-      ? hardwareWords(language).capture.title
-      : roomRoute.test(route)
-        ? roomTitle(route, words)
-        : routeScreen === "social"
-          ? route === "#/people"
-            ? socialWords(language).people
-            : socialWords(language).title
-          : route.startsWith("#/settings/account")
-            ? accountWords(language).title
-            : routeScreen === "#/settings"
-              ? words.settings.title
-              : routeScreen === "#/progress"
-                ? words.progress.title
-                : routeScreen === "#/today"
-                  ? todayWords[words.language === "ru" ? "ru" : "en"].title
-                  : routeScreen === "#/competition"
-                    ? competitionWords[words.language === "ru" ? "ru" : "en"]
-                        .title
-                    : routeScreen === "train"
-                      ? words.train.trainers
-                      : null;
+      ? captureTitle[language]
+      : isCompete(route)
+        ? navWords[words.language === "ru" ? "ru" : "en"].name.compete
+        : roomRoute.test(route)
+          ? roomTitle(route, words)
+          : routeScreen === "social"
+            ? profileLabels(language).title
+            : route.startsWith("#/settings/account")
+              ? accountWords(language).title
+              : routeScreen === "#/settings"
+                ? words.settings.title
+                : routeScreen === "#/progress"
+                  ? words.progress.title
+                  : routeScreen === "#/today"
+                    ? todayWords[words.language === "ru" ? "ru" : "en"].title
+                    : routeScreen === GEAR
+                      ? gearTitles[language === "ru" ? "ru" : "en"].title
+                      : routeScreen === "train"
+                        ? words.train.trainers
+                        : null;
   useLayoutEffect(() => {
     document.title = heading ? `${heading} · cubehaus` : "cubehaus";
   }, [heading]);
@@ -1187,20 +1194,23 @@ export function App({
       if (under.startsWith("#/trainers") && !isLearns(under)) loadTrainers();
       else if (under.startsWith("#/train")) loadLearn();
       else if (under.startsWith("#/settings")) loadSettings();
+      else if (isGear(under)) gearScreen.warm();
       else if (under === "#/today") loadToday();
-      else if (under === "#/progress") loadProgress();
+      else if (samePlace(under, "#/progress")) loadProgress();
+      else if (isCompete(under)) loadCompetition();
   }, [trail]);
   const nameOf = (step: Step): string => {
     const ru = words.language === "ru";
     const { route: to } = step;
     if (to === TIMER) return words.backToTimer;
+    if (to === MINE) return gearTitles[ru ? "ru" : "en"].mine;
+    if (isGear(to)) return gearTitles[ru ? "ru" : "en"].title;
     if (to === "#/today") return todayWords[ru ? "ru" : "en"].title;
-    if (to === "#/progress") return words.progress.title;
-    if (to === "#/competition") return competitionWords[ru ? "ru" : "en"].title;
+    if (samePlace(to, "#/progress")) return words.progress.title;
+    if (isCompete(to)) return navWords[ru ? "ru" : "en"].name.compete;
     if (to.startsWith("#/rooms")) return roomTitle(to, words);
-    if (to === "#/people") return socialWords(language).people;
     if (to.startsWith("#/u/")) return `@${decodeURIComponent(to.slice(4))}`;
-    if (to.startsWith("#/profile")) return socialWords(language).title;
+    if (to.startsWith("#/profile")) return profileLabels(language).title;
     if (to.startsWith("#/settings/account"))
       return accountWords(language).title;
     if (to.startsWith("#/settings")) {
@@ -1215,12 +1225,66 @@ export function App({
     if (step.name) return step.name;
     if (to.startsWith("#/train/paste")) return words.paste.title;
     const set = routeSet(to);
-    if (set === "cross") return learnWords[ru ? "ru" : "en"].part.cross;
+    // From the words that are here: the parts' own file is not for the first load.
+    if (set === "cross") return words.mark.names.cross;
     return set ? setWord(set) : words.train.trainers;
   };
-  const ways = { trail, nameOf };
+  const below = trail.steps.at(-1);
+  const navLanguage = language === "ru" ? "ru" : "en";
+  const placeTips = Object.fromEntries(
+    (
+      [
+        ["practice", "practice"],
+        ["progress", "progress"],
+        ["compete", "competition"],
+        ["settings", "settings.open"],
+      ] as const
+    ).map(([place, id]) => {
+      const [binding] = keysFor(view.keymap, id);
+      const name = navWords[navLanguage].name[place];
+      return [
+        place,
+        binding
+          ? `${name} · ${keyLabel(binding, isMacPlatform(), language)}`
+          : name,
+      ];
+    }),
+  );
+  // The finger goes down a tenth of a second before the screen is asked for: its code and
+  // what it shows are on their way by then, so it does not come in empty.
+  const ahead = {
+    practice: {
+      start: () => {
+        loadLearn();
+        void import("./learn")
+          .then((m) => m.homeAhead(app, view))
+          .catch(() => {});
+      },
+    },
+    progress: { start: loadProgress },
+    compete: { start: loadCompetition },
+    settings: { start: loadSettings },
+  };
+  // On the timer the places leave with `Timer only`; on a phone they are its own row there,
+  // and a screen where something is under way has its foot to itself.
+  // The address changes before an exercise finishes loading. Hand the way back
+  // to the header while the old screen is still taking presses.
+  const activity = useSyncExternalStore(watchHash, () =>
+    isActivity(location.hash),
+  );
+  const copiedBar = useSyncExternalStore(watchWaitingBar, waitingWithBar);
+  const phoneBar =
+    !rail && over && (copiedBar || (!isActivity(route) && !activity));
+  const ways = { trail, nameOf, phoneBar, rail };
+  const places =
+    !page && (rail ? over || !view.settings.minimalToolbar : phoneBar);
+  const bar = places && (
+    <Places rail={rail} language={navLanguage} tips={placeTips} ahead={ahead} />
+  );
   return (
     <Waits fallback={null}>
+      {/* The rail comes before the screens, as it is read: Tab goes from it into them. */}
+      {rail && bar}
       {!page && (
         <div
           data-part="timer-layer"
@@ -1235,10 +1299,18 @@ export function App({
             covered={over}
             asleep={asleep || touring}
             openCommands={route === "#/commands"}
+            arrival={arrival}
+            cameFrom={
+              route === "#/commands" && below && below.route !== TIMER
+                ? nameOf(below)
+                : undefined
+            }
             openDrills={route === "#/drills" && view.current?.event === "333"}
             applyUpdate={applyUpdate}
             installFailed={installFailed}
             moveLine={siteMove.line}
+            rail={rail}
+            places={{ language: navLanguage, tips: placeTips, ahead }}
             hostPad={hostPad}
             account={account}
             localStats={localStats}
@@ -1314,6 +1386,7 @@ export function App({
           </Waits>
         </div>
       )}
+      {!rail && bar}
       <SourceChoice client={account} language={language} />
     </Waits>
   );
@@ -1334,17 +1407,20 @@ export function App({
           keymap={view.keymap}
         />
       );
+    if (route === "#/competition/results")
+      return <Results app={app} view={view} words={words} />;
     if (route === "#/competition")
       return <Competition app={app} view={view} words={words} />;
-    if (route === "#/progress")
+    if (routeScreen === GEAR)
+      return <Gear view={view} words={words} route={route} />;
+    if (routeScreen === "#/progress")
       return (
         <Progress
+          section={route === "#/progress/days" ? "days" : "overview"}
           app={app}
           view={view}
           dbMessage={dbMessage}
           words={words}
-          social={social}
-          localStats={localStats}
           account={account}
         />
       );
@@ -1358,12 +1434,12 @@ export function App({
           stats={localStats}
         />
       );
-    if (trainRoute && trainEnabled) {
+    if (trainRoute) {
       const code = practiceCode(route);
       return code === trainersScreen ? (
         <Trainers app={app} view={view} words={words} route={route} />
       ) : code === pasteScreen ? (
-        <Paste app={app} view={view} words={words} route={route} />
+        <Paste app={app} view={view} words={words} />
       ) : (
         <Learn app={app} view={view} words={words} route={route} />
       );
@@ -1542,22 +1618,37 @@ function layerOf(route: string): Screen {
   return screenOf(route) === "timer" ? "timer" : "over";
 }
 
+const isOver = (route: string) => screenOf(route) !== "timer";
+
 /** Which of Practice's three files a route is drawn from. */
 const practiceCode = (route: string) =>
   route.startsWith("#/trainers") && !isLearns(route)
     ? trainersScreen
-    : route.startsWith("#/train/paste")
+    : route === "#/train/paste"
       ? pasteScreen
       : learnScreen;
 /** Whether what a route shows is here, for the screens that share a name (`screenOf`). */
 function codeHere(route: string): boolean {
   if (screenOf(route) === "train") return practiceCode(route).here();
   if (roomRoute.test(route)) return roomScreen.here();
-  return route !== "#/competition" || competitionScreen.here();
+  if (route === "#/competition/results") return resultsScreen.here();
+  // Of a place the address may be told twice, the second time with its file still coming.
+  const files: Record<string, { here: () => boolean }> = {
+    "#/competition": competitionScreen,
+    "#/progress": progressScreen,
+    "#/settings": settingsScreen,
+    [GEAR]: gearScreen,
+    "#/today": todayScreen,
+    social: socialScreen,
+  };
+  return files[screenOf(route)]?.here() ?? true;
 }
 
 function screenOf(route: string) {
-  if (roomRoute.test(route)) return "#/competition";
+  if (isGear(route)) return GEAR;
+  if (route === "#/progress/days") return "#/progress";
+  if (roomRoute.test(route) || route === "#/competition/results")
+    return "#/competition";
   if (route === "#/train" || route.startsWith("#/train/")) return "train";
   // The weak spots of an older build: Practice (learn/routes.ts, `aliasOf`).
   if (/^#\/weak(\/|$)/.test(route)) return "train";
@@ -1651,6 +1742,10 @@ function TimerPage({
   covered,
   asleep,
   openCommands,
+  arrival,
+  cameFrom,
+  rail,
+  places,
   openDrills,
   applyUpdate,
   installFailed,
@@ -1671,6 +1766,15 @@ function TimerPage({
   /** Keys and touches do not reach it: covered, and not already on its way back. */
   asleep: boolean;
   openCommands: boolean;
+  /** Which arrival at an address this is (`openCommands`). */
+  arrival: number;
+  /** The name of the screen the commands were opened over, off the timer. */
+  cameFrom?: string | undefined;
+  /** The places stand in a rail beside the timer, not at its foot. */
+  rail: boolean;
+  /** What the places at the foot are called and what they load ahead. */
+  places: Pick<Parameters<typeof Places>[0], "language"> &
+    Required<Pick<Parameters<typeof Places>[0], "tips" | "ahead">>;
   openDrills: boolean;
   applyUpdate: (() => void) | undefined;
   installFailed: boolean;
@@ -2398,14 +2502,16 @@ function TimerPage({
   // The address that opens the palette or the drills (Settings › Shortcuts' link): the
   // timer stays mounted under Settings, so it opens them when the address arrives.
   const routeSheet = openCommands ? "palette" : openDrills ? "drills" : null;
-  const previousRouteSheet = useRef(routeSheet);
+  // Asked for again before the screen it had been closed to was drawn, the address is the
+  // same and the sheet is gone: every arrival opens it, not only another address.
+  const previousRouteSheet = useRef({ routeSheet, arrival });
   useLayoutEffect(() => {
-    const previous = previousRouteSheet.current;
-    if (previous === routeSheet) return;
-    previousRouteSheet.current = routeSheet;
+    const { routeSheet: previous, arrival: last } = previousRouteSheet.current;
+    if (previous === routeSheet && last === arrival) return;
+    previousRouteSheet.current = { routeSheet, arrival };
     if (routeSheet !== null) setModal(routeSheet);
     else if (previous !== null && modal === previous) closeNow.current();
-  }, [routeSheet, modal, setModal]);
+  }, [routeSheet, arrival, modal, setModal]);
   // A screen of its own opened over a sheet (a command, a link): the sheet does not stay
   // on top of it.
   useLayoutEffect(() => {
@@ -2414,10 +2520,25 @@ function TimerPage({
     setMoveOpen(false);
     setAverage(null);
   }, [covered, setModal]);
-  const closeDialog = () => {
+  const openSession = useCallback(
+    (id: string) => void app.selectSession(id),
+    [app],
+  );
+  // The session whose own scrambles are being chosen (its menu in Sessions).
+  const drillsOf = useRef<string | null>(null);
+  /** `next`: what was chosen in the commands, done once they have closed. */
+  const closeDialog = (next?: () => void) => {
+    if (modal === "drills") drillsOf.current = null;
     setModal(null);
     setHistoryUnder(false);
-    if (openCommands || openDrills) location.hash = "#/";
+    // Opened over another screen and left without a choice: that screen again.
+    if (openCommands && cameFrom !== undefined)
+      if (next) {
+        // What was chosen starts from the timer: no two places lie in the history.
+        window.addEventListener("hashchange", next, { once: true });
+        backToTimer();
+      } else goBack();
+    else if (openCommands || openDrills) location.hash = "#/";
     setMoveOpen(false);
     setAverage(null);
     // Focus goes back once the sheet has left: a modal sheet keeps the page inert until
@@ -2429,6 +2550,7 @@ function TimerPage({
       (back?.isConnected ? back : timerPage.current)?.focus({
         preventScroll: true,
       });
+    if (!(openCommands && cameFrom !== undefined)) next?.();
   };
   const [early] = useState(() => ({ text: "", entered: false }));
   // The tour again (the palette, the help sheet): it opens over the timer at its address.
@@ -2439,6 +2561,19 @@ function TimerPage({
   // For a close that waits for its sheet to go down: the close as it is by then.
   const closeNow = useRef(closeDialog);
   closeNow.current = closeDialog;
+  /** The sessions go the way they came, and what was chosen in them comes after that. */
+  const closeSwitch = (next?: () => void) => {
+    // On a touch screen the sheet goes down the way it came, then closes (a touch beside
+    // it, a session chosen, Back); a pointer's screen closes at once.
+    const sheet = document.querySelector<HTMLDialogElement>(
+      'dialog[open][data-part="switch"][data-layout="grid"]',
+    );
+    // Over the dock with a pointer, it goes back into the session plate.
+    if (sheet?.hasAttribute("data-anchored"))
+      leavePopover(sheet, () => flushSync(() => closeNow.current(next)));
+    else if (sheet) leaveSheet(sheet, () => closeNow.current(next));
+    else closeDialog(next);
+  };
   const focusBack = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     if (modal !== null) return;
@@ -2575,7 +2710,7 @@ function TimerPage({
     const timeout = setTimeout(() => setFeedback(null), 700);
     return () => clearTimeout(timeout);
   }, [feedback]);
-  const newAchievement = socialWords(words.language).newAchievement;
+  const newAchievement = profileLabels(words.language).newAchievement;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the words are read when it is said.
   useEffect(() => {
     const stop = localStats.subscribe(() => {
@@ -2685,7 +2820,11 @@ function TimerPage({
       statPicker,
     writing: commenting !== null,
     asleep,
-    actions: () => (hostPad.attempt.current ? [] : actionsRef.current),
+    // An address that has just changed takes the keys before its screen is drawn.
+    actions: () =>
+      hostPad.attempt.current || isOver(location.hash)
+        ? []
+        : actionsRef.current,
     seed: seed?.timer,
   });
   const padScramble = view.repeat?.root.scramble ?? scramble;
@@ -4106,7 +4245,7 @@ function TimerPage({
   if (view.settings.algorithms) {
     handlers.practice = () => {
       holdDigits("#/trainers");
-      openingPractice();
+      places.ahead.practice?.start();
       void learnScreen.preload().catch(dropDigits);
       location.hash = "#/trainers";
     };
@@ -4166,20 +4305,28 @@ function TimerPage({
     if (historyOpening && !withoutHistory.has(action.id))
       return {
         ...action,
+        // Asked again as it runs: the commands' list may have been drawn before the
+        // history opened, and nothing would come back for what is kept after that.
         run: () => {
-          keptAction.current = action.id;
+          if (stillOpening.current) keptAction.current = action.id;
+          else runNow(action.id);
         },
       };
     return action;
   });
+  const stillOpening = useRef(historyOpening);
+  const runNow = (id: string) =>
+    void actionsRef.current.find((action) => action.id === id)?.run();
   useLayoutEffect(() => {
     actionsRef.current = actions;
+    stillOpening.current = historyOpening;
   });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the history opens.
   useEffect(() => {
     if (historyOpening) return;
     const id = keptAction.current;
     keptAction.current = null;
-    if (id) void actionsRef.current.find((action) => action.id === id)?.run();
+    if (id) runNow(id);
   }, [historyOpening]);
   const handLabel = (
     id: "timer.handLeft" | "timer.handRight",
@@ -4257,8 +4404,6 @@ function TimerPage({
     delay: 1200,
     paused: covered,
   });
-  const standing = todayStanding(todayModel);
-  const planned = usePlanned(todayModel);
   const atRest =
     !covered &&
     !inspecting &&
@@ -4266,18 +4411,7 @@ function TimerPage({
     state.holdStartedAt === null;
   const dayAdvice = useDayAdvice(view, todayModel, atRest);
   adviceSaved.current = dayAdvice.saved;
-  const todayText = todayWords[view.settings.language === "ru" ? "ru" : "en"];
-  const todayName =
-    standing.all > 0
-      ? `${todayText.title} · ${todayText.of(standing.reached, standing.all)}`
-      : todayText.title;
   // The pictures' native tip: the name, and the key where one is bound.
-  // The finger goes down a tenth of a second before the screen is asked for: its code and
-  // what it shows are on their way by then, so it does not slide in empty.
-  const openingPractice = () => {
-    loadLearn();
-    void import("./learn").then((m) => m.homeAhead(app, view)).catch(() => {});
-  };
   const navTip = (name: string, id?: string) => {
     const [binding] = id ? keysFor(view.keymap, id) : [];
     return binding
@@ -4308,100 +4442,31 @@ function TimerPage({
           <NavIcon name="undo" />
         </button>
       )}
-      {!view.settings.minimalToolbar && (
-        <>
-          {view.settings.algorithms &&
-            practiceShown(view.settings.hiddenMenus) && (
-              // One place to learn and to practise (DESIGN.md section 14c).
-              <a
-                href="#/trainers"
-                data-action="trainers"
-                aria-label={words.train.trainers}
-                title={navTip(words.train.trainers, "practice")}
-                draggable={false}
-                onPointerEnter={openingPractice}
-                onPointerDown={openingPractice}
-                onKeyDown={openingPractice}
-                onFocus={openingPractice}
-              >
-                <NavIcon name="trainers" />
-              </a>
-            )}
-          {/* Only for a person with a plan; Practice holds the way to make one. */}
-          {planned && !view.settings.hiddenMenus.includes("today") && (
-            <a
-              href="#/today"
-              data-action="today"
-              data-reached={standing.reached}
-              data-all={standing.all}
-              aria-label={todayName}
-              title={navTip(todayName, "today")}
-              draggable={false}
-              onPointerEnter={loadToday}
-              onPointerDown={loadToday}
-              onFocus={loadToday}
-            >
-              <TodayRing {...standing} />
-            </a>
-          )}
-          {!view.settings.hiddenMenus.includes("progress") && (
-            <a
-              href="#/progress"
-              data-action="progress"
-              aria-label={words.progress.title}
-              title={navTip(words.progress.title, "progress")}
-              draggable={false}
-              onPointerEnter={loadProgress}
-              onPointerDown={loadProgress}
-              onFocus={loadProgress}
-            >
-              <NavIcon name="progress" />
-            </a>
-          )}
-          <button
-            type="button"
-            data-action="keys"
-            data-no-timer
-            aria-label={words.keysTitle}
-            title={navTip(words.keysTitle, "help")}
-            disabled={timerActive || inspecting}
-            onClick={(input) => {
-              if (modal === null) openDialog("help", input.currentTarget);
-            }}
-          >
-            <NavIcon name="keys" />
-          </button>{" "}
-        </>
-      )}
-      <a
-        href="#/settings"
-        data-action="settings"
-        aria-label={words.settings.title}
-        title={navTip(words.settings.title, "settings.open")}
-        draggable={false}
-        onPointerEnter={loadSettings}
-        onPointerDown={loadSettings}
-        onFocus={loadSettings}
-      >
-        <NavIcon name="settings" />
-      </a>{" "}
-      {!view.settings.minimalToolbar && (
-        <>
-          {/* A touch screen has no keys: its list is the gestures (shown by CSS). */}
-          <button
-            type="button"
-            data-action="gestures"
-            data-no-timer
-            aria-label={words.gestures.title}
-            title={words.gestures.title}
-            disabled={timerActive || inspecting}
-            onClick={(input) => {
-              if (modal === null) openDialog("help", input.currentTarget);
-            }}
-          >
-            <NavIcon name="help" />
-          </button>
-        </>
+      {/* On a phone the other places stand here, where the bar has them elsewhere; with the
+          rail there are none at the foot. `Timer only` leaves the way to Settings. */}
+      {view.settings.minimalToolbar ? (
+        <PlaceLink
+          place="settings"
+          on={false}
+          language={places.language}
+          tip={places.tips.settings}
+          ahead={places.ahead.settings}
+        />
+      ) : (
+        !rail &&
+        DESTINATIONS.map(
+          (place) =>
+            place !== "timer" && (
+              <PlaceLink
+                key={place}
+                place={place}
+                on={false}
+                language={places.language}
+                tip={places.tips[place]}
+                ahead={places.ahead[place]}
+              />
+            ),
+        )
       )}
     </nav>
   );
@@ -4608,11 +4673,7 @@ function TimerPage({
           onClose={dayAdvice.close}
           onTrainers={() => {
             dayAdvice.close();
-            const go = () => {
-              location.hash = "#/trainers";
-            };
-            if (view.settings.algorithms) go();
-            else void app.setSetting("algorithms", true).then(go);
+            location.hash = "#/trainers";
           }}
         />
       )}
@@ -4687,9 +4748,7 @@ function TimerPage({
         if (
           (stopsSolve || state.phase === "running") &&
           input.target instanceof Element &&
-          input.target.closest(
-            '[data-action="progress"], [data-action="today"]',
-          )
+          input.target.closest("[data-place]")
         )
           input.preventDefault();
         if (stopsSolve) {
@@ -5046,24 +5105,62 @@ function TimerPage({
                   action.id !== "palette" &&
                   !action.id.startsWith("timer.") &&
                   action.id !== "escape" &&
+                  // Over another screen the solve they would change is out of sight.
+                  !(
+                    cameFrom &&
+                    /^(solve\.|undo$|average\.inspect$)/.test(action.id)
+                  ) &&
                   action.when.some((when) => when === helpState),
               )}
               language={view.settings.language}
               keymap={view.keymap}
               title={words.paletteTitle}
               placeholder={words.palettePlaceholder}
-              closeLabel={words.backToTimer}
+              closeLabel={cameFrom ?? words.backToTimer}
               emptyLabel={words.paletteEmpty}
               early={early}
+              hidden={view.settings.hiddenMenus}
+              sessions={view.sessions}
+              onSession={openSession}
               onClose={closeDialog}
             />
           )}
-          {modal === "switch" && !moveOpen && (
+          {modal === "switch" && (
             <SessionGrid
               app={app}
               view={view}
               words={words}
               renameCurrent={renameOnOpen}
+              onScrambles={(id) => {
+                // They are chosen in the session itself, and for it alone; their sheet
+                // comes once this one has gone, or its going would take them along.
+                dialogOpener.current = null;
+                closeSwitch(() => {
+                  drillsOf.current = id;
+                  void app.selectSession(id).then(() => {
+                    dialogOpener.current = null;
+                    setModal("drills");
+                  });
+                });
+              }}
+              moving={
+                moveOpen
+                  ? {
+                      count: Math.max(1, view.selected.size),
+                      event,
+                      onPick: (to: string | { name: string }) =>
+                        void app.moveSolves(to).then((result) => {
+                          if ("to" in result) {
+                            if (result.moved > 0)
+                              setNotice(
+                                words.movedTo(result.moved, result.to.name),
+                              );
+                          } else if (result.error !== "nothing")
+                            setNotice(words.notMoved[result.error]);
+                        }),
+                    }
+                  : undefined
+              }
               startIn={
                 seed?.state === "switch-archive"
                   ? "archive"
@@ -5077,39 +5174,8 @@ function TimerPage({
                 // The popover transition defers unmounting until its snapshot.
                 // An immediate S would otherwise type into the previous grid.
                 if (picked === "keyboard") return closeDialog();
-                // On a touch screen it goes down the way it came, then closes (a touch
-                // beside it, a session chosen, Back); a pointer's screen closes at once.
-                const sheet = document.querySelector<HTMLDialogElement>(
-                  'dialog[open][data-part="switch"][data-layout="grid"]',
-                );
-                // Over the dock with a pointer, it goes back into the session plate.
-                if (sheet?.hasAttribute("data-anchored"))
-                  leavePopover(sheet, () =>
-                    flushSync(() => closeNow.current()),
-                  );
-                else if (sheet) leaveSheet(sheet, () => closeNow.current());
-                else closeDialog();
+                closeSwitch();
               }}
-            />
-          )}
-          {modal === "switch" && moveOpen && (
-            <SessionSwitch
-              app={app}
-              view={view}
-              words={words}
-              moving={{
-                count: Math.max(1, view.selected.size),
-                event,
-                onPick: (to: string | { name: string }) =>
-                  void app.moveSolves(to).then((result) => {
-                    if ("to" in result) {
-                      if (result.moved > 0)
-                        setNotice(words.movedTo(result.moved, result.to.name));
-                    } else if (result.error !== "nothing")
-                      setNotice(words.notMoved[result.error]);
-                  }),
-              }}
-              onClose={closeDialog}
             />
           )}
           {modal === "help" && (
@@ -5152,7 +5218,9 @@ function TimerPage({
               holding={view.settings.holding}
               colourAssigned={view.settings.cross === "assigned"}
               onChange={(next) =>
-                void app.setSetting("training", next, session.id)
+                void (drillsOf.current === session.id
+                  ? app.setSessionOption(session.id, "training", next)
+                  : app.setSetting("training", next, session.id))
               }
               onClose={closeDialog}
             />
@@ -5441,6 +5509,10 @@ function TimerPage({
                     setRenameOnOpen(true);
                     openDialog("switch", opener);
                   },
+                  cube:
+                    event === "333" && cubeReach()
+                      ? () => openRoute("#/rooms/practice")
+                      : undefined,
                   scrambles:
                     event === "333" && session
                       ? (opener) => openDialog("drills", opener)

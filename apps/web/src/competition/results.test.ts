@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
-import { ProgressCompetition } from "./ProgressCompetition";
+import { Rounds } from "./Results";
 import { addScramble, begin, createRun, finish, type Run, record } from "./run";
 
 // A phone's plot: without a page there is nothing to measure.
@@ -31,7 +31,7 @@ const DAY = 86_400_000;
 
 function markup(runs: readonly Run[]) {
   return renderToStaticMarkup(
-    createElement(ProgressCompetition, {
+    createElement(Rounds, {
       runs,
       language: "en",
       locale: "en-GB",

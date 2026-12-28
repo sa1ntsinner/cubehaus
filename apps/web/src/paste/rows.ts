@@ -9,7 +9,6 @@ import type { ReadMatch, ReadRow } from "./paste-work";
 export function shownMatch(
   row: ReadRow,
   order: readonly string[],
-  target?: { set: string; caseId: string } | null,
   moved?: ReadonlyMap<number, Place>,
 ): ReadMatch | null {
   if (row.status !== "recognised" || !row.matches.length) return null;
@@ -21,14 +20,8 @@ export function shownMatch(
     const at = order.indexOf(set);
     return at < 0 ? order.length : at;
   };
-  const score = (m: ReadMatch) =>
-    target && m.set === target.set && m.caseId === target.caseId
-      ? -2
-      : target && m.set === target.set
-        ? -1
-        : place(m.set);
   return [...row.matches].sort(
-    (a, b) => score(a) - score(b) || a.rank - b.rank,
+    (a, b) => place(a.set) - place(b.set) || a.rank - b.rank,
   )[0] as ReadMatch;
 }
 
@@ -45,13 +38,12 @@ export const OTHER = "other";
 export function groupRows(
   rows: readonly ReadRow[],
   order: readonly string[],
-  target?: { set: string; caseId: string } | null,
   moved?: ReadonlyMap<number, Place>,
 ): Group[] {
   const groups = new Map<string, Shown[]>();
   const first = new Map<string, number>();
   for (const row of [...rows].sort((a, b) => a.line - b.line)) {
-    const match = shownMatch(row, order, target, moved);
+    const match = shownMatch(row, order, moved);
     // The same line read the same way, wherever the first of them was moved to.
     const same = match
       ? row.matches.map((m) => `${m.set}/${m.caseId}/${m.moves}`).join("|")
@@ -68,11 +60,9 @@ export function groupRows(
   const place = (set: string) =>
     set === OTHER
       ? order.length + 2
-      : set === target?.set
-        ? -1
-        : order.includes(set)
-          ? order.indexOf(set)
-          : order.length + 1;
+      : order.includes(set)
+        ? order.indexOf(set)
+        : order.length + 1;
   return [...groups]
     .map(([set, shown]) => ({ set, shown }))
     .sort((a, b) => place(a.set) - place(b.set));
@@ -145,22 +135,12 @@ export const isPlace = (m: ReadMatch, place: Place) =>
 
 export const rowKey = (s: Shown) => String(s.row.line);
 
-/**
- * What is ticked from the start. Opened from one case, a line is meant for it: one that
- * solves it is ticked, quicker or not, and another case's is left to the person.
- */
-export function firstPicks(
-  groups: readonly Group[],
-  target: Place | null = null,
-): Set<string> {
+/** What is ticked from the start. */
+export function firstPicks(groups: readonly Group[]): Set<string> {
   const picks = new Set<string>();
   for (const g of groups)
     for (const s of g.shown)
-      if (
-        keepable(s) &&
-        s.match &&
-        (target ? isPlace(s.match, target) : addsSomething(s.match))
-      )
+      if (keepable(s) && s.match && addsSomething(s.match))
         picks.add(rowKey(s));
   return picks;
 }

@@ -18,6 +18,7 @@
     "@cubehaus/coach": "workspace:*",
     "@cubehaus/core": "workspace:*",
     "@cubehaus/cube": "workspace:*",
+    "@cubehaus/gear": "workspace:*",
     "@cubehaus/hardware": "workspace:*",
     "@cubehaus/importers": "workspace:1.0.6",
     "@cubehaus/scramble": "workspace:*",

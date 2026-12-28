@@ -237,7 +237,8 @@ for (const [answer, ms] of [
         if (left < innerWidth - 1)
           return {
             after: performance.now() - start,
-            whole: over.querySelector('[data-part="solve-parts"]') !== null,
+            whole:
+              over.querySelector('[data-part="practice-puzzles"]') !== null,
             said: over.querySelector('[data-part="unloaded"]') !== null,
           };
       }

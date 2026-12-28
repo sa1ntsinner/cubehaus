@@ -19,10 +19,10 @@ import {
   qiyiMacFromAdvert,
   qiyiMacFromName,
 } from "@cubehaus/hardware";
-import { inPhoneApp } from "../phone-app";
 import { advertAddress, prefixes, type ScanKind } from "./ble-scan";
 import { emit, linkState, logPacket, type Transport, update } from "./link";
 import { nativeBluetooth } from "./native-bluetooth";
+import { bluetoothReach } from "./reach";
 
 /**
  * Bluetooth smart timers (research H, B2): GAN (Smart Timer, Halo) and QiYi (Smart Timer,
@@ -49,22 +49,6 @@ export interface BleDevice {
   /** Connects again to a device that dropped, without asking the person. */
   reopen?(): Promise<void>;
   disconnect(): void;
-}
-
-export type BluetoothReach = "web" | "app" | "needsApp" | "unsupported";
-
-export function bluetoothReach(): BluetoothReach {
-  if (
-    import.meta.env.VITE_TEST_HOOKS === "1" &&
-    new URLSearchParams(location.search).get("hardware") === "sim"
-  )
-    return "web";
-  if (inPhoneApp()) return "app";
-  if ((navigator as { bluetooth?: unknown }).bluetooth) return "web";
-  const ios =
-    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  return ios ? "needsApp" : "unsupported";
 }
 
 type WebCharacteristic = EventTarget & {

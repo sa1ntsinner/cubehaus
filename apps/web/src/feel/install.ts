@@ -14,8 +14,7 @@ import { installStillGround } from "./still-ground";
 const TOGGLES =
   '[aria-pressed], [role="tab"], [role="radio"], [data-part="toggle"]';
 /** A word that deletes or throws away. */
-const DESTROYS =
-  '[data-action$="-delete"], [data-action="switch-delete-picked"]';
+const DESTROYS = '[data-action$="-delete"]';
 
 export function installFeel(doc: Document): void {
   // WebKit draws `:active` (the press, design/motion.css) only for a page that listens

@@ -356,10 +356,22 @@
 - A long scramble on the timer no longer ends on a line of one move.
 - A long name in People goes on to a second line before it is cut.
 - On a phone the line that says your solves are kept only in this browser no longer pushes the picture and the averages up. It stands over the time, and waits when there is no room.
+- An exercise opened from a solve no longer closes by itself on a busy phone.
+- On Progress a tap on a point of the line opens its average also while the line is being read again. It did nothing then.
+- The copy for use without a network comes sooner and takes less of your data: what is on the device already is not fetched again. Cut off half way, it goes on from there, also in the same visit once the network is back.
+- F2L says when it is the cases that did not load.
+- With reduced motion the figures on Progress's charts are there with the line, not a moment after it.
+- Practice of the last two edges of the 4×4 and the 5×5: tried again on the cube as it is, the picture has the colours the cube has then, not a solved one's.
+- Escape, or a start of the timer, right after asking for a solve or an average keeps its window away. On a slow phone the window could still come up over it.
+- In Find, Enter pressed right after typing opens the first case also when the cases are still being read.
+- The result settles on its place also when the key is let go at once; it could jump there.
+- An exercise of Practice opened straight away tells a fast solver from a beginner; now and then it explained the first scramble to someone who has been fast for years.
+- In Windows high contrast the word of the chosen tab is read on its highlight.
+- Back from a case opened from the first screen of Practice always leads there; now and then the case came back by itself.
 - Create room no longer sits grey without saying why: pressed without a name, it puts you into the name.
 - The guides in Practice use a cuber's words: Перемешайте куб, X-cross and the shortest cross, where they said Запутайте, extended cross and the solver's cross.
 - When Practice cannot make a scramble it says so in plain words, and a screen reader hears it.
-- On a poor network a screen that does not load no longer turns the whole app white: it says so, offers one more try, and the timer is there as you left it.
+- On a poor network a screen that does not load no longer turns the whole app white: it says so, offers one more try, and the timer is there as you left it. When the network is back it opens by itself, and the message stays until the screen is there.
 - Settings › Data: Track activity is now Record practice (Записывать занятия).
 - The tour's first step does what it says: hold the screen or Space and let go, and your first inspection starts. The rest of the tour waits on the timer.
 - The tour's step about the times no longer lies over the big figure, and on a phone it says what a tap on the last times does.
@@ -406,6 +418,33 @@
 - On a phone a solve's comment is written on the line above the keys, also after the list of all solves has been open.
 - A screen opened for the first time is there as soon as its code is: Competition, the profile, pasting algorithms and the tour no longer wait a third of a second first.
 - Going from one cross, x-cross or first pair exercise to the next, the scramble comes sooner.
+- A new version that does not fit on the device is no longer fetched again every minute.
+- A damaged history of any length offers its way out: restore from a backup, or save what can be read.
+- Save what can be read keeps every solve that can still be read; one bad place in the file used to cost all of them. If something is missing it says so, and the whole file can be kept too.
+- A backup or an export that fails no longer closes the history until the next start.
+- With no room left on the device the history still opens and reads, new solves stay on show and are written once there is room. Until then they take penalties, comments and Delete like any other, and a backup holds them too.
+- Solves that wait for the history to open are no longer lost when the browser gives the app no storage for a visit.
+- A history that takes long to open says so.
+- If the app itself breaks it says so, with a button to reload and one to save a copy of your solves. It used to leave a white page.
+- A device clock that jumps a month ahead no longer empties the trash.
+- A damaged backup is refused before anything is written. One with a puzzle cubehaus does not know could keep the history from opening again.
+- With the device clock far ahead, deleting one thing for good no longer empties the rest of the trash unseen.
+- Many solves deleted together go at once, and come back at once with Undo.
+- With cubehaus open in two tabs, an import or a backup started in the second one no longer says it failed while it goes on.
+- A csTimer file with dates in milliseconds comes in on the right days. Solves dated ahead of today keep their date.
+- Your own csTimer file comes back as it was, also when a 3×3 session has OH in its name.
+- A CubeTime file or a table read again in another time zone no longer adds the same solves twice.
+- On the iPhone the safety copy in Files goes on for good; it could stop once three recovered copies lay beside it.
+- A solve you are in the middle of while its session is merged on another device or in another tab is saved into the session it went to.
+- Save what can be read keeps the solves of a session whose own line in the history is damaged; the session comes back at the end of the list.
+- A screen that did not load, asked for again, waits for its file. It could still show the earlier failure for a moment.
+- Remove from browser, pressed while the device is full or without a network, asks again instead of removing the history later, together with what you had solved since.
+- Importing a file that has grown keeps every attempt, also one with the same time and scramble an hour from another, and a solve that came with a backup is not added again after a trip.
+- On a shared browser a solve always goes to the account it was timed under: one that could not be saved, or was made while the question about another account's solves was open, no longer ends up with someone else or disappears with the removed solves. One that still waited for room when its history was removed is there again once its own account comes back.
+- Solves that wait to be saved, for room on the device or for your answer about another account's solves, count on every screen: Progress, bests, goals and the sessions' figures. Every open tab shows them.
+- After Remove from browser the removed solves are off the screen at once, also when the connection fails.
+- Signing in through Google, Apple or another service with a second tab open starts the sync at once.
+- The page asks for less code before it starts.
 
 ### Known limits
 

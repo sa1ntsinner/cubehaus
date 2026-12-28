@@ -148,12 +148,16 @@ test("exports raw time once and quotes multiline fields", async () => {
     (file.properties as { sessionData: string }).sessionData,
   );
   expect(sessionData).toEqual({
-    "1": { name: "A, main", opt: { scrType: "333" } },
-    "2": { name: "Empty", opt: { scrType: "444wca" } },
-    "3": { name: "FTO", opt: { scrType: "fto" } },
-    "4": { name: "Moves", opt: { scrType: "333fm" } },
+    "1": { name: "A, main", opt: { scrType: "333" }, cubehausEvent: "333" },
+    "2": { name: "Empty", opt: { scrType: "444wca" }, cubehausEvent: "444" },
+    "3": { name: "FTO", opt: { scrType: "fto" }, cubehausEvent: "fto" },
+    "4": { name: "Moves", opt: { scrType: "333fm" }, cubehausEvent: "333fm" },
     // An imported session keeps its own options and its original type.
-    "5": { name: "Imported", opt: { scrType: "pll", phases: 2 } },
+    "5": {
+      name: "Imported",
+      opt: { scrType: "pll", phases: 2 },
+      cubehausEvent: "333",
+    },
   });
   expect(issues).toEqual([
     { id: "a4", field: "started_at", reason: "whole-seconds" },
@@ -296,7 +300,12 @@ test("one session alone: csTimer's file holds it as its only session, the table 
   expect(Object.keys(cstimer)).toEqual(["session1", "properties"]);
   expect(cstimer.session1).toHaveLength(4);
   expect(JSON.parse(cstimer.properties.sessionData)).toEqual({
-    1: { name: "A, main", opt: { scrType: "333" }, cubehausSession: "a" },
+    1: {
+      name: "A, main",
+      opt: { scrType: "333" },
+      cubehausEvent: "333",
+      cubehausSession: "a",
+    },
   });
   // csTimer's own reader (ours) takes it back as one session.
   expect(

@@ -31,6 +31,7 @@ import {
   cubeMet,
   cubeNow,
   cubeStill,
+  cubeUnder,
   cubeWas,
   holdWords,
   kindOfSet,
@@ -646,6 +647,7 @@ function OneCase({
   const top = colour[holdingFaces(holding).U as FaceLetter];
   const note = caseNote(set, c, of.cases, choices, ru, top, !now.fluent);
   const kind = kindOfSet(set, c.id);
+  const on = attempt.act === "try" ? cubeUnder(set, c.id, cube) : undefined;
   return (
     <>
       <div data-part="run-room" data-case-now={c.id}>
@@ -655,12 +657,13 @@ function OneCase({
           stickers={
             setup === seen.setup
               ? seen.stickers
-              : asScrambled(set, seen.stickers, setup)
+              : asScrambled(set, seen.stickers, setup, on)
           }
           setup={setup}
           moves={moves}
           play={play}
           asked={attempt.act === "try"}
+          on={on}
           solved={attempt.stopped}
           label={label}
         />

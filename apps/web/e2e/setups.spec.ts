@@ -1,5 +1,6 @@
 import { type CubeState, cubeState } from "@cubehaus/cube";
 import type { Page } from "@playwright/test";
+import { attempt } from "./drill-attempt";
 import { expect, test } from "./fixtures";
 import { drillBy } from "./helpers";
 
@@ -102,6 +103,49 @@ for (const [name, hash, n, made] of [
       `${moves} then ${answer}`,
     ).toBe(true);
   });
+
+test("4×4 edges: tried again on the cube as it is, the picture has the colours it has then", async ({
+  page,
+}) => {
+  await page.goto(at("#/train/four-l2e/learn"));
+  await page.locator("li[data-case-id] button").first().click();
+  await action(page, "case-try").click();
+  /** The four edge pieces at the front and the back of the top, in the picture's letters. */
+  const shown = () =>
+    page
+      .locator('[data-part="case-stage"]:not([inert] *) rect[data-letter]')
+      .evaluateAll((all) => {
+        const at = all.map((each) => each.getAttribute("data-letter") ?? "");
+        // Drawn row by row, then a sticker of each side at a time: F, R, B, L.
+        return [1, 2, 13, 14, 16 + 4, 16 + 8, 16 + 6, 16 + 10]
+          .map((i) => at[i])
+          .join("");
+      });
+  // Everything turned since the cube was solved, a try after another.
+  let turned = "";
+  for (let i = 0; i < 3; i += 1) {
+    await expect(page.locator('[data-part="try-moves"]')).toHaveCount(0);
+    const moves = await scramble(page);
+    if (i > 0)
+      await expect(page.getByText("Now make these moves")).toBeVisible();
+    turned = `${turned} ${moves}`;
+    const { U, F, B } = cubeState(4, turned);
+    const real = [U[1], U[2], U[13], U[14], F[1], F[2], B[1], B[2]];
+    expect(await shown(), `try ${i + 1}: ${turned}`).toBe(real.join(""));
+    const done = action(page, "case-done");
+    if (await done.isVisible()) await done.click();
+    else {
+      await action(page, "case-start").click();
+      await action(page, "case-stop").click();
+    }
+    const answer = (await part(page, "try-moves").textContent()) ?? "";
+    turned = `${turned} ${answer}`;
+    // A hand coming down right after the stop is no answer (learn/Attempt.tsx).
+    const shownAt = await page.evaluate(() => performance.now());
+    await page.waitForFunction((at) => performance.now() - at > 400, shownAt);
+    await action(page, "case-worked").click();
+  }
+});
 
 test("a step of the cross is a whole scramble, and the moves shown make the cross after it", async ({
   page,
@@ -285,6 +329,62 @@ test("when no scramble can be made the page says so, and a press brings one", as
   expect(await scramble(page)).toMatch(TURNS[3] as RegExp);
 });
 
+test("a scramble that is slow to come is still being prepared, not failed", async ({
+  page,
+}) => {
+  let release = () => {};
+  const held = new Promise<void>((done) => {
+    release = done;
+  });
+  await page.route(/training-work-/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto(at("#/train/pll/learn/c/pll-03210132"));
+  await action(page, "case-try").click();
+  const slow = page.getByText("Preparing a scramble…");
+  await expect(slow).toBeVisible();
+  await page.waitForTimeout(8000);
+  await expect(slow).toBeVisible();
+  await expect(action(page, "scramble-again")).toHaveCount(0);
+  release();
+  expect(await scramble(page)).toMatch(TURNS[3] as RegExp);
+});
+
+test("the drill makes one scramble ahead for each answer, not two", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const count = window as unknown as { asked: number };
+    count.asked = 0;
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, message: unknown) {
+      if ((message as { type?: string }).type === "setup") count.asked++;
+      return Reflect.apply(post, this, [message]);
+    };
+  });
+  const asked = () =>
+    page.evaluate(() => (window as unknown as { asked: number }).asked);
+  await page.goto(at("#/trainers/pll/practice/cube"));
+  await drillBy(page, "picture");
+  const picture = part(page, "train-picture");
+  await expect(picture).toHaveAttribute("aria-label", TURNS[3] as RegExp, {
+    timeout: 15_000,
+  });
+  // A second one would be asked for as the stored answer comes back: it is there to be
+  // counted by the time the next case has been answered.
+  const first = await asked();
+  for (let answer = 1; answer <= 4; answer++) {
+    await attempt(page);
+    await expect.poll(asked).toBe(first + answer);
+    await action(page, "train-next").click();
+    await expect(part(page, "train-result")).toHaveCount(0);
+    await expect(picture).toHaveAttribute("aria-label", TURNS[3] as RegExp, {
+      timeout: 15_000,
+    });
+  }
+});
+
 test("a case come back to after its scramble failed is being asked for again, not failed still", async ({
   page,
 }) => {
@@ -338,7 +438,7 @@ test("when the F2L cases do not load the exercise says so, and a press loads the
   await page.route(cases, (route) => route.abort());
   await page.goto(at("#/trainers/f2l/practice/cases"));
   await expect(part(page, "tr-note")).toHaveText(
-    "Could not make a scramble. Try again",
+    "The cases did not load. Try again",
     { timeout: 15_000 },
   );
   await page.unroute(cases);

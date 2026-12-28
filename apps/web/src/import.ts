@@ -441,27 +441,168 @@ export async function reviewFile(
 ): Promise<ImportPreview> {
   return previewImport(
     result,
-    await store.reviewImport(await importPlan(result)),
+    await store.reviewImport(await importPlan(result, store)),
   );
+}
+
+const hashSourceOf = (result: TimerImport, key: string) =>
+  result.source === "cstimer"
+    ? result.source
+    : JSON.stringify([result.source, key]);
+
+const HOUR = 3_600_000;
+/** Every distance from UTC that a zone has: the whole hours, and the others. */
+const zoneOffsets = [
+  ...Array.from({ length: 27 }, (_, n) => n - 12),
+  ...[
+    -9.5, -3.5, -2.5, 3.5, 4.5, 5.5, 5.75, 6.5, 8.75, 9.5, 10.5, 12.75, 13.75,
+  ],
+].map((hours) => hours * HOUR);
+
+/** One solve of the file whose date names no zone, still to be found or not. */
+interface Local {
+  solve: ImportPlanSolve;
+  wall: number;
+  written: string;
+  /** What a version before called it, had it been read in a zone where it was `startedAt`. */
+  before(startedAt: number): Promise<string>;
+}
+
+/**
+ * Before dates without a zone were known as written, such a solve was known by its moment
+ * in the zone it was read in. Those here are looked for over the whole file: first what is
+ * known as written, then what was read in the zone of now, by the very name it had. What
+ * was read in another zone kept the row's cells: the same date stands in them, letter for
+ * letter, so an equal attempt an hour later is never taken for it. Each solve here answers
+ * for one row only.
+ */
+async function underEarlierNames(
+  store: Store,
+  source: string,
+  locals: readonly Local[],
+): Promise<void> {
+  if (!locals.length) return;
+  let from = Number.POSITIVE_INFINITY;
+  let to = Number.NEGATIVE_INFINITY;
+  for (const { wall } of locals) {
+    from = Math.min(from, wall);
+    to = Math.max(to, wall);
+  }
+  const rows = await store.importedBetween(
+    source,
+    from - 14 * HOUR,
+    to + 12 * HOUR,
+  );
+  const names = new Set(rows.map(({ hash }) => hash));
+  let left = locals.filter(({ solve }) => !names.has(solve.importHash));
+  const keyOf = (startedAt: number, timeMs: number, scramble: string | null) =>
+    JSON.stringify([startedAt, timeMs, scramble]);
+  const alike = new Map<string, typeof rows>();
+  for (const row of rows) {
+    const key = keyOf(row.startedAt, row.timeMs, row.scramble);
+    const list = alike.get(key);
+    if (list) list.push(row);
+    else alike.set(key, [row]);
+  }
+  const at = ({ solve }: Local, startedAt: number) =>
+    alike.get(keyOf(startedAt, solve.timeMs, solve.scramble)) ?? [];
+  const settle = ({ solve }: Local, name: string) => {
+    solve.importHash = name;
+    return names.delete(name);
+  };
+
+  const elsewhere: Local[] = [];
+  for (const one of left) {
+    const { startedAt } = one.solve;
+    const same = at(one, startedAt);
+    const name = same.length ? await one.before(startedAt) : "";
+    if (names.has(name) && same.some(({ hash }) => hash === name))
+      settle(one, name);
+    else elsewhere.push(one);
+  }
+
+  left = [];
+  const read: { wall: number; offset: number }[] = [];
+  for (const one of elsewhere) {
+    const cell = JSON.stringify(one.written);
+    let found = false;
+    for (const offset of zoneOffsets) {
+      const same = at(one, one.wall - offset).filter(
+        ({ hash, cells }) => names.has(hash) && cells?.includes(cell),
+      );
+      if (!same.length) continue;
+      const name = await one.before(one.wall - offset);
+      found = same.some(({ hash }) => hash === name) && settle(one, name);
+      if (!found) continue;
+      read.push({ wall: one.wall, offset });
+      break;
+    }
+    if (!found) left.push(one);
+  }
+
+  // What the trash purged left only its name: known in the zone of now, and in the one
+  // that the solve nearest to it in time was read in.
+  if (!left.length) return;
+  const purged = await store.purgedImports(
+    source,
+    left.map(({ solve }) => solve.importHash),
+  );
+  left = left.filter(({ solve }) => !purged.has(solve.importHash));
+  read.sort((a, b) => a.wall - b.wall);
+  const nearest = (wall: number) => {
+    let low = 0;
+    let high = read.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if ((read[middle]?.wall ?? 0) < wall) low = middle + 1;
+      else high = middle;
+    }
+    const [under, over] = [read[low - 1], read[low]];
+    if (!under || !over) return under ?? over;
+    return wall - under.wall <= over.wall - wall ? under : over;
+  };
+  for (const zone of ["now", "then"]) {
+    const old = await Promise.all(
+      left.map((one) => {
+        if (zone === "now") return one.before(one.solve.startedAt);
+        const near = nearest(one.wall);
+        return near ? one.before(one.wall - near.offset) : "";
+      }),
+    );
+    const gone = await store.purgedImports(source, old);
+    left = left.filter((one, i) => {
+      const name = old[i] ?? "";
+      if (!gone.delete(name)) return true;
+      one.solve.importHash = name;
+      return false;
+    });
+  }
 }
 
 /**
  * The parsed selection as one write. Hash occurrences across the whole csTimer file
  * to match earlier imports. Other sources count occurrences within each source session.
  */
-export async function importPlan(result: TimerImport): Promise<ImportPlan> {
+export async function importPlan(
+  result: TimerImport,
+  /** Where to look up what a version before took from such a file, under its old name. */
+  store?: Store,
+): Promise<ImportPlan> {
   const occurrences = new Map<string, number>();
+  const locals: Local[] = [];
   const sessions: ImportPlan["sessions"][number][] = [];
   for (const { key, name, event, solves, meta } of result.sessions) {
     const allowPlus2 = hasTimePenalty(event);
-    const hashSource =
-      result.source === "cstimer"
-        ? result.source
-        : JSON.stringify([result.source, key]);
+    const hashSource = hashSourceOf(result, key);
     const planned: ImportPlanSolve[] = [];
     for (const draft of solves) {
       // A solve with no date in the file is the same solve whenever it is imported.
-      const solve = draft.undated ? { ...draft, startedAt: 0 } : draft;
+      // One dated without a zone is the same solve in every zone: its date as written.
+      const solve = draft.undated
+        ? { ...draft, startedAt: 0 }
+        : draft.localAt === undefined
+          ? draft
+          : { ...draft, startedAt: draft.localAt };
       const identity = JSON.stringify([
         hashSource,
         event,
@@ -482,7 +623,8 @@ export async function importPlan(result: TimerImport): Promise<ImportPlan> {
       if (solve.cubedesk) extra.cubedesk = solve.cubedesk;
       if (!allowPlus2 && solve.plus2) extra.plus2 = solve.plus2;
       if (solve.drill) extra.drill = solve.drill;
-      planned.push({
+      const written = solve !== draft && !draft.undated;
+      const plan: ImportPlanSolve = {
         timeMs: solve.timeMs,
         ...(solve.turnStream ? { turnStream: solve.turnStream } : {}),
         ...(solve.splits ? { splits: solve.splits } : {}),
@@ -501,11 +643,26 @@ export async function importPlan(result: TimerImport): Promise<ImportPlan> {
         importHash:
           result.source === "pending" && solve.id
             ? solve.id
-            : await importHash(hashSource, event, solve, occurrence),
+            : await importHash(
+                // A name of its own kind: read as UTC, it is another moment's.
+                written ? JSON.stringify([hashSource, "local"]) : hashSource,
+                event,
+                solve,
+                occurrence,
+              ),
         importExtra: Object.keys(extra).length
           ? JSON.stringify({ v: 1, ...extra })
           : null,
-      });
+      };
+      planned.push(plan);
+      if (written)
+        locals.push({
+          solve: plan,
+          wall: solve.startedAt,
+          written: draft.writtenAt ?? "",
+          before: (startedAt) =>
+            importHash(hashSource, event, { ...draft, startedAt }, occurrence),
+        });
     }
     sessions.push({
       sourceKey: key,
@@ -515,6 +672,7 @@ export async function importPlan(result: TimerImport): Promise<ImportPlan> {
       solves: planned,
     });
   }
+  if (store) await underEarlierNames(store, result.source, locals);
   return {
     source: result.source,
     sessions,
@@ -545,7 +703,7 @@ async function writeImport(
   store: Store,
   result: TimerImport,
 ): Promise<ImportSummary> {
-  const counts = await store.importBatch(await importPlan(result));
+  const counts = await store.importBatch(await importPlan(result, store));
   return {
     sessions: result.sessions.length,
     ...(counts.undoToken ? { undoToken: counts.undoToken } : {}),

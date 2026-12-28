@@ -324,6 +324,12 @@ test("S and Enter go back and forth, typing finds, aliases open events once, Tab
   await expect(sheet).toHaveCount(0);
   await expect(timerPage).toHaveAttribute("data-phase", /^(idle|stopped)$/);
 
+  // The sheet's own entry has left the history: a step back still on its way calls a
+  // reload off.
+  await expect
+    .poll(() => page.evaluate(() => history.state?.cubehausWindows ?? 0))
+    .toBe(0);
+
   // The open session survives a restart.
   await page.reload();
   await expect(sessionButton(page)).toHaveText("Skewb practice");
@@ -819,6 +825,12 @@ test("the trash keeps a session and a solve 30 days by the clock, then lets them
   await page.keyboard.press("Escape");
   await expect(rows(page)).toHaveCount(2);
 
+  // The app is opened now and then: a month between two starts would look like a clock
+  // that jumped, and nothing would go.
+  await page.clock.setSystemTime(start + 15 * day);
+  await page.reload();
+  await ready(page, "333");
+  await page.clock.runFor(5_000);
   // Past it the trash empties itself a while after the start.
   await page.clock.setSystemTime(start + 30 * day + 15 * 60_000);
   await page.reload();
@@ -1579,4 +1591,76 @@ test("A3 N6: Tab reaches New session and comes round to Timer, never out of the 
   expect(
     seen.filter((where) => where === "dialog-close").length,
   ).toBeGreaterThan(1);
+});
+
+/** A backup taken in with `gone` deleted solves, and the trash open. */
+async function trashOf(page: Page, gone: number) {
+  const at = Date.now() - 86_400_000;
+  const solves = Array.from({ length: gone + 20 }, (_, n) => ({
+    id: `gone-${String(n).padStart(4, "0")}`,
+    session_id: "main",
+    event: "333",
+    time_ms: 10_000 + n,
+    plus2: 0,
+    dnf: 0,
+    scramble: "R U F2",
+    started_at: at + n * 1000,
+    inspection_ms: null,
+    comment: null,
+    input: "keyboard",
+    import_source: null,
+    import_hash: null,
+    updated_at: at + n,
+    deleted_at: n < gone ? at + n : null,
+  }));
+  const session = {
+    id: "main",
+    name: "Main",
+    event: "333",
+    order_key: "a0",
+    archived: 0,
+    created_at: at,
+    updated_at: at,
+    deleted_at: null,
+  };
+  await page.goto("/?lang=en#/settings/data");
+  await chooseDataFile(page, {
+    name: "backup.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        format: "cubehaus",
+        version: 1,
+        schema: 3,
+        exportedAt: at,
+        tables: {
+          folder: [],
+          session: [{ ...session, folder_id: null }],
+          solve: solves.map((row) => ({
+            ...row,
+            moves: null,
+            solution: null,
+            cubes_solved: null,
+            cubes_attempted: null,
+          })),
+          setting: [],
+        },
+      }),
+    ),
+  });
+  await page.goto("/?lang=en");
+  await sessionButton(page).click();
+  await page.locator('[data-action="switch-view"][data-id="trash"]').click();
+  const tiles = page.locator('[data-part="switch"] [data-part="switch-left"]');
+  await expect(tiles).toHaveCount(500);
+  return tiles;
+}
+
+test("the trash lists the newest five hundred solves and offers nothing but to empty it", async ({
+  page,
+}) => {
+  await trashOf(page, 600);
+  await expect(
+    part(page, "switch-empty-trash").getByRole("button"),
+  ).toHaveCount(1);
 });

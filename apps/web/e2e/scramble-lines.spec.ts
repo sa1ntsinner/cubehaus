@@ -81,8 +81,12 @@ for (const [width, height] of PHONES)
     }) => {
       const main = [320, 390, 430].includes(width);
       test.setTimeout(240_000);
+      let alone = 0;
       for (const event of EVENTS) {
         await open(page, event);
+        // As the browser breaks them, some do end on a move alone: there is something to
+        // keep from it.
+        alone += (await draw(page, event, { count: 400, fitted: false })).lone;
         for (const size of width === 390 ? [70, 100, 150] : [100]) {
           // WebKit draws them three times slower, and wraps them the same; thousands at
           // the two ends and the middle find the rare long one.
@@ -99,6 +103,7 @@ for (const [width, height] of PHONES)
           if (size === 100) expect(lone, event).toBe(0);
         }
       }
+      expect(alone).toBeGreaterThan(0);
     });
   });
 

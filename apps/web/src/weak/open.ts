@@ -1,5 +1,6 @@
 import type { AppState } from "../app-state";
 
+import { openStack } from "../navigation";
 import { beginExercise } from "../trainers/exercise";
 import { type Exercise, F2L_SETS } from "./spots";
 
@@ -13,7 +14,8 @@ export async function openExercise(
 ): Promise<void> {
   if (!app.view.settings.algorithms) await app.setSetting("algorithms", true);
   beginExercise(exercise.route, exercise.choices, exercise.first);
-  location.hash = exercise.route;
+  // The solve window may still be stepping off its history entry.
+  openStack([exercise.route]);
 }
 
 /** How many cases each F2L slot set has in Mine; empty without a database. */

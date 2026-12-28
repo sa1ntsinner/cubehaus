@@ -50,6 +50,7 @@ async function button(
       cases: async () => [],
     }),
     storedSettings: () => null,
+    store: () => store,
   } as unknown as App;
   const view = {
     dbState: { store },

@@ -6,16 +6,18 @@ export {
   type StoredStretch,
 } from "./activity";
 export {
+  addWaiting,
   BackupFormatError,
   BackupReferenceError,
   type BackupV1,
-  backupTables,
   canReplaceStarter,
   NewerBackupError,
   type RestoreResult,
   restore,
   snapshot,
 } from "./backup";
+export { badColumn, mendGroups } from "./backup-rules";
+export { backupTables } from "./backup-tables";
 export type { Db, SqlValue, Statement } from "./db";
 export { createGoalReader, type GoalReader } from "./goals";
 export {
@@ -35,6 +37,7 @@ export {
 export {
   type ColourSeries,
   createStore,
+  HistoryChangedError,
   type ImportedSolve,
   type Layout,
   type LayoutItem,
@@ -54,5 +57,10 @@ export {
   type TrashEntry,
   trashMs,
 } from "./store";
-export { installSyncJournal, seedSyncJournal } from "./sync-journal";
+export {
+  type HistoryOwner,
+  historyOwner,
+  installSyncJournal,
+  seedSyncJournal,
+} from "./sync-journal";
 export { UNDONE } from "./undone";

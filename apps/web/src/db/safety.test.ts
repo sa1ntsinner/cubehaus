@@ -4,6 +4,7 @@ import {
   COPY_SOLVES,
   DAY_MS,
   HOME_SOLVES,
+  mayEmptyTrash,
   type SafetyFacts,
   safetyLines,
   wasWiped,
@@ -74,4 +75,24 @@ test("an empty history where this device counted solves was wiped", () => {
   expect(wasWiped(120, 3)).toBe(false);
   // Deleted by the person: the solves wait in the trash.
   expect(wasWiped(120, 0, 2)).toBe(false);
+});
+
+test("a clock that jumped a month ahead empties no trash, at that start or the next ones", () => {
+  const now = 1_800_000_000_000;
+  const may = (last: number | null, doubt: number | null, at = now) =>
+    mayEmptyTrash(last, doubt, at).may;
+  expect(may(null, null)).toBe(true);
+  expect(may(now - 29 * DAY_MS, null)).toBe(true);
+  const jumped = mayEmptyTrash(now - 31 * DAY_MS, null, now);
+  expect(jumped).toEqual({ may: false, doubt: now });
+  // The clock is still wrong at the next starts: nothing goes for a week.
+  expect(may(now, now, now + DAY_MS)).toBe(false);
+  expect(may(now + 5 * DAY_MS, now, now + 6 * DAY_MS)).toBe(false);
+  // A person who was away for a month: after a week it is an ordinary start again.
+  expect(may(now + 6 * DAY_MS, now, now + 8 * DAY_MS)).toBe(true);
+  // Set back, too.
+  expect(mayEmptyTrash(now, now, now - 31 * DAY_MS)).toEqual({
+    may: true,
+    doubt: null,
+  });
 });

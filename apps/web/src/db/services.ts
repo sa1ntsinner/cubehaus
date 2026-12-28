@@ -1,9 +1,11 @@
+import type { Solve } from "@cubehaus/core";
 import {
   encodeCsTimer,
   encodeCsv,
   ImportFormatError,
 } from "@cubehaus/importers";
 import {
+  addWaiting,
   BackupFormatError,
   BackupReferenceError,
   createStore,
@@ -97,8 +99,8 @@ export function createDbServices(db: Db, afterRestore?: () => Promise<void>) {
   }
 
   // Parsing and serialising whole histories stays off the page's thread.
-  async function exportBackup(): Promise<string> {
-    return JSON.stringify(await snapshot(db));
+  async function exportBackup(waiting: readonly Solve[] = []): Promise<string> {
+    return JSON.stringify(addWaiting(await snapshot(db), waiting));
   }
 
   /** Another timer's file, with what it could not hold counted rather than listed. */
@@ -106,8 +108,9 @@ export function createDbServices(db: Db, afterRestore?: () => Promise<void>) {
     format: "cstimer" | "csv",
     sessionId?: string,
     precision: 2 | 3 = 2,
+    waiting: readonly Solve[] = [],
   ): Promise<ExportFileResult> {
-    const backup = await snapshot(db);
+    const backup = addWaiting(await snapshot(db), waiting);
     const options =
       sessionId === undefined ? { precision } : { sessionId, precision };
     const { text, issues } =

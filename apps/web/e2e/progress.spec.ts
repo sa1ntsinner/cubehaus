@@ -1,3 +1,4 @@
+import { performanceSeedKey } from "../src/testing/performance-data";
 import { expect, test } from "./fixtures";
 import {
   choose,
@@ -464,12 +465,45 @@ test("a target time gets a rough day, or says why it cannot", async ({
 test("Z4: the first click on a scope word counts while the page is still loading", async ({
   page,
 }) => {
-  await page.goto("/?seed=20000&history=grouped#/progress");
+  // Writing the 20,000 solves into the page's own database is the fixture: it gets its own
+  // wait. The page is then opened again with them there, as a person with them opens it.
+  test.setTimeout(120_000);
+  const address = "/?seed=20000&history=grouped#/progress";
+  await page.goto(address);
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          (key) => sessionStorage.getItem(key),
+          performanceSeedKey(20_000, "grouped"),
+        ),
+      { timeout: 90_000, intervals: [250] },
+    )
+    .toBe("ready");
+  await page.goto("about:blank");
+  // Pressed in the first frame that has the word, whatever is still to come after it.
+  await page.addInitScript(() => {
+    const press = () => {
+      const word = document.querySelector<HTMLElement>(
+        '[data-action="progress-scope"][data-value="selection"]',
+      );
+      if (!word) return requestAnimationFrame(press);
+      Object.assign(window, { pressedEarly: true });
+      word.click();
+    };
+    press();
+  });
+  await page.goto(address);
   const several = page.locator(
     '[data-action="progress-scope"][data-value="selection"]',
   );
-  // At once, before the chart has come.
-  await several.evaluate((word) => (word as HTMLElement).click());
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as unknown as { pressedEarly?: boolean }).pressedEarly,
+      ),
+    )
+    .toBe(true);
   await expect(several).toHaveAttribute("aria-checked", "true");
   await expect(page.locator('[data-part="progress-loading"]')).toHaveCount(0);
   await expect(

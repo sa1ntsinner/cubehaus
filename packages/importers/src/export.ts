@@ -146,6 +146,7 @@ export function encodeCsTimer(
     sessionData[n] = {
       name: session.name,
       opt: { ...options, scrType },
+      cubehausEvent: session.event,
       // A file of one session numbers it 1 whichever it is: its own ID keeps it apart.
       ...(only ? { cubehausSession: session.id } : {}),
       ...(Object.keys(drills).length ? { cubehausDrills: drills } : {}),

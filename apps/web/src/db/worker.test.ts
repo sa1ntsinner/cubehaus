@@ -240,3 +240,14 @@ test("large numeric reads preserve column order, timestamps, fractions and DNF",
   ).rejects.toThrow("numeric");
   expect(await client.columns("SELECT 42")).toEqual([new Float64Array([42])]);
 });
+
+test("a write that fails after the transaction is gone tells its own reason", async () => {
+  await client.open({ opfs: false, delay: 0 });
+  // As after a full disk: SQLite has rolled back by itself before the failure is known.
+  await expect(
+    client.batch([
+      { sql: "ROLLBACK" },
+      { sql: "INSERT INTO no_room VALUES (1)" },
+    ]),
+  ).rejects.toThrow("no such table: no_room");
+});

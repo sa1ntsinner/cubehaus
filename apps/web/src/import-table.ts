@@ -9,6 +9,7 @@ import {
 import {
   eventOfScrType,
   ImportFormatError,
+  LAST_DATE,
   readDelimited,
   type SolveDraft,
 } from "@cubehaus/importers";
@@ -54,6 +55,25 @@ function dateOf(value: string): number {
   const date = iso.slice(0, 10);
   if (new Date(date).toJSON()?.slice(0, 10) !== date) return Number.NaN;
   return Date.parse(iso);
+}
+
+/** A date that names no zone, as written and read as UTC; none for one that does. */
+function wallOf(value: string): number | undefined {
+  const parts =
+    /^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(
+      value,
+    );
+  if (parts) {
+    const [day, month, year, hour, minute, second] = parts
+      .slice(1)
+      .map((part) => Number(part ?? 0)) as [number, ...number[]];
+    return Date.UTC(year ?? 0, (month ?? 0) - 1, day, hour, minute, second);
+  }
+  const iso = value.replace(/^(\d{4})(\d{2})(\d{2})\b/, "$1-$2-$3");
+  if (!/^\d{4}-\d{2}-\d{2}[T ]\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(iso))
+    return;
+  const wall = Date.parse(`${iso}Z`);
+  return Number.isFinite(wall) ? wall : undefined;
 }
 
 const normalize = (label: string) =>
@@ -496,7 +516,8 @@ function fill(session: Session, result: TimerImport, rows: Row[], now: number) {
     if (
       !timed ||
       !Number.isSafeInteger(timed.timeMs + 2000 * plus2) ||
-      !Number.isFinite(startedAt)
+      !Number.isFinite(startedAt) ||
+      startedAt > LAST_DATE
     ) {
       result.issues.push({
         sessionKey: session.key,
@@ -515,6 +536,11 @@ function fill(session: Session, result: TimerImport, rows: Row[], now: number) {
       row: row.row,
     };
     if (undated) solve.undated = true;
+    const wall = undated ? undefined : wallOf(row.date?.trim() ?? "");
+    if (wall !== undefined) {
+      solve.localAt = wall + repeat;
+      solve.writtenAt = row.date ?? "";
+    }
     if (row.keep && row.cells) solve.csv = row.cells;
     if (row.own) {
       const { id, splits, turnStream, ...rest } = row.own;

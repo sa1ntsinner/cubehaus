@@ -20,6 +20,7 @@ import {
   cubeMet,
   cubeNow,
   cubeStill,
+  cubeUnder,
   cubeWas,
   kindOfSet,
   newLetters,
@@ -995,6 +996,55 @@ test("what a cube is after a try says whether the next case needs it whole", () 
   after("four-parity", "four-parity-flip");
   expect(says("four-parity", "four-parity-flip")).toBe(words.asItIs);
   expect(says("four-parity", "four-parity-opp")).toBe(words.whole);
+  cubeWas({ size: 3, stands: "solved" });
+});
+
+test("a big cube's next picture has the colours of the cube in the hands", async () => {
+  let seed = 5;
+  const rng = () => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed / 2147483648;
+  };
+  let others = 0;
+  for (const set of ["four-l2e", "five-l2e"] as const) {
+    cubeWas({ size: 3, stands: "solved" });
+    const size = set === "four-l2e" ? 4 : 5;
+    // Everything the person has turned since the cube was solved.
+    let turned = "";
+    for (const c of (await loadPlainSet(set)).slice(0, 6)) {
+      const seen = caseView(set, c, {}, undefined, true);
+      const ask = askFor(set, c, seen);
+      if (!ask) throw new Error(`${c.label} has no scramble`);
+      const scramble = await randomSetup(ask, rng);
+      const on = cubeUnder(set, c.id, cubeNow());
+      expect(on === undefined).toBe(turned === "");
+      turned = `${turned} ${scramble}`;
+      const real = lettersAfter(set, turned, seen.stickers);
+      const shown = asScrambled(set, seen.stickers, scramble, on);
+      expect([set, c.label, shown]).toEqual([set, c.label, real]);
+      if (asScrambled(set, seen.stickers, scramble) !== real) others += 1;
+      cubeAfter(set, c.id, scramble, seen.moves);
+      // Answered, it is held as before: its centres say which way.
+      const end = cubeState(size, `${turned} ${seen.moves.join(" ")}`);
+      const over = ["", "x", "x2", "x'", "z", "z'"]
+        .flatMap((a) => ["", "y", "y2", "y'"].map((b) => `${a} ${b}`.trim()))
+        .find((way) => {
+          const { U, F } = cubeState(size, way, end);
+          return U[size + 1] === "U" && F[size + 1] === "F";
+        });
+      turned = `${turned} ${seen.moves.join(" ")} ${over}`;
+      // And after the moves both edges are whole, in their own colours.
+      expect(topMade(set, scramble, seen.moves, seen.stickers, on)).toBe(
+        lettersAfter(
+          set,
+          `${turned.slice(0, turned.length - (over?.length ?? 0))}`,
+          seen.stickers,
+        ),
+      );
+    }
+  }
+  // On a solved cube they would have been other ones.
+  expect(others).toBeGreaterThan(0);
   cubeWas({ size: 3, stands: "solved" });
 });
 

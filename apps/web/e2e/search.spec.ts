@@ -79,6 +79,13 @@ test("the key of the commands counts from the moment a place opens", async ({
   await expect(
     page.locator('[data-part="palette"] [data-action="dialog-close"]'),
   ).toHaveText("Settings");
+  // Enter belongs to the commands even if Settings never finished opening.
+  await query(page).fill("following");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => here(page)).toBe("#/people");
+  await page.goBack();
+  await expect.poll(() => here(page)).toMatch(/^(#\/)?$/);
+  await expect(page.locator("main[data-phase] > h1")).toBeVisible();
 });
 
 test("a slash typed in a field is a slash", async ({ page }) => {

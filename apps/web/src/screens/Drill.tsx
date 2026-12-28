@@ -973,12 +973,20 @@ export function Practice({
   // stop waits for the attempt to be stored, then marks it.
   const writes = useRef<Promise<Saved | null>>(Promise.resolve(null));
   const missedNow = useRef(false);
+  // The answer on the screen as the store has it, set with the cases read back after it.
+  const [noted, setNoted] = useState<{
+    shown: Shown | null;
+    missed: boolean;
+  } | null>(null);
 
   // The scramble of the case that comes next is made while this one's answer stands.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a case put off or the slow ones asked for change what comes next.
   useEffect(() => {
     if (drill.phase !== "stopped" || !saved || !shown) return;
     if (begun.current) return;
+    // Not before the cases know of the answer: chosen earlier, it was chosen once more and
+    // the scramble made for the first choice was thrown away.
+    if (noted?.shown !== shown || noted.missed !== missed) return;
     if (limit && submitted.current >= limit) return;
     let stale = false;
     const list = [...saved.before, { ...saved.attempt, missed }];
@@ -1018,7 +1026,17 @@ export function Practice({
     return () => {
       stale = true;
     };
-  }, [drill.phase, saved, missed, shown, queued, repeating, choose, stand]);
+  }, [
+    drill.phase,
+    saved,
+    noted,
+    missed,
+    shown,
+    queued,
+    repeating,
+    choose,
+    stand,
+  ]);
 
   const save = useCallback(
     (result: NonNullable<Drill["result"]>, at: number) => {
@@ -1067,6 +1085,7 @@ export function Practice({
         ]);
         setSaved(saved);
         onSaved(await store.cases(set), [...before, attempt]);
+        setNoted({ shown, missed: false });
         return saved;
       })();
     },
@@ -1104,6 +1123,7 @@ export function Practice({
         });
       }
       onSaved(await store.cases(set), await store.attempts(set));
+      setNoted({ shown: shownRef.current, missed: now });
       return done;
     });
   }, [store, drill.phase, set, onSaved]);

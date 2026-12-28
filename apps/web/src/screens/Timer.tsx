@@ -1140,15 +1140,20 @@ function useLanding(
     time,
   });
   const landing = useRef<Animation | null>(null);
+  /** The frame the move starts in. */
+  const start = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(start.current), []);
   useLayoutEffect(() => {
     const before = last.current;
     last.current = { phase, time };
     const element = box.current;
     if (!element) return;
     // The key let go is not the next solve: a quick tap used to cut the move off half way,
-    // and the result jumped the rest.
+    // and the result jumped the rest. Let go before the next frame, it kept the move from
+    // starting at all.
     if (phase === "idle" && before.phase === "stopped" && before.time === time)
       return;
+    cancelAnimationFrame(start.current);
     if (phase !== "stopped") {
       // Its own move, kept: asking the element for its animations made the browser work
       // out styles on every figure the running time showed.
@@ -1174,7 +1179,7 @@ function useLanding(
     // a read here forced a layout the rest of the stop's commit threw away, and the result
     // reached the screen 45 ms later under a 6x slower CPU. Started in that frame's
     // callback, the move still begins on the frame the result first appears in.
-    const frame = requestAnimationFrame(() => {
+    start.current = requestAnimationFrame(() => {
       if (text.parentNode !== ink || !element.contains(ink)) return;
       const range = document.createRange();
       range.selectNodeContents(text);
@@ -1189,7 +1194,6 @@ function useLanding(
       animation.id = "land";
       landing.current = animation;
     });
-    return () => cancelAnimationFrame(frame);
   }, [box, phase, time]);
 }
 

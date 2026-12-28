@@ -172,6 +172,22 @@ test("long averages count in whole seconds before awarding a barrier", () => {
   expect(summary.pb).toMatchObject({ k: "a5", v: 720000 });
 });
 
+test("a solve dated years ahead earns nothing, and the profile is still taken", () => {
+  const { summary, earned } = socialStats({
+    series: [
+      series("333", [
+        [noon(2), 12_000],
+        [noon(1), 11_000],
+        [Date.UTC(2101, 0, 2), 9_000],
+      ]),
+    ],
+    trainer: { pll: 0, oll: 0 },
+    now,
+  });
+  expect(earned.filter(({ at }) => (at ?? 0) > now)).toEqual([]);
+  expect(checkedSummary(JSON.parse(JSON.stringify(summary)))).not.toBeNull();
+});
+
 test("bests, barriers with the moment they fell, and the newest best", () => {
   const solves: [number, number][] = [];
   for (let i = 0; i < 120; i++)

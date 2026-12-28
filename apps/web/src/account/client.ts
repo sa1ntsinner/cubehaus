@@ -6,6 +6,7 @@ import type { SyncDb } from "../db/client";
 import { count } from "../usage/count";
 import { type DeviceKind, givenByApp, kindOf, platformOf } from "./device-name";
 import { accountBackup } from "./download";
+import { markedAccount, markSignedIn, watchSignedIn } from "./signed-in";
 import {
   apiFetch,
   type BrowserResult,
@@ -52,8 +53,6 @@ type Snapshot = {
   /** This device and the account both hold solves: which to keep (account/SourceSheet). */
   sources: SourcePlan | null;
 };
-
-const marker = "cubehaus.account.v1";
 
 export class AccountError extends Error {
   constructor(readonly code: string) {
@@ -169,19 +168,11 @@ async function pullPage(
   return page;
 }
 
-function cached(): Account | null {
-  try {
-    return JSON.parse(localStorage.getItem(marker) ?? "null");
-  } catch {
-    return null;
-  }
-}
-
 export function createAccountClient(
   onRemoteChange: () => Promise<void>,
   flushActivity?: () => Promise<void>,
-  /** What waits outside the database: solves written, the rest dropped (db/waiting.ts). */
-  waiting?: { write(): Promise<void>; clear(): void },
+  /** What waits outside the database: solves kept, the rest dropped (db/waiting.ts). */
+  waiting?: { write(): Promise<void>; clear(): () => void },
 ) {
   let snapshot: Snapshot = {
     account: null,
@@ -219,16 +210,12 @@ export function createAccountClient(
   }
 
   function remember(account: Account | null) {
-    try {
-      if (account)
-        localStorage.setItem(
-          marker,
-          JSON.stringify({ ...account, devices: [] }),
-        );
-      else localStorage.removeItem(marker);
-    } catch {
-      /* Cookies still work when localStorage is unavailable. */
-    }
+    markSignedIn(account && { ...account, devices: [] });
+    know(account);
+  }
+
+  /** Who is signed in from here on, as the mark says already. */
+  function know(account: Account | null) {
     if (account && !snapshot.account) count("account:signin");
     const switched = account && snapshot.account?.id !== account.id;
     if (switched) choice = "ask";
@@ -298,25 +285,22 @@ export function createAccountClient(
         }
       }
       signal.throwIfAborted();
-      // Asked of the database too: the answer stands for the visit, and what this account
-      // itself has waiting in later rounds is its own.
-      if (
-        choice === "clean" &&
-        (await database.info()).account !== account.id
-      ) {
-        // The history here is about to go: nothing of it may come after it. Before, not
-        // after, as a page closed in between would leave it to the new account.
-        await waiting?.write();
-        signal.throwIfAborted();
-        waiting?.clear();
+      let attached: Awaited<ReturnType<SyncDb["attach"]>>;
+      for (;;) {
+        const answer = choice;
+        attached = await take(database, account.id, answer, signal);
+        // Answered while the database was being asked: that answer counts at once.
+        if (!attached.ask || choice === answer) break;
       }
-      const attached = await database.attach(account.id, choice);
+      if (choice === "clean") choice = "ask";
       if (attached.ask) {
         publish({ question: true, status: "waiting" });
         return;
       }
       if (snapshot.question) publish({ question: false });
-      if (attached.cleaned) refresh = true;
+      // What was here is gone and the history is this account's: shown so at once, not
+      // after a pull that may fail, and what this person timed meanwhile goes into it.
+      if (attached.cleaned) await onRemoteChange();
       let { info } = attached;
       let cursor = info.cursor;
       if (attached.stage !== undefined) {
@@ -337,7 +321,7 @@ export function createAccountClient(
         }
         // Said once: how many solves the account holds now, this device's among them.
         if (result.count) mergeCount = result.total;
-        refresh = true;
+        await onRemoteChange();
         info = await database.info();
         cursor = info.cursor;
       }
@@ -417,6 +401,38 @@ export function createAccountClient(
         retryTimer = undefined;
         jobs.wake();
       }, backoff);
+    } finally {
+      removeNoLater();
+    }
+  }
+  /** Removed at the press or not at all: what is solved after it is not what it was for. */
+  function removeNoLater() {
+    if (choice !== "clean") return;
+    choice = "ask";
+    if (snapshot.account) publish({ question: true });
+  }
+  /** The history here becomes this account's, by the answer given. */
+  async function take(
+    database: SyncDb,
+    account: string,
+    answer: typeof choice,
+    signal: AbortSignal,
+  ) {
+    if (answer !== "clean" || (await database.info()).account === account)
+      return database.attach(account, answer);
+    // The history here is about to go. Its solves that still wait say whose they are and
+    // wait on; nothing else of it may come after it. Before, not after, as a page closed
+    // in between would leave it to the new account.
+    await waiting?.write();
+    signal.throwIfAborted();
+    const putBack = waiting?.clear();
+    try {
+      return await database.attach(account, answer);
+    } catch (error) {
+      // It stays, and what waited for it too.
+      const now = await database.info().catch(() => undefined);
+      if (now && now.account !== account) putBack?.();
+      throw error;
     }
   }
   // One run at a time, whether the scheduler or a flush on leaving started it.
@@ -437,6 +453,7 @@ export function createAccountClient(
     snapshot: () => snapshot,
     busy(value: boolean) {
       timing = value;
+      if (value) removeNoLater();
       jobs.busy(value);
     },
     /**
@@ -514,7 +531,7 @@ export function createAccountClient(
       db = database;
       if (!db) return;
       publish({ available: true });
-      const previous = cached();
+      const previous = markedAccount<Account>();
       if (previous) {
         publish({
           account: previous,
@@ -532,6 +549,17 @@ export function createAccountClient(
       const offline = () => {
         if (snapshot.account) publish({ status: "offline" });
       };
+      // Signed in or out in another tab, while the history is this one's to sync.
+      const elsewhere = () => {
+        const marked = markedAccount<Account>();
+        if (marked && marked.id !== snapshot.account?.id) {
+          know(marked);
+          jobs.enable(true);
+        }
+        refreshDevices = true;
+        jobs.wake();
+      };
+      const unwatch = watchSignedIn(elsewhere);
       window.addEventListener("focus", wake);
       window.addEventListener("online", wake);
       window.addEventListener("offline", offline);
@@ -541,6 +569,7 @@ export function createAccountClient(
         stopRetry();
         unsubscribe();
         document.removeEventListener("visibilitychange", wake);
+        unwatch();
         window.removeEventListener("focus", wake);
         window.removeEventListener("online", wake);
         window.removeEventListener("offline", offline);

@@ -3,12 +3,39 @@ import { isEventId, type Solve } from "@cubehaus/core";
 /** Where unsaved solves live: "stored" survives a crash, "memory" does not. */
 export type JournalDurability = "stored" | "memory";
 
+/**
+ * One deleted before it was ever stored keeps when: it goes into the trash, not away. One
+ * changed while it waited says so: were its row there already, writing it would do nothing.
+ */
+export type WaitingSolve = Solve & {
+  deletedAt?: number;
+  edited?: true;
+  under?: SolveOwner;
+};
+
+/**
+ * Whose a waiting solve is: the account it was timed under, and the history it was timed
+ * in when that history was this account's, or nobody was signed in. It is written there
+ * and nowhere else, so what one person timed never goes up with another's.
+ */
+export interface SolveOwner {
+  account?: string;
+  history?: string;
+}
+
+/** What the name of every waiting solve in this browser's storage begins with. */
+export const PREFIX = "cubehaus.pending.";
+
 export interface PendingJournal {
-  add(solve: Solve): void;
+  add(solve: WaitingSolve): void;
   confirm(id: string): void;
+  /** One as it stands now: another tab may have written or changed it. */
+  get(id: string): WaitingSolve | undefined;
   /** Pending solves, oldest first (by start time, then ID). */
-  all(): Solve[];
+  all(): WaitingSolve[];
   durability(): JournalDurability;
+  /** Whether this tab alone has the solve: storage refused it. */
+  unstored(id: string): boolean;
 }
 
 export type JournalStorage = Pick<
@@ -35,10 +62,12 @@ export function memoryStorage(entries?: Iterable<[string, string]>) {
   } satisfies JournalStorage & { map: Map<string, string> };
 }
 
-export function isPendingSolve(value: unknown): value is Solve {
+export function isPendingSolve(value: unknown): value is WaitingSolve {
   if (!value || typeof value !== "object") return false;
   const s = value as Record<string, unknown>;
   return (
+    (s.deletedAt === undefined || Number.isSafeInteger(s.deletedAt)) &&
+    (s.under === undefined || (typeof s.under === "object" && !!s.under)) &&
     typeof s.id === "string" &&
     typeof s.sessionId === "string" &&
     typeof s.event === "string" &&
@@ -70,7 +99,7 @@ export function isPendingSolve(value: unknown): value is Solve {
   );
 }
 
-function parse(raw: string | null): Solve | null {
+function parse(raw: string | null): WaitingSolve | null {
   if (raw === null) return null;
   try {
     const value: unknown = JSON.parse(raw);
@@ -92,15 +121,15 @@ const byStart = (a: Solve, b: Solve) =>
  */
 export function createPendingJournal(
   storage: JournalStorage,
-  { prefix = "cubehaus.pending.", legacyKey = "cubehaus.pending" } = {},
+  { prefix = PREFIX, legacyKey = "cubehaus.pending" } = {},
 ): PendingJournal {
   // Writes storage refused: a solve to keep (or null: a confirmation to apply).
-  const unsaved = new Map<string, Solve | null>();
+  const unsaved = new Map<string, WaitingSolve | null>();
 
   // Keep the tab's own writes available during transient enumeration/read errors.
-  const local = new Map<string, Solve>();
+  const local = new Map<string, WaitingSolve>();
 
-  function tryStore(solve: Solve): boolean {
+  function tryStore(solve: WaitingSolve): boolean {
     try {
       storage.setItem(prefix + solve.id, JSON.stringify(solve));
       local.set(solve.id, solve);
@@ -164,7 +193,7 @@ export function createPendingJournal(
     }
   }
 
-  function stored(): Map<string, Solve> {
+  function stored(): Map<string, WaitingSolve> {
     const found = new Map(local);
     let length = 0;
     try {
@@ -218,6 +247,18 @@ export function createPendingJournal(
         unsaved.set(id, null);
       }
     },
+    get(id) {
+      const mine = unsaved.get(id);
+      if (mine !== undefined) return mine ? { ...mine } : undefined;
+      let raw: string | null;
+      try {
+        raw = storage.getItem(prefix + id);
+      } catch {
+        const known = local.get(id);
+        return known && { ...known };
+      }
+      return parse(raw) ?? undefined;
+    },
     all() {
       importLegacy();
       retryUnsaved();
@@ -228,6 +269,7 @@ export function createPendingJournal(
       }
       return [...merged.values()].sort(byStart).map((solve) => ({ ...solve }));
     },
+    unstored: (id) => !!unsaved.get(id),
     durability() {
       for (const solve of unsaved.values()) if (solve) return "memory";
       return "stored";

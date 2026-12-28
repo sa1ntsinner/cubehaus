@@ -69,7 +69,7 @@ test("busy recovery publishes the persistent store and flushes a pending solve o
       app.open(persistent),
       app.open({ kind: "busy" }),
     ]);
-    expect(app.view.dbState).toBe(persistent);
+    expect(app.view.dbState?.kind).toBe("persistent");
     expect(app.view.current).toEqual(session);
     expect(app.view.rows[0]?.solve.id).toBe(pending.id);
     expect(list).toHaveBeenCalledTimes(1);

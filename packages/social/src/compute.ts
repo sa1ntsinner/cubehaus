@@ -196,7 +196,7 @@ export function socialStats(input: SocialInput): SocialStats {
       const best = value(newest);
       row[key] = kind === "moves" ? Math.round(best * 1000) : best;
       const at = startedAt[newest] as number;
-      if (kind === "time" && (!pb || at > pb.at))
+      if (kind === "time" && at <= input.now + dayMs && (!pb || at > pb.at))
         pb = { e: event, k: key, v: best, at };
       // A barrier falls at the first record under it.
       let from = 0;
@@ -230,6 +230,11 @@ export function socialStats(input: SocialInput): SocialStats {
   if (input.trainer.pll >= PLL_CASES) earned.push({ id: "pll", at: null });
   if (input.trainer.oll >= OLL_CASES) earned.push({ id: "oll", at: null });
 
+  // A solve dated ahead of now earns nothing yet, and a moment too far off is refused by
+  // the server with the whole summary. (A civil day is a day off at most.)
+  const reached = (at: number | null) => at === null || at <= input.now + dayMs;
+  const real = earned.filter(({ at }) => reached(at));
+
   // The year of days, as Progress shades them: by quarters of the days practised.
   const positive = [...days.values()].sort((a, b) => a - b);
   const thresholds = [0.25, 0.5, 0.75].map(
@@ -251,7 +256,7 @@ export function socialStats(input: SocialInput): SocialStats {
   return {
     streak,
     longest: run.longestRun?.days ?? 0,
-    earned,
+    earned: real,
     summary: {
       v: 1,
       off: 0 - new Date(input.now).getTimezoneOffset(),
@@ -263,7 +268,7 @@ export function socialStats(input: SocialInput): SocialStats {
       end: today,
       // The profile shows the furthest step on each ladder. Sending every
       // earlier step too can exceed the server's achievement and size limits.
-      ach: shownAchievements(earned).map(({ id, at }) => [
+      ach: shownAchievements(real).map(({ id, at }) => [
         id,
         at === null ? 0 : Math.round(at),
       ]),

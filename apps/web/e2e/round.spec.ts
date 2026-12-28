@@ -19,6 +19,15 @@ async function phone(
     isMobile: true,
   });
   await tourSeen(context);
+  await context.addInitScript(() => {
+    addEventListener(
+      "pointerdown",
+      ({ timeStamp }) => {
+        (window as unknown as { pressedAt: number }).pressedAt = timeStamp;
+      },
+      true,
+    );
+  });
   const page = await context.newPage();
   await page.goto(
     `/?state=${state}&algorithms=1&lang=${lang}&now=2026-11-22T12:00${type && `&type=${type}`}`,
@@ -86,6 +95,51 @@ async function settled(page: Page) {
         .map((animation) => animation.finished),
     );
   });
+}
+
+/**
+ * Where an exercise stands: its parts, phases, buttons and words. Not a clock's digits nor a
+ * scramble, which change without any press.
+ */
+const stands = (page: Page) =>
+  page.evaluate(() => {
+    const main = document
+      .querySelector('[data-part="screen-layer"] main')
+      ?.cloneNode(true) as HTMLElement | undefined;
+    for (const own of main?.querySelectorAll(
+      '[data-part$="setup"], [data-part$="scramble"], [data-action="train-setup"]',
+    ) ?? [])
+      own.remove();
+    const parts = [...(main?.querySelectorAll<HTMLElement>("*") ?? [])]
+      .map(({ dataset }) =>
+        [dataset.part, dataset.phase, dataset.state, dataset.action].join("."),
+      )
+      .filter((each) => each !== "...");
+    return `${parts.join(" ")}\n${main?.textContent?.replace(/[\d.:]+/g, "")}`;
+  });
+
+/**
+ * A tap that comes right after another is the second half of a double one, and the
+ * exercises rightly do not hear it (input/double-press.ts): the last one is long over.
+ */
+const apart = (page: Page) =>
+  page.waitForFunction(() => {
+    const at = (window as unknown as { pressedAt?: number }).pressedAt;
+    return at === undefined || performance.now() - at > 450;
+  });
+
+/** Where there is no plate the answers are the next step, and one can be pressed. */
+const ANSWERS =
+  '[data-action="rec-pick"]:enabled, [data-action="tr-answer"]:enabled, [data-action="tr-predict"]:enabled, [data-action="f2l-pick"]:enabled';
+async function answers(page: Page, name: string, size: Size) {
+  const first = page.locator(`main :is(${ANSWERS})`).first();
+  await expect(first, `${name}: no next step`).toBeVisible();
+  const box = await first.boundingBox();
+  expect(box?.height ?? 0, `${name}: a full answer`).toBeGreaterThanOrEqual(44);
+  expect(
+    (box?.y ?? size.height) + (box?.height ?? 0),
+    `${name}: an answer on the screen`,
+  ).toBeLessThanOrEqual(size.height);
 }
 
 /** What the screen shows is on the screen. Returns where the next step's foot stands. */
@@ -198,10 +252,21 @@ for (const size of [
           page.locator('main:is([data-part="train"], [data-part="run"])'),
         ).toBeVisible();
         for (let at = 0; at <= steps.length; at += 1) {
-          if (at > 0) await steps[at - 1]?.(page);
+          if (at > 0) {
+            // The press leads on: a plate that does nothing is not the next step.
+            await apart(page);
+            const before = await stands(page);
+            await steps[at - 1]?.(page);
+            await expect
+              .poll(() => stands(page), {
+                message: `${name}, press ${at}: nothing came of it`,
+              })
+              .not.toBe(before);
+          }
           await settled(page);
           const foot = await whole(page, `${name}, state ${at + 1}`, size);
           if (foot !== null) feet.set(`${name}, state ${at + 1}`, foot);
+          else await answers(page, `${name}, state ${at + 1}`, size);
         }
       }
       // The same place in every one of them.

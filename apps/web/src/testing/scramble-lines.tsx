@@ -33,6 +33,22 @@ export interface DrawnLines {
   worst: string;
 }
 
+/**
+ * Whether the last line of several holds one move alone, by where the moves are drawn. The
+ * app's own answer (fit-scramble.ts) is what is being checked, so it is not asked.
+ */
+function endsAlone(moves: HTMLElement): boolean {
+  const lines = new Map<number, number>();
+  for (const move of moves.querySelectorAll("[data-move]")) {
+    if (move.textContent === "/") continue;
+    const { top, height } = move.getBoundingClientRect();
+    const middle = Math.round(top + height / 2);
+    const line = [...lines.keys()].find((at) => Math.abs(at - middle) < 4);
+    lines.set(line ?? middle, (lines.get(line ?? middle) ?? 0) + 1);
+  }
+  return lines.size > 1 && lines.get(Math.max(...lines.keys())) === 1;
+}
+
 export function drawScrambles(
   event: EventId,
   scrambles: readonly string[],
@@ -92,7 +108,7 @@ export function drawScrambles(
         result.reserved = Math.round(kept / row);
         result.drawn++;
         if (lines > result.reserved) result.over++;
-        if (loneMove(moves)) result.lone++;
+        if (endsAlone(moves)) result.lone++;
         if (size < result.size - 0.01) result.smaller++;
         if (size < result.smallest || lines > result.most)
           result.worst = scramble;

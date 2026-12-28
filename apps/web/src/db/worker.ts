@@ -1,3 +1,4 @@
+import type { Solve } from "@cubehaus/core";
 import {
   type Db,
   migrate,
@@ -33,6 +34,15 @@ let syncTransaction = false;
 let lastChange = 0;
 let wrote = false;
 
+/** After a full disk SQLite has rolled back by itself, and refuses to do it again. */
+function rollBack(open: Database) {
+  try {
+    open.exec("ROLLBACK");
+  } catch {
+    // What failed first is the reason to tell.
+  }
+}
+
 async function transaction<T>(operation: () => Promise<T>) {
   const open = connection();
   open.exec("BEGIN IMMEDIATE; PRAGMA defer_foreign_keys = ON");
@@ -49,7 +59,7 @@ async function transaction<T>(operation: () => Promise<T>) {
     }
     return result;
   } catch (error) {
-    open.exec("ROLLBACK");
+    rollBack(open);
     throw error;
   } finally {
     syncTransaction = false;
@@ -127,7 +137,7 @@ const db: Db = {
       if (!syncTransaction) open.exec("COMMIT");
       wrote = true;
     } catch (error) {
-      if (!syncTransaction) open.exec("ROLLBACK");
+      if (!syncTransaction) rollBack(open);
       throw error;
     } finally {
       for (const statement of prepared.values()) statement.finalize();
@@ -196,17 +206,18 @@ async function activeFile(pool: SAHPoolUtil) {
   return current;
 }
 
-async function saveWebReadable(): Promise<ReadableData | null> {
-  if (database) {
+async function saveWebReadable(whole: boolean): Promise<ReadableData | null> {
+  if (database && !whole) {
     const logical = await saveReadable(db).catch(() => null);
     if (logical) return logical;
   }
   if (!pool || !filename || !pool.getFileNames().includes(filename))
     return null;
   const bytes = pool.exportFile(filename);
-  return new Blob([Uint8Array.from(bytes)], {
+  const data = new Blob([Uint8Array.from(bytes)], {
     type: "application/vnd.sqlite3",
   });
+  return { data, lost: false };
 }
 
 /** Validate and build away from the damaged file. Publish the new name last. */
@@ -323,7 +334,7 @@ async function openLegacy(): Promise<LegacyOpenResult> {
 async function execute(method: string, args: unknown[]): Promise<unknown> {
   if (method === "openLegacy") return openLegacy();
   if (method === "restoreDamaged") return restoreDamaged(args[0] as File);
-  if (method === "saveReadable") return saveWebReadable();
+  if (method === "saveReadable") return saveWebReadable(args[0] === true);
   if (method === "open") {
     if (database) throw new Error("Database is already open");
     const options = args[0] as { opfs: boolean; delay: number };
@@ -418,12 +429,14 @@ async function execute(method: string, args: unknown[]): Promise<unknown> {
   } = services;
   if (method === "previewImport") return previewImport(args[0] as ImportInput);
   if (method === "importFile") return importFile(args[0] as ImportInput);
-  if (method === "exportBackup") return exportBackup();
+  if (method === "exportBackup")
+    return exportBackup(args[0] as readonly Solve[] | undefined);
   if (method === "exportFile")
     return exportFile(
       args[0] === "csv" ? "csv" : "cstimer",
       typeof args[1] === "string" ? args[1] : undefined,
       args[2] === 3 ? 3 : 2,
+      args[3] as readonly Solve[] | undefined,
     );
   if (method === "restoreBackup") return restoreBackup(args[0] as File);
   if (method === "progress.counts") return progress.counts(args[0] as number);

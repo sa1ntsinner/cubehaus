@@ -122,7 +122,7 @@ export async function readGoing(app: App, view: AppView): Promise<Going> {
   const [standing, read, fluent] = await Promise.all([
     readStanding(app, view),
     readSets(app, view, [...ROUTE_SETS, LOG.pll, LOG.oll, LOG.pllPredict]),
-    isFluent(view),
+    isFluent(app.store()),
   ]);
   /** Past the beginner's path, by what is known or by the solves themselves. */
   const expert = fluent || isExpert(standing);

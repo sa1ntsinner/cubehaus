@@ -577,9 +577,16 @@ test.describe("the tour's card", () => {
           );
           if (at < count - 1) await action(page, "tour-next").click();
         }
-        // The first step has no Back and the last no Skip, so they may lean a little.
+        // From the second step to the one before the last they do not move at all. The first
+        // has no Back and the last Done for Next: there they lean by what that takes.
         const lefts = seen.map(({ dots }) => dots);
-        expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThan(40);
+        const [first = 0, still = 0, ...rest] = lefts;
+        const last = rest.pop() ?? 0;
+        expect(rest.length).toBeGreaterThan(1);
+        for (const left of rest)
+          expect(Math.abs(left - still)).toBeLessThan(0.5);
+        expect(Math.abs(first - still)).toBeLessThan(36);
+        expect(Math.abs(last - still)).toBeLessThan(12);
         expect(new Set(seen.map(({ height }) => height)).size).toBe(1);
       });
     });

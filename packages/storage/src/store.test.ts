@@ -56,6 +56,31 @@ function solve(
   };
 }
 
+test("with the clock a month ahead, what is deleted for good takes nothing else out of the trash", async () => {
+  const day = 86_400_000;
+  const now = 1_700_000_000_000;
+  const ahead = now + 40 * day;
+  clock = now;
+  const old = await store.sessions.create({ name: "Old", event: "333" });
+  const last = await store.sessions.create({ name: "Last", event: "333" });
+  for (const id of ["1", "2", "3", "4"]) await store.solves.add(solve(id));
+  for (const id of ["1", "2"]) await store.solves.remove(id);
+  await store.sessions.remove(old.id);
+  // Deleted since the clock jumped: these alone are in the list.
+  clock = ahead;
+  for (const id of ["3", "4"]) await store.solves.remove(id);
+  await store.sessions.remove(last.id);
+  const listed = async (at: number) =>
+    (await store.trash.list(at)).map(({ id }) => id).sort();
+  expect(await listed(ahead)).toEqual(["3", "4", last.id].sort());
+  expect(
+    await store.trash.purge([{ kind: "solve", id: "3" }], ahead + 10),
+  ).toBe(1);
+  expect(await store.trash.purge("all", ahead + 10)).toBe(2);
+  // The clock is right again, and what it hid is there.
+  expect(await listed(now + day)).toEqual(["1", "2", old.id].sort());
+});
+
 test("batch rolls back every statement when the third violates a CHECK", async () => {
   await expect(
     db.batch([
@@ -2335,4 +2360,42 @@ test("a solve written between two pages of the table is in the series asked for 
   const { values } = await asked;
   expect(values).toHaveLength(10_051);
   expect(values[0]).toBe(1234);
+});
+
+test("a thousand solves deleted together are one write, and every one is in the trash", async () => {
+  const db = createNodeDb(":memory:");
+  try {
+    await migrate(db);
+    let writes = 0;
+    const store = createStore({
+      ...db,
+      batch(statements) {
+        writes++;
+        return db.batch(statements);
+      },
+    });
+    const session = await store.sessions.create({ name: "3×3", event: "333" });
+    const ids = Array.from({ length: 1000 }, (_, n) => `solve-${n}`);
+    await db.batch(
+      ids.map((id, n) => ({
+        sql: `INSERT INTO solve (id, session_id, event, time_ms, scramble, started_at, input, updated_at)
+          VALUES (?, ?, '333', 10000, 'R U', ?, 'keyboard', 1)`,
+        params: [id, session.id, n],
+      })),
+    );
+    writes = 0;
+    await store.solves.removeAll(ids);
+    expect(writes).toBe(1);
+    expect(await store.solves.count(session.id)).toBe(0);
+    const at = Date.now();
+    expect(await store.trash.list(at)).toHaveLength(500);
+    expect(
+      await db.all("SELECT id FROM solve WHERE deleted_at IS NOT NULL"),
+    ).toHaveLength(1000);
+    await store.solves.restoreAll(ids);
+    expect(writes).toBe(2);
+    expect(await store.solves.count(session.id)).toBe(1000);
+  } finally {
+    await db.close();
+  }
 });

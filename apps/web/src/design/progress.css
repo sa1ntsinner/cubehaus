@@ -1114,7 +1114,8 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
   :is(
     [data-part="progress-draw"],
     [data-part="progress-rise"],
-    [data-part="progress-best-mark"]
+    [data-part="progress-best-mark"],
+    [data-part="progress-peak"]
   ) {
     animation: none;
   }

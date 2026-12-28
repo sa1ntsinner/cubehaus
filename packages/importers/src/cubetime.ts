@@ -55,8 +55,8 @@ function dates(timeZone: string) {
       | "invalid-date"
       | "ambiguous-local-date"
       | "nonexistent-local-date";
-    /** Read in the chosen time zone: the text named no offset. */
-    local: boolean;
+    /** Read in the chosen time zone, the text naming no offset: that text as UTC. */
+    local: number | false;
   } => {
     const match =
       /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d{1,3}))?(?: ?(Z|[+-]\d{2}:?\d{2}))?$/.exec(
@@ -96,8 +96,8 @@ function dates(timeZone: string) {
       .filter(
         (instant) => instant + (offsetAt(instant) ?? Number.NaN) === wall,
       );
-    if (instants.length > 1) return { at: "ambiguous-local-date", local: true };
-    return { at: instants[0] ?? "nonexistent-local-date", local: true };
+    if (instants.length > 1) return { at: "ambiguous-local-date", local: wall };
+    return { at: instants[0] ?? "nonexistent-local-date", local: wall };
   };
 }
 
@@ -168,11 +168,12 @@ export function parseCubeTimeCsv(
       issue(startedAt, date);
       continue;
     }
-    if (local) localDates++;
+    if (local !== false) localDates++;
     solves.push({
       row,
       timeMs,
       startedAt,
+      ...(local !== false && { localAt: local, writtenAt: date }),
       plus2: 0,
       dnf: false,
       comment: comment || null,

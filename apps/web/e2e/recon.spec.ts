@@ -360,16 +360,35 @@ test.describe("on a phone", () => {
     await key("erase").tap();
     await expect(field(page)).toHaveValue("");
     // The same key again at once (within 450 ms) turns the move on: R2, R', and away.
-    // The presses follow one another as a finger's do, with nothing looked at between
-    // them: a look can take longer than that on a slow machine.
-    await key("R").tap();
-    await key("R").tap();
+    // The page itself presses, at a finger's pace: two taps sent from outside came more
+    // than those 450 ms apart on a busy machine, and are then two moves, as they should be.
+    const quick = (name: string, times: number, apart: number) =>
+      key(name).evaluate(
+        async (button, { times, apart }) => {
+          const { x, y, width, height } = button.getBoundingClientRect();
+          const at = { clientX: x + width / 2, clientY: y + height / 2 };
+          const init = { bubbles: true, cancelable: true, ...at };
+          const touch = { ...init, pointerId: 9, pointerType: "touch" };
+          for (let i = 0; i < times; i++) {
+            if (i > 0) await new Promise((done) => setTimeout(done, apart));
+            const on = document.elementFromPoint(at.clientX, at.clientY);
+            on?.dispatchEvent(new PointerEvent("pointerdown", touch));
+            on?.dispatchEvent(new PointerEvent("pointerup", touch));
+            on?.dispatchEvent(new MouseEvent("click", init));
+          }
+        },
+        { times, apart },
+      );
+    await quick("R", 2, 80);
     await expect(field(page)).toHaveValue("R2");
     await key("erase").tap();
     await expect(field(page)).toHaveValue("");
-    await key("R").tap();
-    await key("R").tap();
-    await key("R").tap();
+    await quick("R", 2, 500);
+    await expect(field(page)).toHaveValue("R R");
+    await key("erase").tap();
+    await key("erase").tap();
+    await expect(field(page)).toHaveValue("");
+    await quick("R", 3, 80);
     await expect(field(page)).toHaveValue("R'");
     await key("U").tap();
     await key("'").tap();

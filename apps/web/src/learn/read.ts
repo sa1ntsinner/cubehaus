@@ -30,7 +30,7 @@ export const FLUENT_MS = 25_000;
 const PACE_OF = 50;
 const FLUENT_SETS = ["f2l", "f2l-left", "f2l-back", "f2l-back-left", CROSS_SET];
 
-const storeOf = (view: AppView): Store | null =>
+export const storeOf = (view: AppView): Store | null =>
   view.dbState && "store" in view.dbState ? view.dbState.store : null;
 
 /**
@@ -74,8 +74,7 @@ export async function solvesOf333(
 
 let pace: { store: Store; at: number; ms: Promise<number | null> } | null =
   null;
-export function paceNow(view: AppView): Promise<number | null> {
-  const store = storeOf(view);
+function paceNow(store: Store | null): Promise<number | null> {
   if (!store) return Promise.resolve(null);
   if (pace?.store !== store || Date.now() - pace.at > 60_000)
     pace = {
@@ -85,8 +84,8 @@ export function paceNow(view: AppView): Promise<number | null> {
     };
   return pace.ms;
 }
-const under = (limit: number) => async (view: AppView) =>
-  ((await paceNow(view)) ?? Number.POSITIVE_INFINITY) <= limit;
+const under = (limit: number) => async (store: Store | null) =>
+  ((await paceNow(store)) ?? Number.POSITIVE_INFINITY) <= limit;
 export const isFluent = under(FLUENT_MS);
 /**
  * Whether the solves alone say the beginner's path is long behind: nobody solves this fast
@@ -139,7 +138,7 @@ export async function readSets(
     : [];
   const [words, fluent, rows] = await Promise.all([
     stored ? readWords(stored) : new Map<string, Map<string, Said>>(),
-    isFluent(view),
+    isFluent(app.store()),
     Promise.all(
       sets.map(async (set) => {
         const [tries, cases] = await Promise.all([
@@ -175,7 +174,7 @@ export async function readCross(app: App, view: AppView) {
   return {
     own,
     tries: crossTries(own.tries, sets.get(LOG.cross)?.tries ?? []),
-    fluent: await isFluent(view),
+    fluent: await isFluent(app.store()),
   };
 }
 

@@ -142,8 +142,34 @@ interface Decision {
   sessions: { target: string | undefined; insert: boolean[]; skip: boolean }[];
 }
 
+/** A solve here that came from a file, as an import looks for it. */
+export interface ImportedRow {
+  hash: string;
+  startedAt: number;
+  timeMs: number;
+  scramble: string | null;
+  /** The row's cells as the file had them, as JSON. */
+  cells: string | null;
+}
+
+/** What came from this source and was timed from `from` to `to`, the trash included. */
+export function importedBetween(
+  db: Db,
+  source: string,
+  from: number,
+  to: number,
+): Promise<ImportedRow[]> {
+  return db.all<ImportedRow & Record<string, string | number | null>>(
+    `SELECT import_hash AS hash, started_at AS startedAt, time_ms AS timeMs, scramble,
+        json_extract(import_extra, '$.csv') AS cells FROM solve
+      WHERE import_source = ? AND import_hash IS NOT NULL
+        AND started_at BETWEEN ? AND ?`,
+    [source, from, to],
+  );
+}
+
 /** Which of these hashes the trash purged for good under this source. */
-async function retired(
+export async function retired(
   db: Db,
   source: string,
   hashes: readonly string[],
@@ -179,7 +205,9 @@ async function decide(db: Db, plan: ImportPlan): Promise<Decision> {
   const events = new Map(rows.map(({ id, event }) => [id, event]));
   const names = new Map(rows.map(({ id, name }) => [id, name]));
   const [last] = await db.all<{ order_key: string | null }>(
-    "SELECT MAX(order_key) AS order_key FROM session",
+    // A folder can stand last, so its key counts too, as for a session made by hand.
+    `SELECT MAX(order_key) AS order_key FROM (
+      SELECT order_key FROM session UNION ALL SELECT order_key FROM folder)`,
   );
   const mapped = new Map(
     (

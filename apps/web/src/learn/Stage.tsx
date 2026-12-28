@@ -1,5 +1,5 @@
 import { bigSize, type TrainerCaseData } from "@cubehaus/algs/trainer";
-import type { Face } from "@cubehaus/cube";
+import type { CubeState, Face } from "@cubehaus/cube";
 import { useCallback, useContext, useEffect, useState } from "react";
 import { reducedMotion } from "../feel/spring";
 import { Cube3D } from "../scramble/Cube3D";
@@ -141,6 +141,8 @@ export function topMade(
   moves: readonly string[],
   /** The case's own picture: what it leaves out stays out. */
   like?: string,
+  /** The cube the set-up was made on, where that was not a solved one. */
+  on?: CubeState,
 ): string | null {
   if (isTwo(set))
     return `UUUU${"FFRRBBLL".repeat(set === "two-oll" || set === "two-cll" ? 1 : 2)}`;
@@ -148,7 +150,12 @@ export function topMade(
   if (/^(coll|ollcp|four-|five-)/.test(set))
     try {
       const all = [setup, ...moves].filter(Boolean).join(" ");
-      return lettersAfter(set, all, set === "four-parity" ? undefined : like);
+      return lettersAfter(
+        set,
+        all,
+        set === "four-parity" ? undefined : like,
+        on,
+      );
     } catch {
       return null;
     }
@@ -170,6 +177,7 @@ export function CaseStage({
   play,
   solved = false,
   asked = false,
+  on,
   label,
 }: {
   set: TrainSet;
@@ -184,6 +192,8 @@ export function CaseStage({
   solved?: boolean;
   /** In a try: the cube as the set-up makes it. */
   asked?: boolean;
+  /** In a try: the cube its scramble is made on, where that is not a solved one. */
+  on?: CubeState | undefined;
   label: string;
 }) {
   const flat = !keepsTurn(set);
@@ -201,9 +211,11 @@ export function CaseStage({
           c={c}
           // After a try, what the hands should have come to.
           stickers={
-            (solved && topMade(set, setup, moves, stickers)) ||
+            (solved && topMade(set, setup, moves, stickers, on)) ||
             // The set-up of OLL parity turns the whole row over, not its middle alone.
-            (asked && set === "four-parity" && topMade(set, setup, [])) ||
+            (asked &&
+              set === "four-parity" &&
+              topMade(set, setup, [], undefined, on)) ||
             stickers
           }
           know="known"

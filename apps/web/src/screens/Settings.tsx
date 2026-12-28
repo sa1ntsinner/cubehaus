@@ -2165,7 +2165,9 @@ function BackupSettings({
   const restore = (copy: BackupMeta) =>
     act(async () => {
       try {
-        await app.flushPending();
+        // What cannot be written goes into the restored history: a full device or a damaged
+        // history is no reason to refuse its way out.
+        await app.flushPending().catch(() => {});
         await backups.restore(copy.id);
         location.reload();
       } catch (error) {

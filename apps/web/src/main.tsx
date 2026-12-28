@@ -21,7 +21,7 @@ import {
   inPhoneApp,
 } from "./phone-app";
 import { firstStyles, loadMs, readyLazy } from "./ready-lazy";
-import { Loaded, PageUnloaded } from "./screens/Unloaded";
+import { Loaded, PageUnloaded, Standing } from "./screens/Unloaded";
 import { type LoadedSeed, loadSeed } from "./testing/load";
 import { Waits } from "./waits";
 import "./design/index.css";
@@ -164,6 +164,9 @@ const offline = offlineEnabled
       },
     )
   : undefined;
+/** The pad stands behind the message that it did not open. */
+const padWhole = () =>
+  document.querySelector('main:not([data-part="unloaded"])') !== null;
 const render = (seed?: LoadedSeed) => {
   // The styles are here, and the ground is theirs (index.html).
   document.documentElement.style.removeProperty("background");
@@ -172,7 +175,13 @@ const render = (seed?: LoadedSeed) => {
     renderedPad = code;
     if (code !== null) {
       app.render(
-        <Loaded at="pad" instead={(_, again) => <PageUnloaded again={again} />}>
+        <Loaded
+          at="pad"
+          whole={padWhole}
+          instead={(_, again, asked) => (
+            <PageUnloaded again={again} asked={asked} />
+          )}
+        >
           <Waits>
             <PadScreen code={code} />
           </Waits>
@@ -181,17 +190,19 @@ const render = (seed?: LoadedSeed) => {
       return;
     }
     app.render(
-      <App
-        seed={seed}
-        applyUpdate={
-          document.documentElement.dataset.offline === "update-waiting"
-            ? offline?.applyUpdate
-            : undefined
-        }
-        installFailed={
-          document.documentElement.dataset.offline === "update-failed"
-        }
-      />,
+      <Standing key="app">
+        <App
+          seed={seed}
+          applyUpdate={
+            document.documentElement.dataset.offline === "update-waiting"
+              ? offline?.applyUpdate
+              : undefined
+          }
+          installFailed={
+            document.documentElement.dataset.offline === "update-failed"
+          }
+        />
+      </Standing>,
     );
   };
   renderApp();

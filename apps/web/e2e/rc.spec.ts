@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { ACTIONS } from "../src/keys/actions";
 import { expect, test } from "./fixtures";
+import { answerStorage, came, holdStorage, setResultEntry } from "./helpers";
 
 // Release-candidate walk: every action the timer offers at rest, reached the way a person
 // would, with real key presses. Bound actions use their first default key; unbound ones are
@@ -342,3 +343,242 @@ test("an Escape before a sheet's code has arrived keeps the sheet away", async (
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await expect(page.locator("main")).not.toHaveAttribute("data-modal");
 });
+
+const part = (page: Page, name: string) =>
+  page.locator(`[data-part="${name}"]`);
+const lines = (page: Page) => part(page, "solves").locator("[data-solve-id]");
+
+const older = (page: Page) =>
+  lines(page).nth(1).locator('[data-action="solve-show"]');
+
+// The keys are the timer's from the moment its way back is taken, while the screen that
+// leaves still slides: a window asked for then was refused as if one were over the timer.
+// Screens slide where a finger is: a tablet, here with a keyboard.
+test.describe("on a tablet", () => {
+  test.use({
+    viewport: { width: 1180, height: 820 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  test("a solve asked for on the way back to the timer opens", async ({
+    page,
+  }) => {
+    await page.goto("/?state=session");
+    await expect(older(page)).toBeVisible();
+    // Settings slides in; on the way back the press comes a tenth of a second into the
+    // slide, and says whether it still ran.
+    await page.evaluate(() => {
+      const root = document.documentElement;
+      let coming = false;
+      const watch = new MutationObserver(() => {
+        const { nav } = root.dataset;
+        if (nav === "forward") coming = true;
+        else if (!nav && coming) root.dataset.arrived = "";
+        if (nav !== "back") return;
+        watch.disconnect();
+        setTimeout(() => {
+          root.dataset.pressed = root.dataset.nav ?? "over";
+          document.body.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              code: "KeyE",
+              key: "e",
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+        }, 100);
+      });
+      watch.observe(root, { attributeFilter: ["data-nav"] });
+      location.hash = "#/settings";
+    });
+    await expect(page.locator("html[data-arrived]")).toHaveCount(1);
+    await expect(part(page, "settings")).toBeVisible();
+    await page.evaluate(() => history.back());
+    await expect(page.locator("html[data-pressed]")).toHaveAttribute(
+      "data-pressed",
+      "back",
+    );
+    await expect(page.locator("main[data-phase]")).toHaveAttribute(
+      "data-modal",
+      "solve",
+    );
+    await expect(page.locator("dialog[open]")).toHaveCount(1);
+  });
+});
+
+test.describe("on slow storage", () => {
+  test.beforeEach(async ({ page, context, browserName }) => {
+    if (browserName === "chromium")
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.goto("/");
+    await setResultEntry(page, "typing");
+    await addTypedSolve(page, "12.34");
+    await addTypedSolve(page, "10.00");
+    await setResultEntry(page, "timer");
+    await expect(part(page, "entry")).toHaveCount(0);
+    const timer = page.locator("main[data-phase]");
+    await timer.focus();
+    await expect(timer).toBeFocused();
+  });
+  // A solve's window comes once storage has answered, after whatever it still has to write.
+  // An Escape, or the timer started, in that gap is a no too: the window came up over it.
+  for (const no of ["Escape", "Space"])
+    test(`${no} before storage has answered keeps a solve's window away`, async ({
+      page,
+    }) => {
+      await holdStorage(page);
+      // The +2 is what storage still has to write.
+      await page.keyboard.press("Digit2");
+      await page.keyboard.press("KeyE");
+      if (no === "Space") await page.keyboard.down("Space");
+      else await page.keyboard.press("Escape");
+      await answerStorage(page);
+      if (no === "Space") {
+        await page.keyboard.up("Space");
+        await expect(page.locator("main")).toHaveAttribute(
+          "data-phase",
+          "inspecting",
+        );
+        await page.keyboard.press("Escape");
+      }
+      // Storage answers in the order it was asked: once this is there, so was the solve.
+      await page.keyboard.press("KeyD");
+      await expect(part(page, "solve-time").first()).toHaveText(/DNF/);
+      expect(await came(page)).toBe(false);
+      // And asked for again, it comes.
+      await page.keyboard.press("KeyE");
+      await expect(page.locator("dialog[open]")).toHaveCount(1);
+    });
+
+  for (const no of ["Escape", "an average"])
+    test(`an older solve given up for ${no} leaves the timer on the newest`, async ({
+      page,
+    }) => {
+      await page.goto("/?state=session");
+      await expect(older(page)).toBeVisible();
+      await holdStorage(page);
+      // Enter on a line is its solve; a press on it is the whole list.
+      await older(page).focus();
+      await page.keyboard.press("Enter");
+      await expect(page.locator("main")).toHaveAttribute("data-modal", "solve");
+      if (no !== "Escape") {
+        await page.keyboard.press("KeyA");
+        await expect(page.locator("main")).toHaveAttribute(
+          "data-modal",
+          "average",
+        );
+      }
+      await page.keyboard.press("Escape");
+      // The last thing storage is asked for.
+      await page.keyboard.press("KeyD");
+      await answerStorage(page);
+      await expect(part(page, "solve-time").first()).toHaveText(/DNF/);
+      expect(await came(page)).toBe(false);
+      await expect(page.locator("main")).not.toHaveAttribute(
+        "data-shown-solve",
+      );
+    });
+
+  test("the solve on show stays when another is asked for and given up", async ({
+    page,
+  }) => {
+    await page.goto("/?state=session");
+    await expect(older(page)).toBeVisible();
+    const main = page.locator("main");
+    const second = await lines(page).nth(1).getAttribute("data-solve-id");
+    await main.focus();
+    await page.keyboard.press("ArrowUp");
+    await expect(main).toHaveAttribute("data-shown-solve", second ?? "");
+    await holdStorage(page);
+    await lines(page).nth(2).locator('[data-action="solve-show"]').focus();
+    await page.keyboard.press("Enter");
+    await expect(main).toHaveAttribute("data-modal", "solve");
+    await page.keyboard.press("Escape");
+    // The DNF is the last thing storage is asked for, and is that of the solve on show.
+    await main.focus();
+    await page.keyboard.press("KeyD");
+    await answerStorage(page);
+    await expect(part(page, "solve-time").nth(1)).toHaveText(/DNF/);
+    await expect(main).toHaveAttribute("data-shown-solve", second ?? "");
+    expect(await came(page)).toBe(false);
+  });
+
+  test("an older solve's line pressed again and again on slow storage opens once, and leaves the newest after", async ({
+    page,
+  }) => {
+    await page.evaluate(() => {
+      const send = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (
+        this: Worker,
+        ...args: Parameters<Worker["postMessage"]>
+      ) {
+        Object.assign(window, { lastSent: performance.now() });
+        setTimeout(() => send.apply(this, args), 120);
+      } as Worker["postMessage"];
+      // And drawn late: a press between the answer and the draw is one more for the same.
+      const post = MessagePort.prototype.postMessage;
+      MessagePort.prototype.postMessage = function (
+        this: MessagePort,
+        ...sent
+      ) {
+        setTimeout(() => Reflect.apply(post, this, sent), 100);
+      };
+    });
+    // As a held Enter does: the browser presses the focused line at every repeat.
+    await older(page).evaluate(async (line) => {
+      for (let i = 0; i < 40 && !document.querySelector("dialog[open]"); i++) {
+        (line as HTMLElement).click();
+        await new Promise((done) => setTimeout(done, 33));
+      }
+    });
+    const win = page.locator("dialog[open]");
+    await expect(win).toHaveCount(1);
+    // The window of the solve pressed, not of the newest, once storage has nothing left to
+    // be asked for.
+    await page.waitForFunction(
+      () =>
+        performance.now() -
+          (window as unknown as { lastSent: number }).lastSent >
+        600,
+    );
+    await expect(win).toHaveAccessibleName(/12\.34/);
+    await page.keyboard.press("Escape");
+    await expect(win).toHaveCount(0);
+    await expect(page.locator("main")).not.toHaveAttribute("data-shown-solve");
+  });
+
+  test("the session's best pressed while a scramble is solved again leaves the repeat as it is", async ({
+    page,
+  }) => {
+    await page.goto("/?state=session");
+    await expect(older(page)).toBeVisible();
+    await page.keyboard.press("KeyR");
+    const repeat = page.locator('[data-part="time-under"][data-repeat]');
+    await expect(repeat).toBeAttached();
+    const time = page.locator('main > output[data-part="time"]');
+    await holdStorage(page);
+    // The best is looked for once this is written.
+    await page.keyboard.press("KeyD");
+    await part(page, "stats-totals").locator("button").first().click();
+    await page.keyboard.press("Space");
+    await expect(page.locator("main")).toHaveAttribute(
+      "data-phase",
+      "inspecting",
+    );
+    await page.keyboard.press("Escape");
+    await answerStorage(page);
+    await expect(time).toHaveText(/DNF/);
+    // Off again: whatever was asked for before it has been done.
+    await page.keyboard.press("KeyD");
+    await expect(time).not.toHaveText(/DNF/);
+    await expect(repeat).toBeAttached();
+  });
+});
+
+async function addTypedSolve(page: Page, time: string) {
+  await expect(part(page, "scramble")).toHaveAttribute("data-ready", "true");
+  const input = part(page, "entry-input");
+  await input.fill(time);
+  await input.press("Enter");
+  await expect(part(page, "solve-time").first()).toHaveText(time);
+}

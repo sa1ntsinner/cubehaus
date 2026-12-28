@@ -136,7 +136,56 @@ const choiceTables = [
   `CREATE TABLE IF NOT EXISTS sync_stage_meta (id INTEGER PRIMARY KEY CHECK (id = 1),
     account TEXT NOT NULL, cursor INTEGER NOT NULL DEFAULT 0) STRICT`,
   `CREATE TABLE IF NOT EXISTS sync_merge_dupe (account_id TEXT PRIMARY KEY, local_id TEXT NOT NULL) STRICT`,
+  // Which history this is: another name once it was removed for another account's.
+  `CREATE TABLE IF NOT EXISTS sync_history (id INTEGER PRIMARY KEY CHECK (id = 1), name TEXT NOT NULL) STRICT`,
+  "INSERT OR IGNORE INTO sync_history (id, name) VALUES (1, lower(hex(randomblob(8))))",
 ].map((sql) => ({ sql }));
+
+/** The history of a database: whose it is, and its name while it is the same one. */
+export interface HistoryOwner {
+  account: string | null;
+  /** Empty where it has none yet: the device had no room to write it. */
+  name: string;
+  /** 0 until the first sync with the account is through: its own solves may not be here. */
+  attached: number;
+}
+
+/** Whose history this is; none where nothing here syncs. */
+export async function historyOwner(db: Db): Promise<HistoryOwner | undefined> {
+  const tables = await db.all<{ name: string }>(
+    "SELECT name FROM sqlite_schema WHERE name IN ('sync_meta', 'sync_history')",
+  );
+  if (!tables.some(({ name }) => name === "sync_meta")) return;
+  const [owner] = await db.all<{
+    account: string | null;
+    name: string;
+    attached: number;
+  }>(
+    tables.length === 2
+      ? `SELECT account, attached, coalesce((SELECT name FROM sync_history WHERE id = 1), '') AS name
+          FROM sync_meta WHERE id = 1`
+      : "SELECT account, attached, '' AS name FROM sync_meta WHERE id = 1",
+  );
+  return owner;
+}
+
+/** Lets a transaction through only while the history is still this one. */
+export function onlyInto({
+  account,
+  name,
+}: Pick<HistoryOwner, "account" | "name">): Statement[] {
+  return [
+    {
+      sql: "CREATE TEMP TABLE IF NOT EXISTS history_guard (same INTEGER NOT NULL CHECK (same = 1))",
+    },
+    {
+      sql: `INSERT INTO history_guard VALUES ((SELECT count(*) FROM sync_meta WHERE id = 1
+        AND account IS ?${name ? " AND (SELECT name FROM sync_history WHERE id = 1) = ?" : ""}))`,
+      params: name ? [account, name] : [account],
+    },
+    { sql: "DELETE FROM history_guard" },
+  ];
+}
 
 export async function installSyncJournal(db: Db) {
   if (

@@ -678,6 +678,9 @@ for (const viewport of [
     });
     const page = await context.newPage();
     await page.goto("/?state=switch-many&bulk=40&lang=en&theme=dark");
+    // The page writes some forty thousand made-up solves first: only this check's own data.
+    // What the app then takes to show the cards is held to the usual five seconds.
+    await expect(sessionButton(page)).toBeEnabled({ timeout: 20_000 });
     const cards = part(page, "switch-grid").locator('li[data-tile="session"]');
     await expect(cards.first()).toBeVisible();
     await expect(

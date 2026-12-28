@@ -237,7 +237,11 @@ test("three formats save from the keyboard and a csTimer file made here imports 
   };
   expect(file.session1).toHaveLength(60);
   expect(JSON.parse(file.properties.sessionData)).toEqual({
-    "1": { name: expect.any(String), opt: { scrType: "333" } },
+    "1": {
+      name: expect.any(String),
+      opt: { scrType: "333" },
+      cubehausEvent: "333",
+    },
   });
 
   const csv = await save("export-csv");

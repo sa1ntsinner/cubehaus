@@ -108,49 +108,70 @@ test("Escape on Paste algorithms leads back to the set", async ({ page }) => {
   await expect(page).toHaveURL(/#\/train\/pll\/learn$/);
 });
 
-test("the result's move to its place is not cut short by letting the key go", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/?state=history&lang=en");
-  await expect(
-    page.locator('[data-part="scramble"][data-ready="true"]'),
-  ).toBeVisible();
-  // Into inspection, then the start.
-  await page.keyboard.press("Space");
-  await expect(page.locator("main")).toHaveAttribute(
-    "data-phase",
-    "inspecting",
-  );
-  await page.keyboard.down("Space");
-  await expect(page.locator("main")).toHaveAttribute("data-phase", "ready");
-  await page.keyboard.up("Space");
-  await expect(page.locator("main")).toHaveAttribute("data-phase", "running");
-  await page.waitForTimeout(400);
-  // The move, watched from its first frame until it ends one way or the other.
-  const landed = page.locator('[data-part="time"]').evaluate(
-    (time) =>
-      new Promise<string>((done) => {
-        const look = () => {
-          const move = time
-            .getAnimations({ subtree: true })
-            .find(
-              ({ effect }) =>
-                effect instanceof KeyframeEffect &&
-                effect.getKeyframes().some((frame) => "transform" in frame),
+for (const late of [false, true])
+  test(`the result's move to its place is not cut short by letting the key go${late ? " before the next frame" : ""}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/?state=history&lang=en");
+    await expect(
+      page.locator('[data-part="scramble"][data-ready="true"]'),
+    ).toBeVisible();
+    // Into inspection, then the start.
+    await page.keyboard.press("Space");
+    await expect(page.locator("main")).toHaveAttribute(
+      "data-phase",
+      "inspecting",
+    );
+    await page.waitForTimeout(500);
+    await page.keyboard.down("Space");
+    await page.waitForTimeout(700);
+    await page.keyboard.up("Space");
+    await expect(page.locator("main")).toHaveAttribute("data-phase", "running");
+    await page.waitForTimeout(400);
+    // The move, watched from its first frame until it ends one way or the other; the watch
+    // stands before the key is pressed.
+    await page.locator('[data-part="time"]').evaluate((time, late) => {
+      const frame = requestAnimationFrame.bind(window);
+      if (late) {
+        // A page short of time draws its next frame only after the key is up.
+        window.requestAnimationFrame = (draw) =>
+          window.setTimeout(() => frame(draw), 150);
+        window.cancelAnimationFrame = (id) => clearTimeout(id);
+      }
+      Object.assign(window, {
+        landed: new Promise<string>((done) => {
+          // Noted as it is made too: a page short of time drew no frame while it lasted.
+          const moves = ({ effect }: Animation) =>
+            effect instanceof KeyframeEffect &&
+            effect.getKeyframes().some((frame) => "transform" in frame);
+          const follow = (move: Animation) =>
+            move.finished.then(
+              () => done("landed"),
+              () => done("cut short"),
             );
-          if (!move) return requestAnimationFrame(look);
-          move.finished.then(
-            () => done("landed"),
-            () => done("cut short"),
-          );
-        };
-        look();
-      }),
-  );
-  await page.keyboard.press("Space");
-  expect(await landed).toBe("landed");
-});
+          const animate = Element.prototype.animate;
+          Element.prototype.animate = function (...how) {
+            const animation = animate.apply(this, how);
+            if (time.contains(this) && moves(animation)) follow(animation);
+            return animation;
+          };
+          const look = () => {
+            const move = time.getAnimations({ subtree: true }).find(moves);
+            if (move) follow(move);
+            else frame(look);
+          };
+          look();
+        }),
+      });
+    }, late);
+    await page.keyboard.press("Space");
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { landed: Promise<string> }).landed,
+      ),
+    ).toBe("landed");
+  });
 
 test("the smart cube's screen goes back one level at a time, to where it was opened", async ({
   page,

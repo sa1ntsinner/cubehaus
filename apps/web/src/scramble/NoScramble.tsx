@@ -1,7 +1,18 @@
 import type { Text } from "../text";
 
-/** In the scramble's place when it could not be made: says so, and a press asks again. */
-export function NoScramble({ words, again }: { words: Text; again(): void }) {
+/**
+ * In the scramble's place when it could not be made, or the `cases` it is made for did not
+ * load: says which, and a press asks again.
+ */
+export function NoScramble({
+  words,
+  again,
+  cases,
+}: {
+  words: Text;
+  again(): void;
+  cases?: boolean | undefined;
+}) {
   return (
     <button
       type="button"
@@ -12,7 +23,7 @@ export function NoScramble({ words, again }: { words: Text; again(): void }) {
       data-no-drill=""
       onClick={again}
     >
-      {words.train.noScramble}
+      {cases ? words.train.noCases : words.train.noScramble}
     </button>
   );
 }

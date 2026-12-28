@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./trainer": "./src/trainer.ts",
+    "./replaced": "./src/replaced.ts",
     "./hand": "./src/hand.ts",
     "./base": "./src/base.ts",
     "./ollcp": "./src/ollcp-set.ts",

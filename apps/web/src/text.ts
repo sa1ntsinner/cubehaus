@@ -519,6 +519,7 @@ const en = {
     setup: "Setup",
     preparing: "Preparing a scramble…",
     noScramble: "Could not make a scramble. Try again",
+    noCases: "The cases did not load. Try again",
     recognition: "recognition",
     median: "median",
     // A case's own figures in Learn, one line once it has an attempt.
@@ -689,6 +690,9 @@ const en = {
   updateFailed: "Update failed. You can keep using this version.",
   unloaded: "Could not open this. Check the connection.",
   notOpened: "Could not open this.",
+  broken: "cubehaus has stopped. Reload to go on.",
+  brokenReload: "Reload",
+  brokenCopy: "Save a copy of your solves",
   unloadedAgain: "Try again",
   dbMemory: "Reloading or closing this tab will erase your solves.",
   dbEarlier:
@@ -736,9 +740,12 @@ const en = {
     "An older version is open in another tab. Solves made here are saved once you reload or close it.",
   dbOpenFailed: "Your solve history would not open. New solves wait here.",
   dbNewer: "Update cubehaus to open your history.",
+  dbFull: "No room left on this device. New solves wait here.",
+  dbSlow: "Your solve history is not answering. New solves wait here.",
   dbRestoreLatest: "Restore the latest backup",
   dbRestoreFile: "Restore from backup",
   dbSaveReadable: "Save what can be read",
+  dbSaveWhole: "Save the whole file",
   dbRestoring: "Restoring…",
   dbRecoveryFeedback: {
     newer: "Update cubehaus to restore this backup.",
@@ -746,6 +753,7 @@ const en = {
     reference: "This backup is incomplete.",
     restore: "The backup could not be restored.",
     save: "Nothing could be read.",
+    partly: "Part of the history could not be read. Keep the whole file too.",
   },
   dbFailed:
     "Your solve history could not be opened or written. New solves wait in this browser until it opens.",
@@ -1941,6 +1949,7 @@ const ru: Text = {
     setup: "Сетап",
     preparing: "Готовим скрамбл…",
     noScramble: "Не удалось сделать скрамбл. Ещё раз",
+    noCases: "Случаи не загрузились. Ещё раз",
     recognition: "узнавание",
     median: "медиана",
     usual: "медиана",
@@ -2093,6 +2102,9 @@ const ru: Text = {
     "Не удалось обновить cubehaus. Можно пользоваться этой версией.",
   unloaded: "Не открылось. Проверьте сеть.",
   notOpened: "Не открылось.",
+  broken: "cubehaus остановился. Обновите страницу.",
+  brokenReload: "Обновить",
+  brokenCopy: "Сохранить копию сборок",
   unloadedAgain: "Ещё раз",
   dbMemory: "При обновлении или закрытии вкладки сборки исчезнут.",
   dbEarlier:
@@ -2137,9 +2149,12 @@ const ru: Text = {
     "В другой вкладке открыта старая версия. Сборки отсюда сохранятся, когда вы обновите или закроете её.",
   dbOpenFailed: "История сборок не открылась. Новые сборки ждут здесь.",
   dbNewer: "Обновите cubehaus, чтобы открыть историю.",
+  dbFull: "На устройстве нет места. Новые сборки ждут здесь.",
+  dbSlow: "История сборок не отвечает. Новые сборки ждут здесь.",
   dbRestoreLatest: "Восстановить последнюю копию",
   dbRestoreFile: "Восстановить из копии",
   dbSaveReadable: "Сохранить то, что читается",
+  dbSaveWhole: "Сохранить файл целиком",
   dbRestoring: "Восстановление…",
   dbRecoveryFeedback: {
     newer: "Обновите cubehaus, чтобы восстановить копию.",
@@ -2147,6 +2162,7 @@ const ru: Text = {
     reference: "Копия неполная.",
     restore: "Копию не удалось восстановить.",
     save: "Прочитать ничего не удалось.",
+    partly: "Часть истории не прочиталась. Сохраните и файл целиком.",
   },
   dbFailed:
     "Историю сборок не удалось открыть или записать. Новые сборки ждут в браузере, пока она не откроется.",

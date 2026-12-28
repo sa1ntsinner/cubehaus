@@ -153,7 +153,7 @@ test("a backup from before the clear brings its stretches back and moves the mar
   // A database in use (not a first start, whose settings a restore replaces).
   await db.batch([
     {
-      sql: "INSERT INTO folder (id, name, order_key, created_at, updated_at) VALUES ('f', 'F', 'a', 1, 1)",
+      sql: "INSERT INTO folder (id, name, order_key, created_at, updated_at) VALUES ('f', 'F', 'a0', 1, 1)",
     },
   ]);
   await store.write("tab", 0, null, [stretch], null);

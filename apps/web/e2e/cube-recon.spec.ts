@@ -431,7 +431,10 @@ test.describe("the replay", () => {
       await expect(clockFace(page)).toHaveText("0.00");
       expect(await drawn(page)).toBe(expected(0));
       const whole = (LEAD_MS + SOLVE_MS) * factor;
-      await page.clock.runFor(whole - 150);
+      // In one go, as a page looked away from: to draw some two thousand frames for it took
+      // a busy machine longer than the check has. That each frame follows the clock is the
+      // next check's.
+      await page.clock.fastForward(whole - 150);
       await expect(play(page)).toHaveAttribute("aria-label", "Pause");
       await page.clock.runFor(300);
       await expect(play(page)).toHaveAttribute("aria-label", "Replay");

@@ -6,6 +6,7 @@ import {
   serveTabs,
   tabId,
   watchChanges,
+  watchWaiting,
 } from "./tabs";
 
 /** A worker that answers `all` with the request's id and says `batch` wrote. */
@@ -96,4 +97,70 @@ test("with no holder answering, every request fails as silent and the port says 
   expect(silent).toHaveBeenCalledOnce();
   // Asked again after that: it fails at once.
   await expect(client.all("SELECT 3")).rejects.toThrow(OWNER_SILENT);
+});
+
+test("a long job is waited for while the tab that does it lives, and is asked for once", async () => {
+  const worker = new FakeWorker();
+  const answers: (() => void)[] = [];
+  worker.postMessage = (request) => {
+    worker.requests.push(request);
+    answers.push(() =>
+      worker.dispatchEvent(
+        new MessageEvent("message", {
+          data: { id: request.id, result: "done" },
+        }),
+      ),
+    );
+  };
+  stops.push(serveTabs(worker));
+  const silent = vi.fn();
+  const port = remotePort({ answerMs: 60, busyMs: 100, onSilent: silent });
+  stops.push(() => port.close());
+  expect(await port.reach(500)).toBe("same");
+  const client = createDbClient(port);
+  const copy = client.exportBackup();
+  // Read meanwhile, it waits behind the long one.
+  const read = client.all("SELECT 1");
+  await new Promise((done) => setTimeout(done, 500));
+  expect(silent).not.toHaveBeenCalled();
+  expect(worker.requests).toHaveLength(2);
+  for (const answer of answers) answer();
+  expect(await copy).toBe("done");
+  await read;
+});
+
+test("a holder whose page lives and whose worker has stopped is given up on", async () => {
+  const worker = new FakeWorker();
+  worker.postMessage = () => {};
+  stops.push(serveTabs(worker));
+  const port = remotePort({ answerMs: 40, busyMs: 200, longMs: 60_000 });
+  stops.push(() => port.close());
+  expect(await port.reach(500)).toBe("same");
+  await expect(createDbClient(port).all("SELECT 1")).rejects.toThrow(
+    OWNER_SILENT,
+  );
+});
+
+test("another tab's waiting solve is heard of, and nothing else that is kept there", () => {
+  const page = new EventTarget();
+  vi.stubGlobal("window", page);
+  try {
+    const heard = vi.fn();
+    const stop = watchWaiting(heard);
+    const say = (key: string | null) =>
+      page.dispatchEvent(Object.assign(new Event("storage"), { key }));
+    say("cubehaus.pending.solve-1");
+    expect(heard).toHaveBeenCalledTimes(1);
+    say("cubehaus.pending-notes");
+    say("cubehaus.theme");
+    expect(heard).toHaveBeenCalledTimes(1);
+    // All of it was cleared.
+    say(null);
+    expect(heard).toHaveBeenCalledTimes(2);
+    stop();
+    say("cubehaus.pending.solve-2");
+    expect(heard).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

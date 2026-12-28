@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 
 import { readAlgorithm } from "./alg-cache";
+import { copyBuild } from "./offline-copy";
 
 declare const __CUBEHAUS_BUILD__: string;
 declare const __CUBEHAUS_FILES__: Record<string, string>;
@@ -36,33 +37,48 @@ const pages = new Map(
 // offline, the app opens instead.
 const app = new Set([scope, shell, new URL("pad", scope).href]);
 
-// Every file is fetched and checked before any is stored, so an install with a missing or
-// altered file leaves no cache. A host may answer `index.html` with a redirect to `/`; a
-// redirected response cannot answer a navigation, so its body is stored as a plain one.
+/** Whether a build's copy has its page, which goes in last (offline-copy.ts). */
+const whole = async (name: string) =>
+  (await caches.match(shell, { cacheName: name })) !== undefined;
+
+// Every file is checked before it is stored, and an install that was cut off goes on from
+// there the next time (offline-copy.ts). The worker answers from this cache only once it
+// has them all and is in charge.
 worker.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
-      const fetched = await Promise.all(
-        Array.from(files, async ([url, integrity]) => {
-          const response = await fetch(
-            new Request(url, { cache: "reload", integrity }),
-          );
-          if (!response.ok) throw new TypeError(`Precache failed: ${url}`);
-          const plain = response.redirected
-            ? new Response(await response.blob(), {
-                status: response.status,
-                statusText: response.statusText,
-                headers: response.headers,
-              })
-            : response;
-          return [url, plain] as const;
-        }),
+      const older = (await caches.keys()).filter(
+        (name) =>
+          name.startsWith(cachePrefix) &&
+          name !== cacheName &&
+          name !== buildsName,
       );
       const cache = await caches.open(cacheName);
+      let full = false;
       try {
-        await Promise.all(fetched.map(([url, body]) => cache.put(url, body)));
+        await copyBuild({
+          files,
+          last: shell,
+          hashed: (url) => url.startsWith(assets),
+          cache: {
+            match: (url) => cache.match(url),
+            put: (url, body) =>
+              cache.put(url, body).catch((error: unknown) => {
+                // One among many at once: a later failure of another kind changes nothing.
+                full ||= (error as Error | null)?.name === "QuotaExceededError";
+                throw error;
+              }),
+          },
+          older: await Promise.all(older.map((name) => caches.open(name))),
+          fetch: (url, init) => fetch(new Request(url, init)),
+        });
       } catch (error) {
-        await caches.delete(cacheName);
+        // No room for it: the part of a copy would only take what is left, and so do the
+        // parts of builds before it that were cut off and never served.
+        if (full)
+          for (const name of [cacheName, ...older])
+            if (name === cacheName || !(await whole(name)))
+              await caches.delete(name);
         throw error;
       }
     })(),
@@ -85,8 +101,9 @@ worker.addEventListener("activate", (event) => {
           name !== buildsName,
       );
       // Without a record (the first version that keeps one), every older build is kept
-      // this once.
-      const keep = serving ? [serving] : names;
+      // this once. A copy that never got its page was cut off and served nobody.
+      const served = await Promise.all(names.map(whole));
+      const keep = serving ? [serving] : names.filter((_, i) => served[i]);
       await Promise.all(
         names
           .filter((name) => !keep.includes(name))

@@ -1,6 +1,7 @@
 import {
   type CrossColour,
   type EventId,
+  isEventId,
   type SplitPart,
   splitsFromCsTimer,
 } from "@cubehaus/core";
@@ -34,6 +35,13 @@ export interface SolveDraft {
   id?: string;
   /** The file gave no date: `startedAt` is the import's, so the identity leaves it out. */
   undated?: boolean;
+  /**
+   * The date as written, read as UTC, where the file names no zone: the solve is the same
+   * one wherever the file is read, so its identity takes this and not `startedAt`.
+   */
+  localAt?: number;
+  /** That date, letter for letter: what an earlier import kept of the row holds it too. */
+  writtenAt?: string;
   inspectionMs?: number | null;
   crossColour?: CrossColour | null;
   /** The drill the scramble was made for, in a file this app wrote. */
@@ -137,6 +145,9 @@ function scrambleType(meta: Record<string, unknown> | undefined) {
 export const drillKey = (startedAt: number, timeMs: number) =>
   `${Math.floor(startedAt / 1000)}:${timeMs}`;
 
+/** The last moment a date can name. A clock that ran ahead wrote its solves so: they stay. */
+export const LAST_DATE = 8.64e15;
+
 function parseSolve(row: unknown, index: number): SolveDraft | undefined {
   if (!Array.isArray(row)) return;
   const [timing, scramble, comment, unixSeconds] = row;
@@ -150,9 +161,13 @@ function parseSolve(row: unknown, index: number): SolveDraft | undefined {
     return;
 
   const [penalty, timeMs, ...phases] = timing as unknown[];
-  const startedAt = unixSeconds * 1000;
+  // Seconds; thirteen digits are milliseconds, as some tools write them.
+  const startedAt =
+    unixSeconds >= 1e12 ? Math.floor(unixSeconds) : unixSeconds * 1000;
   if (
     !Number.isSafeInteger(startedAt) ||
+    startedAt <= 0 ||
+    startedAt > LAST_DATE ||
     typeof timeMs !== "number" ||
     !Number.isSafeInteger(timeMs) ||
     timeMs < 0 ||
@@ -231,7 +246,15 @@ export function parseCsTimerData(value: unknown): ImportResult {
           ? String(label)
           : number;
     const scrType = scrambleType(meta);
-    const event = eventOfScrType(scrType, name);
+    // A file this app wrote names the puzzle itself: a 3×3 session called OH is no OH one.
+    // Only as long as csTimer's own type agrees: the session may have been changed there.
+    const own = meta?.cubehausEvent;
+    const event =
+      typeof own === "string" &&
+      isEventId(own) &&
+      eventOfScrType(scrType, "").id === own
+        ? { id: own, known: true }
+        : eventOfScrType(scrType, name);
     if (!event.known)
       issues.push(
         scrType === undefined
@@ -257,7 +280,7 @@ export function parseCsTimerData(value: unknown): ImportResult {
     });
     const draft: SessionDraft = { key, name, event: event.id, solves };
     if (meta) {
-      const { cubehausDrills: _, ...kept } = meta;
+      const { cubehausDrills: _, cubehausEvent: __, ...kept } = meta;
       draft.meta = kept;
     }
     return draft;

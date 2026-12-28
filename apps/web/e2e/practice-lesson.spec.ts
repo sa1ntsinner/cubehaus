@@ -611,6 +611,98 @@ test("a case that goes wrong says how often, and its button drills those", async
   await expect(part(page, "run-progress").locator("i")).toHaveCount(2);
 });
 
+// The screen left is drawn until the one gone back to is there. The person's own algorithms
+// read in that moment made its list new, and the list wrote its case's address over the
+// entry Back had landed on: the case stayed.
+test("Back from a case holds when the list is read again in the same moment", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const host = window as unknown as {
+      late?: boolean;
+      hold?: boolean;
+      own?: () => void;
+      asked?: boolean;
+      told?: boolean;
+    };
+    window.addEventListener(
+      "hashchange",
+      (event) => host.late && event.stopImmediatePropagation(),
+      true,
+    );
+    // Let the first read through: the case opens only once its saved lines are known.
+    let held: (() => void)[] | null = [];
+    host.own = () => {
+      for (const go of held ?? []) go();
+      held = null;
+    };
+    window.Worker = class extends Worker {
+      readonly paste: boolean;
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        this.paste = String(url).includes("paste-worker");
+        if (this.paste)
+          this.addEventListener("message", ({ data }) => {
+            if (host.asked && data.ok && data.value) host.told = true;
+          });
+      }
+      override postMessage(message: unknown, transfer?: unknown) {
+        const go = () =>
+          transfer === undefined
+            ? super.postMessage(message)
+            : super.postMessage(message, transfer as Transferable[]);
+        if (!this.paste || !held || !host.hold) return go();
+        host.asked = true;
+        held.push(go);
+      }
+    };
+  });
+  await page.goto(at("learn-fast", "#/trainers"));
+  await action(page, "practice-find").click();
+  await part(page, "everything-field").fill("jb");
+  const found = page.locator('[data-section="cases"] a');
+  await found.first().click();
+  const open = part(page, "train-case");
+  await expect(open).toBeVisible();
+  // Add a distinct spelling of Jb (the four extra turns cancel). Hold the
+  // resulting reread while the case is still on screen.
+  const first = await action(page, "train-alg")
+    .first()
+    .getAttribute("data-value");
+  const added = `R L R' L' ${first}`;
+  await action(page, "own-alg").fill(added);
+  await expect(action(page, "own-alg-use")).toBeVisible();
+  await page.evaluate(() => Object.assign(window, { hold: true }));
+  await action(page, "own-alg-use").click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as { asked?: boolean }).asked),
+    )
+    .toBe(true);
+  // The screens hear of Back only after the algorithms have come.
+  await page.evaluate(() => Object.assign(window, { late: true }));
+  const from = await page.evaluate(() => location.hash);
+  await page.goBack();
+  await expect.poll(() => page.evaluate(() => location.hash)).not.toBe(from);
+  const back = await page.evaluate(() => location.hash);
+  await page.evaluate(() => (window as unknown as { own: () => void }).own());
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as { told?: boolean }).told),
+    )
+    .toBe(true);
+  await expect(
+    page.locator('[data-action="train-alg"][aria-checked="true"]'),
+  ).toHaveAttribute("data-value", added);
+  await page.evaluate(() => {
+    Object.assign(window, { late: false });
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+  await expect(found.first()).toBeVisible();
+  await expect(part(page, "everything-field")).toHaveValue("jb");
+  expect(await page.evaluate(() => location.hash)).toBe(back);
+});
+
 test("an idea is taught the way its sentence tells it, whatever is chosen for the case", async ({
   page,
 }) => {

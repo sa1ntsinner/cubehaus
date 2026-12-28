@@ -43,6 +43,7 @@ import {
   savePersonalBatch,
 } from "../db/personal-algs";
 import { usePageTurn } from "../feel/page-turn";
+import { learntChoices } from "../learnt-choices";
 import {
   closeLevel,
   goBack,
@@ -108,7 +109,6 @@ import {
   familyOf,
   groupIn,
   groupMember,
-  learntChoices,
   memberOf,
   myAlg,
   plainSet,
@@ -136,6 +136,7 @@ import {
   cubeMet,
   cubeNow,
   cubeStill,
+  cubeUnder,
   cubeWas,
   holdWords,
   kindOfSet,
@@ -211,6 +212,13 @@ import "../design/choice.css";
 import "./learn.css";
 
 /** F2L's pictures and moves on another cross colour (`trainer.f2lCross`). */
+
+/** Whether the address in view is this set's list, one of its groups or one of its cases. */
+const ofSet = (set: TrainSet): boolean => {
+  const { hash } = location;
+  const list = listRoute(set);
+  return hash === list || hash.startsWith(`${list}/`);
+};
 
 /**
  * A part of what there is to learn (DESIGN.md section 14c): every case of a set, drawn as
@@ -394,7 +402,7 @@ export function Part({
           readSets(app, view, isF2l(set) ? FAMILIES.f2l.members : [set]),
           choicesFor(set, stored, store),
           stored?.get(f2lCrossKey) ?? null,
-          isSwift(view),
+          isSwift(app.store()),
         ]),
       )
       .then(([sets, algs, crossWas, swift]) => {
@@ -463,7 +471,7 @@ export function Part({
   useLayoutEffect(() => {
     const id = routeCase(route);
     const from = id && group === null ? grouped?.groupOf.get(id) : undefined;
-    if (id && from) replaceRoute(caseRoute(set, from, id));
+    if (id && from && ofSet(set)) replaceRoute(caseRoute(set, from, id));
   }, [route, group, grouped, set]);
   const openGroup = grouped?.groups.find((g) => g.id === group) ?? null;
   const groupLoaded = group === null || groupData.has(group);
@@ -1024,6 +1032,9 @@ function Wall({
   }, [named, cases]);
   useLayoutEffect(() => {
     if (!open || !cases.some((c) => c.id === open)) return;
+    // Back has landed on another screen, and this one is drawn until that is here: the
+    // address is no longer this list's to write. The case came back over it.
+    if (!ofSet(set)) return;
     if (answerOrigin(location.hash)?.caseId === open) return;
     if (lessonOf(location.hash)?.id !== open)
       replaceRoute(caseRoute(set, groupAt, open));
@@ -1125,8 +1136,7 @@ function Wall({
     const popped = () => {
       const { hash } = location;
       // Gone to another screen: this one keeps what it shows until that is here.
-      if (hash !== listRoute(set) && !hash.startsWith(`${listRoute(set)}/`))
-        return;
+      if (!ofSet(set)) return;
       const named = lessonOf(hash)?.id ?? routeCase(hash);
       if (named) {
         // Forward again onto the case.
@@ -1723,6 +1733,7 @@ function Wall({
       </div>
     );
     const mineOnly = (moves: string) => own.has(`${c.id}/${moves}`);
+    const on = trying ? cubeUnder(set, c.id, cube) : undefined;
     // Learning to put pairs in, every line is written without turning the cube.
     const spelt = !fluent && family === "f2l";
     // The lesson writes the turn of the top a PLL ends with, so its page does too.
@@ -1756,7 +1767,7 @@ function Wall({
               c={c}
               stickers={
                 trying && scramble
-                  ? asScrambled(set, seen.stickers, scramble)
+                  ? asScrambled(set, seen.stickers, scramble, on)
                   : seen.stickers
               }
               setup={setup}
@@ -1764,6 +1775,7 @@ function Wall({
               play={play}
               solved={attempt.stopped}
               asked={attempt.act === "try"}
+              on={on}
               label={label}
             />
           ) : (

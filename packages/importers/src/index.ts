@@ -3,6 +3,7 @@ export {
   type ImportFormatProblem,
   type ImportIssue,
   type ImportResult,
+  LAST_DATE,
   parseCsTimer,
   parseCsTimerData,
   type SessionDraft,

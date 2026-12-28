@@ -370,7 +370,8 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
 test("on a computer the picture of a wide puzzle stands clear of a time past a minute and its averages", async ({
   page,
 }) => {
-  test.setTimeout(90_000);
+  // Thirty-five visits, each with a scramble of its own to make.
+  test.setTimeout(180_000);
   const near: string[] = [];
   for (const [width, height] of [
     [1440, 900],
@@ -385,6 +386,12 @@ test("on a computer the picture of a wide puzzle stands clear of a time past a m
     for (const event of ["minx", "fto", "clock", "sq1", "777"]) {
       await page.goto("about:blank");
       await page.goto(`/?state=event-${event}&rows=30&final=72340&lang=en`);
+      // Each visit makes a real scramble, and FTO and Square-1 build their search first.
+      await expect(page.locator(scramble)).toHaveAttribute(
+        "data-ready",
+        "true",
+        { timeout: 30_000 },
+      );
       const drawing = page.locator(picture).locator("svg").first();
       await expect(drawing).toBeVisible();
       const time = page.locator('main > output[data-part="time"]');

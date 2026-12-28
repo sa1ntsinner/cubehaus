@@ -1,7 +1,7 @@
 import { cubeState } from "@cubehaus/cube";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { action, choose, inSetup } from "./helpers";
+import { action, choose, inSetup, tapTwice } from "./helpers";
 
 /**
  * What the fourth walk found: the moves an exercise answers with, a set that goes on where
@@ -82,8 +82,7 @@ test.describe("on a phone", () => {
       const box = await action(page, name).boundingBox();
       if (!box) throw new Error(`no ${name}`);
       const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-      await page.touchscreen.tap(x, y);
-      await page.touchscreen.tap(x, y);
+      await tapTwice(page, x, y);
     };
     await expect(action(page, "case-start")).toBeEnabled();
     // The clock goes on: its second tap is no stop.
@@ -109,8 +108,7 @@ test.describe("on a phone", () => {
       const box = await action(page, name).first().boundingBox();
       if (!box) throw new Error(`no ${name}`);
       const [x, y] = [box.x + box.width * along, box.y + box.height / 2];
-      await page.touchscreen.tap(x, y);
-      await page.touchscreen.tap(x, y);
+      await tapTwice(page, x, y);
       await page.waitForTimeout(500);
     };
     await expect(task).toHaveAttribute("data-phase", "ready");
@@ -176,8 +174,7 @@ test.describe("on a phone", () => {
     const box = await primary.boundingBox();
     if (!box) throw new Error("no Check");
     const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-    await page.touchscreen.tap(x, y);
-    await page.touchscreen.tap(x, y);
+    await tapTwice(page, x, y);
     await page.waitForTimeout(500);
     await expect(task).toHaveAttribute("data-phase", "revealed");
     await expect(part(page, "tr-verdict")).toContainText(

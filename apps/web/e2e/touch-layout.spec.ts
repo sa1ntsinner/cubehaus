@@ -1,6 +1,11 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { arrived, chooseDataFile, still } from "./helpers";
+import {
+  arrived,
+  chooseDataFile,
+  renameCurrentSession,
+  still,
+} from "./helpers";
 
 // On a touch phone, in Russian (the longer words), every screen of Settings, the session
 // switcher and Progress fit the screen, and a segmented value or a stepper's step is a
@@ -235,7 +240,6 @@ test("at 320 px in Russian, the name of the exercise is in sight and whole", asy
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
-      route,
     ).toBe(true);
   }
 });
@@ -453,6 +457,100 @@ for (const [width, height] of [
       expect(apart(box, plate), `the session, ${where}`).toBe(true);
     }
   });
+
+// What just happened is said in the middle of the row: a long name gives way to it for
+// those seconds, and has its whole plate back when it goes.
+for (const [width, height] of [
+  [568, 320],
+  [667, 375],
+  [844, 390],
+] as const)
+  for (const [lang, name] of [
+    ["en", "Evening practice at the club on Thursdays"],
+    ["ru", "Вечерние сборки в клубе по четвергам"],
+  ] as const)
+    test(`at ${width}×${height} in ${lang} a passing notice and a long session name leave each other alone`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(
+        `/?state=event-333&bulk=150&rows=12&lang=${lang}&algorithms=1`,
+      );
+      await renameCurrentSession(page, name);
+      await page.setViewportSize({ width, height });
+      const session = page.locator('[data-action="session-switch"]');
+      const notice = page.locator(
+        'main > [data-part="message-place"]:not([data-standing]) > [data-part="notice"]',
+      );
+      const wide = async () => (await session.boundingBox())?.width ?? 0;
+      const before = await wide();
+      expect(before).toBeGreaterThan(180);
+      // A solve thrown away: the notice with a button of its own.
+      const timer = page.locator("main");
+      await page.keyboard.press("Space");
+      await expect(timer).toHaveAttribute("data-inspecting", /./);
+      await page.keyboard.down("Space");
+      await expect(timer).toHaveAttribute("data-phase", "ready");
+      await page.keyboard.up("Space");
+      await expect(timer).toHaveAttribute("data-phase", "running");
+      // Long enough for a solve: one of a moment is nothing to bring back.
+      await expect(page.locator('main > output[data-part="time"]')).toHaveText(
+        /^(0\.[2-9]|[1-9])/,
+      );
+      await page.keyboard.press("Escape");
+      await expect(notice).toBeVisible();
+      await expect(session).toBeVisible();
+      const at = await page.evaluate(() => {
+        const box = (selector: string) =>
+          document.querySelector(selector)?.getBoundingClientRect().toJSON() ??
+          null;
+        const undo = box('[data-action="undo-discard"]');
+        const under =
+          undo &&
+          document.elementFromPoint(
+            undo.left + undo.width / 2,
+            undo.top + undo.height / 2,
+          );
+        const label = document.querySelector(
+          '[data-action="session-switch"] [data-part="session-name"]',
+        );
+        return {
+          notice: box(
+            'main > [data-part="message-place"] > [data-part="notice"]',
+          ),
+          undo,
+          hit: !!under?.closest('[data-action="undo-discard"]'),
+          plate: box('[data-action="session-switch"]'),
+          nav: box("footer > nav[data-phone-nav]"),
+          time: box('main > output[data-part="time"]'),
+          cut:
+            !!label &&
+            getComputedStyle(label).textOverflow === "ellipsis" &&
+            label.scrollWidth > label.clientWidth,
+          wide: document.documentElement.scrollWidth - innerWidth,
+        };
+      });
+      for (const said of [at.notice, at.undo]) {
+        expect(apart(said, at.plate), "the session's name").toBe(true);
+        expect(apart(said, at.nav), "the pictures").toBe(true);
+        expect(apart(said, at.time), "the time").toBe(true);
+        expect(said.bottom, "on the screen").toBeLessThanOrEqual(height);
+      }
+      expect(at.hit, "Undo takes the touch").toBe(true);
+      expect(at.cut, "the name ends in an ellipsis").toBe(true);
+      expect(at.wide).toBeLessThanOrEqual(0);
+      // The end of the name still opens the sessions.
+      expect(at.plate.width).toBeGreaterThan(100);
+      await page.touchscreen.tap(
+        at.plate.right - 6,
+        (at.plate.top + at.plate.bottom) / 2,
+      );
+      const sheet = page.locator('dialog[data-part="switch"]');
+      await expect(sheet).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(notice).toHaveCount(0, { timeout: 10_000 });
+      await expect.poll(wide).toBe(before);
+    });
 
 test("under a long scramble the line about where solves are kept stands under the time", async ({
   page,

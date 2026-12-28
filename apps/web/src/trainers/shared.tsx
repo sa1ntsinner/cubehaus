@@ -13,7 +13,7 @@ import {
 } from "react";
 import type { AppView, createAppState } from "../app-state";
 import { f2lCrossKey, holdingFor } from "../learn/held-for";
-import { isFluent } from "../learn/read";
+import { isFluent, storeOf } from "../learn/read";
 import { Choice } from "../screens/Choice";
 import { Moves } from "../screens/Timer";
 import {
@@ -454,7 +454,7 @@ export function useLearns(view: AppView): boolean | null {
   useEffect(() => {
     if (opening) return;
     let stale = false;
-    void isFluent(view)
+    void isFluent(storeOf(view))
       .catch(() => false)
       .then((fluent) => {
         if (!stale) setLearns(!fluent);

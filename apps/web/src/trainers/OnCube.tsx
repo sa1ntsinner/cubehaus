@@ -24,16 +24,12 @@ import { holdingFor } from "../learn/held-for";
 import { type Knowledge, knowledge } from "../learn/know";
 import { isFluent, readSets } from "../learn/read";
 import { learnWords } from "../learn/words";
+import { learntChoices } from "../learnt-choices";
 import { goBack } from "../navigation";
 import { CaseThumb, Held } from "../screens/case-picture";
 import { Practice, TrainKeys } from "../screens/Drill";
 import type { Text } from "../text";
-import {
-  type AlgChoices,
-  caseLabels,
-  learntChoices,
-  type TrainSet,
-} from "../train-state";
+import { type AlgChoices, caseLabels, type TrainSet } from "../train-state";
 import { practisedFrom } from "../weak/practice-return";
 import { choicesFor, practiceSet } from "./algorithms";
 import { CasePicker, groupsOf, readPick, writePick } from "./CasePicker";
@@ -157,7 +153,7 @@ export function OnCube({
       stored?.get(F2L_CROSS_KEY) ?? null,
       stored?.get(pickKey(set)) ?? null,
       readSets(app, view, [set]),
-      isFluent(view),
+      isFluent(app.store()),
     ]).then(
       ([
         rows,

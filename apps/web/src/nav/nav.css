@@ -295,9 +295,10 @@
     visibility: hidden;
   }
 }
+/* The rule that hides them names more than this one does, so it would win. */
 @media (prefers-reduced-motion: reduce) {
   :is([data-part="rail"], [data-part="bar"]) {
-    transition: none;
+    transition: none !important;
   }
 }
 

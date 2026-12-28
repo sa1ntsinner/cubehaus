@@ -62,6 +62,55 @@ test("a failed install stays caching and a subsequent visit registers again", as
   expect(services.register).toHaveBeenCalledTimes(2);
 });
 
+test("a first install that failed starts again in the same visit, as soon as the network is back", async () => {
+  const { registration, services, change } = setup();
+  const page = new EventTarget();
+  vi.stubGlobal("window", page);
+  const looks = vi.fn();
+  vi.stubGlobal("setInterval", looks);
+  vi.stubGlobal(
+    "document",
+    Object.assign(new EventTarget(), {
+      hidden: false,
+      readyState: "complete",
+    }),
+  );
+  Object.assign(navigator, { onLine: true });
+  const first = worker();
+  registration.installing = first;
+  watchOffline(change);
+  await vi.waitFor(() => expect(looks).toHaveBeenCalled());
+
+  // Still on its way: nothing is started over.
+  page.dispatchEvent(new Event("online"));
+  await Promise.resolve();
+  expect(services.register).toHaveBeenCalledTimes(1);
+  await new Promise((done) => setTimeout(done));
+
+  registration.installing = null;
+  first.state = "redundant";
+  first.dispatchEvent(new Event("statechange"));
+  expect(change).toHaveBeenLastCalledWith("caching");
+  // The browser forgets a registration that has no worker, and makes another.
+  const next = Object.assign(new EventTarget(), {
+    installing: worker(),
+    active: null,
+    waiting: null,
+    update: vi.fn(),
+  });
+  services.register.mockResolvedValue(next as never);
+  page.dispatchEvent(new Event("online"));
+  await vi.waitFor(() => expect(services.register).toHaveBeenCalledTimes(2));
+  await new Promise((done) => setTimeout(done));
+
+  const second = next.installing;
+  Object.assign(next, { installing: null, active: second });
+  services.controller = second;
+  second.state = "activated";
+  second.dispatchEvent(new Event("statechange"));
+  expect(change).toHaveBeenLastCalledWith("ready");
+});
+
 test("a worker already waiting is reported as an update", async () => {
   const { registration, services, change } = setup();
   registration.active = services.controller = worker();
@@ -400,4 +449,117 @@ test("pressing Update while a timer is held never activates a worker", async () 
   await Promise.resolve();
   app.applyUpdate();
   expect(next.postMessage).not.toHaveBeenCalled();
+});
+
+/** Somebody at the page all this time: a press in every minute, and its check after it. */
+async function pressed(minutes: number) {
+  for (let minute = 0; minute < minutes; minute++) {
+    window.dispatchEvent(new Event("keydown"));
+    await vi.advanceTimersByTimeAsync(60_000);
+  }
+}
+
+test("a first install that never fits is not started over every minute", async () => {
+  vi.useFakeTimers();
+  try {
+    const { registration, services, change } = setup();
+    Object.assign(navigator, { onLine: true });
+    browser();
+    vi.stubGlobal(
+      "window",
+      Object.assign(new EventTarget(), { setInterval, setTimeout }),
+    );
+    // Without room the registration is left with no worker at all.
+    registration.installing = null;
+    watchOffline(change);
+    await pressed(60);
+    const tries = services.register.mock.calls.length;
+    expect(tries).toBeGreaterThan(2);
+    expect(tries).toBeLessThan(10);
+    // The network coming back is a reason not to wait.
+    window.dispatchEvent(new Event("online"));
+    expect(services.register).toHaveBeenCalledTimes(tries + 1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a first visit whose worker's own script did not come asks for it again", async () => {
+  const { services, change } = setup();
+  Object.assign(navigator, { onLine: true });
+  browser();
+  services.register.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  watchOffline(change);
+  await new Promise((done) => setTimeout(done));
+  expect(services.register).toHaveBeenCalledTimes(1);
+  window.dispatchEvent(new Event("online"));
+  expect(services.register).toHaveBeenCalledTimes(2);
+});
+
+/** A page with a version in charge, and every update of it refused for want of room. */
+function updates() {
+  const { registration, services, change } = setup();
+  Object.assign(navigator, { onLine: true });
+  browser();
+  vi.stubGlobal(
+    "window",
+    Object.assign(new EventTarget(), { setInterval, setTimeout }),
+  );
+  registration.active = services.controller = worker();
+  const settle = async (state: string) => {
+    const next = worker();
+    registration.installing = next;
+    registration.dispatchEvent(new Event("updatefound"));
+    registration.installing = null;
+    next.state = state;
+    next.dispatchEvent(new Event("statechange"));
+  };
+  let ends = "redundant";
+  registration.update.mockImplementation(() => settle(ends));
+  return {
+    registration,
+    change,
+    become: (state: string) => {
+      ends = state;
+    },
+  };
+}
+
+test("an update that never fits is tried less and less often, but at least once an hour", async () => {
+  vi.useFakeTimers();
+  try {
+    const { registration, change } = updates();
+    watchOffline(change);
+    await pressed(60);
+    const { calls } = registration.update.mock;
+    expect(change).toHaveBeenLastCalledWith("update-failed");
+    expect(calls.length).toBeGreaterThan(2);
+    expect(calls.length).toBeLessThan(10);
+    // Days later, with nobody at it, it is still tried, whatever the device's clock was set to meanwhile.
+    vi.setSystemTime(0);
+    for (let day = 0; day < 3; day++) {
+      const before = calls.length;
+      await vi.advanceTimersByTimeAsync(24 * 60 * 60_000);
+      expect(calls.length - before).toBeGreaterThanOrEqual(22);
+      expect(calls.length - before).toBeLessThanOrEqual(25);
+    }
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("once an update came through, the host is asked a minute after every press again", async () => {
+  vi.useFakeTimers();
+  try {
+    const { registration, change, become } = updates();
+    watchOffline(change);
+    await pressed(60);
+    become("installed");
+    await vi.advanceTimersByTimeAsync(2 * 60 * 60_000);
+    const before = registration.update.mock.calls.length;
+    await pressed(10);
+    expect(registration.update.mock.calls.length - before).toBe(10);
+  } finally {
+    vi.useRealTimers();
+  }
 });

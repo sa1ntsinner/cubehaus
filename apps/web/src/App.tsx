@@ -3,6 +3,7 @@ import { type AccountAsk, AccountInvite } from "./account/AccountInvite";
 import { AccountOffer } from "./account/AccountOffer";
 import { type AccountClient, createAccountClient } from "./account/client";
 import { SourceChoice } from "./account/SourceChoice";
+import { signedIn, watchSignedIn } from "./account/signed-in";
 import { accountWords } from "./account/words";
 import { useActivityRoute, useTimerActivity } from "./activity/hooks";
 import { captureTitle } from "./hardware/labels";
@@ -63,7 +64,8 @@ import {
   memoryStorage,
 } from "./db/pending";
 import { SafetyLine, SaveCopy } from "./db/SafetyLine";
-import { watchChanges } from "./db/tabs";
+import { safetyMarks } from "./db/safety";
+import { watchChanges, watchWaiting } from "./db/tabs";
 import { clearWaiting } from "./db/waiting";
 import { tellDesktopAppearance } from "./desktop-appearance";
 import { desktopEnd, endShown, endStands } from "./desktop-end";
@@ -145,6 +147,7 @@ import {
   noteTour,
   onTrail,
   openRoute,
+  openStack,
   routesHere,
   type Screen,
   type Step,
@@ -268,8 +271,7 @@ import {
 import "./input/behavior.css";
 
 // A sheet a key opens (S, Mod+K, ?): its code is fetched right after the first paint and,
-// once here, renders at once. A lazy component alone suspends on its first render even when
-// its chunk is cached, and the key typed straight after the opening one was lost.
+// once here, renders at once (ready-lazy.ts): the key typed straight after is not lost.
 function warm<P extends object>(load: () => Promise<ComponentType<P>>) {
   const { Component, preload } = readyLazy(load);
   return [Component, preload] as const;
@@ -489,7 +491,7 @@ export function App({
     }
     const drafts = createNoteJournal(tab, "cubehaus.comment-draft.");
     return {
-      app: createAppState(journal, setSnapshot, { notes, drafts }),
+      app: createAppState(journal, setSnapshot, { notes, drafts, signedIn }),
       journal,
     };
   });
@@ -502,6 +504,14 @@ export function App({
   );
   const syncDb = app.syncDb();
   useEffect(() => account.connect(syncDb), [account, syncDb]);
+  // Whose the waiting solves on show are, once someone signs in or out in any tab.
+  useEffect(() => {
+    const changed = () => void app.accountChanged();
+    const stops = [account.subscribe(changed), watchSignedIn(changed)];
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [app, account]);
   // The profile on the account's server, and what this device counts for it.
   const [social] = useState(() => createSocialClient(account));
   const [localStats] = useState(() => createLocalStats());
@@ -630,10 +640,11 @@ export function App({
       clearTimeout(timer);
       timer = setTimeout(() => void app.otherTabChanged(), 120);
     };
-    const stop = watchChanges(() => {
+    const changed = () => {
       if (document.visibilityState === "hidden") stale = true;
       else read();
-    });
+    };
+    const stops = [watchChanges(changed), watchWaiting(changed)];
     const shown = () => {
       if (document.visibilityState !== "visible" || !stale) return;
       stale = false;
@@ -642,7 +653,20 @@ export function App({
     document.addEventListener("visibilitychange", shown);
     return () => {
       clearTimeout(timer);
-      stop();
+      for (const stop of stops) stop();
+      document.removeEventListener("visibilitychange", shown);
+    };
+  }, [app]);
+
+  // No room for a new solve: there may be some once the person comes back from making it.
+  useEffect(() => {
+    const shown = () => {
+      if (document.visibilityState === "visible") void app.lookedAt();
+    };
+    window.addEventListener("focus", shown);
+    document.addEventListener("visibilitychange", shown);
+    return () => {
+      window.removeEventListener("focus", shown);
       document.removeEventListener("visibilitychange", shown);
     };
   }, [app]);
@@ -655,7 +679,8 @@ export function App({
   useEffect(() => {
     if (!stored || siteMove.moving) return;
     const timer = setTimeout(() => {
-      void app.expireTrash().catch(() => {});
+      const now = Date.now();
+      if (safetyMarks.noteStart(now)) void app.expireTrash(now).catch(() => {});
     }, 4000);
     return () => clearTimeout(timer);
   }, [app, stored, siteMove.moving]);
@@ -727,8 +752,8 @@ export function App({
       phoneWidgets
         ? keepWidgetSnapshot(
             async () => {
-              const { current, settings, records, rows } = app.view;
-              const newest = rows[0]?.solve;
+              const { current, settings, records, newest: row } = app.view;
+              const newest = row?.solve;
               const values = await app.sessionSeries();
               const set = settings.algorithms
                 ? await app.storedSettings()?.get(WIDGET_SET_KEY)
@@ -1163,6 +1188,14 @@ export function App({
   useLayoutEffect(() => {
     document.title = heading ? `${heading} · cubehaus` : "cubehaus";
   }, [heading]);
+  // The browser's file store may never answer: the solves are kept meanwhile, but an empty
+  // history without a word looks like a lost one.
+  const [opensLate, setOpensLate] = useState(false);
+  useEffect(() => {
+    if (dbKind) return;
+    const timer = setTimeout(() => setOpensLate(true), SLOW_OPEN_MS);
+    return () => clearTimeout(timer);
+  }, [dbKind]);
   const dbMessage =
     view.dbState?.kind === "persistent" &&
     view.dbState.handoff === "needs-recovery"
@@ -1175,7 +1208,11 @@ export function App({
             ? view.dbState?.kind === "busy" && view.dbState.older
               ? words.dbOlder
               : words.dbBusy
-            : null;
+            : view.full
+              ? words.dbFull
+              : opensLate && !dbKind
+                ? words.dbSlow
+                : null;
 
   // One boundary for every screen, so a transition keeps the shown one in place. The
   // timer stays mounted under Settings, Progress and Practice, asleep: it keeps its
@@ -1531,6 +1568,9 @@ function Arrived() {
   }, []);
   return null;
 }
+
+/** An opening that takes longer than this is told of; it goes on all the same. */
+const SLOW_OPEN_MS = 20_000;
 
 /** The timer takes focus when it comes back from another screen, once. */
 let returnTo = false;
@@ -3023,6 +3063,96 @@ function TimerPage({
   }, [settledPhase, view.browsing, app]);
   const editable = dbKind === "persistent" || dbKind === "memory";
 
+  const passing = useRef(0);
+  /**
+   * A solve opened over the live timer is picked just before its window is there, and let
+   * go just after it has gone, later still behind a write: its scramble never stands on the
+   * timer in between, where a hold would begin on it and time the live one.
+   */
+  const pass = useCallback((going: Promise<unknown>) => {
+    passing.current++;
+    void going.finally(() => {
+      passing.current--;
+    });
+  }, []);
+  // A solve's or an average's window opens once storage has answered, and storage writes
+  // what is waiting first. Until then an Escape, a start of the timer, another window or
+  // another screen is the person's no to it, as with a sheet whose code is still loading:
+  // it does not come up over what they did instead.
+  const [coming, setComing] = useState<"solve" | "average" | null>(null);
+  /**
+   * What was asked for last. It stands until its window is drawn: a press between the
+   * answer and the draw is one more press for the same window, not for a second one.
+   * `shows` is the solve it puts on show, `back` the one that stood there (null: live).
+   */
+  const asked = useRef<{
+    shows: string | null;
+    back: string | null;
+    answered: boolean;
+  } | null>(null);
+  /** The timer as it stood before a solve still on its way was put on show. */
+  const putBack = useCallback(
+    (ask: { shows: string | null; back: string | null }) => {
+      if (ask.shows === null) return;
+      if (ask.back === null) pass(app.live());
+      else void app.showSolve(ask.back);
+    },
+    [app, pass],
+  );
+  const whenRead = <T,>(
+    name: "solve" | "average",
+    shows: string | null,
+    read: () => Promise<T>,
+    /** False when no window comes of it. */
+    open: (value: T) => boolean,
+  ) => {
+    const last = asked.current;
+    if (last?.answered) return;
+    // Asked for in place of a solve still on its way: that one leaves the timer first.
+    if (last && shows === null) putBack(last);
+    const ask = {
+      shows,
+      back: last?.shows ? last.back : (view.shown?.solve.id ?? null),
+      answered: false,
+    };
+    asked.current = ask;
+    setComing(name);
+    const over = () => {
+      asked.current = null;
+      setComing(null);
+    };
+    void read().then(
+      (value) => {
+        if (asked.current !== ask) return;
+        over();
+        if (open(value)) asked.current ??= { ...ask, answered: true };
+      },
+      (error) => {
+        if (asked.current === ask) over();
+        throw error;
+      },
+    );
+  };
+  const refuseComing = useCallback(() => {
+    const ask = asked.current;
+    if (!ask || ask.answered) return;
+    asked.current = null;
+    setComing(null);
+    solveScroll.current = undefined;
+    putBack(ask);
+  }, [putBack]);
+  useLayoutEffect(() => {
+    if (
+      coming !== null &&
+      // Asleep, not covered: on the way back to the timer its keys are its own already.
+      (!settledPhase || modal !== null || zoom === "open" || asleep)
+    )
+      refuseComing();
+  }, [coming, settledPhase, modal, zoom, asleep, refuseComing]);
+  // Drawn, or taken away again before it was.
+  useLayoutEffect(() => {
+    if (coming === null && asked.current?.answered) asked.current = null;
+  });
   const reloadSafe =
     !covered &&
     !asleep &&
@@ -3041,7 +3171,8 @@ function TimerPage({
     () =>
       followDesktopQuit(async () => {
         stopForQuit();
-        await app.flushPending();
+        // What cannot be written waits in the journal for the next start.
+        await app.flushPending().catch(() => {});
       }),
     [app, stopForQuit],
   );
@@ -3173,10 +3304,9 @@ function TimerPage({
       window.removeEventListener("click", click, true);
     };
   }, [zoom, app, editable, view.keymap, closePicture, closePictureNow]);
-  const newestSolve = view.rows[0]?.solve;
+  const newestSolve = view.newest?.solve;
   // A past solve on show (↑ ↓, or picked in the file) takes every edit; else the newest.
   const shownSolve = view.shown?.solve;
-  const passing = useRef(0);
   // What the timer itself shows of a past solve: nothing while that solve is only open
   // in its window over the live timer.
   const peeking =
@@ -3248,17 +3378,6 @@ function TimerPage({
             };
           })()
         : null;
-  /**
-   * A solve opened over the live timer is picked just before its window is there, and let
-   * go just after it has gone, later still behind a write: its scramble never stands on the
-   * timer in between, where a hold would begin on it and time the live one.
-   */
-  const pass = (going: Promise<unknown>) => {
-    passing.current++;
-    void going.finally(() => {
-      passing.current--;
-    });
-  };
   const openSolve = (
     id: string,
     opener?: HTMLElement | null,
@@ -3267,22 +3386,41 @@ function TimerPage({
     keepOpener = false,
   ) => {
     if (!editable || !settledPhase || modal !== null || repeat) return;
+    if (asked.current?.answered) return;
+    // A held Enter presses its line again and again: the solve is on its way already.
+    if (asked.current?.shows === id) {
+      solveEditing.current ||= editing;
+      return;
+    }
+    if (asked.current) solveScroll.current = undefined;
     solveKeepOpener.current = keepOpener;
-    const from = view.browsing ? "browsing" : "live";
+    const from =
+      view.browsing && !(asked.current?.shows && asked.current.back === null)
+        ? "browsing"
+        : "live";
     solveOpener.current = opener ?? null;
     solveByPointer.current = byPointer;
     solveEditing.current = editing;
     repeating.current = false;
     void warmAverage();
-    const shown = app.showSolve(id).then(() => {
-      setSolveFrom(from);
-      // A pressed line gave the keys back to the timer already; they return there.
-      openDialog(
-        "solve",
-        (byPointer ? timerPage.current : opener) ?? undefined,
-      );
-    });
-    if (from === "live") pass(shown);
+    whenRead(
+      "solve",
+      id,
+      () => {
+        const going = app.showSolve(id);
+        if (from === "live") pass(going);
+        return going;
+      },
+      () => {
+        setSolveFrom(from);
+        // A pressed line gave the keys back to the timer already; they return there.
+        openDialog(
+          "solve",
+          (byPointer ? timerPage.current : opener) ?? undefined,
+        );
+        return true;
+      },
+    );
   };
   // A reconstruction of the person's own scramble becomes a solve of the session of its
   // cube (the open one when it is that cube), and opens in its window once it is stored.
@@ -3351,7 +3489,7 @@ function TimerPage({
         }
       : undefined;
   // The solve whose window the F2L cases were opened from.
-  const casesShown = view.shown ?? view.rows[0];
+  const casesShown = view.shown ?? view.newest;
   const casesFor = casesShown
     ? { id: casesShown.solve.id, no: casesShown.no }
     : null;
@@ -3398,25 +3536,30 @@ function TimerPage({
     byPointer = false,
   ) => {
     if (!target || !editable || !settledPhase || !parseStat(name)) return;
-    if (modal !== null) return;
+    // A window is open, or its answer is there and it is being drawn.
+    if (modal !== null || asked.current?.answered) return;
     const solve = target;
     const live = !view.browsing;
     // The window opens once its solves are read. A press on the page before then met no
     // window and is the person's no to it: the window does not come up over that press
     // after all, which would leave it doing nothing (monkey seed 1001 step 291).
-    let refused = false;
     const refuse = (down: PointerEvent) => {
-      if (down.button === 0) refused = true;
+      if (down.button === 0) refuseComing();
     };
     document.addEventListener("pointerdown", refuse, true);
-    void app
-      .averageWindow(solve, name, best)
-      .finally(() => document.removeEventListener("pointerdown", refuse, true))
-      .then(({ solves, endNo }) => {
-        if (refused) return;
+    whenRead(
+      "average",
+      null,
+      () =>
+        app
+          .averageWindow(solve, name, best)
+          .finally(() =>
+            document.removeEventListener("pointerdown", refuse, true),
+          ),
+      ({ solves, endNo }) => {
         if (solves.length === 0) {
           unavailable(words.averageDetail.unavailable);
-          return;
+          return false;
         }
         averageBack.current = false;
         averageOpener.current = opener;
@@ -3435,7 +3578,9 @@ function TimerPage({
           "average",
           (byPointer ? timerPage.current : opener) ?? undefined,
         );
-      });
+        return true;
+      },
+    );
   };
   // The fade can finish and clear solveGoing before React commits the removal.
   // Always give the returning window a fresh shell: the old one ignores Escape
@@ -3527,9 +3672,17 @@ function TimerPage({
     };
   /** The totals' `best`: the session's best single, in the solve window. */
   const openBest = (opener: HTMLElement, byPointer: boolean) => {
-    void app.bestSolve().then((solve) => {
-      if (solve) openSolve(solve.id, opener, byPointer, false, true);
-    });
+    if (repeat) return;
+    whenRead(
+      "solve",
+      null,
+      () => app.bestSolve(),
+      (solve) => {
+        if (solve) openSolve(solve.id, opener, byPointer, false, true);
+        // The solve is asked for in its turn.
+        return false;
+      },
+    );
   };
   const shownScramble =
     repeat?.root.scramble ?? stageSolve?.scramble ?? scramble;
@@ -4069,7 +4222,11 @@ function TimerPage({
     "solve.repeat": () => {
       if (!editable || repeat) return;
       if (!target) unavailable(words.noSolve);
-      else void app.repeat();
+      else {
+        // A window still on its way gives way first, and so does what it put on show.
+        refuseComing();
+        void app.repeat();
+      }
     },
     "solve.open": () => {
       if (!editable || repeat) return;
@@ -4213,7 +4370,7 @@ function TimerPage({
       setNotice(next === "off" ? words.inspectionOff : words.inspectionOn);
     },
     progress: () => {
-      location.hash = "#/progress";
+      openStack(["#/progress"]);
     },
     today: () => {
       location.hash = "#/today";
@@ -4226,6 +4383,11 @@ function TimerPage({
     tour: openTour,
     escape: () => {
       if (modal) closeDialog();
+      else if (asked.current?.answered) {
+        // Answered, and not drawn yet: it closes as it would on show.
+        closeNow.current();
+        putBack(asked.current);
+      } else if (asked.current) refuseComing();
       else if (
         inspecting ||
         state.phase === "holding" ||
@@ -4705,7 +4867,7 @@ function TimerPage({
       data-shown-solve={stageSolve?.id}
       data-shown-no={view.shown && !peeking ? view.shown.no : undefined}
       data-stat-picker-open={statPicker || undefined}
-      data-modal={modal ?? undefined}
+      data-modal={modal ?? coming ?? undefined}
       data-inspection={view.settings.inspection}
       style={
         {
@@ -4890,7 +5052,7 @@ function TimerPage({
           view.settings.recordCue &&
           !stageSolve &&
           !repeat &&
-          view.rows[0]?.record === true
+          view.newest?.record === true
         }
         {...(view.shown && !peeking ? { shownNo: view.shown.no } : {})}
         repeat={

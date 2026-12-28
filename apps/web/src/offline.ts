@@ -48,6 +48,9 @@ export function watchOffline(
   let stale = false;
   let reloading = false;
   let failed = false;
+  /** When an install that failed may be started again without a new reason. */
+  let nextTry = 0;
+  let tries = 0;
   // A key or a pointer has been pressed on this page.
   let touched = false;
   // The page has finished loading and a moment has passed.
@@ -60,7 +63,7 @@ export function watchOffline(
 
   // An update that goes from installing straight to redundant failed (a file missing or
   // altered on the host). The old version keeps working; the status line says so and the
-  // next check (focus, online, every minute) installs again.
+  // next check (focus, online, a minute after a press) installs again.
   function track(next: ServiceWorker | null | undefined) {
     if (!next || tracked.has(next)) return;
     tracked.add(next);
@@ -72,8 +75,10 @@ export function watchOffline(
         services.controller
       )
         failed = true;
-      if (next.state === "installed" || next.state === "activated")
+      if (next.state === "installed" || next.state === "activated") {
         failed = false;
+        nextTry = tries = 0;
+      }
       previous = next.state;
       refreshState();
     });
@@ -227,69 +232,85 @@ export function watchOffline(
     refreshState();
   });
 
-  const register = () =>
+  const install = (begin: () => void = () => {}) =>
     services.register(url, { updateViaCache: "none" }).then((result) => {
+      if (registration !== result)
+        result.addEventListener("updatefound", refreshState);
       registration = result;
-      result.addEventListener("updatefound", refreshState);
       checkBuild();
       refreshState();
-      if (typeof window !== "undefined") {
-        const settle = () =>
-          setTimeout(() => {
-            settled = true;
-            refreshState();
-          }, 1000);
-        if (document.readyState === "complete") settle();
-        else window.addEventListener("load", settle, { once: true });
-      }
-
-      if (typeof window !== "undefined") {
-        // The browser's own check after a page load is not relied on: the page asks the
-        // host for the worker script itself, when it opens and whenever it is looked at
-        // again. One check at a time: a focus and a visibility change come together.
-        let checking = false;
-        const checkForUpdate = () => {
-          if (checking || document.hidden || !navigator.onLine) return;
-          checking = true;
-          void result
-            .update()
-            .catch(() => {})
-            .finally(() => {
-              checking = false;
-            });
-        };
-        window.addEventListener("online", checkForUpdate);
-        window.addEventListener("focus", checkForUpdate);
-        document.addEventListener("visibilitychange", checkForUpdate);
-        // A page brought back from the back-forward cache missed every event while it
-        // was frozen, a change of worker included.
-        window.addEventListener("pageshow", (event) => {
-          if (!(event as PageTransitionEvent).persisted) return;
-          checkBuild();
-          refreshState();
-          checkForUpdate();
-        });
-        // In use for long: once a minute. A page nobody presses, left on the desk or timed
-        // by a cube alone: once an hour.
-        setInterval(checkForUpdate, 3_600_000);
-        let due = false;
-        const later = () => {
-          if (due) return;
-          due = true;
-          setTimeout(() => {
-            due = false;
-            checkForUpdate();
-          }, 60_000);
-        };
-        for (const type of ["pointerdown", "keydown"])
-          window.addEventListener(type, later, {
-            capture: true,
-            passive: true,
-          });
-        // On a first visit the worker is installing right now and there is nothing older.
-        if (result.active) checkForUpdate();
-      }
-    }, refreshState);
+      begin();
+    });
+  // One check at a time: a focus and a visibility change come together.
+  let checking = false;
+  /** The browser's own check after a page load is not relied on. */
+  const check = (reason?: Event) => {
+    if (checking || document.hidden || !navigator.onLine) return;
+    // A first install that failed (the network went) leaves nothing to update: it is
+    // started again, and goes on from the files it had (offline-copy.ts). One that has no
+    // room, the first or a newer version, fails each time, so each try is twice as far
+    // from the last, up to just under the hourly check; the network coming back is a
+    // reason of its own.
+    const none =
+      !registration?.active &&
+      !registration?.waiting &&
+      !registration?.installing;
+    if (none || failed) {
+      const now = performance.now();
+      if (now < nextTry && reason?.type !== "online") return;
+      nextTry = now + Math.min(59 * 60_000, 60_000 * 2 ** tries++);
+    }
+    checking = true;
+    void (none || !registration ? install() : registration.update())
+      .catch(() => {})
+      .finally(() => {
+        checking = false;
+      });
+  };
+  /** The page asks the host for the worker script itself whenever it is looked at again. */
+  function listen() {
+    if (typeof window === "undefined") return;
+    const settle = () =>
+      setTimeout(() => {
+        settled = true;
+        refreshState();
+      }, 1000);
+    if (document.readyState === "complete") settle();
+    else window.addEventListener("load", settle, { once: true });
+    window.addEventListener("online", check);
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    // A page brought back from the back-forward cache missed every event while it was
+    // frozen, a change of worker included.
+    window.addEventListener("pageshow", (event) => {
+      if (!(event as PageTransitionEvent).persisted) return;
+      checkBuild();
+      refreshState();
+      check();
+    });
+    // In use for long: once a minute. A page nobody presses, left on the desk or timed by a
+    // cube alone: once an hour.
+    setInterval(check, 3_600_000);
+    let due = false;
+    const later = () => {
+      if (due) return;
+      due = true;
+      setTimeout(() => {
+        due = false;
+        check();
+      }, 60_000);
+    };
+    for (const type of ["pointerdown", "keydown"])
+      window.addEventListener(type, later, { capture: true, passive: true });
+    // On a first visit the worker is installing right now and there is nothing older.
+    if (registration?.active) check();
+  }
+  // Refused too (the network went before the script came), it is tried again later.
+  const register = () =>
+    install(listen).catch(() => {
+      refreshState();
+      listen();
+    });
   if (ready) void ready.then(register);
   else void register();
 

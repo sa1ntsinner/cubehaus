@@ -1,6 +1,11 @@
 import {
   antiMoves,
   cllOf,
+  type TrainerCaseData,
+  trainerSet,
+} from "@cubehaus/algs";
+import { metricsOf } from "@cubehaus/algs/base";
+import {
   LEAD_LIVE_AT,
   LIST_ORDER_LIVE_AT,
   LISTS_LIVE_AT,
@@ -8,11 +13,9 @@ import {
   MAIN_BEFORE_REVIEW,
   REVIEW_LIVE_AT,
   SCORE_LIVE_AT,
-  type TrainerCaseData,
-  trainerSet,
-} from "@cubehaus/algs";
-import { metricsOf } from "@cubehaus/algs/base";
+} from "@cubehaus/algs/replaced";
 import { describe, expect, it, test } from "vitest";
+import { learntChoices } from "./learnt-choices";
 import { texts } from "./text";
 import {
   type AlgChoices,
@@ -27,7 +30,6 @@ import {
   groupMember,
   HOLD_MS,
   learnGroups,
-  learntChoices,
   memberOf,
   myAlg,
   myAlgUse,

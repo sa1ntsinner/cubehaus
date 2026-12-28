@@ -587,3 +587,97 @@ test("the line about where solves are kept leaves after three more solves", asyn
   await page.waitForTimeout(1300);
   await expect(line).toHaveCount(0);
 });
+
+/** The device has no room for one more write while \`noRoom\` is set on the page. */
+async function crowd(page: Page) {
+  await page.addInitScript(() => {
+    const host = window as unknown as { noRoom?: boolean };
+    host.noRoom = sessionStorage.getItem("noRoom") === "1";
+    window.Worker = class extends Worker {
+      override postMessage(message: unknown, transfer?: unknown) {
+        const { id, method } = (message ?? {}) as {
+          id?: number;
+          method?: string;
+        };
+        if (host.noRoom && method === "batch") {
+          setTimeout(() =>
+            this.dispatchEvent(
+              new MessageEvent("message", {
+                data: { id, error: "SQLITE_FULL: database or disk is full" },
+              }),
+            ),
+          );
+          return;
+        }
+        super.postMessage(message, transfer as Transferable[]);
+      }
+    };
+  });
+  return (full: boolean) =>
+    page.evaluate((now) => {
+      (window as unknown as { noRoom?: boolean }).noRoom = now;
+      sessionStorage.setItem("noRoom", now ? "1" : "0");
+    }, full);
+}
+
+test("the line about no room goes once the page is looked at with room again", async ({
+  page,
+}) => {
+  const room = await crowd(page);
+  await page.goto("/?lang=en");
+  await expectPersistent(page);
+  await inspectionOff(page);
+  await room(true);
+  await keyboardSolve(page);
+  await expect(dbState(page)).toHaveText(
+    "No room left on this device. New solves wait here.",
+  );
+  await room(false);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(dbState(page)).toHaveCount(0);
+  await expect(solves(page)).toHaveCount(1);
+});
+
+test("with no room left the history stays, new solves wait on show, and are written once there is room", async ({
+  page,
+}) => {
+  const room = await crowd(page);
+  await page.goto("/?lang=en");
+  await expectPersistent(page);
+  await inspectionOff(page);
+  await keyboardSolve(page);
+  await expect(solves(page)).toHaveCount(1);
+  await room(true);
+  await keyboardSolve(page);
+  await keyboardSolve(page);
+  await expect(solves(page)).toHaveCount(3);
+  const line = dbState(page);
+  await expect(line).toHaveText(
+    "No room left on this device. New solves wait here.",
+  );
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(solves(page)).toHaveCount(3, { timeout: 15_000 });
+  await expect(line).toHaveText(
+    "No room left on this device. New solves wait here.",
+  );
+  await room(false);
+  await keyboardSolve(page);
+  await expect(solves(page)).toHaveCount(4);
+  await expect(line).toHaveCount(0);
+  await reloadWithoutHooks(page);
+  await expect(solves(page)).toHaveCount(4);
+});
+
+test("an opening that takes long is told of, and still ends well", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto("/?lang=en&dbDelay=6000", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("main[data-timer-surface]")).toBeVisible();
+  await page.clock.fastForward(21_000);
+  await expect(dbState(page)).toHaveText(
+    "Your solve history is not answering. New solves wait here.",
+  );
+  await expect(dbState(page)).toHaveCount(0, { timeout: 15_000 });
+  await expect(sessionButton(page)).toBeEnabled();
+});

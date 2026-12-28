@@ -6,6 +6,7 @@ import {
 import { type CrossColour, isCrossColour } from "@cubehaus/core";
 import type { AppView } from "../app-state";
 import { previewFace } from "../catalogue";
+import { learntChoices } from "../learnt-choices";
 import { stickersOf } from "../screens/case-picture";
 import { loadGroupedSet, loadPlainSet } from "../screens/grouped-sets";
 import type { Text } from "../text";
@@ -13,7 +14,6 @@ import {
   type AlgChoices,
   caseLabels,
   caseNickname,
-  learntChoices,
   type TrainSet,
 } from "../train-state";
 import { choicesFor } from "../trainers/algorithms";

@@ -7,11 +7,11 @@ import { holdingFor } from "./held-for";
 import { keepTry, mark, settled, takeBackTry, tryOf } from "./keep";
 import { keepSet } from "./lesson-place";
 import { leftOf, setPlan, wordLeft } from "./plan";
-import type { App } from "./read";
+import { type App, readSets } from "./read";
 import { learnWords } from "./words";
 
 /** The two tables a try is kept in, and the settings, in memory. */
-function kept() {
+function kept(solves: { timeMs: number; plus2: number; dnf: boolean }[] = []) {
   const rows = new Map<string, TrainerCase>();
   const tries: TrainerAttempt[] = [];
   const said = new Map<string, string>();
@@ -47,6 +47,14 @@ function kept() {
   const app = {
     trainer: () => trainer,
     storedSettings: () => settings,
+    store: () => ({
+      sessions: {
+        switchRows: async () => [
+          { id: "s", event: "333", last: { startedAt: 1 } },
+        ],
+      },
+      solves: { page: async () => solves },
+    }),
     activity: { note() {} },
   } as unknown as App;
   return { app, rows, tries };
@@ -177,4 +185,20 @@ test("F2L's words name the colours of the cross its pictures are drawn for", () 
   );
   expect(holdingFor("UF", "oll", "white")).toBe("UF");
   expect(holdingFor("UF", "f2l", "yellow")).toBe("UF");
+});
+
+// The database is open a moment before the view says so. What was read in that moment took
+// a fast solver for a beginner, and stood for as long as the exercise was open.
+test("a fast solver is known by their solves before the view says the database is open", async () => {
+  const read = async (timeMs: number) =>
+    (
+      await readSets(
+        kept(Array(20).fill({ timeMs, plus2: 0, dnf: false })).app,
+        view,
+        ["f2l"],
+      )
+    ).get("f2l")?.fluent;
+  expect(view.dbState).toBeNull();
+  expect(await read(11_000)).toBe(true);
+  expect(await read(45_000)).toBe(false);
 });

@@ -8,14 +8,38 @@ import {
 } from "react";
 import { codeArrived } from "./waits";
 
+/**
+ * When the network last came back. Heard here, as a screen on its way for the first time
+ * is not on the page yet and hears nothing itself.
+ */
+let networkBack = Number.NEGATIVE_INFINITY;
+if (typeof window !== "undefined")
+  window.addEventListener("online", () => {
+    networkBack = performance.now();
+  });
+
 /** A file of the app that did not come: the network, not a fault of the screen. */
 export class NotLoaded extends Error {
   /** Still on its way: resolves if it comes after all. */
   readonly coming: Promise<unknown> | undefined;
-  constructor(cause: unknown, coming?: Promise<unknown>) {
+  private readonly since: number;
+  constructor(
+    cause: unknown,
+    coming?: Promise<unknown>,
+    since = Number.POSITIVE_INFINITY,
+  ) {
     super(cause instanceof Error ? cause.message : String(cause), { cause });
     this.name = "NotLoaded";
     this.coming = coming;
+    this.since = since;
+  }
+  /**
+   * The return of the network (its moment) it was asked for before, or in the first
+   * moments after, when a request may still fail: the next one need not. Read when it is
+   * dealt with: the network may come back between the failure and then.
+   */
+  get back(): number | undefined {
+    return this.since <= networkBack + loadMs() ? networkBack : undefined;
   }
 }
 
@@ -26,17 +50,26 @@ export class NotLoaded extends Error {
  */
 export function useRefusal(): (error: unknown) => void {
   const [, fail] = useState(0);
-  return useCallback((error: unknown) => {
-    // What the engines call a module that was refused, or answered with a page.
-    if (
-      !(error instanceof TypeError && /module|MIME type/i.test(error.message))
-    )
-      throw error;
-    fail(() => {
-      throw new NotLoaded(error);
-    });
-  }, []);
+  const [since] = useState(() => performance.now());
+  return useCallback(
+    (error: unknown) => {
+      // What the engines call a module that was refused, or answered with a page.
+      if (
+        !(error instanceof TypeError && /module|MIME type/i.test(error.message))
+      )
+        throw error;
+      fail(() => {
+        throw new NotLoaded(error, undefined, since);
+      });
+    },
+    [since],
+  );
 }
+
+/** What the engines and the loader say of a file that did not come, also as a page is left. */
+const missing = (error: unknown) =>
+  error instanceof Error &&
+  /imported module|module script|MIME type|preload CSS/i.test(error.message);
 
 /** The screens whose file did not come, each with what gives it another chance. */
 const refused = new Set<() => void>();
@@ -172,6 +205,10 @@ export function readyLazy<Props extends object>(
   let loaded: ComponentType<Props> | undefined;
   let pending: Promise<ComponentType<Props>> | undefined;
   const preload = () => {
+    // Asked for once more, what it said before counts no longer: opened while this one is
+    // on its way, it waits.
+    if (!pending) forget();
+    const since = performance.now();
     pending ??= load().then(
       (component) => {
         loaded = component;
@@ -183,8 +220,10 @@ export function readyLazy<Props extends object>(
       (error: unknown) => {
         // A failed fetch (offline, a new build) may be tried again by the next intent.
         pending = undefined;
+        // One that came and broke as it started ends here too: its reason must not be lost.
+        if (!missing(error)) console.error(error);
         refused.add(renew);
-        throw new NotLoaded(error);
+        throw new NotLoaded(error, undefined, since);
       },
     );
     return pending;

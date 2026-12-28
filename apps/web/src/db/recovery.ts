@@ -3,12 +3,14 @@ import type { RestoreFileResult } from "../backup-file";
 
 export type RecoveryResult = RestoreFileResult | { restored: true };
 
-export type ReadableData = string | Blob;
+/** A backup of what reads, or the file as it is; `lost`: some of it could not be read. */
+export type ReadableData = { data: string | Blob; lost: boolean };
 
 export type DbRecovery = {
   restoreLatest?: () => Promise<RecoveryResult>;
   restoreFile?: (file: File) => Promise<RecoveryResult>;
-  saveReadable?: () => Promise<ReadableData | null>;
+  /** `whole`: the damaged file as it is, not what reads of it. */
+  saveReadable?: (whole?: boolean) => Promise<ReadableData | null>;
 };
 
 export async function readSchema(db: Db): Promise<number> {

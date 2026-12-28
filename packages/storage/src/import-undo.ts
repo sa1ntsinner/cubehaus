@@ -1,4 +1,4 @@
-import { backupTables } from "./backup";
+import { backupTables } from "./backup-tables";
 import type { Db, Statement } from "./db";
 
 // The receipt belongs to this connection only. Never copy it to a backup or another device.

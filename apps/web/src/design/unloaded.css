@@ -4,3 +4,8 @@
   font-size: 17px;
   line-height: 1.45;
 }
+[data-part="unloaded-ways"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}

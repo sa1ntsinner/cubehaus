@@ -172,3 +172,46 @@ test("a page loaded again finds its scramble once the person's own algorithm is 
   expect(keptFor({ set: "pll", moves: "R U2" }, "a/0")).toBeNull();
   vi.unstubAllGlobals();
 });
+
+/** A worker that answers one request at a time, `takes` ms each, or never. */
+function slow(takes: number) {
+  let spawned = 0;
+  const spawn = (): WorkerLike => {
+    spawned++;
+    let free = 0;
+    const self: WorkerLike = {
+      onmessage: null,
+      onerror: null,
+      terminate() {},
+      postMessage(message) {
+        const { id } = message as { id: number };
+        if (takes === Number.POSITIVE_INFINITY) return;
+        free = Math.max(free, Date.now()) + takes;
+        setTimeout(
+          () => self.onmessage?.({ data: { id, ok: true, value: "R U F" } }),
+          free - Date.now(),
+        );
+      },
+    };
+    return self;
+  };
+  return { spawn, spawned: () => spawned };
+}
+
+test("a request that waits its turn is not taken for one the worker is silent about", async () => {
+  vi.useFakeTimers();
+  try {
+    const { spawn, spawned } = slow(40);
+    const setups = createSetups(spawn, 100);
+    const all = Promise.all(
+      ["R", "U", "F", "L", "D"].map((moves) =>
+        setups.draw({ set: "pll", moves }),
+      ),
+    );
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await all).toHaveLength(5);
+    expect(spawned()).toBe(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});

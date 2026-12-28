@@ -1,5 +1,14 @@
+import {
+  type EventId,
+  eventInfo,
+  packComment,
+  type Solve,
+} from "@cubehaus/core";
 import { activityClearedKey, validActivityFields } from "@cubehaus/sync";
-import { activityColumns, activityRows } from "./activity";
+import { generateKeyBetween } from "fractional-indexing";
+import { activityRows } from "./activity";
+import { badColumn } from "./backup-rules";
+import { backupTables, manifest, type Table } from "./backup-tables";
 import type { Db, SqlValue, Statement } from "./db";
 import { SCHEMA_VERSION } from "./migrations";
 
@@ -39,208 +48,6 @@ export class NewerBackupError extends Error {}
 /** A row points to a session or folder that exists in neither the backup nor here. */
 export class BackupReferenceError extends Error {}
 
-/** A table's primary key columns and every column, in the order rows are written. */
-type Table = { key: readonly string[]; columns: readonly string[] };
-
-/**
- * Tables in dependency order, per schema the reader understands. A migration that adds
- * an authoritative table or column adds it here (backup.test.ts compares this with the
- * live schema).
- */
-const folder: Table = {
-  key: ["id"],
-  columns: [
-    "id",
-    "name",
-    "order_key",
-    "collapsed",
-    "created_at",
-    "updated_at",
-    "deleted_at",
-  ],
-};
-const session: Table = {
-  key: ["id"],
-  columns: [
-    "id",
-    "name",
-    "event",
-    "order_key",
-    "folder_id",
-    "archived",
-    "created_at",
-    "updated_at",
-    "deleted_at",
-  ],
-};
-const solveV3: Table = {
-  key: ["id"],
-  columns: [
-    "id",
-    "session_id",
-    "event",
-    "time_ms",
-    "plus2",
-    "dnf",
-    "scramble",
-    "started_at",
-    "inspection_ms",
-    "comment",
-    "input",
-    "import_source",
-    "import_hash",
-    "moves",
-    "solution",
-    "cubes_solved",
-    "cubes_attempted",
-    "updated_at",
-    "deleted_at",
-  ],
-};
-const setting: Table = {
-  key: ["key"],
-  columns: ["key", "value", "updated_at"],
-};
-
-const manifest: Record<number, readonly [string, Table][]> = {
-  3: [
-    ["folder", folder],
-    ["session", session],
-    ["solve", solveV3],
-    ["setting", setting],
-  ],
-  4: [
-    ["folder", folder],
-    ["session", session],
-    ["solve", { ...solveV3, columns: [...solveV3.columns, "import_extra"] }],
-    [
-      "import_session",
-      {
-        key: ["source", "source_scope", "source_key"],
-        columns: [
-          "source",
-          "source_scope",
-          "source_key",
-          "session_id",
-          "source_meta",
-          "updated_at",
-        ],
-      },
-    ],
-    ["setting", setting],
-  ],
-};
-// 5 adds the ledger of what the trash purged for good.
-manifest[5] = [
-  ...(manifest[4] ?? []).slice(0, 4),
-  ["import_seen", { key: ["source", "hash"], columns: ["source", "hash"] }],
-  ["setting", setting],
-];
-
-// 6 adds further attempts on a solve's scramble, after the solves they belong to.
-manifest[6] = [
-  ...(manifest[5] ?? []).slice(0, 3),
-  [
-    "solve_repeat",
-    {
-      key: ["id"],
-      columns: [
-        "id",
-        "solve_id",
-        "time_ms",
-        "plus2",
-        "dnf",
-        "started_at",
-        "inspection_ms",
-        "comment",
-        "input",
-        "updated_at",
-        "deleted_at",
-      ],
-    },
-  ],
-  ...(manifest[5] ?? []).slice(3),
-];
-
-// 7 adds the algorithm trainer's cases and attempts, which refer to nothing else.
-manifest[7] = [
-  ...(manifest[6] ?? []),
-  [
-    "trainer_case",
-    {
-      key: ["set_id", "case_id"],
-      columns: [
-        "set_id",
-        "case_id",
-        "card",
-        "due_at",
-        "added_at",
-        "updated_at",
-        "removed_at",
-      ],
-    },
-  ],
-  [
-    "trainer_attempt",
-    {
-      key: ["id"],
-      columns: [
-        "id",
-        "set_id",
-        "case_id",
-        "mode",
-        "auf",
-        "scramble",
-        "recog_ms",
-        "exec_ms",
-        "missed",
-        "grade",
-        "at",
-        "updated_at",
-      ],
-    },
-  ],
-];
-
-// 8 marks how a trainer attempt's recognition was timed (split).
-manifest[8] = (manifest[7] ?? []).map(([name, table]) =>
-  name === "trainer_attempt"
-    ? [name, { ...table, columns: [...table.columns, "split"] }]
-    : [name, table],
-);
-
-// 9 adds the colour a solve's cross was built on.
-manifest[9] = (manifest[8] ?? []).map(([name, table]) =>
-  name === "solve"
-    ? [name, { ...table, columns: [...table.columns, "cross_colour"] }]
-    : [name, table],
-);
-
-manifest[10] = (manifest[9] ?? []).map(([name, table]) =>
-  name === "solve" || name === "solve_repeat"
-    ? [name, { ...table, columns: [...table.columns, "splits"] }]
-    : [name, table],
-);
-
-manifest[11] = [
-  ...(manifest[10] ?? []),
-  ["activity", { key: ["id"], columns: activityColumns }],
-];
-
-manifest[12] = (manifest[11] ?? []).map(([name, table]) =>
-  name === "solve" || name === "solve_repeat"
-    ? [name, { ...table, columns: [...table.columns, "turn_stream"] }]
-    : [name, table],
-);
-
-export function backupTables(
-  schema = SCHEMA_VERSION,
-): readonly [string, Table][] {
-  const tables = manifest[schema];
-  if (!tables) throw new Error(`No backup manifest for schema ${schema}`);
-  return tables;
-}
-
 /** All rows in one statement, so every table comes from the same read snapshot. */
 export async function snapshot(
   db: Db,
@@ -274,6 +81,113 @@ export async function snapshot(
   };
 }
 
+/**
+ * The backup with solves the history had no room for yet (they wait in the browser): a
+ * person saves a copy before making room, and it has to hold what stands in the list. One
+ * the history would refuse is left out, so that the file as a whole can be restored.
+ */
+export function addWaiting(
+  backup: BackupV1,
+  waiting: readonly (Solve & { deletedAt?: number })[],
+): BackupV1 {
+  if (!waiting.length) return backup;
+  const { solve = [], solve_repeat = [], session = [] } = backup.tables;
+  const ids = new Set(solve.map(({ id }) => id));
+  const repeats = new Set(solve_repeat.map(({ id }) => id));
+  const live = session.filter((row) => row.deleted_at === null);
+  const sessionFor = (id: string, event: EventId) =>
+    (
+      session.find((row) => row.id === id) ??
+      live.find((row) => row.event === event)
+    )?.id;
+  const add = (
+    name: string,
+    rows: Record<string, SqlValue>[],
+    values: Record<string, SqlValue>,
+  ) => {
+    const columns =
+      backupTables(backup.schema).find(([table]) => table === name)?.[1]
+        .columns ?? [];
+    const row = Object.fromEntries(
+      columns.map((column) => [column, values[column] ?? null]),
+    );
+    const whole = Object.values(row).every(
+      (value) => typeof value !== "number" || Number.isSafeInteger(value),
+    );
+    if (!whole || badColumn(name, row)) return;
+    rows.push(row);
+    if (name === "solve") ids.add(row.id ?? "");
+  };
+  /** No session of that puzzle here: the file gets one, as the app makes one. */
+  const sessionOf = (event: EventId) => {
+    const last = [...session, ...(backup.tables.folder ?? [])]
+      .map((row) => String(row.order_key))
+      .sort()
+      .at(-1);
+    const row: Record<string, SqlValue> = {
+      id: `waiting-${event}`,
+      name: eventInfo(event).name,
+      event,
+      order_key: generateKeyBetween(last ?? null, null),
+      folder_id: null,
+      archived: 0,
+      created_at: backup.exportedAt,
+      updated_at: backup.exportedAt,
+      deleted_at: null,
+    };
+    session.push(row);
+    live.push(row);
+    return row.id as string;
+  };
+  // A repeat comes after the solve it repeats, which may be waiting too.
+  for (const one of [...waiting].sort(
+    (a, b) => Number(!!a.repeatOf) - Number(!!b.repeatOf),
+  )) {
+    const values: Record<string, SqlValue> = {
+      id: one.id,
+      time_ms: one.timeMs,
+      plus2: one.plus2,
+      dnf: Number(one.dnf),
+      started_at: one.startedAt,
+      inspection_ms: one.inspectionMs,
+      comment: packComment(one.comment, one.mark ?? null),
+      input: one.input,
+      splits: one.splits ? JSON.stringify(one.splits) : null,
+      turn_stream: one.turnStream ?? null,
+      updated_at: backup.exportedAt,
+      deleted_at: one.deletedAt ?? null,
+    };
+    if (one.repeatOf !== undefined && ids.has(one.repeatOf)) {
+      if (!repeats.has(one.id))
+        add("solve_repeat", solve_repeat, {
+          ...values,
+          solve_id: one.repeatOf,
+        });
+      continue;
+    }
+    const place = sessionFor(one.sessionId, one.event) ?? sessionOf(one.event);
+    if (ids.has(one.id)) continue;
+    add("solve", solve, {
+      ...values,
+      session_id: place,
+      event: one.event,
+      scramble: one.scramble,
+      import_extra: one.drill
+        ? JSON.stringify({ v: 1, drill: one.drill })
+        : null,
+      moves: one.moves ?? null,
+      solution: one.solution ?? null,
+      cubes_solved: one.cubesSolved ?? null,
+      cubes_attempted: one.cubesAttempted ?? null,
+      cross_colour: one.crossColour ?? null,
+    });
+  }
+  return {
+    ...backup,
+    tables: { ...backup.tables, session, solve, solve_repeat },
+  };
+}
+
 /** One string per row for its primary key, however many columns the key has. */
 function keyOf(row: Record<string, SqlValue>, key: readonly string[]) {
   return JSON.stringify(key.map((column) => row[column] ?? null));
@@ -299,8 +213,9 @@ function validate(doc: unknown): BackupV1 {
   if (!d.tables || typeof d.tables !== "object")
     throw new BackupFormatError("The backup has no tables");
   const tables = d.tables as Record<string, unknown>;
-  for (const [name, { columns }] of backupTables(d.schema)) {
+  for (const [name, { key, columns }] of backupTables(d.schema)) {
     const rows = tables[name] ?? [];
+    const seen = new Set<string>();
     if (!Array.isArray(rows))
       throw new BackupFormatError(`Table ${name} is not a list`);
     for (const row of rows) {
@@ -323,6 +238,20 @@ function validate(doc: unknown): BackupV1 {
           throw new BackupFormatError(`A row of ${name} has a bad value`);
       if (name === "activity" && !validActivityFields(row))
         throw new BackupFormatError("A row of activity has a bad value");
+      const bad = badColumn(name, row);
+      // A puzzle by a name this version does not know: a later one has it.
+      if (
+        bad === "event" &&
+        typeof (row as { event?: unknown }).event === "string"
+      )
+        throw new NewerBackupError(
+          "The backup has a puzzle of a newer version",
+        );
+      if (bad) throw new BackupFormatError(`A row of ${name} has a bad ${bad}`);
+      const id = keyOf(row, key);
+      if (seen.has(id))
+        throw new BackupFormatError(`A row of ${name} is there twice`);
+      seen.add(id);
     }
   }
   for (const name of Object.keys(tables))

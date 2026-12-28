@@ -19,11 +19,11 @@ it("turns what a device sent to the account into a backup that restores the same
     await source.batch([
       {
         sql: `INSERT INTO folder (id, name, order_key, collapsed, created_at, updated_at)
-          VALUES ('f', 'Main', 'a', 0, 1, 1)`,
+          VALUES ('f', 'Main', 'a0', 0, 1, 1)`,
       },
       {
         sql: `INSERT INTO session (id, name, event, order_key, folder_id, created_at, updated_at)
-          VALUES ('s', '3×3', '333', 'a', 'f', 1, 1)`,
+          VALUES ('s', '3×3', '333', 'a0', 'f', 1, 1)`,
       },
       {
         sql: `INSERT INTO solve (id, session_id, event, time_ms, scramble, started_at, input, updated_at)

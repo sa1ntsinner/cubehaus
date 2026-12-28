@@ -1,6 +1,6 @@
 import { createElement, Suspense } from "react";
 import { renderToString } from "react-dom/server";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { forgetRefused, NotLoaded, readyLazy } from "./ready-lazy";
 
 const Screen = () => createElement("h1", null, "Settings");
@@ -29,7 +29,11 @@ test("a failed load can be tried again", async () => {
     if (tries === 1) throw new Error("offline");
     return Screen;
   });
+  const said = vi.spyOn(console, "error").mockImplementation(() => {});
   await expect(preload()).rejects.toThrow("offline");
+  // One that came and broke as it started ends here too: its reason is not lost.
+  expect(said).toHaveBeenCalledWith(new Error("offline"));
+  said.mockRestore();
   await expect(preload()).resolves.toBe(Screen);
 });
 
@@ -58,4 +62,53 @@ test("a screen whose file did not come opens the next time, and says it was the 
   forgetRefused();
   await preload();
   expect(inSuspense(Component as never)).toContain("<h1>Settings</h1>");
+});
+
+test("a screen opened while its file is asked for again waits for it, and does not show the old failure", async () => {
+  let give = (_: typeof Screen) => {};
+  let tries = 0;
+  const { Component, preload } = readyLazy(() => {
+    tries++;
+    return tries === 1
+      ? Promise.reject(new TypeError("Failed to fetch"))
+      : new Promise<typeof Screen>((done) => {
+          give = done;
+        });
+  });
+  // Asked for, and left before the answer: nobody was told and nobody forgot it.
+  inSuspense(Component as never);
+  await expect(preload()).rejects.toThrow();
+  await new Promise((done) => setTimeout(done));
+  expect(inSuspense(Component as never)).toContain("Failed to fetch");
+  const again = preload();
+  expect(inSuspense(Component as never)).not.toContain("Failed to fetch");
+  give(Screen);
+  await again;
+  // React hears of it a moment later; its server renderer asks without end until then.
+  await new Promise((done) => setTimeout(done));
+  expect(inSuspense(Component as never)).toContain("<h1>Settings</h1>");
+});
+
+test("a file that does not come is no fault to write in the console, one that breaks is", async () => {
+  const said = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    // As the engines and the loader say it, also when the page is left meanwhile.
+    for (const error of [
+      new TypeError("Importing a module script failed."),
+      new TypeError("Failed to fetch dynamically imported module: a.js"),
+      new TypeError("error loading dynamically imported module: a.js"),
+      new Error("Unable to preload CSS for /assets/a.css"),
+    ])
+      await readyLazy(() => Promise.reject(error))
+        .preload()
+        .catch(() => {});
+    expect(said).not.toHaveBeenCalled();
+    const broke = new TypeError("undefined is not a function");
+    await readyLazy(() => Promise.reject(broke))
+      .preload()
+      .catch(() => {});
+    expect(said).toHaveBeenCalledExactlyOnceWith(broke);
+  } finally {
+    said.mockRestore();
+  }
 });

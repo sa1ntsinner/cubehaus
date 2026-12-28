@@ -2,6 +2,7 @@ import { antiAlg, cllOf, type TrainerCaseData } from "@cubehaus/algs/trainer";
 import type { Store } from "@cubehaus/storage";
 import { readAlgChoices } from "../db/alg-choices";
 import { ownEntries } from "../db/personal-algs";
+import { learntChoices } from "../learnt-choices";
 import { readOwn } from "../paste/paste-client";
 import type { OwnAlg } from "../paste/paste-work";
 import {
@@ -9,7 +10,7 @@ import {
   loadGroupedSet,
   loadPlainSet,
 } from "../screens/grouped-sets";
-import { type AlgChoices, learntChoices, type TrainSet } from "../train-state";
+import type { AlgChoices, TrainSet } from "../train-state";
 
 /** The cases with the person's own algorithms after their shipped ones. */
 export function withOwn(

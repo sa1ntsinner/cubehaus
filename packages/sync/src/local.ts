@@ -604,6 +604,10 @@ export async function startClean(db: Database, account: string) {
     { sql: "DELETE FROM sync_shadow" },
     { sql: "DELETE FROM sync_origin" },
     { sql: "DELETE FROM sync_origin_meta" },
+    // Another history from here on: what still waits for the one before does not come in.
+    {
+      sql: "UPDATE sync_history SET name = lower(hex(randomblob(8))) WHERE id = 1",
+    },
     {
       sql: "UPDATE sync_meta SET account = ?, cursor = 0, attached = 0, applying = 0 WHERE id = 1",
       params: [account],

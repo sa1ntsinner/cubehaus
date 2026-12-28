@@ -506,6 +506,324 @@ test("signing in to another account asks once, and starting clean leaves the oth
   }
 });
 
+/** Two people with an account each, who share this browser. */
+async function twoAccounts(
+  worker: Awaited<ReturnType<typeof localWorker>>,
+): Promise<[string, string]> {
+  const people: [string, string] = [
+    "shared-first@example.invalid",
+    "shared-second@example.invalid",
+  ];
+  for (const address of people) {
+    const key = await clientKeyOf(password, address);
+    await worker.request("auth/register", { email: address, key });
+    const token = await worker.token("verify");
+    expect((await worker.request("auth/verify", { token, key })).status).toBe(
+      200,
+    );
+  }
+  return people;
+}
+/** Signs out and in as the next person, whose question about the solves here comes up. */
+async function changePerson(page: Page, address: string, asks = true) {
+  // On the page as it is: loaded anew it would leave the history to another open tab.
+  await page.evaluate(() => {
+    location.hash = "#/settings/account";
+  });
+  await page
+    .getByRole("button", { name: "Sign out", exact: true })
+    .last()
+    .click();
+  await page.getByLabel("Email", { exact: true }).fill(address);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  if (!asks) return synced(page);
+  await expect(removeButton(page)).toBeVisible({ timeout: 15000 });
+}
+const removeButton = (page: Page) =>
+  page.getByRole("button", { name: "Remove from browser", exact: true });
+const idsOn = (page: Page) =>
+  solves(page).evaluateAll((lines) =>
+    lines.map((line) => line.getAttribute("data-solve-id")),
+  );
+/** The solves the account signed in holds on the server. */
+const held = (page: Page) =>
+  page.evaluate(async () => {
+    const { id } = JSON.parse(
+      localStorage.getItem("cubehaus.account.v1") ?? "{}",
+    );
+    const answer = await fetch("/api/sync/pull?cursor=0", {
+      headers: { "X-Cubehaus-Account": id },
+    });
+    const { changes } = await new Response(
+      answer.body?.pipeThrough(new DecompressionStream("gzip")),
+    ).json();
+    const ids = changes
+      .filter(({ table }: { table: string }) => table === "solve")
+      .map(({ key }: { key: string[] }) => key[0]);
+    return [...new Set(ids)];
+  });
+const closeSettings = async (page: Page) => {
+  await page.locator('main [data-action="settings-close"]').click();
+  await page.locator('[data-place="timer"]').click();
+};
+
+test("a solve only one tab holds, timed under one account, never goes up in the next one", async ({
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("Expected a local preview");
+  test.setTimeout(120000);
+  const worker = await localWorker(Number(new URL(baseURL).port) + 2);
+  // The device is full: no solve is written, and what waits for its write is refused too.
+  await page.context().addInitScript(() => {
+    const full = () => localStorage.getItem("test.full") === "1";
+    window.Worker = class extends Worker {
+      override postMessage(message: unknown, transfer?: unknown) {
+        const { id, method, args } = (message ?? {}) as {
+          id?: number;
+          method?: string;
+          args?: unknown;
+        };
+        if (
+          full() &&
+          method === "batch" &&
+          JSON.stringify(args).includes("INTO solve")
+        ) {
+          setTimeout(() =>
+            this.dispatchEvent(
+              new MessageEvent("message", {
+                data: { id, error: "SQLITE_FULL: database or disk is full" },
+              }),
+            ),
+          );
+          return;
+        }
+        super.postMessage(message, transfer as Transferable[]);
+      }
+    };
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith("cubehaus.pending.") && full())
+        throw new DOMException("full", "QuotaExceededError");
+      set.call(this, key, value);
+    };
+  });
+  const full = (is: boolean) =>
+    page.evaluate(
+      (value) => localStorage.setItem("test.full", value),
+      is ? "1" : "0",
+    );
+  try {
+    const [first, second] = await twoAccounts(worker);
+    await signIn(page, first);
+    await timeSolve(page);
+    await expect(solves(page)).toHaveCount(1);
+    const tab = await page.context().newPage();
+    await tab.goto("/?lang=en");
+    await expect(solves(tab)).toHaveCount(1);
+    await full(true);
+    await timeSolve(tab);
+    await expect(solves(tab)).toHaveCount(2);
+    const unsaved = tab.locator('[data-part="db-state"][data-kind="unsaved"]');
+    await expect(unsaved).toBeVisible();
+    const [lost] = await idsOn(tab);
+    // The other tab signs out, and the next person signs in and has the solves removed.
+    await page.bringToFront();
+    await changePerson(page, second);
+    await full(false);
+    // There is room again, while the solve still waits in the other tab alone.
+    await removeButton(page).click();
+    await synced(page);
+    await closeSettings(page);
+    await expect(solves(page)).toHaveCount(0);
+    await tab.bringToFront();
+    await expect(solves(tab)).toHaveCount(0);
+    await timeSolve(tab);
+    await expect(solves(tab)).toHaveCount(1);
+    const [theirs] = await idsOn(tab);
+    expect(theirs).not.toBe(lost);
+    await page.bringToFront();
+    await expect(solves(page)).toHaveCount(1);
+    await expect.poll(() => held(page), { timeout: 20000 }).toEqual([theirs]);
+    // The first account signs in again and gets it back.
+    await changePerson(page, first);
+    await removeButton(page).click();
+    await synced(page);
+    await closeSettings(page);
+    await expect(solves(page)).toHaveCount(2);
+    expect(await idsOn(page)).toContain(lost);
+    await expect.poll(() => held(page), { timeout: 20000 }).toContain(lost);
+    expect(await held(page)).not.toContain(theirs);
+  } finally {
+    await worker.close();
+  }
+});
+
+test("what is timed while the question about another account's solves is open stays the new account's", async ({
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("Expected a local preview");
+  test.setTimeout(150000);
+  const worker = await localWorker(Number(new URL(baseURL).port) + 2);
+  try {
+    const [first, second] = await twoAccounts(worker);
+    await signIn(page, first);
+    await timeSolve(page);
+    await expect(solves(page)).toHaveCount(1);
+    const [old] = await idsOn(page);
+    // Signed in as the next person, who times before answering, and signs out again.
+    await changePerson(page, second);
+    await closeSettings(page);
+    await timeSolve(page);
+    await expect(solves(page)).toHaveCount(2);
+    const [early] = await idsOn(page);
+    await changePerson(page, first, false);
+    await closeSettings(page);
+    await expect(solves(page)).toHaveCount(1);
+    expect(await held(page)).toEqual([old]);
+
+    // Back once more: the solves here are to go, while the server takes its time …
+    await changePerson(page, second);
+    const tab = await page.context().newPage();
+    await tab.goto("/?lang=en");
+    await expect(solves(tab)).toHaveCount(2);
+    let answer = () => {};
+    const gate = new Promise<void>((done) => {
+      answer = done;
+    });
+    let asked = false;
+    await page.route("**/api/auth/account", async (route) => {
+      asked = true;
+      await gate;
+      await route.continue();
+    });
+    await page.bringToFront();
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect.poll(() => asked).toBe(true);
+    await removeButton(page).click();
+    // … and a solve is finished in the other tab meanwhile.
+    await tab.bringToFront();
+    await timeSolve(tab);
+    await expect(solves(tab)).toHaveCount(3);
+    const [late] = await idsOn(tab);
+    answer();
+    await page.bringToFront();
+    await synced(page);
+    await closeSettings(page);
+    await expect(solves(page)).toHaveCount(2);
+    expect(await idsOn(page)).toEqual([late, early]);
+    await tab.bringToFront();
+    await expect(solves(tab)).toHaveCount(2);
+    await expect
+      .poll(async () => (await held(page)).sort(), { timeout: 20000 })
+      .toEqual([early, late].sort());
+  } finally {
+    await worker.close();
+  }
+});
+
+test("what is timed before the question is answered is in Progress and in every open tab", async ({
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("Expected a local preview");
+  test.setTimeout(150000);
+  const worker = await localWorker(Number(new URL(baseURL).port) + 2);
+  try {
+    const [first, second] = await twoAccounts(worker);
+    await signIn(page, first);
+    await timeSolve(page);
+    await expect(solves(page)).toHaveCount(1);
+    await changePerson(page, second);
+    await closeSettings(page);
+    const tab = await page.context().newPage();
+    await tab.goto("/?lang=en");
+    await expect(solves(tab)).toHaveCount(1);
+    await page.bringToFront();
+    for (let n = 2; n <= 7; n++) {
+      await timeSolve(page);
+      await expect(solves(page)).toHaveCount(n);
+    }
+    await tab.bringToFront();
+    await expect(solves(tab)).toHaveCount(7);
+    expect(await idsOn(tab)).toEqual(await idsOn(page));
+    for (const each of [tab, page]) {
+      await each.bringToFront();
+      await each.locator('[data-place="progress"]').click();
+      const trend = each.locator('[data-part="progress-trend"]');
+      await trend.press("End");
+      await expect(
+        each.locator('[data-part="progress-readout-solve"]'),
+      ).toHaveText(/^Solve 7 /);
+    }
+    // Kept from the first person's history all the same.
+    expect(await held(page)).toEqual([]);
+  } finally {
+    await worker.close();
+  }
+});
+
+test("solves timed in another tab during a first sign-in are stored here, and stay when it is cancelled", async ({
+  browser,
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("Expected a local preview");
+  test.setTimeout(150000);
+  const worker = await localWorker(Number(new URL(baseURL).port) + 2);
+  try {
+    const [first] = await twoAccounts(worker);
+    const elsewhere = await browser.newContext({ baseURL });
+    await tourSeen(elsewhere);
+    const other = await elsewhere.newPage();
+    await signIn(other, first);
+    await timeSolve(other);
+    await expect.poll(() => held(other), { timeout: 20000 }).toHaveLength(1);
+    await elsewhere.close();
+
+    await page.goto("/?lang=en");
+    await timeSolve(page);
+    await expect(solves(page)).toHaveCount(1);
+    const tab = await page.context().newPage();
+    await tab.goto("/?lang=en");
+    await expect(solves(tab)).toHaveCount(1);
+    await page.bringToFront();
+    await page.evaluate(() => {
+      location.hash = "#/settings/account";
+    });
+    await page.getByLabel("Email", { exact: true }).fill(first);
+    await page.getByLabel("Password", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    const sheet = page.locator('[data-part="source-sheet"]');
+    await expect(sheet).toBeVisible({ timeout: 15000 });
+    await tab.bringToFront();
+    await timeSolve(tab);
+    await expect(solves(tab)).toHaveCount(2);
+    await timeSolve(tab);
+    await expect(solves(tab)).toHaveCount(3);
+    const waiting = () =>
+      tab.evaluate(
+        () =>
+          Object.keys(localStorage).filter((key) =>
+            key.startsWith("cubehaus.pending."),
+          ).length,
+      );
+    await expect.poll(waiting).toBe(0);
+    await page.bringToFront();
+    await sheet.locator('[data-action="source-cancel"]').click();
+    await expect(sheet).toHaveCount(0);
+    await closeSettings(page);
+    await expect(solves(page)).toHaveCount(3);
+    await page.reload();
+    await expect(solves(page)).toHaveCount(3);
+    expect(await waiting()).toBe(0);
+  } finally {
+    await worker.close();
+  }
+});
+
 test("the account's data downloads as a backup file, and nothing is said while sync works", async ({
   page,
   baseURL,

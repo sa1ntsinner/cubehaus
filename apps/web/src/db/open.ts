@@ -1,3 +1,4 @@
+import type { Solve } from "@cubehaus/core";
 import {
   createStore,
   migrate,
@@ -29,14 +30,18 @@ import {
 
 type WritableDb = {
   store: Store;
+  /** The way out, should the history turn out to be damaged once it is read. */
+  recovery?: DbRecovery;
   sync?: SyncDb;
   previewImport?: (file: ImportInput) => Promise<ImportPreviewResult>;
   importFile?: (file: ImportInput) => Promise<ImportFileResult>;
-  exportBackup?: () => Promise<string>;
+  /** `waiting`: solves the history has no room for yet, put into the copy too. */
+  exportBackup?: (waiting?: readonly Solve[]) => Promise<string>;
   exportFile?: (
     format: "cstimer" | "csv",
     sessionId?: string,
     precision?: 2 | 3,
+    waiting?: readonly Solve[],
   ) => Promise<ExportFileResult>;
   restoreBackup?: (file: File) => Promise<RestoreFileResult>;
   progress?: ProgressReader;
@@ -79,6 +84,8 @@ type DatabaseOpening = {
    * promise ends once nothing here uses the history any more. Returns a stop.
    */
   follow(listener: (state: DbState) => void | Promise<void>): () => void;
+  /** What this tab works with while another one holds the history, if it reached it. */
+  reached(): DbState | null;
 };
 
 /** The history held by another tab, worked on through it. */
@@ -126,7 +133,12 @@ export function openDatabase({
     const ready = import("./open-native").then(({ openNative }) =>
       openNative(journal),
     );
-    opening = { initial: ready, ready, follow: () => () => {} };
+    opening = {
+      initial: ready,
+      ready,
+      follow: () => () => {},
+      reached: () => null,
+    };
     return opening;
   }
   let busy: Promise<DbState> | undefined;
@@ -290,7 +302,12 @@ export function openDatabase({
           result.kind === "persistent" && !inDesktopApp()
             ? client.sync
             : undefined;
-        if (sync) await sync.init();
+        // With no room left it cannot write its part: the history still opens and reads,
+        // and the account waits for the next start.
+        const synced = await sync?.init().then(
+          () => true,
+          () => false,
+        );
         const store = createStore(client);
         // The other tabs work on this history through this one from now on, until one
         // with a newer schema asks for the files: what is being written here is finished,
@@ -311,7 +328,8 @@ export function openDatabase({
         resolve({
           ...result,
           store,
-          ...(sync && { sync }),
+          ...(sync && synced && { sync }),
+          ...(result.kind === "persistent" && { recovery: recoveryFor(true) }),
           previewImport: client.previewImport,
           importFile: client.importFile,
           exportBackup: client.exportBackup,
@@ -363,6 +381,7 @@ export function openDatabase({
       followers.add(listener);
       return () => followers.delete(listener);
     },
+    reached: () => reached,
   };
   return opening;
 }

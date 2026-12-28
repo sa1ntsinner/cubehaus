@@ -84,6 +84,28 @@ export function wasWiped(
   return lastCount !== null && lastCount > 0 && solves === 0 && trashed === 0;
 }
 
+/** How long a start that came a month after the one before keeps the trash. */
+const DOUBT_DAYS = 7;
+
+/**
+ * Whether the trash may let go of what is 30 days old. A clock that has jumped ahead makes
+ * all of it look that old, so after a start a month or more behind the last one it keeps
+ * everything for a week: time to see the wrong date and set it right. `doubt` is when that
+ * week began; it is handed back to be kept, or null.
+ */
+export function mayEmptyTrash(
+  lastStart: number | null,
+  doubt: number | null,
+  now: number,
+): { may: boolean; doubt: number | null } {
+  if (lastStart !== null && now - lastStart >= 30 * DAY_MS)
+    return { may: false, doubt: now };
+  // Set back since, or a week of ordinary starts.
+  if (doubt === null || now < doubt || now - doubt >= DOUBT_DAYS * DAY_MS)
+    return { may: true, doubt: null };
+  return { may: false, doubt };
+}
+
 /** Which browser this is, as far as the rules above care. */
 export function readPlatform(nav: Navigator = navigator): {
   ios: boolean;
@@ -112,6 +134,8 @@ const KEYS = {
   saved: "cubehaus.safety.saved",
   offered: "cubehaus.safety.offered",
   home: "cubehaus.safety.home",
+  started: "cubehaus.safety.started",
+  doubt: "cubehaus.safety.doubt",
 } as const;
 
 type Marks = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -152,6 +176,17 @@ export const safetyMarks = {
   noteOffered: (at = Date.now()) => write(KEYS.offered, String(at)),
   homeSaid: () => readNumber(KEYS.home) !== null,
   noteHome: () => write(KEYS.home, "1"),
+  /** This start is noted; says whether the trash may let go of what is old. */
+  noteStart: (at = Date.now()): boolean => {
+    const { may, doubt } = mayEmptyTrash(
+      readNumber(KEYS.started),
+      readNumber(KEYS.doubt),
+      at,
+    );
+    write(KEYS.started, String(at));
+    write(KEYS.doubt, doubt === null ? null : String(doubt));
+    return may;
+  },
 };
 
 /** Asks once per page for persistent storage; true when the browser keeps it. */

@@ -655,7 +655,7 @@ export function AccountSettings({
                     value={account.email}
                   />
                 )}
-                {state.question ? (
+                {state.question && (
                   <li data-setting="sync-question">
                     <span role="status">{words.question}</span>
                     <span data-part="account-actions">
@@ -680,33 +680,32 @@ export function AccountSettings({
                       </button>
                     </span>
                   </li>
-                ) : (
-                  // Nothing is said while sync works; only a problem gets a line.
-                  (state.status === "offline" || state.status === "error") && (
-                    <li data-setting="sync-status">
-                      <span
-                        role="status"
-                        data-error={state.status === "error" || undefined}
-                        title={
-                          state.changed
-                            ? new Date(state.changed).toLocaleString(language)
-                            : undefined
-                        }
+                )}
+                {/* Nothing is said while sync works; only a problem gets a line. */}
+                {(state.status === "offline" || state.status === "error") && (
+                  <li data-setting="sync-status">
+                    <span
+                      role="status"
+                      data-error={state.status === "error" || undefined}
+                      title={
+                        state.changed
+                          ? new Date(state.changed).toLocaleString(language)
+                          : undefined
+                      }
+                    >
+                      {words[state.status]}
+                    </span>
+                    {state.status === "error" && !state.question && (
+                      <button
+                        type="button"
+                        data-look="plate"
+                        data-size="compact"
+                        onClick={client.retry}
                       >
-                        {words[state.status]}
-                      </span>
-                      {state.status === "error" && (
-                        <button
-                          type="button"
-                          data-look="plate"
-                          data-size="compact"
-                          onClick={client.retry}
-                        >
-                          {words.retry}
-                        </button>
-                      )}
-                    </li>
-                  )
+                        {words.retry}
+                      </button>
+                    )}
+                  </li>
                 )}
               </Group>
               <Group

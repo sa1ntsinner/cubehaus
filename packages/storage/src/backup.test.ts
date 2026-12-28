@@ -2,11 +2,11 @@ import { afterEach, expect, test } from "vitest";
 import {
   BackupFormatError,
   BackupReferenceError,
-  backupTables,
   NewerBackupError,
   restore,
   snapshot,
 } from "./backup";
+import { backupTables } from "./backup-tables";
 import type { Db, SqlValue } from "./db";
 import { migrate, SCHEMA_VERSION } from "./migrations";
 import { createNodeDb } from "./node-db";
@@ -631,7 +631,7 @@ test("cross colour and named splits round-trip; a schema 8 backup restores neith
       id: "s1",
       name: "3×3",
       event: "333",
-      order_key: "a",
+      order_key: "a0",
       folder_id: null,
       archived: 0,
       created_at: 1,
@@ -839,7 +839,7 @@ test("a solve's mark goes round a backup file in its comment; an old file's comm
       id: "s1",
       name: "3×3",
       event: "333",
-      order_key: "a",
+      order_key: "a0",
       folder_id: null,
       archived: 0,
       created_at: 1,
@@ -930,4 +930,48 @@ test("a newer account backup with no stream cannot erase local turns, and a rest
   expect((await createStore(remote).solves.get("a"))?.turnStream).toBe(
     "local-only",
   );
+});
+
+test("a file whose rows the history cannot take is refused before anything is written", async () => {
+  const source = await fresh();
+  await seed(source);
+  const good = await snapshot(source);
+  const broken: [string, string, SqlValue | undefined][] = [
+    ["session", "order_key", "!"],
+    ["session", "name", null],
+    ["solve", "event", 333],
+    ["solve", "started_at", 9e15],
+    ["solve", "time_ms", -1],
+    ["solve", "time_ms", "fast"],
+    ["solve", "dnf", 7],
+    ["solve", "cross_colour", "pink"],
+    // The same row once more.
+    ["solve", "id", undefined],
+  ];
+  for (const [table, column, value] of broken) {
+    const file = structuredClone(good);
+    const rows = file.tables[table] ?? [];
+    const row = rows[0];
+    if (!row) throw new Error(`no ${table}`);
+    if (value === undefined) rows.push({ ...row });
+    else row[column] = value;
+    const target = await fresh();
+    await expect(
+      restore(target, file),
+      `${table}.${column} ${value}`,
+    ).rejects.toThrow(BackupFormatError);
+    expect(await target.all("SELECT id FROM session")).toEqual([]);
+  }
+  // A puzzle by a name this version does not know: a later version wrote it.
+  for (const table of ["session", "solve"]) {
+    const file = structuredClone(good);
+    const row = file.tables[table]?.[0];
+    if (row) row.event = "333new";
+    const target = await fresh();
+    await expect(restore(target, file)).rejects.toThrow(NewerBackupError);
+    expect(await target.all("SELECT id FROM session")).toEqual([]);
+  }
+  const target = await fresh();
+  await restore(target, structuredClone(good));
+  expect(await target.all("SELECT id FROM solve")).not.toEqual([]);
 });

@@ -21,9 +21,12 @@ import { createGoalReader, type GoalReader } from "./goals";
 import {
   bindingHash,
   type ImportCounts,
+  type ImportedRow,
   type ImportPlan,
   type ImportReview,
   importBatch,
+  importedBetween,
+  retired,
   reviewImport,
   starterKey,
   timedSource,
@@ -32,6 +35,7 @@ import {
 import { undoImport } from "./import-undo";
 import { liveSplits } from "./migrations";
 import { countsForRecords } from "./records";
+import { type HistoryOwner, historyOwner, onlyInto } from "./sync-journal";
 import { counted } from "./undone";
 
 /** How long the trash keeps what was deleted. */
@@ -78,6 +82,9 @@ export interface LayoutItem {
 
 /** A repeat names a solve that is not in the database. */
 export class RepeatError extends Error {}
+
+/** The history is no longer the one a solve was for: nothing was written. */
+export class HistoryChangedError extends Error {}
 
 export type ProgressScope =
   | { kind: "session" | "folder"; id: string; event: EventId }
@@ -134,6 +141,11 @@ export interface Store {
   goals: GoalReader;
   sessions: {
     list(): Promise<Session[]>;
+    /**
+     * Where its solves are now: itself, or the one it was merged into, and when that one
+     * was deleted. Null when it is gone for good.
+     */
+    home(id: string): Promise<{ id: string; deletedAt: number | null } | null>;
     /** `starter`: the app made this session on its own; an import may remove it. */
     create(
       input: { name: string; event: EventId },
@@ -192,7 +204,7 @@ export interface Store {
   };
   trash: {
     /** What is in the trash and not yet due, newest first (solves: the newest 500). */
-    list(now: number): Promise<TrashEntry[]>;
+    list(now: number, solves?: number): Promise<TrashEntry[]>;
     /** Back where it was; nothing when it is no longer in the trash. */
     restore(kind: "session" | "solve", id: string): Promise<void>;
     /**
@@ -235,8 +247,11 @@ export interface Store {
     ): Promise<void>;
     restoreLayout(layout: Layout): Promise<void>;
   };
+  /** Whose history this is and which; none where nothing here syncs. */
+  owner(): Promise<HistoryOwner | undefined>;
   solves: {
-    add(solve: Solve): Promise<void>;
+    /** `into`: written only while the history is still that one (`HistoryChangedError`). */
+    add(solve: Solve, into?: HistoryOwner): Promise<void>;
     addImported(
       solves: readonly ImportedSolve[],
     ): Promise<{ added: number; skipped: number }>;
@@ -267,6 +282,9 @@ export interface Store {
     ): Promise<Array<{ id: string; from: string }>>;
     remove(id: string): Promise<void>;
     restore(id: string): Promise<void>;
+    /** Many at once, all of them or none. */
+    removeAll(ids: readonly string[]): Promise<void>;
+    restoreAll(ids: readonly string[]): Promise<void>;
     get(id: string): Promise<Solve | undefined>;
     page(
       sessionId: string,
@@ -389,6 +407,17 @@ export interface Store {
   importBatch(plan: ImportPlan): Promise<ImportCounts>;
   /** What `importBatch` would do now; writes nothing. */
   reviewImport(plan: ImportPlan): Promise<ImportReview>;
+  /** What came from a source and was timed in this span, the trash included. */
+  importedBetween(
+    source: string,
+    from: number,
+    to: number,
+  ): Promise<ImportedRow[]>;
+  /** Which of these import identities of a source the trash purged for good. */
+  purgedImports(
+    source: string,
+    hashes: readonly string[],
+  ): Promise<Set<string>>;
 }
 
 export type TrainerGrade = "again" | "hard" | "good" | "easy";
@@ -913,6 +942,19 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
     });
   }
 
+  function deletions(ids: readonly string[], restore: boolean): Promise<void> {
+    return run(async () => {
+      const at = now();
+      await db.batch([
+        {
+          sql: `UPDATE solve SET deleted_at = ?, updated_at = ?
+            WHERE id IN (SELECT value FROM json_each(?))`,
+          params: [restore ? null : at, at, JSON.stringify(ids)],
+        },
+      ]);
+    });
+  }
+
   async function liveSessions(ids: readonly string[]) {
     const rows = await db.all<{
       id: string;
@@ -1102,6 +1144,27 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
     activity: createActivityStore(db, now),
     goals: createGoalReader(db),
     sessions: {
+      home: (id) =>
+        run(async () => {
+          // A chain of merges, each into the next; it has an end, whatever is stored.
+          let at = id;
+          for (let hops = 0; hops < 50; hops++) {
+            const [row] = await db.all<{
+              deletedAt: number | null;
+              into: string | null;
+            }>(
+              `SELECT deleted_at AS deletedAt,
+                (SELECT value FROM setting WHERE key = 'merged.' || session.id) AS "into"
+              FROM session WHERE id = ?`,
+              [at],
+            );
+            if (!row) return null;
+            if (row.deletedAt === null || !row.into)
+              return { id: at, deletedAt: row.deletedAt };
+            at = row.into;
+          }
+          return null;
+        }),
       list: () =>
         run(async () =>
           (
@@ -1584,8 +1647,10 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
           ),
         ),
       purge: async (entries, at) => {
-        // Dated back to the deadline, they are due at once; expire takes them in batches.
-        const due = at - trashMs;
+        // Dated to the first moment there is, they are due by any clock, and nothing else
+        // is: where this one runs ahead, what looks long due is not in the list.
+        const due = 1;
+        const cutoff = at - trashMs;
         const listedSession =
           "deleted_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM setting WHERE key = 'merged.' || session.id)";
         const listedSolve =
@@ -1594,12 +1659,12 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
           entries === "all"
             ? [
                 {
-                  sql: `UPDATE session SET deleted_at = ?, updated_at = ? WHERE ${listedSession}`,
-                  params: [due, at],
+                  sql: `UPDATE session SET deleted_at = ?, updated_at = ? WHERE ${listedSession} AND deleted_at > ?`,
+                  params: [due, at, cutoff],
                 },
                 {
-                  sql: `UPDATE solve SET deleted_at = ?, updated_at = ? WHERE ${listedSolve}`,
-                  params: [due, at],
+                  sql: `UPDATE solve SET deleted_at = ?, updated_at = ? WHERE ${listedSolve} AND deleted_at > ?`,
+                  params: [due, at, cutoff],
                 },
               ]
             : entries.map(({ kind, id }) => ({
@@ -1610,7 +1675,7 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
                 params: [due, at, id],
               }));
         if (writes.length) await run(() => db.batch(writes));
-        return store.trash.expire(at);
+        return store.trash.expire(due + trashMs);
       },
       expire: async (at) => {
         const cutoff = at - trashMs;
@@ -1786,10 +1851,18 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
         }),
     },
     solves: {
-      add: (solve) =>
+      add: (solve, into) =>
         run(async () => {
+          const write = (statement: Statement) =>
+            db
+              .batch(into ? [...onlyInto(into), statement] : [statement])
+              .catch((error) => {
+                if (String(error).includes("same = 1"))
+                  throw new HistoryChangedError("Another history is open");
+                throw error;
+              });
           if (solve.repeatOf === undefined) {
-            await db.batch([insertion(solve)]);
+            await write(insertion(solve));
             return;
           }
           const [root] = await db.all<{ id: string }>(
@@ -1798,27 +1871,25 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
           );
           if (!root)
             throw new RepeatError(`No solve ${solve.repeatOf} to repeat`);
-          await db.batch([
-            {
-              sql: `INSERT OR IGNORE INTO solve_repeat (id, solve_id, time_ms, plus2, dnf,
+          await write({
+            sql: `INSERT OR IGNORE INTO solve_repeat (id, solve_id, time_ms, plus2, dnf,
                 started_at, inspection_ms, comment, input, updated_at, splits, turn_stream)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-              params: [
-                solve.id,
-                solve.repeatOf,
-                solve.timeMs,
-                solve.plus2,
-                Number(solve.dnf),
-                solve.startedAt,
-                solve.inspectionMs,
-                solve.comment,
-                solve.input,
-                now(),
-                solve.splits ? JSON.stringify(solve.splits) : null,
-                solve.turnStream ?? null,
-              ],
-            },
-          ]);
+            params: [
+              solve.id,
+              solve.repeatOf,
+              solve.timeMs,
+              solve.plus2,
+              Number(solve.dnf),
+              solve.startedAt,
+              solve.inspectionMs,
+              solve.comment,
+              solve.input,
+              now(),
+              solve.splits ? JSON.stringify(solve.splits) : null,
+              solve.turnStream ?? null,
+            ],
+          });
         }),
       addImported: (solves) =>
         run(async () => {
@@ -1972,6 +2043,8 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
         }),
       remove: (id) => deletion("solve", id, false),
       restore: (id) => deletion("solve", id, true),
+      removeAll: (ids) => deletions(ids, false),
+      restoreAll: (ids) => deletions(ids, true),
       get: (id) =>
         run(async () => {
           const [row] = await db.all<SolveRow>(
@@ -2535,8 +2608,12 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
           ]),
         ),
     },
+    owner: () => run(() => historyOwner(db)),
     undoImport: (token) => run(() => undoImport(db, token, now())),
     importBatch: (plan) => run(() => importBatch(db, plan, now())),
+    importedBetween: (source, from, to) =>
+      run(() => importedBetween(db, source, from, to)),
+    purgedImports: (source, hashes) => run(() => retired(db, source, hashes)),
     reviewImport: (plan) => run(() => reviewImport(db, plan)),
   };
   return store;

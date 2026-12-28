@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { action, still } from "./helpers";
+import { action, answerStorage, holdStorage, still } from "./helpers";
 
 /**
  * What the fifth walk found on a case's own page, on the list beside it and on the page of
@@ -708,6 +708,23 @@ test.describe("beside its list", () => {
     await expect(part(page, "train-case")).toBeVisible();
     await page.goBack();
     await expect(field).toHaveValue("jb");
+  });
+
+  test("Enter pressed before the cases are read opens the first once they are", async ({
+    page,
+  }) => {
+    await page.goto(at("learn-ten", "#/trainers"));
+    await expect(action(page, "practice-find")).toBeVisible();
+    await holdStorage(page);
+    await page.keyboard.press("/");
+    await expect(part(page, "everything-field")).toBeFocused();
+    await page.keyboard.type("jb");
+    await page.keyboard.press("Enter");
+    await answerStorage(page);
+    await expect(part(page, "train-case")).toHaveAttribute(
+      "data-case-id",
+      /^pll-/,
+    );
   });
 
   for (const [width, height] of [

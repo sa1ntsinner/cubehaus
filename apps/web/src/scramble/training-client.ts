@@ -171,8 +171,10 @@ export const startWorker = () =>
 /**
  * One worker and the requests waiting on it. One that breaks, answers that it failed (its
  * code may not have loaded, and stays so for its whole life) or says nothing for
- * `limitMs` is ended, and the next request starts another. Each one that fails in a row
- * gives the next more time, up to three times as much: a slow phone may need it.
+ * `limitMs` is ended, and the next request starts another. The silence is counted from its
+ * last answer: a request that waits behind others has not been worked on yet. Each one
+ * that fails in a row gives the next more time, up to three times as much: a slow phone
+ * may need it.
  */
 export function channel(spawn: () => WorkerLike, limitMs?: number) {
   let worker: WorkerLike | null = null;
@@ -183,20 +185,24 @@ export function channel(spawn: () => WorkerLike, limitMs?: number) {
     {
       resolve(value: unknown): void;
       reject(error: Error): void;
-      timer: ReturnType<typeof setTimeout> | undefined;
     }
   >();
+  let silence: ReturnType<typeof setTimeout> | undefined;
+  /** Counts the silence of the worker anew, as long as somebody waits for it. */
+  const listen = (to: WorkerLike) => {
+    clearTimeout(silence);
+    if (limitMs !== undefined && waiting.size > 0)
+      silence = setTimeout(() => end(to), limitMs * Math.min(failures + 1, 3));
+  };
   const end = (ended: WorkerLike) => {
     if (worker !== ended) return;
+    clearTimeout(silence);
     ended.terminate();
     worker = null;
     failures++;
     const lost = [...waiting.values()];
     waiting.clear();
-    for (const entry of lost) {
-      clearTimeout(entry.timer);
-      entry.reject(new Error("Drill worker failed"));
-    }
+    for (const entry of lost) entry.reject(new Error("Drill worker failed"));
   };
   const start = () => {
     const created = spawn();
@@ -205,9 +211,9 @@ export function channel(spawn: () => WorkerLike, limitMs?: number) {
       const entry = waiting.get(reply.id);
       if (!entry) return;
       waiting.delete(reply.id);
-      clearTimeout(entry.timer);
       if (reply.ok) {
         failures = 0;
+        listen(created);
         entry.resolve(reply.value);
         return;
       }
@@ -225,11 +231,8 @@ export function channel(spawn: () => WorkerLike, limitMs?: number) {
       const id = ++next;
       const sent = worker;
       return new Promise((resolve, reject) => {
-        const timer =
-          limitMs === undefined
-            ? undefined
-            : setTimeout(() => end(sent), limitMs * Math.min(failures + 1, 3));
-        waiting.set(id, { resolve, reject, timer });
+        waiting.set(id, { resolve, reject });
+        if (waiting.size === 1) listen(sent);
         sent.postMessage({ ...message, id });
       });
     },
@@ -238,12 +241,10 @@ export function channel(spawn: () => WorkerLike, limitMs?: number) {
     },
     /** Ends the worker; whatever waited on it gets null. */
     stop() {
+      clearTimeout(silence);
       worker?.terminate();
       worker = null;
-      for (const entry of waiting.values()) {
-        clearTimeout(entry.timer);
-        entry.resolve(null);
-      }
+      for (const entry of waiting.values()) entry.resolve(null);
       waiting.clear();
     },
   };

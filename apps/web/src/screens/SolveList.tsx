@@ -139,7 +139,7 @@ export const SolveList = memo(function SolveList({
   const pace = phone ? paceOf(view.rows, precision) : null;
   const filesVisible = layout !== "focus";
   const extendedFile = layout === "lift";
-  const newest = view.rows[0]?.solve;
+  const newest = view.newest?.solve;
   // A repeated solve keeps its line marked while its scramble is timed again.
   const shownId = view.repeat?.root.id ?? view.shown?.solve.id;
   const enabled =

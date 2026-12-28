@@ -22,6 +22,7 @@
  */
 import { SCHEMA_VERSION } from "@cubehaus/storage";
 import type { WorkerPort } from "./client";
+import { PREFIX as WAITING } from "./pending";
 
 const CHANNEL = "cubehaus-db";
 /** What a request answers with when no owner has answered for a while. */
@@ -32,6 +33,23 @@ export function ownerSilent(error: unknown): boolean {
 }
 /** How long a request waits for the owner, and, after it said goodbye, for the next one. */
 const ANSWER_MS = 4000;
+/**
+ * How long one that says it lives is waited for with an import or a backup: it finished
+ * the job all the same, and this tab said it had failed.
+ */
+const LONG_MS = 10 * 60_000;
+const LONG = new Set([
+  "previewImport",
+  "importFile",
+  "exportBackup",
+  "exportFile",
+  "restoreBackup",
+]);
+/**
+ * And with anything else. The page answers for its worker, which may have stopped: then
+ * this tab says so, shows its own solves and takes the owner again when it is back.
+ */
+const BUSY_MS = 20_000;
 const HANDOVER_MS = 20_000;
 /** Methods another tab may ask for: never opening, closing or replacing the files. */
 const SHARED = new Set([
@@ -196,6 +214,8 @@ export interface RemotePort extends WorkerPort {
 export function remotePort(
   options: {
     answerMs?: number;
+    longMs?: number;
+    busyMs?: number;
     handoverMs?: number;
     /** No owner answered in time: every waiting request has failed, the port is shut. */
     onSilent?: () => void;
@@ -204,13 +224,18 @@ export function remotePort(
   } = {},
 ): RemotePort {
   const answerMs = options.answerMs ?? ANSWER_MS;
+  const longMs = options.longMs ?? LONG_MS;
+  const busyMs = options.busyMs ?? BUSY_MS;
   const handoverMs = options.handoverMs ?? HANDOVER_MS;
   const target = new EventTarget();
   const line = channel();
   const waiting = new Map<
     number,
-    { message: Message; timer: ReturnType<typeof setTimeout> }
+    { message: Message; timer: ReturnType<typeof setTimeout>; since: number }
   >();
+  let owner: string | null = null;
+  /** When the owner last said that it is there. */
+  let heard = 0;
   let reached: ((build: OtherBuild) => void) | null = null;
   let closed = false;
   const answer = (data: { id: number; result?: unknown; error?: string }) => {
@@ -236,12 +261,38 @@ export function remotePort(
     options.onSilent?.();
   };
   const timeout = (_id: number, ms: number) => setTimeout(silent, ms);
-  const send = (id: number, ms: number) => {
+  const send = (id: number) => {
     const call = waiting.get(id);
     if (!call) return;
     clearTimeout(call.timer);
-    call.timer = timeout(id, ms);
+    call.since = performance.now();
+    watch(id);
     line.postMessage(call.message);
+  };
+  /** A long job of this tab's own holds up what it asked for after it. */
+  const patience = () =>
+    [...waiting.values()].some(({ message }) =>
+      LONG.has((message as { method: string }).method),
+    )
+      ? longMs
+      : busyMs;
+  /** Half way through its time the owner is asked whether it lives; if so, on it goes. */
+  const watch = (id: number) => {
+    const call = waiting.get(id);
+    if (!call) return;
+    call.timer = setTimeout(() => {
+      const asked = performance.now();
+      line.postMessage({
+        type: "hello",
+        from: tabId,
+        schema: SCHEMA_VERSION,
+      } satisfies Message);
+      call.timer = setTimeout(() => {
+        if (heard >= asked && performance.now() - call.since < patience())
+          watch(id);
+        else silent();
+      }, answerMs / 2);
+    }, answerMs / 2);
   };
   line.onmessage = ({ data }: MessageEvent<Message>) => {
     if (data.type === "reply" && data.to === tabId) answer(data);
@@ -253,13 +304,19 @@ export function remotePort(
         options.onNewer?.();
         return;
       }
-      for (const id of waiting.keys()) send(id, answerMs);
-    } else if (data.type === "bye")
+      heard = performance.now();
+      // Only another owner is asked again: the same one still has what it was asked.
+      if (data.from === owner) return;
+      owner = data.from;
+      for (const id of waiting.keys()) send(id);
+    } else if (data.type === "bye") {
+      owner = null;
       for (const call of waiting.values()) {
         clearTimeout(call.timer);
         const id = (call.message as { id: number }).id;
         call.timer = timeout(id, handoverMs);
       }
+    }
   };
   return {
     addEventListener: target.addEventListener.bind(target),
@@ -282,8 +339,9 @@ export function remotePort(
       waiting.set(id, {
         message: { type: "request", from: tabId, id, method, args },
         timer: timeout(id, answerMs),
+        since: performance.now(),
       });
-      send(id, answerMs);
+      send(id);
     },
     reach(ms) {
       return new Promise<OtherBuild | null>((resolve) => {
@@ -308,4 +366,17 @@ export function remotePort(
       waiting.clear();
     },
   };
+}
+
+/**
+ * Calls `listener` when another tab puts a solve in the journal, changes it or takes it
+ * out. One that waits there changes nothing in the database, which tells of nothing then.
+ */
+export function watchWaiting(listener: () => void): () => void {
+  const heard = (event: Event) => {
+    const { key } = event as StorageEvent;
+    if (key === null || key.startsWith(WAITING)) listener();
+  };
+  window.addEventListener("storage", heard);
+  return () => window.removeEventListener("storage", heard);
 }

@@ -97,6 +97,89 @@ test.describe("a computer", () => {
     await expect(page).not.toHaveURL(/#\/trainers/);
   });
 
+  // The window's own entry is stepped off the history a moment after it closes, and a busy
+  // phone takes that step late: what was opened meanwhile went with it.
+  test("what is opened while a closed window's step back is on its way stays open", async ({
+    page,
+  }) => {
+    // Every step waits until the check lets it go.
+    await page.addInitScript(() => {
+      const go = History.prototype.go;
+      const steps: (() => void)[] = [];
+      Object.assign(window, { steps });
+      History.prototype.go = function (this: History, by?: number) {
+        steps.push(() => go.call(this, by));
+      };
+    });
+    const asked = () =>
+      page.evaluate(
+        () => (window as unknown as { steps: unknown[] }).steps.length,
+      );
+    /** The one step on its way lands. */
+    const land = () =>
+      page.evaluate(
+        () =>
+          new Promise<void>((done) => {
+            addEventListener("popstate", () => done(), { once: true });
+            (window as unknown as { steps: (() => void)[] }).steps.shift()?.();
+          }),
+      );
+    await openNewest(page);
+    const window = solveWindow(page);
+    const exercise = page.locator('[data-action="train-close"]');
+    const back = async () => {
+      await page.goBack();
+      await expect(exercise).toHaveCount(0);
+      await expect(page).not.toHaveURL(/#\/t/);
+    };
+    // The exercise of the solve in the window, once the window has its own entry.
+    await expect
+      .poll(() => page.evaluate(() => history.state?.cubehausWindows))
+      .toBe(1);
+    await markMenu(page);
+    await practise(page).click();
+    // Opened sooner than the window's entry is stepped off, the exercise leaves that entry
+    // under it and there is nothing to land; a step asked for all the same would show by
+    // the time the window's entries have settled.
+    await expect
+      .poll(async () => (await asked()) === 1 || (await exercise.isVisible()))
+      .toBe(true);
+    await page.waitForTimeout(200);
+    if ((await asked()) > 0) await land();
+    await expect(exercise).toBeVisible();
+    await expect(page).toHaveURL(/#\/trainers\/f2l\/practice$/);
+    await back();
+    await expect(window).toBeVisible();
+    await settled(window);
+    // A link of the timer, and a key that opens a screen, as soon as the window has gone.
+    for (const [open, to] of [
+      [() => page.locator('[data-action="trainers"]').click(), /#\/trainers$/],
+      [() => page.keyboard.press("t"), /#\/progress$/],
+    ] as const) {
+      await expect
+        .poll(() => page.evaluate(() => history.state?.cubehausWindows))
+        .toBe(1);
+      await page.keyboard.press("Escape");
+      await expect(window).toHaveCount(0);
+      await expect.poll(asked).toBe(1);
+      await open();
+      await land();
+      await expect(page).toHaveURL(to);
+      await page.goBack();
+      await expect(page).not.toHaveURL(/#\/(trainers|progress)/);
+      // Seen again, not only there: a line still covered takes no key.
+      await expect(sessionButton(page)).toBeVisible();
+      await expect(page.locator("main[data-phase] > h1")).toHaveCount(1);
+      await page
+        .locator(
+          'main > [data-part="file"] li[data-newest] [data-action="solve-show"]',
+        )
+        .press("Enter");
+      await expect(window).toBeVisible();
+      await settled(window);
+    }
+  });
+
   test("Escape from the exercise is the window again; going on to another screen forgets the solve", async ({
     page,
   }) => {

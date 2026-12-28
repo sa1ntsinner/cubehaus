@@ -208,7 +208,7 @@ test("a damaged web database rejects a newer backup, then restores the chosen fi
           id: "synthetic",
           name: "Synthetic recovery",
           event: "333",
-          order_key: "a",
+          order_key: "a0",
           folder_id: null,
           archived: 0,
           created_at: 0,
@@ -329,7 +329,10 @@ test("an integrity failure can save the tables still readable on desktop", async
     };
     desktop.finishDesktopDownload(url);
   }, download.url());
-  await expect(banner.getByText("Saved to Downloads.")).toBeVisible();
+  // The solves did not read: it does not say that all is saved.
+  await expect(banner.getByRole("alert")).toHaveText(
+    "Part of the history could not be read. Keep the whole file too.",
+  );
   expect(file).toMatchObject({
     format: "cubehaus",
     schema: 3,
@@ -387,4 +390,24 @@ test("the computer app's About says that it has ended, and the website's does no
   await expect(
     said.getByRole("link", { name: "Open cubehaus.app" }),
   ).toHaveAttribute("href", "https://cubehaus.app/#/settings/data");
+});
+
+test("a history of which only a part reads says so, and the whole file can be kept too", async ({
+  page,
+}) => {
+  await page.goto("/?state=db-failed-partly&lang=en");
+  const banner = page.locator('[data-part="db-state"][data-kind="failed"]');
+  const save = banner.locator('[data-action="save-readable"]');
+  const first = page.waitForEvent("download");
+  await save.click();
+  expect((await first).suggestedFilename()).toMatch(/\.json$/);
+  await expect(banner.getByRole("alert")).toHaveText(
+    "Part of the history could not be read. Keep the whole file too.",
+  );
+  await expect(save).toHaveText("Save the whole file");
+  const second = page.waitForEvent("download");
+  await save.click();
+  const file = await second;
+  expect(file.suggestedFilename()).toMatch(/\.sqlite3$/);
+  expect(await readFile(await file.path(), "utf8")).toBe("the file as it is");
 });

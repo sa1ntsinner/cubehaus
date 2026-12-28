@@ -8,7 +8,6 @@ import {
   type F2lSetId,
   f2lGroups,
   f2lOrder,
-  mainAt,
   type SetId,
   slotOf,
   type TrainerCaseData,
@@ -260,8 +259,8 @@ export const choiceKey = (set: string, caseId: string) => `${set}/${caseId}`;
  * is all an older build reads and writes; a change made there does not match the log, and
  * what it says is then all that is known.
  */
-const LOG = "log/";
-const SINCE = "since/";
+export const LOG = "log/";
+export const SINCE = "since/";
 const LOG_MAX = 12;
 /** A row pressed by mistake: in use no longer than this, it was not in use. */
 const STRAY_MS = 3000;
@@ -430,38 +429,6 @@ export function chooseAlg<A extends { moves: string }>(
   if (moves === unchosen?.moves) delete next[key];
   else next[key] = moves;
   return next;
-}
-
-/**
- * The choices to show with: the person's own, and for each case whose main algorithm was
- * replaced, drilled before the change went live and with no choice of theirs, the main
- * algorithm of that time (the earliest attempt's), which is what they learnt. It is still among the case's algorithms,
- * so the new one leads the others. Read from the attempts alone, so the same data always
- * gives the same answer.
- */
-export function learntChoices(
-  choices: AlgChoices,
-  set: string,
-  attempts: readonly { caseId: string; at: number }[],
-): AlgChoices {
-  // Each case's first attempt: the algorithm it was learnt with was the main one then.
-  const first = new Map<string, number>();
-  for (const { caseId, at } of attempts)
-    if (caseId.startsWith(`${set}-`) && at < (first.get(caseId) ?? Infinity))
-      first.set(caseId, at);
-  let next: Record<string, string> | null = null;
-  for (const [caseId, at] of first) {
-    const key = choiceKey(set, caseId);
-    const old = mainAt(caseId, at);
-    if (!old || key in choices) continue;
-    next ??= { ...choices };
-    next[key] = old;
-    // Gone back to it from another: no choice was the one they learnt.
-    for (const kept of [LOG + key, SINCE + key])
-      if (choices[kept])
-        next[kept] = choices[kept].replace(/^(\d+) $/gm, `$1 ${old}`);
-  }
-  return next ?? choices;
 }
 
 export function parseChoices(json: string | null): Record<string, string> {

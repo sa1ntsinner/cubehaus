@@ -445,9 +445,12 @@ export function SessionGrid({
     let live = true;
     void sessionsKey;
     void trashRead;
-    void app.trash().then((entries) => {
-      if (live) setTrash(entries);
-    });
+    void app
+      .trash()
+      .then((entries) => {
+        if (live) setTrash(entries);
+      })
+      .catch(() => {});
     return () => {
       live = false;
     };

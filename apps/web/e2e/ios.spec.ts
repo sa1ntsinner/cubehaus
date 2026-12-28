@@ -5,6 +5,7 @@ import {
   inspectionOff,
   keyboardSolve,
   openSwitch,
+  sessionButton,
   tapNewestSolve,
 } from "./helpers";
 
@@ -125,6 +126,8 @@ test.describe("on a phone", () => {
     browserName,
   }) => {
     test.skip(browserName !== "chromium", "needs CDP touch");
+    // The timer runs before the sessions have been read; the name is there after that.
+    await expect(sessionButton(page)).toBeEnabled();
     await keyboardSolve(page);
     const main = page.locator("main");
     const touch = await finger(page);
@@ -161,6 +164,8 @@ test.describe("on a phone", () => {
     browserName,
   }) => {
     test.skip(browserName !== "chromium", "needs CDP touch");
+    // The timer runs before the sessions have been read; the name is there after that.
+    await expect(sessionButton(page)).toBeEnabled();
     await keyboardSolve(page);
     const main = page.locator("main");
     const touch = await finger(page);

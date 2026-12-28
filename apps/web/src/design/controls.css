@@ -1000,6 +1000,14 @@ a[data-back][data-look="back"] {
   [data-look="segmented"] [data-part="plate-ground"] {
     background: Highlight;
   }
+  /* The word on it takes the colour that goes with it, not the page's. */
+  [data-look="segmented"]
+    > [data-part="plate-list"][data-placed]:not([data-none])
+    > [data-on] {
+    color: HighlightText;
+    outline-color: HighlightText;
+    forced-color-adjust: none;
+  }
 }
 
 /* A single em can clip the top or bottom of a zoomed glyph inside

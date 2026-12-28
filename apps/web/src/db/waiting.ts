@@ -7,15 +7,27 @@
  */
 const PREFIXES = ["cubehaus.pending-", "cubehaus.drill."];
 
-export function clearWaiting(): void {
+/** Returns what puts it all back, for a history that then could not be removed. */
+export function clearWaiting(): () => void {
+  const gone: [string, string][] = [];
   try {
     const names = Array.from({ length: localStorage.length }, (_, i) =>
       localStorage.key(i),
     );
     for (const name of names)
-      if (name && PREFIXES.some((prefix) => name.startsWith(prefix)))
+      if (name && PREFIXES.some((prefix) => name.startsWith(prefix))) {
+        gone.push([name, localStorage.getItem(name) ?? ""]);
         localStorage.removeItem(name);
+      }
   } catch {
     // Without local storage nothing waits in it.
   }
+  return () => {
+    for (const [name, value] of gone)
+      try {
+        // What was written since is newer.
+        if (localStorage.getItem(name) === null)
+          localStorage.setItem(name, value);
+      } catch {}
+  };
 }

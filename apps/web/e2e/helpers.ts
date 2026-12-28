@@ -553,3 +553,63 @@ export async function letGo(page: Page) {
 /** The screen that was opened has slid in: a finger lands on it, not beside it. */
 export const arrived = (page: Page) =>
   page.waitForFunction(() => !document.documentElement.dataset.nav);
+
+/**
+ * A finger's double tap. The app tells one by the times of its touches, and two taps sent
+ * one after the other come as far apart as the machine is busy: in Chromium each touch says
+ * its own time, a quick finger's.
+ */
+export async function tapTwice(page: Page, x: number, y: number) {
+  if (page.context().browser()?.browserType().name() !== "chromium") {
+    await page.touchscreen.tap(x, y);
+    await page.touchscreen.tap(x, y);
+    return;
+  }
+  const cdp = await page.context().newCDPSession(page);
+  const now = Date.now() / 1000;
+  for (const [type, after] of [
+    ["touchStart", 0],
+    ["touchEnd", 0.05],
+    ["touchStart", 0.14],
+    ["touchEnd", 0.19],
+  ] as const)
+    await cdp.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchStart" ? [{ x, y }] : [],
+      timestamp: now + after,
+    });
+  await cdp.detach();
+  // The gesture takes its time: what is tapped next comes after it.
+  await page.waitForTimeout(200);
+}
+
+type StorageHost = { letGo: () => void; came: boolean };
+
+/** Storage answers nothing until `answerStorage`. */
+export async function holdStorage(page: Page) {
+  await page.evaluate(() => {
+    const send = Worker.prototype.postMessage;
+    const held: (() => void)[] = [];
+    const host = Object.assign(window as unknown as StorageHost, {
+      came: false,
+      letGo: () => {
+        Worker.prototype.postMessage = send;
+        for (const go of held) go();
+      },
+    });
+    Worker.prototype.postMessage = function (
+      this: Worker,
+      ...args: Parameters<Worker["postMessage"]>
+    ) {
+      held.push(() => send.apply(this, args));
+    } as Worker["postMessage"];
+    new MutationObserver(() => {
+      if (document.querySelector("dialog[open]")) host.came = true;
+    }).observe(document, { subtree: true, childList: true, attributes: true });
+  });
+}
+export const answerStorage = (page: Page) =>
+  page.evaluate(() => (window as unknown as StorageHost).letGo());
+/** Whether a window has shown since `holdStorage`. */
+export const came = (page: Page) =>
+  page.evaluate(() => (window as unknown as StorageHost).came);

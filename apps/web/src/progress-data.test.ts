@@ -9,7 +9,7 @@ import {
   progressDetails,
   progressEvents,
 } from "./progress-data";
-import { createProgressReader } from "./progress-worker";
+import { createProgressReader, solvesOfPoint } from "./progress-worker";
 
 test("loads and computes progress for 100,000 stored solves", async () => {
   const db = createNodeDb(":memory:");
@@ -625,4 +625,65 @@ test("after a long break no difference is said twice, nor against an average far
     [30, -2000],
     [365, -5000],
   ]);
+});
+
+test("a point pressed while the chart is read again has its solves", async () => {
+  const db = createNodeDb(":memory:");
+  try {
+    await migrate(db);
+    const store = createStore(db, () => 0);
+    const session = await store.sessions.create({
+      name: "Practice",
+      event: "333",
+    });
+    const solve = (index: number) => ({
+      id: String(index),
+      sessionId: session.id,
+      event: session.event,
+      timeMs: 9000 + ((index * 613) % 4000),
+      plus2: 0,
+      dnf: false,
+      scramble: "R U",
+      startedAt: Date.UTC(2026, 0, 1) + index * 60_000,
+      inspectionMs: null,
+      comment: null,
+      input: "imported" as const,
+      importSource: "test",
+      importHash: String(index),
+    });
+    await store.solves.addImported(
+      Array.from({ length: 30 }, (_, index) => solve(index)),
+    );
+    const reader = createProgressReader(store);
+    const read = (revision: number) =>
+      reader.readProgress(
+        { kind: "session", id: session.id, event: session.event },
+        {
+          revision,
+          now: Date.UTC(2026, 0, 2),
+          timeZone: "UTC",
+          width: 300,
+          stat: "ao5",
+        },
+      );
+    const { key, trend } = await read(1);
+    const point = trend?.record;
+    if (!point) throw new Error("no point");
+    const seen = await solvesOfPoint(reader, key, point, undefined);
+    expect(seen?.rows).toHaveLength(5);
+
+    // Anything in the history moved: that chart's model has gone, the next is on its way.
+    void reader.counts(2);
+    expect(await reader.solves(key, point.index)).toBeNull();
+    expect(await solvesOfPoint(reader, key, point, read(2))).toEqual(seen);
+
+    // The solves themselves changed: another average stands there, and it is not opened.
+    await store.solves.addImported([
+      { ...solve(-1), id: "older", importHash: "older" },
+    ]);
+    void reader.counts(3);
+    expect(await solvesOfPoint(reader, key, point, read(3))).toBeNull();
+  } finally {
+    await db.close();
+  }
 });

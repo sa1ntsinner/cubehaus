@@ -454,45 +454,84 @@ test("A4: the first solve of an empty session is heard", async ({ page }) => {
   await expect(said).toHaveText(/^\d+\.\d\d/);
 });
 
+/**
+ * Notes every animation the page has in any frame, from its first one on: looked at only
+ * now and then, one that began a moment after the look was never seen. What may run with
+ * reduced motion is a single short fade in a move's place (a window, the sessions, the
+ * large picture; DESIGN.md section 15), opacity alone and over within 180 ms.
+ */
+async function watchMotion(page: Page) {
+  await page.addInitScript(() => {
+    const host = window as unknown as { moved: Set<string>; frames: number };
+    host.moved = new Set();
+    host.frames = 0;
+    const own = ["offset", "computedOffset", "easing", "composite"];
+    const note = (a: Animation) => {
+      // A drawing held still at its telling moment.
+      if (a.playState === "paused") return;
+      const timing = a.effect?.getComputedTiming();
+      // From its start to its end, every repeat of it counted: endless is Infinity.
+      const lasts = Number(timing?.endTime ?? 0);
+      if (lasts <= 1) return;
+      const name =
+        (a as CSSAnimation).animationName ??
+        (a as CSSTransition).transitionProperty ??
+        "script";
+      // A wait, not a motion: the words of a slow scramble are held back, then shown.
+      // So are a hold that has been long enough, a button off for longer than a moment, and
+      // the word that an exercise is still on its way.
+      const waits = ["scramble-wait", "train-ready", "cube-wait", "tr-late"];
+      if (waits.includes(name)) return;
+      const fades =
+        name === "script" &&
+        a.effect instanceof KeyframeEffect &&
+        a.effect
+          .getKeyframes()
+          .every((frame) =>
+            Object.keys(frame).every((key) =>
+              [...own, "opacity", "pointerEvents"].includes(key),
+            ),
+          );
+      if (fades && lasts <= 180) return;
+      const { target, pseudoElement } = (a.effect ?? {}) as KeyframeEffect;
+      const on =
+        (target as HTMLElement | null)?.dataset?.part ?? target?.nodeName;
+      host.moved.add(`${name} ${lasts} on ${on}${pseudoElement ?? ""}`);
+    };
+    const look = () => {
+      host.frames++;
+      for (const animation of document.getAnimations()) note(animation);
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+    // One made and gone between two frames.
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...how) {
+      const made = animate.apply(this, how);
+      note(made);
+      return made;
+    };
+  });
+  /** What has moved so far, once the page has drawn what was just asked of it. */
+  return () =>
+    page.evaluate(async () => {
+      const host = window as unknown as { moved: Set<string>; frames: number };
+      const until = host.frames + 3;
+      while (host.frames < until)
+        await new Promise((done) => requestAnimationFrame(done));
+      return [...host.moved];
+    });
+}
+
 test("with reduced motion nothing moves, and only a short fade outlasts a frame", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const long = () =>
-    page.evaluate(() =>
-      document.getAnimations().flatMap((a) => {
-        const timing = a.effect?.getComputedTiming();
-        const duration = Number(timing?.duration ?? 0);
-        // A wait, not a motion: the words of a slow scramble are held back, then shown.
-        if ((a as CSSAnimation).animationName === "scramble-wait") return [];
-        // The app's own fade in a move's place (a window, the sessions, the large picture;
-        // DESIGN.md section 15): opacity alone, and short.
-        const css = a instanceof CSSAnimation || a instanceof CSSTransition;
-        const own = ["offset", "computedOffset", "easing", "composite"];
-        const fades =
-          !css &&
-          a.effect instanceof KeyframeEffect &&
-          a.effect
-            .getKeyframes()
-            .every((frame) =>
-              Object.keys(frame).every((key) =>
-                [...own, "opacity", "pointerEvents"].includes(key),
-              ),
-            );
-        if (fades && duration <= 180) return [];
-        return duration > 1
-          ? [
-              `${(a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty ?? "script"} ${duration}`,
-            ]
-          : [];
-      }),
-    );
+  const moved = await watchMotion(page);
   await page.goto("/?state=session&lang=en&theme=dark");
   await ready(page);
-  const found: string[] = [];
   await inspectionOff(page);
   await page.keyboard.down("Space");
-  found.push(...(await long()));
   await expect(page.locator("[data-timer-surface]")).toHaveAttribute(
     "data-phase",
     "ready",
@@ -500,40 +539,125 @@ test("with reduced motion nothing moves, and only a short fade outlasts a frame"
   await page.keyboard.up("Space");
   await page.waitForTimeout(300);
   await page.keyboard.press("Space");
-  found.push(...(await long()));
-  // Keys rest for 200 ms after a stop: pressed sooner, the next ones opened nothing, and
-  // nothing was looked at.
+  // Keys rest for 200 ms after a stop: pressed sooner, the next ones opened nothing.
   await page.waitForTimeout(250);
   await page.keyboard.press("ArrowRight");
-  found.push(...(await long()));
   await page.keyboard.press("s");
-  found.push(...(await long()));
   const sessions = page.locator('dialog[data-part="switch"]');
   await expect(sessions).toBeVisible();
   await page.keyboard.press("Escape");
-  // The sessions on their way out.
-  found.push(...(await long()));
   await expect(sessions).toHaveCount(0);
+  const picture = page.locator('[data-part="picture-zoom"]');
   await page.keyboard.press("f");
-  found.push(...(await long()));
-  await expect(page.locator('[data-part="picture-zoom"]')).toBeVisible();
+  await expect(picture).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(picture).toHaveCount(0);
+  expect(await moved()).toEqual([]);
   await page.goto(
     "/?state=progress&lang=en&theme=dark&now=2026-11-22T12:00#/progress",
   );
   await expect(page.locator('[data-part="progress-average"]')).toBeVisible();
-  found.push(...(await long()));
+  expect(await moved()).toEqual([]);
   await page.goto(
     "/?state=train-drill&lang=en&theme=dark&now=2026-11-22T12:00&test-turn=0#/trainers/pll/practice/cube",
   );
   await expect(page.locator('[data-part="train-picture"] svg')).toBeVisible();
   await page.keyboard.down("Space");
+  await expect(
+    page.locator('[data-part="train-drill"][data-phase="holding"]'),
+  ).toBeVisible();
+  // The time fills when the hold has been long enough and no sooner, motion or none.
+  expect(
+    await page.evaluate(() =>
+      document
+        .getAnimations()
+        .filter((a) => (a as CSSAnimation).animationName === "train-ready")
+        .map((a) => a.effect?.getComputedTiming().delay),
+    ),
+  ).toEqual([300]);
   await page.waitForTimeout(400);
   await page.keyboard.up("Space");
   await page.waitForTimeout(200);
   await page.keyboard.press("Space");
-  found.push(...(await long()));
-  expect(found).toEqual([]);
+  await expect(page.locator('[data-part="train-result"]')).toBeVisible();
+  expect(await moved()).toEqual([]);
+});
+
+/** How each drawing's own motion is held: its state, and whether past its first frame. */
+const poses = (page: Page, part: string) =>
+  page.evaluate((name) => {
+    const drawing = `[data-part="${name}"]`;
+    const all = document
+      .getAnimations()
+      .filter(({ effect }) =>
+        (effect as KeyframeEffect).target?.closest(drawing),
+      )
+      .map((a) =>
+        [a.playState, a.effect?.getComputedTiming().progress !== 0].join(),
+      );
+    return [...new Set(all)];
+  }, part);
+
+test("with reduced motion the tour's drawings stand still at a telling moment", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?state=session&lang=en&theme=dark#/tour");
+  await expect(page.locator('[data-part="tour-picture"]')).toBeVisible();
+  expect(await poses(page, "tour-picture")).toEqual(["paused,true"]);
+});
+
+test.describe("on a phone", () => {
+  test.use({ hasTouch: true, isMobile: true });
+  test("with reduced motion the gestures' drawings stand still at a telling moment", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(
+      "/?state=settings&algorithms=1&lang=en&theme=dark#/settings/timer",
+    );
+    await page.locator('[data-action="settings-gestures"]').click();
+    await expect(page.locator('dialog[data-part="welcome"]')).toBeVisible();
+    expect(await poses(page, "welcome")).toEqual(["paused,true"]);
+  });
+});
+
+test("the watch for motion sees an endless fade, one that came and went, and a move in a style", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const moved = await watchMotion(page);
+  await page.goto("/?state=session&lang=en&theme=dark");
+  await ready(page);
+  const make = (kind: string) =>
+    page.evaluate((how) => {
+      const at = document.createElement("i");
+      at.dataset.part = how;
+      document.body.append(at);
+      const fade = [{ opacity: 0 }, { opacity: 1 }];
+      if (how === "short") at.animate(fade, 150);
+      if (how === "endless")
+        at.animate(fade, {
+          duration: 100,
+          iterations: Number.POSITIVE_INFINITY,
+        });
+      if (how === "gone") at.animate([{ translate: "9px" }], 50).cancel();
+      if (how === "styled") {
+        const style = new CSSStyleSheet();
+        style.replaceSync(
+          "@keyframes nudge { from { translate: 9px } } html [data-part=styled] { display: block; animation: nudge 60ms !important }",
+        );
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, style];
+      }
+    }, kind);
+  await make("short");
+  expect(await moved()).toEqual([]);
+  await make("endless");
+  expect(await moved()).toEqual(["script Infinity on endless"]);
+  await make("gone");
+  expect(await moved()).toContain("script 50 on gone");
+  await make("styled");
+  expect(await moved()).toContain("nudge 60 on styled");
 });
 
 test("Escape leaves Progress, Settings and Practice and the timer takes the keyboard back", async ({
@@ -709,4 +833,63 @@ test("two quick Escapes out of an average opened from a solve close both", async
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   // And the keys are the timer's again: Space starts the next attempt.
   expect(await spaceStarts(page)).toBeNull();
+});
+
+// High contrast (Windows): the system's colours take the place of the page's. The plate
+// behind the chosen word is the system's highlight; the word on it has to be its text.
+test("under forced colours the chosen tab is read on the highlight", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ forcedColors: "active" });
+  await page.goto("/?state=session&lang=en#/settings/timer");
+  const system = await page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement("i"));
+    const read = (colour: string) => {
+      probe.style.cssText = `forced-color-adjust: none; color: ${colour}`;
+      return getComputedStyle(probe).color;
+    };
+    const colours = {
+      ground: read("Highlight"),
+      word: read("HighlightText"),
+      rest: read("CanvasText"),
+    };
+    probe.remove();
+    return colours;
+  });
+  expect(system.word).not.toBe(system.rest);
+  const rows = page.locator(
+    '[data-look="segmented"]:visible > [data-part="plate-list"][data-placed]:not([data-none])',
+  );
+  await expect(rows.first()).toBeVisible();
+  for (const row of await rows.all()) {
+    await expect(row.locator("> [data-on]")).toHaveCSS("color", system.word);
+    await expect(row.locator('> [data-part="plate-ground"]')).toHaveCSS(
+      "background-color",
+      system.ground,
+    );
+  }
+  await expect(
+    rows.first().locator('> [data-part="plate-option"]:not([data-on])').first(),
+  ).not.toHaveCSS("color", system.word);
+});
+
+test("under forced colours OK stands on its highlight while the keyboard is on it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ forcedColors: "active" });
+  await page.goto("/?state=session&lang=en");
+  await ready(page);
+  const ok = page.locator('[data-action="penalty-ok"][data-on]');
+  const ground = page.locator(
+    '[data-part="penalty"] [data-part="plate-ground"]',
+  );
+  await expect(ground).toHaveCSS("opacity", "0");
+  // Reached with the keyboard, as only that shows it.
+  await page.keyboard.press("Tab");
+  await ok.focus();
+  await expect(ok).toHaveCSS("opacity", "1");
+  await expect(ground).toHaveCSS("opacity", "1");
+  await expect(ground).toHaveCSS("visibility", "visible");
 });

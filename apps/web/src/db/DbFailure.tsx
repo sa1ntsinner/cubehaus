@@ -32,6 +32,8 @@ export function DbFailure({
   const picker = useRef<HTMLInputElement>(null);
   const [doing, setDoing] = useState<"restore" | "save" | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  // What was saved is not all there was: the file as it is can be kept too.
+  const [partly, setPartly] = useState(false);
   const busy = doing !== null;
   const recovery = state.recovery;
   const restoreFile = recovery?.restoreFile;
@@ -168,20 +170,22 @@ export function DbFailure({
                 void act(
                   "save",
                   async () => {
-                    const saved = await saveReadable();
+                    const saved = await saveReadable(partly);
                     if (!saved) return "save";
+                    const { data, lost } = saved;
+                    if (lost) setPartly(true);
                     const writing = download(
                       backupFileName(
                         new Date(),
                         "recovered",
-                        typeof saved === "string" ? "json" : "sqlite3",
+                        typeof data === "string" ? "json" : "sqlite3",
                       ),
-                      saved,
+                      data,
                     );
-                    if (!writing) return null;
+                    if (!writing) return lost ? "partly" : null;
                     try {
                       await writing;
-                      return "savedToDownloads";
+                      return lost ? "partly" : "savedToDownloads";
                     } catch {
                       return "backupFailed";
                     }
@@ -190,7 +194,7 @@ export function DbFailure({
                 );
               }}
             >
-              {words.dbSaveReadable}
+              {partly ? words.dbSaveWhole : words.dbSaveReadable}
             </button>
           )}
         </span>

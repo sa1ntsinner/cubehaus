@@ -27,6 +27,7 @@
 import { firstScramble } from "../first-scramble";
 import { isTyping } from "../input/target";
 import {
+  COMMANDS,
   goBack,
   goTo,
   levelHere,
@@ -753,7 +754,13 @@ export function screenShown(doc: Document = document): void {
   gone = false;
   // A page of its own (signal capture, move) replaces the timer altogether.
   // A temporary return to the timer can still be waiting for another screen.
-  if (here.route === TIMER || !doc.querySelector(TIMER_LAYER)) stopComing();
+  // The commands stay on the timer. Enter there must not undo a pending screen.
+  if (
+    here.route === TIMER ||
+    here.route === COMMANDS ||
+    !doc.querySelector(TIMER_LAYER)
+  )
+    stopComing();
   unmount();
   rest(doc);
 }

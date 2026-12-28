@@ -1,3 +1,4 @@
+import type { Solve } from "@cubehaus/core";
 import type { Db } from "@cubehaus/storage";
 import type { Change, Page } from "@cubehaus/sync";
 import type { SourceDecision, SourcePlan } from "@cubehaus/sync/choice";
@@ -76,15 +77,16 @@ export type DbClient = Db & {
   openLegacy(): Promise<LegacyOpenResult>;
   previewImport(file: ImportInput): Promise<ImportPreviewResult>;
   importFile(file: ImportInput): Promise<ImportFileResult>;
-  exportBackup(): Promise<string>;
+  exportBackup(waiting?: readonly Solve[]): Promise<string>;
   exportFile(
     format: "cstimer" | "csv",
     sessionId?: string,
     precision?: 2 | 3,
+    waiting?: readonly Solve[],
   ): Promise<ExportFileResult>;
   restoreBackup(file: File): Promise<RestoreFileResult>;
   restoreDamaged(file: File): Promise<RecoveryResult>;
-  saveReadable(): Promise<ReadableData | null>;
+  saveReadable(whole?: boolean): Promise<ReadableData | null>;
   progress: ProgressReader;
   social: SocialReader;
   dispose(): void;
@@ -173,12 +175,18 @@ export function createDbClient(
     openLegacy: () => request("openLegacy", []),
     previewImport: (file) => request("previewImport", [file]),
     importFile: (file) => request("importFile", [file]),
-    exportBackup: () => request("exportBackup", []),
-    exportFile: (format, sessionId, precision) =>
-      request("exportFile", [format, sessionId ?? null, precision ?? 2]),
+    exportBackup: (waiting) =>
+      request("exportBackup", waiting ? [waiting] : []),
+    exportFile: (format, sessionId, precision, waiting) =>
+      request("exportFile", [
+        format,
+        sessionId ?? null,
+        precision ?? 2,
+        ...(waiting ? [waiting] : []),
+      ]),
     restoreBackup: (file) => request("restoreBackup", [file]),
     restoreDamaged: (file) => request("restoreDamaged", [file]),
-    saveReadable: () => request("saveReadable", []),
+    saveReadable: (whole = false) => request("saveReadable", [whole]),
     progress: {
       counts: (revision) => request("progress.counts", [revision]),
       readProgress: (scope, options) =>

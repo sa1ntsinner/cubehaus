@@ -119,9 +119,8 @@ test("a hold let go too soon shows the scramble that came during it", async ({
   await expect.poll(() => read(page)).not.toBe(held);
 });
 
-test("a solve's window closed over a slow write never leaves its scramble on the timer", async ({
-  page,
-}) => {
+/** Two solves with the live scramble after them; storage slow from here on. */
+async function slowAfterTwo(page: Page) {
   await open(page);
   const solves = page.locator(
     'main [data-part="solves"] [data-action="solve-show"]',
@@ -156,6 +155,22 @@ test("a solve's window closed over a slow write never leaves its scramble on the
     });
     host.slower = 400;
   }, moves);
+  return {
+    solves,
+    /** Every scramble but the live one that stood on the timer meanwhile. */
+    others: async () => {
+      const stood = await page.evaluate(
+        () => (window as unknown as { stood: string[] }).stood,
+      );
+      return stood.filter((each) => each !== live);
+    },
+  };
+}
+
+test("a solve's window closed over a slow write never leaves its scramble on the timer", async ({
+  page,
+}) => {
+  const { solves, others } = await slowAfterTwo(page);
   const opened = page.locator('[data-part="solve-window-scramble"]');
   await solves.nth(1).press("Enter");
   await expect(opened).toBeVisible();
@@ -163,8 +178,24 @@ test("a solve's window closed over a slow write never leaves its scramble on the
   await page.keyboard.press("Escape");
   await expect(opened).toHaveCount(0);
   await page.waitForTimeout(1500);
-  const stood = await page.evaluate(
-    () => (window as unknown as { stood: string[] }).stood,
-  );
-  expect(stood.filter((each) => each !== live)).toEqual([]);
+  expect(await others()).toEqual([]);
 });
+
+for (const then of ["Escape", "another solve"])
+  test(`a solve asked for and given up for ${then} never leaves its scramble on the timer`, async ({
+    page,
+  }) => {
+    const { solves, others } = await slowAfterTwo(page);
+    await solves.nth(1).press("Enter");
+    await expect(page.locator("main")).toHaveAttribute("data-modal", "solve");
+    // A write in between: what puts the timer back has to wait for it.
+    await page.keyboard.press("Digit2");
+    if (then === "Escape") await page.keyboard.press("Escape");
+    else {
+      await solves.nth(0).press("Enter");
+      await page.keyboard.press("Escape");
+    }
+    await page.waitForTimeout(2000);
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    expect(await others()).toEqual([]);
+  });

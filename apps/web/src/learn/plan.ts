@@ -3,6 +3,7 @@ import { type CrossColour, isCrossColour } from "@cubehaus/core";
 import type { TrainerAttempt } from "@cubehaus/storage";
 import type { AppView } from "../app-state";
 import { ownEntries } from "../db/personal-algs";
+import { learntChoices } from "../learnt-choices";
 import { readOwn } from "../paste/paste-client";
 import { isF2l } from "../screens/case-picture";
 import {
@@ -14,7 +15,6 @@ import {
   type AlgChoices,
   caseLabels,
   choiceKey,
-  learntChoices,
   type TrainSet,
 } from "../train-state";
 import { choicesFor, ownOf, withOwn } from "../trainers/algorithms";

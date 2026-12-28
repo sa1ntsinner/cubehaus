@@ -7,7 +7,7 @@ import {
   type TrainerCaseData,
   yFoldOf,
 } from "@cubehaus/algs/trainer";
-import { cubeState } from "@cubehaus/cube";
+import { type CubeState, cubeState } from "@cubehaus/cube";
 import { pairPreview } from "../f2l-cards";
 import { isTwo, stickersAt } from "../screens/case-picture";
 import {
@@ -37,15 +37,16 @@ const SIDES = ["F", "R", "B", "L"] as const;
 /**
  * The cube these moves make of a solved one, in the letters of a set's picture: the top
  * and the top rows of its four sides, or of a big cube's last centres its three faces.
- * What the picture leaves out (`x`) stays out.
+ * What the picture leaves out (`x`) stays out. `on` is a cube that is not solved.
  */
 export function lettersAfter(
   set: TrainSet,
   moves: string,
   like?: string,
+  on?: CubeState,
 ): string {
   const size = bigSize(set) ?? 3;
-  const cube = cubeState(size, moves);
+  const cube = cubeState(size, moves, on);
   const all = /-l2c$/.test(set)
     ? [...cube.U, ...cube.F, ...cube.R]
     : [...cube.U, ...SIDES.flatMap((side) => cube[side].slice(0, size))];
@@ -211,15 +212,19 @@ export function askFor(
 
 /** Sets whose pictures tell the sides' colours, which a scramble turns with the top. */
 const COLOURED = /^((oh-)?pll|zbll|coll|ollcp|cmll|two-|four-parity|.*-l2e$)/;
-/** The case's picture in the colours the scramble leaves on the cube. */
+/**
+ * The case's picture in the colours the scramble leaves on the cube: on a solved one, or
+ * on the one the last tries left (`on`).
+ */
 export function asScrambled(
   set: TrainSet,
   stickers: string,
   scramble: string,
+  on?: CubeState,
 ): string {
   if (!COLOURED.test(set)) return stickers;
-  if (!isTwo(set)) return lettersAfter(set, scramble, stickers);
-  const cube = cubeState(2, scramble);
+  if (!isTwo(set)) return lettersAfter(set, scramble, stickers, on);
+  const cube = cubeState(2, scramble, on);
   const all = [
     ...cube.U,
     ...SIDES.flatMap((side) => cube[side].slice(0, 2)),

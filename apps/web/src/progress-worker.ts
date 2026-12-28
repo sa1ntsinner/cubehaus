@@ -557,3 +557,24 @@ export function createProgressReader(store: Store) {
 }
 
 export type ProgressReader = ReturnType<typeof createProgressReader>;
+
+/**
+ * The solves of a point pressed on the chart in view. Its model goes from the worker as
+ * soon as anything in the history moves, while the chart stands until the next one is
+ * read: a press in between found nothing and opened nothing. The next model has the same
+ * line, unless the solves themselves changed.
+ */
+export async function solvesOfPoint(
+  reader: Pick<ProgressReader, "solves" | "point">,
+  key: string,
+  point: ProgressPoint,
+  next: Promise<ProgressModel> | undefined,
+): Promise<ResultSolves | null> {
+  const shown = await reader.solves(key, point.index);
+  if (shown || !next) return shown;
+  const { key: later } = await next;
+  const same = await reader.point(later, point.index);
+  return same?.startedAt === point.startedAt && same.value === point.value
+    ? reader.solves(later, point.index)
+    : null;
+}

@@ -8,12 +8,13 @@ export type UndoOfferKind =
   | "clean"
   | "split";
 
-export interface UndoEntry {
+/** `Now`: what an undo works on, given when it is pressed (the history may have been reopened). */
+export interface UndoEntry<Now = void> {
   label: string;
   deletedAt?: number;
   /** An edit to the solve on show, or a session divided, that a phone offers to undo, and when it was made. */
   offer?: { at: number; kind: Exclude<UndoOfferKind, "deleted"> };
-  undo(): Promise<void>;
+  undo(now: Now): Promise<void>;
 }
 
 /** What a press of Undo finds when its turn comes. */
@@ -56,17 +57,21 @@ export function createUndoPress<T extends { at: number }>(
   };
 }
 
-export function createUndoStack(limit = 50) {
-  const entries: (UndoEntry & { pushedAt?: number })[] = [];
+export function createUndoStack<Now = void>(limit = 50) {
+  const entries: (UndoEntry<Now> & { pushedAt?: number })[] = [];
   let queue = Promise.resolve();
   return {
-    push(entry: UndoEntry): void {
+    push(entry: UndoEntry<Now>): void {
       if (limit <= 0) return;
       entries.push(Object.assign(entry, { pushedAt: performance.now() }));
       if (entries.length > limit) entries.shift();
     },
+    /** Another history is open: nothing done to the one before can be taken back in it. */
+    clear(): void {
+      entries.length = 0;
+    },
     /** The newest entry, the one Undo would take back. */
-    get top(): UndoEntry | undefined {
+    get top(): UndoEntry<Now> | undefined {
       return entries.at(-1);
     },
     /** When the newest edit was made, whatever it was. */
@@ -83,7 +88,7 @@ export function createUndoStack(limit = 50) {
         return { at: entry.deletedAt, kind: "deleted" };
       return entry?.offer;
     },
-    undo(deletedAt?: number): Promise<string | null> {
+    undo(now: Now, deletedAt?: number): Promise<string | null> {
       const next = queue.then(async () => {
         const entry = entries.at(-1);
         if (
@@ -92,7 +97,7 @@ export function createUndoStack(limit = 50) {
             (entry.deletedAt ?? entry.offer?.at) !== deletedAt)
         )
           return null;
-        await entry.undo();
+        await entry.undo(now);
         const index = entries.lastIndexOf(entry);
         if (index !== -1) entries.splice(index, 1);
         return entry.label;

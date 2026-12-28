@@ -1242,6 +1242,14 @@ main > [data-part="last-actions"] {
   > [data-part="plate-ground"] {
   opacity: 0;
 }
+/* Seen while the keyboard is on it: high contrast writes its word for the plate under it. */
+@media (forced-colors: active) {
+  [data-part="penalty"]
+    [data-part="plate-list"][data-value="ok"]:has(> [data-on]:focus-visible)
+    > [data-part="plate-ground"] {
+    opacity: 1;
+  }
+}
 /* With no solve to act on (a new session, typing before the first time) the row is not
    seen and keeps its place, so nothing moves when the first solve arrives. */
 [data-part="last-actions"]:has(> [data-action="solve-delete"]:disabled) {

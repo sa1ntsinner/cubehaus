@@ -45,9 +45,10 @@ const FRESH = { failed: null, tries: 0, behind: false, asked: false };
 
 const whyOf = (error: unknown): Why =>
   error instanceof NotLoaded ? "load" : "crash";
-/** A page asked for again as a whole would lose solves not saved. */
+/** A page asked for again as a whole would lose solves not saved, or a time being typed. */
 const mayReload = () =>
-  !document.documentElement.hasAttribute("data-protect-reload");
+  !document.documentElement.hasAttribute("data-protect-reload") &&
+  !document.querySelector("[data-entry-dirty]");
 
 /**
  * Every screen and window but the timer comes in a file of its own, and on a poor network
@@ -56,6 +57,8 @@ const mayReload = () =>
 export class Loaded extends Component<Props, State> {
   override state: State = { at: this.props.at, ...FRESH };
   private watching = 0;
+  /** The return of the network that has had its one more try. */
+  private triedFor: number | undefined;
   static getDerivedStateFromError(error: unknown) {
     return { failed: whyOf(error), behind: false, asked: false };
   }
@@ -72,12 +75,21 @@ export class Loaded extends Component<Props, State> {
     this.props.onFail?.(whyOf(error), coming);
     // Slow, not lost: come after all, it opens by itself if it is still what is asked for.
     const { at } = this.state;
-    coming?.then(
-      () => {
+    // It failed for want of a network that is back by now: once more, for each return.
+    const onceMore = (error: unknown) => {
+      const { failed, behind } = this.state;
+      const back = error instanceof NotLoaded ? error.back : undefined;
+      if (back === undefined || back === this.triedFor) return;
+      if (this.props.whole && this.state.at === at && failed && !behind) {
+        this.triedFor = back;
+        this.open();
+      }
+    };
+    if (coming)
+      coming.then(() => {
         if (this.state.at === at && this.state.failed) this.open();
-      },
-      () => {},
-    );
+      }, onceMore);
+    else onceMore(error);
   }
   override componentDidUpdate() {
     if (this.watching || !this.state.behind) return;
@@ -88,9 +100,6 @@ export class Loaded extends Component<Props, State> {
         this.setState({ failed: null, behind: false, asked: false });
     };
     look();
-  }
-  override componentWillUnmount() {
-    cancelAnimationFrame(this.watching);
   }
   private open() {
     if (this.props.whole)
@@ -109,7 +118,7 @@ export class Loaded extends Component<Props, State> {
   again = () => {
     const { tries, asked } = this.state;
     if (asked) return;
-    if (tries > 0 && mayReload()) {
+    if (tries > 0 && navigator.onLine && mayReload()) {
       location.reload();
       return;
     }
@@ -121,6 +130,18 @@ export class Loaded extends Component<Props, State> {
         if (this.state.tries === tries + 1) this.setState({ asked: false });
       }, loadMs());
   };
+  /** The network is back: what did not come for want of it opens by itself. */
+  private readonly online = () => {
+    const { failed, behind } = this.state;
+    if (failed === "load" && !behind) this.open();
+  };
+  override componentDidMount() {
+    window.addEventListener("online", this.online);
+  }
+  override componentWillUnmount() {
+    window.removeEventListener("online", this.online);
+    cancelAnimationFrame(this.watching);
+  }
   override render() {
     const { failed, behind, tries, asked } = this.state;
     return (
@@ -190,7 +211,13 @@ function lastLanguage(): "en" | "ru" {
  * stands under it to go back to. The sheet that is missing may be the one with every
  * style, so its few are its own.
  */
-export function PageUnloaded({ again }: { again: () => void }) {
+export function PageUnloaded({
+  again,
+  asked = false,
+}: {
+  again: () => void;
+  asked?: boolean;
+}) {
   const words = textFor(lastLanguage());
   // The theme the first paint chose, a person's own colours too (index.html).
   const dark = document.documentElement.dataset.theme === "dark";
@@ -224,10 +251,62 @@ export function PageUnloaded({ again }: { again: () => void }) {
           color: "inherit",
           font: "inherit",
           textDecoration: "none",
+          opacity: asked ? 0.5 : 1,
         }}
       >
         {words.unloadedAgain}
       </button>
     </main>
   );
+}
+
+/**
+ * Around the whole app: something that cannot be drawn, a stored row for one, left a white
+ * page on every visit, and the history behind it out of reach.
+ */
+export class Standing extends Component<
+  { children: ReactNode },
+  { broken: boolean; failed: boolean }
+> {
+  override state = { broken: false, failed: false };
+  static getDerivedStateFromError() {
+    return { broken: true };
+  }
+  override render() {
+    if (!this.state.broken) return this.props.children;
+    const words = textFor(document.documentElement.lang === "ru" ? "ru" : "en");
+    return (
+      <main data-look="page" data-part="unloaded" data-no-timer>
+        <p role="alert">
+          {this.state.failed ? words.dbRecoveryFeedback.save : words.broken}
+        </p>
+        <div data-part="unloaded-ways">
+          <button
+            type="button"
+            data-look="plate"
+            data-action="broken-reload"
+            onClick={() => location.reload()}
+          >
+            {words.brokenReload}
+          </button>
+          <button
+            type="button"
+            data-look="plate"
+            data-action="broken-copy"
+            onClick={() =>
+              // Needed only here, so not a part of the first load.
+              void import("../db/save-copy")
+                .then(({ saveCopy }) => saveCopy())
+                .then(
+                  () => this.setState({ failed: false }),
+                  () => this.setState({ failed: true }),
+                )
+            }
+          >
+            {words.brokenCopy}
+          </button>
+        </div>
+      </main>
+    );
+  }
 }

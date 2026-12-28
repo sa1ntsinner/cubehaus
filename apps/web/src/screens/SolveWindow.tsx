@@ -154,7 +154,7 @@ export function SolveWindow({
 }) {
   const body = useRef<HTMLDivElement>(null);
   const precision = view.settings.precision;
-  const newest = view.rows[0];
+  const newest = view.newest;
   const lead = view.shown
     ? {
         solve: view.shown.solve,
@@ -544,7 +544,7 @@ function Content({
     );
   }, [recon]);
   // The newest solve while it is the session's best, as the list and the timer mark it.
-  const newest = view.rows[0];
+  const newest = view.newest;
   const record =
     view.settings.recordCue &&
     !view.repeat &&

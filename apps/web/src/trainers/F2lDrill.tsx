@@ -285,7 +285,9 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
   > | null>(null);
   const [drawn, setTask] = useState<Task | null>(null);
   /** The cases did not load, or no scramble could be made: what asks for it anew. */
-  const [notMade, setAgain] = useState<{ ask(): void } | null>(null);
+  const [notMade, setAgain] = useState<{ ask(): void; cases?: true } | null>(
+    null,
+  );
   const [shown, setShown] = useState(false);
   /** The case answered last. */
   const graded = useRef<Task | null>(null);
@@ -331,7 +333,7 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
           if (!stale) setLoaded(found);
         },
         () => {
-          if (!stale) setAgain({ ask: load });
+          if (!stale) setAgain({ ask: load, cases: true });
         },
       );
     };
@@ -761,7 +763,7 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
         {settings}
         {again ? (
           <p data-part="tr-note" role="status">
-            <NoScramble words={words} again={again.ask} />
+            <NoScramble words={words} again={again.ask} cases={again.cases} />
           </p>
         ) : (
           <Preparing>{words.train.preparing}</Preparing>

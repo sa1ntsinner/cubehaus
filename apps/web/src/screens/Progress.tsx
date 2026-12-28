@@ -57,7 +57,12 @@ import {
 } from "../progress-range";
 import { practiceSession, splitPractice } from "../progress-split-practice";
 import { type ProgressPeriod, progressPeriods } from "../progress-views";
-import { createProgressReader, type ProgressModel } from "../progress-worker";
+import {
+  createProgressReader,
+  type ProgressModel,
+  solvesOfPoint,
+} from "../progress-worker";
+import { readyLazy } from "../ready-lazy";
 import type { Text } from "../text";
 import type { AverageRequest } from "./AverageWindow";
 import { Choice } from "./Choice";
@@ -81,7 +86,6 @@ import { dateFormat, numberFormat, plainYear } from "../intl";
 import { ACTIONS } from "../keys/actions";
 import { ScreenKeys } from "../keys/KeyLines";
 import { FindLink } from "../nav/FindLink";
-import { readyLazy } from "../ready-lazy";
 import { Waits } from "../waits";
 import { Tabs } from "./Tabs";
 import { WayBack } from "./WayBack";
@@ -1213,13 +1217,14 @@ export function Progress({
                             void openBest(
                               current.name,
                               async () =>
-                                (reader &&
-                                  modelKey &&
-                                  (await reader.solves(
-                                    modelKey,
-                                    point.index,
-                                  ))) ||
-                                null,
+                                reader && modelKey
+                                  ? solvesOfPoint(
+                                      reader,
+                                      modelKey,
+                                      point,
+                                      pendingModel,
+                                    )
+                                  : null,
                               from,
                               false,
                             )

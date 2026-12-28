@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { PLL_BOOK } from "../src/trainers/pll-book";
 import { test as base, expect } from "./fixtures";
 import {
+  arrived,
   choose,
   chooseExercise,
   enableAlgorithms,
@@ -1648,10 +1649,13 @@ test.describe("on a phone", () => {
     await expect(part(page, "practice")).toBeVisible();
     await openExercise(page, "cross-cross");
     await expect(task(page, "cross")).toBeVisible();
+    // Each screen has slid in before the finger comes down on it.
+    await arrived(page);
     // The first pair's tracking is one of F2L's exercises.
     await action(page, "train-close").tap();
     await page.locator('[data-exercise="f2l-track"]').tap();
     await expect(task(page, "pair")).toHaveAttribute("data-phase", "plan");
+    await arrived(page);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth,

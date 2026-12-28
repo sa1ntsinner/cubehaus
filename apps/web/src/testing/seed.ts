@@ -874,13 +874,25 @@ function historySolves(
  */
 function failedSeed(state: string): DbState | undefined {
   const never = () => new Promise<never>(() => {});
-  const readable = async () => "{}";
+  const readable = async () => ({ data: "{}", lost: false });
   switch (state) {
     case "db-failed":
       return {
         kind: "failed",
         reason: "file is not a database",
         recovery: { restoreFile: never, saveReadable: readable },
+      };
+    case "db-failed-partly":
+      return {
+        kind: "failed",
+        reason: "database disk image is malformed",
+        recovery: {
+          restoreFile: never,
+          saveReadable: async (whole) =>
+            whole
+              ? { data: new Blob(["the file as it is"]), lost: false }
+              : { data: "{}", lost: true },
+        },
       };
     case "db-failed-desktop":
     case "db-restoring":

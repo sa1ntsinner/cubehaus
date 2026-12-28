@@ -104,6 +104,7 @@ export const namedStates = [
   "db-busy",
   "db-memory",
   "db-failed",
+  "db-failed-partly",
   "db-failed-desktop",
   "db-newer",
   "db-restoring",

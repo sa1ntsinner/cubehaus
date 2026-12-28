@@ -198,8 +198,40 @@ const standsFor = (set: TrainSet | null, id = ""): Stands => {
   return isFlip(id) ? "flip" : "solved";
 };
 
-/** The cube in the hands: which one, and how much of it stands. */
-export type CubeNow = { size: Size; stands: Stands };
+/**
+ * The cube in the hands: which one, how much of it stands, and, of a big one, the whole of
+ * it as the tries since it was solved have left it. Its edges come together in any order,
+ * and the next picture is of two of them; a smaller cube's pictures show what stands.
+ */
+export type CubeNow = {
+  size: Size;
+  stands: Stands;
+  at?: CubeState | undefined;
+};
+/** Whether a case can be set up on the cube as it is. */
+const readyFor = (cube: CubeNow, set: TrainSet | null, id: string): boolean => {
+  const from = standsFor(set, id);
+  return (
+    cube.size === sizeOf(set) &&
+    (cube.stands === from || (HOLDS[cube.stands]?.includes(from) ?? false))
+  );
+};
+/** The cube a case's scramble is made on; undefined for a solved one. */
+export const cubeUnder = (
+  set: TrainSet | null,
+  id: string,
+  cube: CubeNow,
+): CubeState | undefined =>
+  cube.stands !== "solved" && readyFor(cube, set, id) ? cube.at : undefined;
+/** Held as before the moves, by its centres: the next scramble is made from there. */
+const upright = (size: Size, cube: CubeState): CubeState => {
+  for (const over of ["", "x", "x2", "x'", "z", "z'"])
+    for (const round of ["", "y", "y2", "y'"]) {
+      const held = cubeState(size, `${over} ${round}`.trim(), cube);
+      if (held.U[size + 1] === "U" && held.F[size + 1] === "F") return held;
+    }
+  return cube;
+};
 /** The set-up and then the moves, on a solved cube: is it solved again, the top turned? */
 function solvedBy(
   set: TrainSet | null,
@@ -214,6 +246,22 @@ function solvedBy(
     );
   } catch {
     return false;
+  }
+}
+
+/** The cube a try leaves, made on this one. */
+function standing(
+  size: Size,
+  setup: string,
+  moves: readonly string[],
+  on: CubeState | undefined,
+): CubeState | undefined {
+  if (size < 4) return undefined;
+  try {
+    const all = [setup, ...moves].filter(Boolean).join(" ");
+    return upright(size, cubeState(size, all, on));
+  } catch {
+    return undefined;
   }
 }
 
@@ -266,13 +314,14 @@ export function cubeAfter(
   // On a cube that was not solved before, moves that would solve one leave it as it was.
   const whole = held.size !== size || held.stands === "solved";
   const made = standsFor(set, id);
-  held = {
-    size,
-    stands:
-      made !== "solved" && whole && solvedBy(set, setup, moves)
-        ? "solved"
-        : made,
-  };
+  if (made === "solved" || (whole && solvedBy(set, setup, moves)))
+    held = { size, stands: "solved" };
+  else
+    held = {
+      size,
+      stands: made,
+      at: standing(size, setup, moves, cubeUnder(set, id, held)),
+    };
   asked = null;
   return held;
 }
@@ -373,7 +422,7 @@ export function setUpWords(
   const stands = cube.size === sizeOf(set) ? cube.stands : "solved";
   if (stands === "solved") return t.setUp.solved;
   const from = standsFor(set, id);
-  const ready = stands === from || (HOLDS[stands]?.includes(from) ?? false);
+  const ready = readyFor(cube, set, id);
   if (from === "cross" || from === "two")
     return t.setUp[from === "two" ? "f2l" : "cross"][ready ? "made" : "mixed"];
   return ready ? t.setUp.asItIs : t.setUp.whole;

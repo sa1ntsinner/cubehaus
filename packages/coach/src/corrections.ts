@@ -1,4 +1,4 @@
-import { handSet } from "@cubehaus/algs/base";
+import { handSet, readLastLayer, type Style } from "@cubehaus/algs/base";
 import { crossSeconds } from "@cubehaus/algs/cross";
 import { layerSeconds, stepSeconds } from "@cubehaus/algs/steps";
 import { type CubeState, cubeState, type Face } from "@cubehaus/cube";
@@ -64,6 +64,37 @@ function places({ input, steps, colour }: AnalysisRecord): Place[] {
     start = cubeState(3, made.join(" "), start);
     return place;
   });
+}
+
+// Identical OLL turns can leave different permutations on top.
+function fitsCase(
+  kind: AnalysisStep["kind"],
+  { start, tilt, moves }: Place,
+  caseId: string | null,
+  style: Style = "fast",
+) {
+  if (!caseId) return true;
+  // Only catalogue IDs describe a fixed position. A personal label is free text.
+  if (/^(oh-)?(oll|pll)-(right-)?[0-9]+$/.test(caseId)) {
+    if (kind !== "oll" && kind !== "pll") return false;
+    return readLastLayer(cubeState(3, tilt, start), style)?.[kind] === caseId;
+  }
+  if (!/^(coll|zbll)-/.test(caseId)) return true;
+  if (kind !== "oll") return false;
+  const before = cubeState(3, tilt, start);
+  const set = caseId.startsWith("coll-") ? "coll" : "zbll";
+  if (readLastLayer(before)?.[set] !== caseId) return false;
+  const end = cubeState(3, moves.join(" "), start);
+  const down = cubeState(3, putDown(end, before.D[4] as Face), end);
+  const left = readLastLayer(down);
+  if (!left || left.oll) return false;
+  if (set === "zbll") return !left.pll;
+  return (
+    !!left.pll &&
+    (["F", "R", "B", "L"] as const).every(
+      (face) => down[face][0] === down[face][2],
+    )
+  );
 }
 
 const settled = (cube: CubeState) =>
@@ -139,6 +170,9 @@ function replace(
     record.advice.kind === "review"
       ? {
           ...record.advice,
+          ...(pseudo || record.advice.steps.some(matches)
+            ? { withheld: true as const }
+            : {}),
           steps: record.advice.steps.filter((a) => !matches(a)),
           pseudo: pseudo ? null : record.advice.pseudo,
         }
@@ -161,6 +195,8 @@ export function correctStep(
     choice.moves === undefined ? null : checkedMoves(choice.moves).join(" ");
   if (moves === "" || caseId === "" || (moves === null && !caseId))
     throw new RangeError("Empty correction");
+  if (!fitsCase(kind, place, caseId, record.input.style))
+    throw new RangeError("The step did not solve this case");
   const words = moves === null ? null : fitted(kind, place, moves);
   if (moves !== null && words === null)
     throw new RangeError("Not what the cube did");
@@ -187,7 +223,12 @@ export function applyCorrections(
     const match = corrections.findLast(
       (c) => c.kind === kind && (c.observed === turns || c.played === turns),
     );
-    if (!match || !turns) continue;
+    if (
+      !match ||
+      !turns ||
+      !fitsCase(kind, place, match.caseId, record.input.style)
+    )
+      continue;
     const words =
       match.moves === null ? null : fitted(kind, place, match.moves);
     if (match.moves === null || words !== null)

@@ -1,6 +1,6 @@
 import { loadBase, type Style } from "@cubehaus/algs/base";
 import { loadTrainerSet } from "@cubehaus/algs/trainer";
-import { analyseSolve } from "@cubehaus/coach";
+import { analyseSolve, compareSplits } from "@cubehaus/coach";
 import { worthAlternative } from "@cubehaus/coach/advice";
 import { describe, expect, it } from "vitest";
 import { ownAlgs } from "../paste/paste-work";
@@ -9,6 +9,7 @@ import { type AlgChoices, chooseAlg, myAlg } from "../train-state";
 import { withOwn } from "../trainers/algorithms";
 import { heldAlg, inverse } from "../trainers/prediction";
 import { adviceKey } from "./advice-client";
+import { reviewRows, withLevel } from "./SolveAdvice";
 
 async function fixture(set: "pll" | "oll" | "oh-pll-right", label: string) {
   const entry = (await loadBase(set)).cases.find((c) => c.label === label);
@@ -175,3 +176,36 @@ it("combines the star's opening U with the adjustment for the solve's angle", as
   const said = await advice("pll", `U F F' B B' R R' ${star}`);
   expect(said?.better.moves).toBe(star.replace(/^U' /, ""));
 });
+
+it("shows the final top turn with a measured PLL that includes it", async () => {
+  const moves = "M2 U M U2 M' U M2 U";
+  const record = await analyseSolve({
+    ...solve(moves),
+    splits: [{ name: "PLL", durationMs: 4000 }],
+  });
+  const report = compareSplits(record, Array<number>(50).fill(9000));
+  const row = withLevel([], record, report, texts.en).find(
+    (r) => r.step === "pll",
+  );
+  expect(row?.moves).toBe(moves);
+  expect(row?.length).toBe(texts.en.advice.moves(8));
+});
+
+it.each([5000, 1000])(
+  "keeps the final top turn in You beside a faster PLL for a %i ms split",
+  async (durationMs) => {
+    const moves = "R U' R U R U R U' R' U' R2 U";
+    const record = await analyseSolve({
+      ...solve(moves),
+      splits: [{ name: "PLL", durationMs }],
+    });
+    const report = compareSplits(record, Array<number>(50).fill(9000));
+    if (record.advice.kind !== "review") throw Error(record.advice.kind);
+    const rows = reviewRows(record.advice, texts.en);
+    const row = withLevel(rows, record, report, texts.en).find(
+      (r) => r.step === "pll",
+    );
+    expect(row?.ways.find((w) => w.part === "mine")?.moves).toBe(moves);
+    expect(row?.length).toBe(texts.en.advice.moves(7));
+  },
+);

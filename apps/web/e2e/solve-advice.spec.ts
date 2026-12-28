@@ -252,3 +252,20 @@ for (const [width, height] of [
     await line(page, "cross").locator("button").click();
     await expect(plate).toHaveAttribute("data-more");
   });
+
+for (const penalty of ["dnf", "plus2"]) {
+  test(`a ${penalty} penalty cannot be called a clean solve`, async ({
+    page,
+  }) => {
+    await page.goto(at("clean-solve"));
+    await expect(summary(page)).toHaveText("Clean solve");
+    const toggle = page.locator(
+      `dialog[open] [data-part="plate-row"] [data-action="penalty-${penalty}"]`,
+    );
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(cell(page)).toHaveCount(0);
+    await toggle.click();
+    await expect(summary(page)).toHaveText("Clean solve");
+  });
+}

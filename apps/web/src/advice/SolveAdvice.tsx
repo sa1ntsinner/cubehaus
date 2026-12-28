@@ -330,6 +330,8 @@ export function useSolveAdvice({
   const lines =
     rows.length > 0 ? <Rows key={key} rows={rows} words={words} /> : null;
   const clean = advice?.kind === "review" && rows.length === 0;
+  if (clean && (advice.withheld || solve.dnf || solve.plus2 > 0))
+    return { advice: null, context };
   const summary = !advice
     ? w.working
     : advice.kind === "none"
@@ -513,7 +515,24 @@ export function withLevel(
   words: Text,
 ): Row[] {
   const w = words.advice;
-  const all = [...rows];
+  // A measured PLL includes the final adjustment even when it was on time.
+  const last = record?.steps.at(-1);
+  const top =
+    last?.kind === "auf" && report?.steps.some((s) => s.name === "PLL")
+      ? last
+      : null;
+  const all = rows.map((row) =>
+    row.step === "pll" && top
+      ? {
+          ...row,
+          ways: row.ways.map((way) =>
+            way.part === "mine"
+              ? { ...way, moves: [way.moves, ...top.moves].join(" ") }
+              : way,
+          ),
+        }
+      : row,
+  );
   for (const { evidence, lossSeconds } of report?.findings ?? []) {
     const { name, seconds, normSeconds } = evidence.interval;
     const number = Number(/^([1-4])\w\w pair$/.exec(name)?.[1] ?? 0);
@@ -551,6 +570,7 @@ export function withLevel(
           ? step.kind === "cross" || step.kind === "xcross"
           : step.kind === kind;
     });
+    const adjustment = made?.kind === "pll" ? top : null;
     all.push({
       step: made?.kind ?? "level",
       kind,
@@ -562,12 +582,16 @@ export function withLevel(
             ? w.cross
             : w.xcross
           : name,
-      moves: made?.moves.join(" ") ?? "",
+      moves: made
+        ? [...made.moves, ...(adjustment?.moves ?? [])].join(" ")
+        : "",
       figure,
       saves: false,
       slow: true,
       gain: 0,
-      length: made ? w.moves(made.moveCount) : "",
+      length: made
+        ? w.moves(made.moveCount + (adjustment?.moveCount ?? 0))
+        : "",
       facts: level,
       time: "",
       ways: [],

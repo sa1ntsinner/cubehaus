@@ -1,5 +1,6 @@
-import { inverseMove } from "@cubehaus/cube";
+import { cubeState, inverseMove } from "@cubehaus/cube";
 import { HOLDINGS, holdingFaces, renameTurns } from "@cubehaus/cube/holding";
+import { crossSolved, slotsSolved } from "@cubehaus/cube/pieces";
 import { expect, it } from "vitest";
 import { fullTrace } from "./fixture";
 import { seenTurns } from "./grip";
@@ -9,6 +10,7 @@ import {
   correctStep,
   rankFindings,
 } from "./index";
+import { heldFor, planSolve } from "./solve-advice";
 
 it("keeps measured intervals, case ids, model costs and ranked evidence together", async () => {
   const trace = fullTrace();
@@ -365,4 +367,298 @@ it("weighs a one-handed solve from a cube with that hand and the person's own ch
     asked: { choices: { [`pll/${id}`]: star } },
   });
   expect(own.findings.some((f) => f.step === "pll")).toBe(false);
+});
+
+it.each([
+  ["R U R' U R U2", "U R'", "U' R' F R2 U' R' U' R U R' F'"],
+  ["F R U R' U'", "R U' R'", "U' R U R' F' R U R' U' R' F R F'"],
+])(
+  "withholds both comparisons when the last turn cancels after %s",
+  async (oll, start, finish) => {
+    const f2l = "F R' D' L2 F' D R' U' R L U L' U2 L' U' L U R U' R'";
+    const pll = `${start} F F' B B' F F' B B' ${finish}`;
+    const solution = `${f2l} ${oll} ${pll}`;
+    const moves = solution.split(" ");
+    const scramble = moves.map(inverseMove).reverse().join(" ");
+    const offsets = moves.map((_, i) => i * 100);
+    for (const record of [
+      await analyseSolve({
+        scramble: `U' ${scramble}`,
+        solution: `${solution} U`,
+        holding: "UF",
+        colours: ["D"],
+      }),
+      await analyseSolve({ scramble, solution, holding: "UF", colours: ["D"] }),
+      await analyseSolve({
+        scramble,
+        moves,
+        offsets,
+        ms: offsets.at(-1) as number,
+      }),
+    ]) {
+      const adjusted = record.input.moves.at(-1) === "U";
+      if (adjusted)
+        expect(record.steps.at(-1)).toMatchObject({
+          kind: "auf",
+          moves: ["U"],
+        });
+      const last = record.steps.filter((s) => s.kind !== "auf").slice(-2);
+      if (record.advice.kind !== "review") throw Error(record.advice.kind);
+      for (const step of ["oll", "pll"]) {
+        expect(record.advice.steps.map((s) => s.step)).not.toContain(step);
+        expect(record.findings.some((f) => f.step === step)).toBe(false);
+      }
+      expect(last.map((s) => s.kind)).toEqual(["oll", "pll"]);
+      expect(last.map((s) => s.moves.join(" "))).toEqual([oll, pll]);
+      expect(last.map((s) => s.lossSeconds)).toEqual([null, null]);
+      expect(last.map((s) => s.moveCount)).toEqual([
+        oll.split(" ").length,
+        pll.split(" ").length,
+      ]);
+    }
+  },
+);
+
+it("continues from the exact first pair it proposed for a scramble", async () => {
+  const scramble =
+    "D2 L2 D L D L' D' L' D' L' D L' F D L D' L' F' L D L' D' L D L' D' R' D R D2 R D' R' D L' D L D' U B R U2 F' L";
+  const { cross, first, next } = await planSolve({
+    scramble,
+    solution: null,
+    holding: "DF",
+    colours: ["U", "D"],
+  });
+  if (!cross || !first || !next) throw new Error("Missing plan");
+  expect(cross).toMatchObject({ colour: "U", front: "F" });
+  const start = cubeState(3, heldFor(scramble, "DF"));
+  const one = cubeState(3, [cross.moves, first.moves].join(" "), start);
+  expect(slotsSolved(one)).toContain(first.slot);
+  const two = cubeState(3, next.moves, one);
+  expect(crossSolved(two)).toBe(true);
+  expect(slotsSolved(two)).toEqual(
+    expect.arrayContaining([first.slot, next.slot]),
+  );
+  // This continuation takes seven moves and the pair was not already joined.
+  expect(next.setup).toBeNull();
+});
+
+it.each([
+  ["coll-01230222", "R U' R U R U R U' R' U' R2"],
+  ["zbll-0132000012302202", ""],
+])("only accepts %s where the step left that result", async (caseId, after) => {
+  const read = (finish: string) => {
+    const solution = [SUNE, finish].filter(Boolean).join(" ");
+    return {
+      solution,
+      scramble: solution.split(" ").reverse().map(inverseMove).join(" "),
+      holding: "UF",
+      colours: ["D"] as const,
+    };
+  };
+  const original = await analyseSolve(read(after));
+  const index = original.steps.findIndex((step) => step.kind === "oll");
+  const { correction } = correctStep(original, index, { caseId });
+  const learned = [correction];
+  const repeated = await analyseSolve({ ...read(after), learned });
+  expect(repeated.steps[index]?.caseId).toBe(caseId);
+
+  // A T perm still to do means the same Sune left the corners out of place.
+  const request = read("R U R' U' R' F R2 U' R' U' R U R' F'");
+  const other = await analyseSolve(request);
+  const startingCase = caseId.startsWith("coll-")
+    ? "coll-01322220"
+    : "zbll-0132000013020222";
+  for (const id of [caseId, startingCase])
+    expect(() => correctStep(other, index, { caseId: id })).toThrow(RangeError);
+  expect(
+    (await analyseSolve({ ...request, learned })).steps[index]?.caseId,
+  ).toBe(other.steps[index]?.caseId);
+});
+
+it("withholds a clean verdict when neither side of a cancellation can be compared", async () => {
+  const record = await analyseSolve({
+    scramble: "U' F R U' R' U R U R2 F' R U R U R' U' R U' R'",
+    solution:
+      "R U R' U R U2 U R' F F' B B' L L' U' R' F R2 U' R' U' R U R' F' U",
+    holding: "UF",
+    colours: ["D"],
+  });
+  expect(record.advice).toMatchObject({
+    kind: "review",
+    steps: [],
+    pseudo: null,
+    withheld: true,
+  });
+});
+
+it("keeps a shortcut that replaces the whole cancelled finish before the same top turn", async () => {
+  const solution = "F R U' R' U' R U R' R U' R' U R U R2 F' R U R U' R' U";
+  const record = await analyseSolve({
+    scramble: "U' R U R' U' R' F R F'",
+    solution,
+    holding: "UF",
+    colours: ["D"],
+  });
+  expect(record.advice).toMatchObject({
+    kind: "review",
+    steps: [
+      {
+        step: "oll",
+        mine: { moves: solution.slice(0, -2), turns: 21 },
+        better: { moves: "F R' F' R U R U' R'", turns: 8 },
+      },
+    ],
+  });
+  expect(record.steps.map((s) => s.moveCount)).toEqual([0, 21, 1]);
+});
+
+it.each(["fast", "oh-left", "oh-right"] as const)(
+  "never starts a %s PLL inside R2",
+  async (style) => {
+    const record = await analyseSolve({
+      scramble: "L' R' U2 R U R' U2 L U' R2 U2 R' U' R U' R'",
+      solution: "R U R' U R U2 R2 U L' B B' L L' U2 R U' R' U2 R L",
+      holding: "UF",
+      colours: ["D"],
+      style,
+    });
+    expect.soft(record.steps.at(-1)?.moveCount).toBe(13);
+    expect(record.advice).toMatchObject({
+      kind: "review",
+      steps: [],
+      withheld: true,
+    });
+    expect(record.findings).toEqual([]);
+  },
+);
+
+it("counts the shared L2 in the cross only and never starts a pair halfway through", async () => {
+  const record = await analyseSolve({
+    scramble: "R' U2 R L U L' F' U F L' U' L U2 L U' L2",
+    solution: "L2 U L' y' U2 F' U F y F' U' F L U' L' R' U2 R",
+    holding: "UF",
+    colours: ["D"],
+  });
+  expect.soft(record.steps.map((s) => s.moveCount)).toEqual([1, 6, 3, 3, 3]);
+  if (record.advice.kind !== "review") throw Error(record.advice.kind);
+  expect(record.advice.steps.some((s) => s.number === 1)).toBe(false);
+  expect(record.advice.pseudo?.number).not.toBe(1);
+});
+
+it("does not print a PLL written for an unrecorded grip", async () => {
+  const solution = "F F' B B' R D' R D R D R D' R' D' R2";
+  const record = await analyseSolve({
+    scramble: solution.split(" ").reverse().map(inverseMove).join(" "),
+    solution,
+    holding: "UF",
+    colours: ["U"],
+  });
+  expect(record.colour).toBe("U");
+  expect(record.advice).toMatchObject({
+    kind: "review",
+    steps: [],
+    withheld: true,
+  });
+});
+
+it.each(["", " U", " U2", " U'"])(
+  "never prices a Sune as a whole finish before '%s'",
+  async (top) => {
+    const solution = `R U R' U R U R U R U R U' R' U' R2${top}`;
+    const record = await analyseSolve({
+      scramble: solution.split(" ").reverse().map(inverseMove).join(" "),
+      solution,
+      holding: "UF",
+      colours: ["D"],
+    });
+    expect
+      .soft(record.steps.find((s) => s.kind === "oll")?.lossSeconds)
+      .toBeNull();
+    expect(record.advice).toMatchObject({
+      kind: "review",
+      steps: [],
+      withheld: true,
+    });
+    expect(record.findings).toEqual([]);
+  },
+);
+
+it("does not count an unreadable favourite as evidence of a clean solve", async () => {
+  const record = await analyseSolve({
+    scramble: "R U2 R' U' R U' R'",
+    solution: "F F' B B' R U R' U R U2 R'",
+    holding: "UF",
+    colours: ["D"],
+    choices: { "oll/oll-00000222": "bad" },
+  });
+  expect(record.advice).toMatchObject({
+    kind: "review",
+    steps: [],
+    withheld: true,
+  });
+});
+
+it.each([
+  ["fast", "oll"],
+  ["oh-left", "oh-oll"],
+  ["oh-right", "oh-oll-right"],
+] as const)(
+  "refuses an unrelated %s OLL label on Sune before a T permutation",
+  async (style, set) => {
+    const solution = `${SUNE} R U R' U' R' F R2 U' R' U' R U R' F'`;
+    const request = {
+      scramble: solution.split(" ").reverse().map(inverseMove).join(" "),
+      solution,
+      style,
+      holding: "UF",
+      colours: ["D"] as const,
+    };
+    const record = await analyseSolve(request);
+    const index = record.steps.findIndex((s) => s.kind === "oll");
+    const { correction } = correctStep(record, index, {
+      caseId: `${set}-00000222`,
+    });
+    const caseId = `${set}-01010120`;
+    const pll = record.steps.findIndex((s) => s.kind === "pll");
+    expect
+      .soft(() =>
+        correctStep(record, pll, {
+          caseId: `${set.replace("oll", "pll")}-01320213`,
+        }),
+      )
+      .toThrow(RangeError);
+    expect
+      .soft(() => correctStep(record, index, { caseId }))
+      .toThrow(RangeError);
+    const saved = await analyseSolve({
+      ...request,
+      learned: [{ ...correction, caseId }],
+    });
+    expect(saved.steps[index]?.caseId).toBe(`${set}-00000222`);
+  },
+);
+
+it("does not infer a clean solve when a correction removes the only comparison", async () => {
+  const solution = "R U' R U R U R U' R' U' R2 U";
+  const record = await analyseSolve({
+    scramble: solution.split(" ").reverse().map(inverseMove).join(" "),
+    solution,
+    holding: "UF",
+    colours: ["D"],
+  });
+  expect(record.advice).toMatchObject({ steps: [{ step: "pll" }] });
+  const index = record.steps.findIndex((s) => s.kind === "pll");
+  const revised = correctStep(record, index, { caseId: "my-permutation" });
+  expect(revised.record.advice).toMatchObject({ steps: [], withheld: true });
+});
+
+it("does not infer a clean solve when a joint insertion has no single-pair comparison", async () => {
+  const record = await analyseSolve({
+    scramble: "D R U R' D'",
+    solution: "D R U' R' D'",
+    holding: "UF",
+    colours: ["D"],
+  });
+  expect(record.steps.at(-1)?.slots).toHaveLength(2);
+  expect(record.advice).toMatchObject({ steps: [], withheld: true });
 });

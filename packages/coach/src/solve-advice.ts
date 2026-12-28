@@ -13,6 +13,8 @@ import type { SplitPart } from "@cubehaus/core";
 import {
   type CubeState,
   cubeState,
+  cubeTurn,
+  type Part,
   type Split,
   solveXCross,
 } from "@cubehaus/cube";
@@ -22,11 +24,18 @@ import {
   holdingWithBottom,
   renameTurns,
 } from "@cubehaus/cube/holding";
-import { SLOTS, type Slot } from "@cubehaus/cube/pieces";
+import {
+  crossSolved,
+  findPiece,
+  SLOTS,
+  type Slot,
+  slotsSolved,
+} from "@cubehaus/cube/pieces";
 import type { AnalysisRecord, AnalysisStep } from "./analysis";
 import type { Correction } from "./corrections";
 import { crossOrder } from "./cross-order";
 import { comparisonFinding, type Finding, planFinding } from "./findings";
+import { rotateTo } from "./grip";
 import { zbllBase } from "./guided";
 import { type Reading, readingsOf } from "./held-ways";
 import { isLoose, ownCross, ownLayer, ownPair } from "./own-turns";
@@ -75,8 +84,10 @@ export type Plan = {
   /** An xcross on one of the colours, where it costs at most two turns over the cross. */
   xcross: (CrossPlan & { slot: Slot; crossTurns: number }) | null;
   first: (Way & { slot: Slot; via: Slot[]; tie?: Tie }) | null;
-  /** The pair after the first, as the base continues it. */
-  next: (Way & { slot: Slot; setup: "solved" | "joined" | "easy" }) | null;
+  /** A null setup means the next pair was chosen without a known shortcut. */
+  next:
+    | (Way & { slot: Slot; setup: "solved" | "joined" | "easy" | null })
+    | null;
 };
 
 /**
@@ -114,7 +125,8 @@ export type StepAdvice = {
 };
 export type Review = {
   kind: "review";
-  /** Only the steps worth a word; none is a clean solve. */
+  /** An unverified comparison rules out a clean verdict even when no rows remain. */
+  withheld?: true;
   steps: StepAdvice[];
   /** A pseudo pair the base saw at a pair's start, that the person did not take. */
   pseudo: (Way & { number: number }) | null;
@@ -150,6 +162,44 @@ function way(moves: string, seconds: number): Way {
   };
 }
 
+type Goal =
+  | "cross"
+  | Slot
+  | "oll"
+  | "pll"
+  | { corner: Slot; edge: Slot }
+  | { sameAs: string };
+
+/** Replay the displayed spelling in its starting grip. A rotation costs no turn,
+ * and cannot change which pieces the row promised to solve. */
+function reaches(start: CubeState, way: Way, goal: Goal): boolean {
+  const tokens = way.moves.split(/\s+/).filter(Boolean);
+  if (
+    tokens.some((m) => !cubeTurn(m, 3)) ||
+    tokens.filter((m) => !isRotation(m)).length !== way.turns
+  )
+    return false;
+  const play = (moves: string) => {
+    const cube = cubeState(3, moves, start);
+    return cubeState(3, rotateTo(cube, "UF"), cube);
+  };
+  const end = play(way.moves);
+  if (!crossSolved(end)) return false;
+  if (goal === "cross") return true;
+  if (goal === "oll" || goal === "pll") {
+    const left = readLastLayer(end);
+    return !!left && !left.oll && (goal === "oll" || !left.pll);
+  }
+  const solved = slotsSolved(end);
+  if (!slotsSolved(start).every((slot) => solved.includes(slot))) return false;
+  if (typeof goal === "string") return solved.includes(goal);
+  if ("sameAs" in goal)
+    return JSON.stringify(end) === JSON.stringify(play(goal.sameAs));
+  return (
+    findPiece(end, `D${goal.corner}`).home && findPiece(end, goal.edge).home
+  );
+}
+
 /** The best cross (and xcross) for a colour, from the official scramble. */
 function crossFor(
   { scramble, holding, style = "fast" }: AdviceRequest,
@@ -165,7 +215,7 @@ function crossFor(
   })[0];
   if (!best) return null;
   const x = solveXCross(written, "D", { maxDepth: best.moves.length + 2 });
-  return {
+  const plan = {
     cross: {
       colour,
       front: best.holding[1] as FaceLetter,
@@ -183,6 +233,16 @@ function crossFor(
         }
       : null,
   };
+  if (
+    !reaches(cubeState(3, heldFor(scramble, best.holding)), plan.cross, "cross")
+  )
+    return null;
+  if (
+    plan.xcross &&
+    !reaches(cubeState(3, written), plan.xcross, plan.xcross.slot)
+  )
+    plan.xcross = null;
+  return plan;
 }
 
 type Pairs = Awaited<ReturnType<typeof loadPairs>>;
@@ -198,6 +258,7 @@ export function tieOf(
   state: CubeState,
   best: Ranked,
   rival: Ranked | undefined,
+  style: Style = "fast",
 ): { pick: Ranked; tie?: Tie } {
   if (
     !rival ||
@@ -209,16 +270,30 @@ export function tieOf(
     const then = continuations(pairs, state, slot)[0];
     const setup = then?.setup as keyof typeof SETUP_ORDER | undefined;
     return setup && setup in SETUP_ORDER && then
-      ? { setup, next: then.next as Slot, rank: SETUP_ORDER[setup] }
+      ? {
+          setup,
+          next: then.next as Slot,
+          rank: SETUP_ORDER[setup],
+          moves: then.moves,
+        }
       : null;
   };
   const a = leaves(best.slot);
   const b = leaves(rival.slot);
   const rank = (each: typeof a) => each?.rank ?? 3;
   if (rank(a) === rank(b)) return { pick: best };
-  const [pick, other, won] =
+  const [first, other, won] =
     rank(a) < rank(b) ? [best, rival, a] : [rival, best, b];
   if (!won) return { pick: best };
+  // The insertion that sets up the next pair must itself be close in time.
+  const pick = pairs
+    .options(first.slot, state, undefined, style)
+    .find((option) => option.moves === won.moves);
+  if (
+    !pick ||
+    Math.abs(pick.reasons.seconds - other.reasons.seconds) > TIE_SECONDS + 1e-9
+  )
+    return { pick: best };
   return {
     pick,
     tie: { other: other.slot, why: won.setup, next: won.next },
@@ -262,15 +337,20 @@ export async function planSolve(
   // Of two as quick, the one that leaves the better pair after it.
   const [fastest, rival] = pairs.rankPairs(state, style);
   const { pick: best, tie } = fastest
-    ? tieOf(pairs, state, fastest, rival)
+    ? tieOf(pairs, state, fastest, rival, style)
     : { pick: undefined, tie: undefined };
   // The pair after: as the base continues the first, else its best once the first is in.
-  const then = best ? continuations(pairs, state, best.slot)[0] : undefined;
+  // Two ways into the same slot can leave different pieces on top.
+  const then =
+    best &&
+    continuations(pairs, state, best.slot).find(
+      (way) => way.moves === best.moves,
+    );
   const later =
     best && !then
       ? pairs.rankPairs(pairs.after(state, best), style)[0]
       : undefined;
-  return {
+  const plan: Plan = {
     kind: "plan",
     cross,
     xcross: xcross && {
@@ -302,11 +382,23 @@ export async function planSolve(
       : later
         ? {
             slot: later.slot,
-            setup: "easy",
+            setup: null,
             ...way(later.moves, later.reasons.seconds),
           }
         : null,
   };
+  if (plan.first) {
+    if (!reaches(state, plan.first, plan.first.slot))
+      return { ...plan, first: null, next: null };
+    if (
+      plan.next &&
+      !reaches(cubeState(3, plan.first.moves, state), plan.next, plan.next.slot)
+    ) {
+      delete plan.first.tie;
+      plan.next = null;
+    }
+  }
+  return plan;
 }
 
 /** Both limits apply before the display rounds the times. */
@@ -321,7 +413,8 @@ async function lastLayer(
   style: Style,
   front: string | null,
   choices: AlgChoices | null = {},
-): Promise<{ spin: string; advice: StepAdvice | null } | null> {
+  finish = false,
+) {
   const set = handSet(step, style);
   const id = row.caseId;
   const entry = id && (await loadBase(set)).byId(id);
@@ -335,14 +428,14 @@ async function lastLayer(
   );
   row.modelSeconds = own.seconds;
   row.lossSeconds = loss;
-  const said = (advice: StepAdvice | null) => ({ spin: reading.spin, advice });
+  const said = (advice: StepAdvice | null, withheld = false) => ({
+    reading,
+    advice,
+    withheld,
+  });
+  if (!choices || !from.length) return said(null, true);
   const pick = choices?.[`${set}/${id}`];
-  if (
-    !choices ||
-    !from.length ||
-    plays(entry.preferred) ||
-    (pick !== undefined && plays(pick))
-  )
+  if (plays(entry.preferred) || (pick !== undefined && plays(pick)))
     return said(null);
 
   const at = (alg: string, auf: number) => {
@@ -354,8 +447,11 @@ async function lastLayer(
   const variants = entry.families.flatMap((f) => f.variants);
   const known = variants.find((v) => v.moves === moves);
   const angle = known?.auf ?? (await pictureAngle(set, entry, moves));
-  if (angle < 0) return said(null);
+  if (angle < 0) return said(null, true);
   const better = at(moves, angle);
+  // If only the final adjustment follows, orientation alone is not a replacement.
+  const goal = finish ? { sameAs: reading.moves.join(" ") } : step;
+  if (!reaches(reading.start, better, goal)) return said(null, true);
   const mine = way(own.words, own.seconds);
   if (!worth(mine, better)) return said(null);
   const result: StepAdvice = { step, mine, better };
@@ -372,9 +468,39 @@ async function lastLayer(
   )
     return said(result);
   const alternative = at(quick.moves, quick.auf);
-  if (worthAlternative(better.seconds, alternative.seconds))
+  if (
+    worthAlternative(better.seconds, alternative.seconds) &&
+    reaches(reading.start, alternative, goal)
+  )
     result.alternative = alternative;
   return said(result);
+}
+
+/** Compare a cancelled finish as one interval only if the same final adjustment works. */
+async function wholeFinish(
+  request: AdviceRequest,
+  row: AnalysisStep,
+  part: Part,
+  moves: string[],
+) {
+  const style = request.style ?? "fast";
+  const turns = moves.slice(part.lead);
+  const whole = {
+    ...row,
+    moves,
+    moveCount: turns.filter((m) => !isRotation(m)).length,
+    caseId: readLastLayer(part.start, style)?.oll ?? null,
+  };
+  const result = await lastLayer(
+    "oll",
+    [{ start: part.start, moves: turns, spin: "", slots: [], seen: false }],
+    whole,
+    style,
+    null,
+    request.choices,
+    true,
+  );
+  return result?.advice ? { whole, advice: result.advice } : null;
 }
 
 /** The steps of a typed solve beside the base's, kept where the base's saves. */
@@ -389,33 +515,44 @@ export async function reviewSolve(
   const pairs = await loadPairs();
   const seen = analysis.input.source === "smart-cube";
   const steps: StepAdvice[] = [];
+  let withheld = false;
   let pseudo: Review["pseudo"] = null;
   let number = 0;
   let front: string | null = null;
-  for (const [index, part] of split.parts.entries()) {
+  for (let index = 0; index < split.parts.length; index++) {
+    const part = split.parts[index];
+    if (!part) continue;
     const own = part.turns.slice(part.lead);
     const kind = part.step;
+    const moves = split.moves.slice(part.from, part.to);
     const row: AnalysisStep = {
       kind,
       slot: null,
       slots: part.slots,
       caseId: null,
-      moves: split.moves.slice(part.from, part.to),
-      ...(part.turns.join() === split.moves.slice(part.from, part.to).join()
-        ? {}
-        : { turns: part.turns }),
-      moveCount: own.filter((m) => !isRotation(m)).length,
+      moves,
+      ...(part.turns.join() === moves.join() ? {} : { turns: part.turns }),
+      moveCount: moves.filter((m) => !isRotation(m)).length,
       measuredMs: null,
       modelSeconds: 0,
       lossSeconds: null,
     };
     analysis.steps.push(row);
     const loose = isLoose(split.parts, part, seen);
-    // A turn shared with the next step is weighed by halves and shown as it was made.
-    const shown = (mine: Way): Way =>
-      loose || !row.turns
-        ? mine
-        : { ...mine, moves: part.written.slice(part.lead).join(" ") };
+    // Keep the inferred quarters for case recognition only. There was no
+    // recorded position between them from which to replace either step.
+    const uncertain =
+      !!row.turns || !!part.open || (loose && !seen && !/cross/.test(kind));
+    if (uncertain) withheld = true;
+    const reject = () => {
+      withheld = true;
+      if (row.lossSeconds) row.lossSeconds = null;
+    };
+    // A leading rotation can belong to the algorithm, but an inferred
+    // rotation cannot stand in for anything the person wrote.
+    const recorded = (reading: Reading) =>
+      seen ||
+      moves.slice(-reading.moves.length).join(" ") === reading.moves.join(" ");
     const suggest = (step: StepAdvice) => {
       analysis.findings.push(comparisonFinding(step, row.caseId, style));
       steps.push(step);
@@ -425,18 +562,23 @@ export async function reviewSolve(
       row.modelSeconds = seconds;
       row.slot = part.slots.length === 1 ? (part.slots[0] ?? null) : null;
       number += part.slots.length;
+      if (!own.length || uncertain) continue;
       if (
-        !own.length ||
-        part.open ||
+        part.slots.length > 1 ||
         !request.scramble
           .trim()
           .split(/\s+/)
           .every((t) => /^[ULFRBD]2?'?$/.test(t))
-      )
+      ) {
+        reject();
         continue;
+      }
       const planned = crossFor(request, split.colour);
-      if (!planned) continue;
-      const mine = shown(way(words, seconds));
+      if (!planned) {
+        reject();
+        continue;
+      }
+      const mine = way(seen ? words : own.join(" "), seconds);
       const baseline = kind === "cross" ? planned.cross : planned.xcross;
       if (baseline) row.lossSeconds = Math.max(0, seconds - baseline.seconds);
       if (kind === "cross") {
@@ -470,6 +612,35 @@ export async function reviewSolve(
       }
       continue;
     }
+    // Neither side of a cancelled boundary can be replaced on its own.
+    if (part.open && (kind === "oll" || kind === "pll")) {
+      const next = split.parts[index + 1];
+      if (
+        kind === "oll" &&
+        next?.open &&
+        next.step === "pll" &&
+        !loose &&
+        !row.turns
+      ) {
+        const finish = await wholeFinish(
+          request,
+          row,
+          part,
+          split.moves.slice(part.from, next.to),
+        );
+        if (finish) {
+          Object.assign(row, finish.whole);
+          suggest(finish.advice);
+          index++;
+          continue;
+        }
+      }
+      row.modelSeconds = stepSeconds(
+        own.join(" "),
+        handSet(kind, style),
+      ).seconds;
+      continue;
+    }
     const readings = readingsOf(part, loose, seen, hands[index]);
     if (kind === "auf") {
       row.modelSeconds = stepSeconds(
@@ -487,7 +658,7 @@ export async function reviewSolve(
       const [slot] = slots;
       row.slots = slots;
       row.modelSeconds = found.own.seconds;
-      row.lossSeconds = found.loss;
+      row.lossSeconds = uncertain && found.loss ? null : found.loss;
       row.pairs = found.cases.map(({ slot, id, free }) => ({
         slot,
         caseId: id,
@@ -504,32 +675,47 @@ export async function reviewSolve(
         if (used) row.pseudo = { corner: used.corner, edge: used.edge };
       }
       // Never compare a multi-slot insertion to the cost of just one pair.
-      if (!slot || slots.length > 1) continue;
+      if (!slot || slots.length > 1) {
+        reject();
+        continue;
+      }
       row.slot = slot;
       row.caseId = row.pairs[0]?.caseId ?? null;
+      if (uncertain) continue;
       const best = pairs.options(slot, start, undefined, style)[0];
-      if (!best) continue;
-      const mine = shown(way(found.own.words, found.own.seconds));
+      if (!best) {
+        reject();
+        continue;
+      }
+      const mine = way(found.own.words, found.own.seconds);
       const better = way(best.moves, best.reasons.seconds);
-      if (worth(mine, better))
-        suggest({
-          step: "pair",
-          number: first,
-          slot,
-          mine,
-          better,
-          ...(best.moves.includes("D")
-            ? { uses: "keyhole" as const }
-            : best.requires.length > 0
-              ? { uses: "free-slot" as const, via: [...best.requires] }
-              : {}),
-        });
+      if (worth(mine, better)) {
+        if (!recorded(found.reading) || !reaches(start, better, slot)) reject();
+        else
+          suggest({
+            step: "pair",
+            number: first,
+            slot,
+            mine,
+            better,
+            ...(best.moves.includes("D")
+              ? { uses: "keyhole" as const }
+              : best.requires.length > 0
+                ? { uses: "free-slot" as const, via: [...best.requires] }
+                : {}),
+          });
+      }
       // The solve window asks for a counterfactual two-pair search. Live
       // traces record the executed insertion without searching unused routes.
       if (!pseudo && !seen) {
-        const offset = offsetWorth(pairs, start, WORTH_SECONDS);
+        const offset = offsetWorth(pairs, part.start, WORTH_SECONDS);
         if (offset) {
-          pseudo = { number: first, ...way(offset.moves, offset.seconds) };
+          const option = way(offset.moves, offset.seconds);
+          if (!reaches(part.start, option, offset)) {
+            withheld = true;
+            continue;
+          }
+          pseudo = { number: first, ...option };
           analysis.findings.push({
             step: "pair",
             evidence: { kind: "pseudo", option: pseudo },
@@ -543,6 +729,7 @@ export async function reviewSolve(
     }
     row.modelSeconds = stepSeconds(own.join(" "), handSet(kind, style)).seconds;
     row.caseId = readLastLayer(part.start, style)?.[kind] ?? null;
+    const finish = kind === "oll" && split.parts[index + 1]?.step !== "pll";
     const compared = await lastLayer(
       kind,
       readings,
@@ -550,13 +737,32 @@ export async function reviewSolve(
       style,
       front,
       request.choices,
+      finish,
     );
-    if (loose && compared) front = compared.spin;
-    // The solve window has no standalone OLL correction for a one-look finish.
-    if (compared?.advice && !(kind === "oll" && part === split.parts.at(-1)))
-      suggest({ ...compared.advice, mine: shown(compared.advice.mine) });
+    if (loose && compared) front = compared.reading.spin;
+    if (uncertain) {
+      if (row.lossSeconds) row.lossSeconds = null;
+      continue;
+    }
+    if (
+      !compared ||
+      compared.withheld ||
+      (compared.advice && !recorded(compared.reading))
+    ) {
+      reject();
+      continue;
+    }
+    if (!compared.advice) continue;
+    // Keep the existing omission of standalone OLL advice on a one-look solve.
+    if (finish && part === split.parts.at(-1)) withheld = true;
+    else suggest(compared.advice);
   }
-  return { kind: "review", steps, pseudo };
+  return {
+    kind: "review",
+    steps,
+    pseudo,
+    ...(withheld ? { withheld: true } : {}),
+  };
 }
 
 /** One-time table and catalogue setup for live practice, on the worker. */

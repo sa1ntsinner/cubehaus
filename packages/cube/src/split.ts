@@ -30,7 +30,7 @@ export type Part = {
   /** Slots and cube in the grip after leading rotations, cross on D. */
   slots: Slot[];
   start: CubeState;
-  /** The cross was left with an edge out, or a turn off, and closed during the pairs. */
+  /** An unfinished cross or a cancelled boundary between last-layer steps. */
   open?: true;
 };
 export type Split = { colour: Face; parts: Part[]; moves: string[] };
@@ -356,12 +356,33 @@ function openUp(
   return [draft];
 }
 
+// A long last layer can hide an OLL ending and PLL opening that cancelled.
+// Use the missing turn only to locate the boundary, never as a recorded move.
+function cancelledTop({ states, moves }: Solve, draft: Draft, colour: Face) {
+  for (let at = draft.from + 1; at < draft.to; at++) {
+    const last = moves[at - 1] as string;
+    const next = moves.slice(at, draft.to).find((move) => !rotation(move));
+    if (rotation(last) || !next) continue;
+    const state = states[at] as CubeState;
+    for (const face of FACES) {
+      if (last.startsWith(face) || next.startsWith(face)) continue;
+      for (const n of [1, 2, 3]) {
+        const trial = cubeState(3, turnBy(face, n), state);
+        const top = topOf(trial, colour);
+        if (!top.oriented || top.permuted) continue;
+        const { edges, slots } = standing(trial, colour);
+        if (edges.length === 4 && slots.length === 4) return { at, state };
+      }
+    }
+  }
+}
+
 /** A last layer done in one go, unless a turn inside it hides the end of OLL. */
 function splitTop(solve: Solve, draft: Draft, colour: Face): Draft[] {
   const start = topOf(draft.begin, colour);
   const end = topOf(draft.end, colour);
   const step = start.permuted ? "auf" : start.oriented ? "pll" : "oll";
-  if (step === "oll" && end.permuted)
+  if (step === "oll" && end.permuted) {
     for (const point of inside(solve, draft.from, draft.to)) {
       const { edges, slots } = standing(point.state, colour);
       if (edges.length < 4 || slots.length < 4) continue;
@@ -370,6 +391,17 @@ function splitTop(solve: Solve, draft: Draft, colour: Face): Draft[] {
       const [oll, pll] = cut(draft, "oll", point, slots);
       return [oll, { ...pll, step: "pll" }];
     }
+    if (turnsTo(solve, draft.to) - turnsTo(solve, draft.from) >= 16) {
+      const point = cancelledTop(solve, draft, colour);
+      if (point) {
+        const [oll, pll] = cut(draft, "oll", point, draft.slots);
+        return [
+          { ...oll, open: true },
+          { ...pll, step: "pll", open: true },
+        ];
+      }
+    }
+  }
   return [{ ...draft, step }];
 }
 

@@ -1,7 +1,7 @@
 import { BASE_STAMP } from "./base-stamp";
 
 /** Raise it when the shape or the meaning of a record changes. */
-export const ANALYSER_VERSION = 3;
+export const ANALYSER_VERSION = 4;
 /**
  * What the advice in a record came from: the algorithm data, and what the engine says of a
  * fixed set of solves. Any change to a star, a weight or a rule changes it, and a record

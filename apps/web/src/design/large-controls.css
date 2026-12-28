@@ -1,0 +1,20 @@
+/* These phone choices can take a second row. The moving ring is measured
+   against the list, so each row keeps the same touch target. */
+@media (max-width: 899px) {
+  :root[data-large-text]
+    :is([data-part="gear"], [data-part="settings"], [data-part="train-case"])
+    [data-look="segmented"]
+    > [data-part="plate-list"] {
+    max-width: 100%;
+    flex-wrap: wrap;
+    row-gap: var(--s1);
+  }
+}
+
+:root[data-large-text]
+  :is([data-part="gear"], [data-part="settings"])
+  :is([data-part="choice-value"], [data-part="row-value"]) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: end;
+}

@@ -1,3 +1,5 @@
+@import "./large-controls.css";
+
 /*
  * A set's cases (learn/Part.tsx; DESIGN.md sections 14a and 14c): a reference of cases, the page
  * of one case, and the drill. The case pictures carry the screen: large, on the ground,
@@ -1179,5 +1181,40 @@ main[data-part="train"]
   }
   main[data-part="train"] button:active:not(:disabled) {
     --press: 1;
+  }
+}
+
+/* A keyboard can make a portrait phone report landscape. Give the field
+   the full column and reclaim the space of the already hidden navigation. */
+@media (max-width: 899px) {
+  :root[data-large-text][data-bar]:has([data-action="own-alg"]:focus) {
+    --bar: env(safe-area-inset-bottom);
+  }
+  :root[data-large-text]
+    [data-part="train-case-room"]:has([data-action="own-alg"]:focus) {
+    mask-image: none;
+    padding-bottom: var(--s2);
+  }
+}
+@media (max-width: 599px) and (orientation: landscape) {
+  :root[data-large-text]
+    [data-part="train-case-pages"]:has([data-action="own-alg"]:focus) {
+    display: block;
+  }
+}
+@media (max-width: 899px) and (max-height: 320px) {
+  :root[data-large-text]
+    main[data-part="train"]
+    [data-part="train-case"]:has([data-action="own-alg"]:focus) {
+    overflow-y: auto;
+    scrollbar-width: none;
+    > * {
+      flex: none;
+    }
+    > [data-part="train-case-room"] {
+      overflow: clip;
+      margin-inline: 0;
+      padding-inline: 0;
+    }
   }
 }

@@ -230,6 +230,7 @@ export function Tour({
   // Each step is read as it comes: the keyboard and a screen reader land on its words.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per step.
   useEffect(() => {
+    if (card.current) card.current.scrollTop = 0;
     said.current?.focus({ preventScroll: true });
   }, [step]);
 
@@ -432,9 +433,8 @@ export function Tour({
         data-side={place?.side}
         style={
           {
-            transform: place
-              ? `translate(${place.x}px, ${place.y}px)`
-              : undefined,
+            "--tour-x": `${place?.x ?? 0}px`,
+            "--tour-y": `${place?.y ?? 0}px`,
             // Not hidden: its words take the focus before the first place is known.
             opacity: place ? undefined : 0,
           } as CSSProperties

@@ -1534,3 +1534,18 @@ dialog[data-part="switch"][data-anchored] [data-part="switch-menu"] {
   z-index: 4;
   box-shadow: var(--menu-shadow);
 }
+
+@media (max-width: 699px) {
+  :root[data-large-text] dialog[data-cards] [data-action="switch-pick"] {
+    padding-inline: var(--s2);
+  }
+  :root[data-large-text] dialog[data-cards] [data-part="switch-label"] {
+    hyphens: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
+  }
+  :root[data-large-text] dialog[data-cards] [data-part="switch-figures"] {
+    flex-wrap: wrap;
+  }
+}

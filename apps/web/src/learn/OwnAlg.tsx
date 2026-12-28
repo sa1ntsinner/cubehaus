@@ -112,8 +112,35 @@ export function OwnAlg({
     const at = field.current;
     if (!at) return;
     const reveal = () => {
-      if (document.activeElement === at)
-        at.form?.scrollIntoView({ block: "nearest" });
+      if (document.activeElement !== at || !at.form) return;
+      const room = at.closest<HTMLElement>('[data-part="train-case-room"]');
+      if (
+        !room ||
+        !at.closest("[data-large-text]") ||
+        window.innerWidth >= 900
+      ) {
+        at.form.scrollIntoView({ block: "nearest" });
+        return;
+      }
+      const panel = room.parentElement;
+      const scroll =
+        panel && getComputedStyle(panel).overflowY === "auto" ? panel : room;
+      const box = scroll.getBoundingClientRect();
+      const field = at.form.getBoundingClientRect();
+      // Include the explanation of unfamiliar turns, and the action if it
+      // scrolls with the form. The field itself takes priority on a short screen.
+      const letters = at
+        .closest('[data-part="train-table"]')
+        ?.querySelector('[data-part="play-letters"]');
+      const bottom =
+        scroll === room
+          ? (letters ?? at.form).getBoundingClientRect().bottom +
+            Number.parseFloat(getComputedStyle(room).paddingBottom)
+          : box.top + scroll.scrollHeight - scroll.scrollTop;
+      scroll.scrollTop += Math.min(
+        field.top - box.top - 4,
+        Math.max(0, bottom - box.bottom),
+      );
     };
     let width = -1;
     const measure = () => {
@@ -127,6 +154,8 @@ export function OwnAlg({
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(at);
+    const room = at.closest('[data-part="train-case-room"]');
+    if (room) observer.observe(room);
     // The rows above the field can wrap again after the window resize event.
     const table = at.closest('[data-part="train-table"]');
     if (table) observer.observe(table);

@@ -58,15 +58,6 @@ if (
   );
 
 trackKeyboardInset(window);
-// The iPhone's text size, for the parts made to be read (feel/type-size.ts); a test build
-// can set it with `?type=1.35`.
-followTextSize(document, {
-  native: inPhoneApp(),
-  forced:
-    import.meta.env.VITE_TEST_HOOKS === "1"
-      ? forcedType(location.search)
-      : null,
-});
 installFeel(document);
 installFocusIntent(document);
 // The left edge takes a screen back off the timer where no browser claims it first: the
@@ -219,8 +210,19 @@ if (styles) {
   );
   void styles.here.then(() => clearTimeout(late));
 }
-if (seed || fixture || styles)
-  void Promise.all([seed, fixture, styles?.here]).then(([loaded]) =>
-    render(loaded),
-  );
+// Finish checking the required sheets before measuring the root and asking
+// for the optional zoom sheet. Its absence must never block firstStyles.
+// The iPhone's text size, for the parts made to be read (feel/type-size.ts); a test build
+// can set it with `?type=1.35`.
+const measure = () =>
+  followTextSize(document, {
+    native: inPhoneApp(),
+    forced:
+      import.meta.env.VITE_TEST_HOOKS === "1"
+        ? forcedType(location.search)
+        : null,
+  });
+const text = styles ? styles.here.then(measure) : measure();
+if (seed || fixture || text)
+  void Promise.all([seed, fixture, text]).then(([loaded]) => render(loaded));
 else render();

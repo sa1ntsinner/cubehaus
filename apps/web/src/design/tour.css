@@ -58,7 +58,24 @@
   border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
   border-radius: 14px;
   background: var(--ground);
+  transform: translate(var(--tour-x), var(--tour-y));
   transition: transform 260ms var(--ease);
+}
+:root[data-large-text] [data-part="tour-card"] {
+  /* The ring and blockers use screen coordinates. Clamp only the card,
+     against its actual size, even after a late font swap or rotation. */
+  --top: max(12px, env(safe-area-inset-top) + 4px);
+  --bottom: max(12px, env(safe-area-inset-bottom) + 4px);
+  --left: max(16px, env(safe-area-inset-left));
+  --right: max(16px, env(safe-area-inset-right));
+  max-width: calc(100dvw - var(--left) - var(--right));
+  max-height: calc(100dvh - var(--top) - var(--bottom));
+  transform: translate(
+    clamp(var(--left), var(--tour-x), 100dvw - var(--right) - 100%),
+    clamp(var(--top), var(--tour-y), 100dvh - var(--bottom) - 100%)
+  );
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 /* A phone on its side: narrower, so it can stand beside the time instead of over it. */
 @media (max-height: 460px) and (orientation: landscape) {

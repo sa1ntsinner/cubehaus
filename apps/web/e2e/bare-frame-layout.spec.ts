@@ -195,21 +195,24 @@ const lateImports = () =>
         .matchAll(
           /(?<!typeof\s+|[:|<]\s*)\bimport\(\s*([^)]*?),?\s*\)([^;]{0,90})/g,
         ),
-    ].map(([, asked = "", then = ""]) => ({ path, asked, then })),
+    ].map(([, asked = "", suffix = ""]) => ({ path, asked, suffix })),
   );
 
 /** Every part of the app that a dynamic import brings. */
-function lateParts(): string[] {
+function lateParts(imports = lateImports()): string[] {
   const found = new Set<string>();
-  for (const { path, asked, then } of lateImports()) {
+  for (const { path, asked, suffix } of imports) {
     const to = /^(["'`])(\.[^"'`$]+)\1$/.exec(asked)?.[2];
     if (!to || to.startsWith("./testing/")) continue;
+    // Only the optional zoom sheet has a working layout without it.
+    if (path === "feel/type-size.ts" && to === "../design/text-zoom.css")
+      continue;
     const file = fileOf(path, to);
     if (!file)
       throw new Error(`${path} imports ${to}, which is no source file`);
     if (!draws(file)) continue;
     // A function taken out of it by name, and nothing with a capital, draws nothing.
-    const taken = /^\s*\.then\(\s*\(\{([^}]*)\}\)/.exec(then)?.[1];
+    const taken = /^\s*\.then\(\s*\(\{([^}]*)\}\)/.exec(suffix)?.[1];
     if (taken && !/[A-Z]\w*\s*(?:,|:|$)/.test(taken.replace(/\b[a-z]\w*/g, "")))
       continue;
     found.add(relative(SRC, file));
@@ -432,6 +435,13 @@ function watch() {
 const bare = (page: Page) => page.evaluate(() => window.seen.bare);
 /** The timer has all its code and the windows a key opens have theirs. */
 const settled = (page: Page) => page.waitForLoadState("networkidle");
+
+test("a new sheet imported on its own still needs review", () => {
+  const path = "feel/type-size.ts";
+  expect(() =>
+    lateParts([{ path, asked: '"../design/type.css"', suffix: "" }]),
+  ).toThrow("imports ../design/type.css");
+});
 
 test("every part that comes later is opened here", () => {
   expect(Object.keys(WAYS).sort()).toEqual(lateParts());

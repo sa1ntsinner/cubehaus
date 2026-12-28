@@ -1,3 +1,5 @@
+@import "../design/large-controls.css";
+
 /*
  * The gear guide (DESIGN.md section 14j). The page's column and the shared controls
  * (controls.css) by their hooks; here only where things stand, the cut cube of a step and
@@ -376,5 +378,29 @@ dialog[data-for="gear"] {
 @media (prefers-reduced-motion: reduce) {
   main[data-part="gear"] {
     animation: none;
+  }
+}
+
+/* Keep the action at its natural width. If the two no longer fit,
+   it gets its own line, still against the end of the heading. */
+:root[data-large-text] [data-part="gear-heading"] {
+  flex-wrap: wrap;
+  row-gap: var(--s2);
+  > h1 {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  > a {
+    margin-inline-start: auto;
+  }
+}
+:root[data-large-text] main[data-part="gear"] [data-look="plate"] {
+  min-height: var(--plate-h-compact);
+  height: auto;
+  padding-block: var(--s2);
+  > span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
   }
 }

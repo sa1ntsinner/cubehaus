@@ -69,8 +69,40 @@ function systemBodyPx(doc: Document): number {
 export function followTextSize(
   doc: Document,
   options: { native: boolean; forced: number | null },
-): void {
+): Promise<unknown> | undefined {
   const root = doc.documentElement;
+  // WebView zooms even absolute font sizes. Compare the computed root to its
+  // 15px declaration (type.css), independently of the reading scale below.
+  let sheet: Promise<unknown> | undefined;
+  let failed = false;
+  const zoom = () => {
+    // WebKit can run this before type.css sets both --ring and the root size.
+    const style = getComputedStyle(root);
+    const factor =
+      !failed && style.getPropertyValue("--ring")
+        ? Number.parseFloat(style.fontSize) / 15
+        : 1;
+    root.toggleAttribute(
+      "data-large-text",
+      factor > 1 || currentTextScale() > 1,
+    );
+    root.style.setProperty("--text-zoom", factor > 1 ? String(factor) : "");
+    // Wait for the final layout before painting. If the sheet fails or
+    // never answers, keep the original layout until the next visit.
+    if (factor > 1)
+      sheet ??= Promise.race([
+        import("../design/text-zoom.css"),
+        new Promise((_, reject) => setTimeout(reject, 3000)),
+      ]).catch(() => {
+        failed = true;
+        zoom();
+      });
+  };
+  zoom();
+  doc.defaultView?.addEventListener("load", zoom);
+  doc.defaultView?.addEventListener("resize", zoom);
+  doc.addEventListener("visibilitychange", zoom);
+  doc.addEventListener("cubehaus-text-scale", zoom);
   const write = (factor: number) => {
     if (factor === currentTextScale()) return;
     if (factor === 1) root.style.removeProperty("--type");
@@ -79,15 +111,17 @@ export function followTextSize(
   };
   if (options.forced !== null) {
     write(options.forced);
-    return;
+    return sheet;
   }
   const view = doc.defaultView;
-  if (!view || !followsDynamicType(view.navigator, options.native)) return;
+  if (!view || !followsDynamicType(view.navigator, options.native))
+    return sheet;
   const read = () => write(typeFactor(systemBodyPx(doc)));
   doc.addEventListener("visibilitychange", () => {
     if (doc.visibilityState === "visible") read();
   });
   read();
+  return sheet;
 }
 
 export function currentTextScale() {

@@ -1001,3 +1001,16 @@ a[data-back][data-look="back"] {
     background: Highlight;
   }
 }
+
+/* A single em can clip the top or bottom of a zoomed glyph inside
+   a label with hidden overflow. Keep its line within the 44px target. */
+:root[data-large-text]
+  :is(
+    [data-part="settings"],
+    [data-part="gear"],
+    [data-part="train-case"],
+    [data-part="switch"]
+  )
+  :is([data-part="back-word"], [data-part="choice-value"]) {
+  line-height: 1.25;
+}

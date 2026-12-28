@@ -1,3 +1,5 @@
+@import "./large-controls.css";
+
 /*
  * Settings (DESIGN.md sections 5 and 17c). A calm list in rounded groups: each row its
  * name at the left and its control at the right, the controls the shared ones (a switch,
@@ -1048,4 +1050,33 @@
   outline: 2px solid var(--ring);
   outline-offset: -2px;
   border-radius: var(--plate-radius);
+}
+
+:root[data-large-text] [data-action="training-open"] {
+  height: auto;
+  min-height: var(--plate-h-compact);
+  padding-block: var(--s2);
+  > [data-part="training-current"] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+  }
+}
+
+/* Keep the account and Find together when the title takes the first line. */
+:root[data-large-text] [data-part="settings-heading"] {
+  flex-wrap: wrap;
+  row-gap: var(--s2);
+  > [data-part="settings-tools"] {
+    margin-inline-start: auto;
+    max-width: 100%;
+  }
+}
+
+/* Let the tabs use their tightest padding before wrapping. Once wrapped,
+   there is no horizontal overflow for Tabs to measure. */
+@media (max-width: 699px) {
+  :root[data-large-text] [data-part="settings-sections"] {
+    --tab-pad-max: var(--s2);
+  }
 }

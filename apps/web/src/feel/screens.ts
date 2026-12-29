@@ -26,6 +26,7 @@
  */
 import { firstScramble } from "../first-scramble";
 import { isTyping } from "../input/target";
+import { isActivity } from "../nav/destinations";
 import {
   COMMANDS,
   goBack,
@@ -90,6 +91,7 @@ interface Slide {
   step: Step;
   leaving: boolean;
   after?: () => void;
+  place?: HTMLElement;
   wanted?: Draw;
   stop(): void;
 }
@@ -355,6 +357,9 @@ function finish(current: Slide, takeover = false) {
     wanted,
   } = current;
   const doc = over.ownerDocument;
+  // Only Timer can replace the uncovered screen immediately. Keep the
+  // copy in front until the destination of any other tap has been drawn.
+  if (current.place?.dataset.place === "timer" && !wanted) unmount();
   const { here } = trailHere();
   const back =
     leaving &&
@@ -363,14 +368,19 @@ function finish(current: Slide, takeover = false) {
   const timer =
     leaving && !mounted && (back || here.route !== current.step.route);
   rest(doc, over, timer);
-  if (back && mounted) uncover(doc, mounted, over);
+  if (back && mounted) uncover(doc, mounted, over, !!current.place && !wanted);
   else unmount();
   if (wanted) {
     gone = false;
     if (timer && here.route !== TIMER)
       keepPicture({ route: TIMER, at: 0 }, doc);
     wanted(timer);
-  } else if (after) traverse(doc, after);
+  } else if (after) {
+    const { place } = current;
+    if (!place) traverse(doc, after);
+    else if (place.dataset.place === "timer") traverse(doc, () => goTo(null));
+    else traverse(doc, () => place.click());
+  }
 }
 
 /** A control already took the way back, with or without a touch spring.
@@ -651,7 +661,12 @@ export function changeScreen(
  * The copy stands full in view. The real screen is drawn behind it, in its own place, and
  * the copy goes once that shows the same: its parts there and its scroll given back.
  */
-function uncover(doc: Document, picture: Picture, over: HTMLElement) {
+function uncover(
+  doc: Document,
+  picture: Picture,
+  over: HTMLElement,
+  changedPlace = false,
+) {
   picture.element.setAttribute("front", "");
   picture.dim.style.opacity = "0";
   const done = () => {
@@ -674,12 +689,15 @@ function uncover(doc: Document, picture: Picture, over: HTMLElement) {
       for (const each of over.getAnimations({ subtree: true }))
         if (Number.isFinite(each.effect?.getComputedTiming().endTime))
           each.finish();
-      const whole =
-        over.querySelectorAll("*").length >= Math.floor(picture.parts * 0.9);
-      const placed =
-        still >= 1 &&
-        (Math.abs(at - picture.scroll) <= 1 || waited > SCROLL_MS);
-      if ((whole && placed) || waited > COVER_MS) done();
+      // A different destination has neither the copy's scroll nor its
+      // number of elements. Its entrance must still finish behind the copy.
+      const ready = changedPlace
+        ? hasBody(over)
+        : over.querySelectorAll("*").length >=
+            Math.floor(picture.parts * 0.9) &&
+          still >= 1 &&
+          (Math.abs(at - picture.scroll) <= 1 || waited > SCROLL_MS);
+      if (ready || waited > COVER_MS) done();
       else requestAnimationFrame(look);
     };
     requestAnimationFrame(look);
@@ -754,13 +772,9 @@ export function screenShown(doc: Document = document): void {
   gone = false;
   // A page of its own (signal capture, move) replaces the timer altogether.
   // A temporary return to the timer can still be waiting for another screen.
-  // The commands stay on the timer. Enter there must not undo a pending screen.
-  if (
-    here.route === TIMER ||
-    here.route === COMMANDS ||
-    !doc.querySelector(TIMER_LAYER)
-  )
-    stopComing();
+  // Commands cover a pending screen until dismissed. Keep its cancellation
+  // handlers ready for the return, but leave the commands their own input.
+  if (here.route === TIMER || !doc.querySelector(TIMER_LAYER)) stopComing();
   unmount();
   rest(doc);
 }
@@ -962,12 +976,16 @@ export const sliding = (doc: Document = document) =>
 const navigationControls =
   '[data-action="trainers"], [data-action="progress"], [data-action="settings"], [role="tab"], [data-look="back"], [data-back]';
 
+const fixedPlace = ':is([data-part="bar"], [data-part="rail"]) a[data-place]';
+
 function navigationAt(doc: Document, x: number, y: number) {
   if (doc.documentElement.dataset.nav !== "back") return null;
   const parts = layers(doc);
   if (!parts) return null;
   const { over, under } = parts;
   const hit = doc.elementFromPoint(x, y);
+  const place = hit?.closest<HTMLElement>(fixedPlace);
+  if (place) return place;
   if (over.contains(hit))
     return (
       hit?.closest<HTMLElement>(`a[href^="#/"], ${navigationControls}`) ?? null
@@ -985,7 +1003,11 @@ function navigationAt(doc: Document, x: number, y: number) {
     const root = room?.getRootNode();
     const target =
       root instanceof ShadowRoot ? root.elementFromPoint(x, y) : visible;
-    return target?.closest<HTMLElement>(navigationControls) ?? null;
+    // Back on the exposed copy would take a second step before the first lands.
+    const control = target?.closest<HTMLElement>(navigationControls);
+    return control?.matches('[data-look="back"], [data-back]')
+      ? null
+      : (control ?? null);
   } finally {
     if (room) room.style.pointerEvents = "";
     under.inert = inert;
@@ -1071,7 +1093,7 @@ export function heedPresses(
       }
       return;
     }
-    if (!coming || onHeld(event)) return;
+    if (!coming || location.hash === COMMANDS || onHeld(event)) return;
     const edge = event.clientX <= EDGE_PX;
     // Where the edge is the browser's, a finger there may be its Back, which gives the
     // screen up by itself. Else the timer begins at the touch, and a copy cannot be
@@ -1093,6 +1115,22 @@ export function heedPresses(
     if (Math.hypot(clientX - from.x, clientY - from.y) > CLAIM_PX) return;
     if ("control" in from) {
       const control = from.control;
+      // The fixed links sit outside both layers. Replace the pending Back
+      // with the link's own action so it reopens its usual stack just once.
+      if (control?.matches(fixedPlace)) {
+        if (slide?.leaving && slide.after) {
+          if (mounted || control.dataset.place === "timer") {
+            slide.place = control;
+            return;
+          }
+          // The rail changed its mind about going to Timer. Restore the
+          // live screen now: tapping its own place may only scroll it.
+          finish(slide, true);
+          rest(doc);
+        }
+        control.click();
+        return;
+      }
       const href = control?.getAttribute("href");
       // A touch on the leaving screen follows its link from that entry.
       // In-app Back has not moved yet, but browser Back already has.
@@ -1147,7 +1185,17 @@ export function heedPresses(
       );
   };
   const key = (event: KeyboardEvent) => {
-    if (!coming || event.repeat) return;
+    if (!coming || location.hash === COMMANDS || event.repeat) return;
+    // An early start belongs to the exercise, never to the page under it.
+    if (
+      event.code === "Space" &&
+      location.hash.startsWith("#/train") &&
+      isActivity(location.hash)
+    ) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
     // The timer key works on both sides of an opening. Its own handler
     // checks for typing and timed attempts before giving up the screen.
     if (event.code === "Backquote") return;

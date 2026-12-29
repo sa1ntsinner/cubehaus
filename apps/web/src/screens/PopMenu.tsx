@@ -77,9 +77,15 @@ export function PopMenu({
     const from = plate.current;
     if (!open || !menu || !from) return;
     const place = () => {
-      const frame = from.closest("dialog")?.getBoundingClientRect();
+      const dialog = from.closest("dialog");
+      const frame = dialog?.getBoundingClientRect();
       const box = from.getBoundingClientRect();
-      const top = Math.max(0, frame?.top ?? 0);
+      const head = dialog?.querySelector('[data-part="solve-window-head"]');
+      const top = Math.max(
+        0,
+        frame?.top ?? 0,
+        head && !head.contains(from) ? head.getBoundingClientRect().bottom : 0,
+      );
       const bottom = Math.min(
         window.innerHeight,
         frame?.bottom ?? window.innerHeight,

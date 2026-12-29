@@ -178,6 +178,7 @@ export async function analyseSolve(
             )
           : undefined,
       ),
+      cut.uncertain,
     );
     let previous = 0;
     for (const [i, step] of record.steps.entries()) {

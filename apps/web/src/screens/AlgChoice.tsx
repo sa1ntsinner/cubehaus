@@ -23,6 +23,7 @@ import type { AlgTable } from "../alg-table";
 import { NoScramble } from "../scramble/NoScramble";
 import type { Text } from "../text";
 import { type AlgChoices, hadAlgs, myAlg, type TrainSet } from "../train-state";
+import { Moves } from "./Timer";
 import "../design/safe-area.css";
 import "../design/sheet.css";
 import "../design/train.css";
@@ -284,7 +285,9 @@ export function SetupLine({
         <span data-part="train-setup-name">{words.train.setup}</span>
       )}
       <span data-part="train-alg">
-        <span data-part="train-moves">{setup}</span>
+        <span data-part="train-moves">
+          {alone ? <Moves line={setup} event="333" upto={null} /> : setup}
+        </span>
         {/* The tick replaces Copy in place. */}
         <svg
           width="24"

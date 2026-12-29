@@ -54,9 +54,7 @@ test("a session, an exercise and the days are found by their names", async ({
   }
 });
 
-test("the key of the commands counts from the moment a place opens", async ({
-  page,
-}) => {
+async function commandsOverSettings(page: Page) {
   await page.goto(at(""));
   await expect(page.locator("[data-place]")).toHaveCount(5);
   // Both keys before anything is drawn of the first.
@@ -79,6 +77,35 @@ test("the key of the commands counts from the moment a place opens", async ({
   await expect(
     page.locator('[data-part="palette"] [data-action="dialog-close"]'),
   ).toHaveText("Settings");
+}
+
+test("Escape still cancels a loading screen after closing commands", async ({
+  page,
+}) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/\/assets\/Settings-[^/]+\.js$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  try {
+    await commandsOverSettings(page);
+    await page.keyboard.press("Escape");
+    await expect(query(page)).toHaveCount(0);
+    await expect.poll(() => here(page)).toBe("#/settings");
+    await page.keyboard.press("Escape");
+    await expect.poll(() => here(page)).toMatch(/^(#\/)?$/);
+  } finally {
+    release();
+  }
+});
+
+test("the key of the commands counts from the moment a place opens", async ({
+  page,
+}) => {
+  await commandsOverSettings(page);
   // Enter belongs to the commands even if Settings never finished opening.
   await query(page).fill("following");
   await page.keyboard.press("Enter");

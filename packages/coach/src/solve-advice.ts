@@ -172,7 +172,12 @@ type Goal =
 
 /** Replay the displayed spelling in its starting grip. A rotation costs no turn,
  * and cannot change which pieces the row promised to solve. */
-function reaches(start: CubeState, way: Way, goal: Goal): boolean {
+function reaches(
+  start: CubeState,
+  way: Way,
+  goal: Goal,
+  recorded?: string,
+): boolean {
   const tokens = way.moves.split(/\s+/).filter(Boolean);
   if (
     tokens.some((m) => !cubeTurn(m, 3)) ||
@@ -192,6 +197,13 @@ function reaches(start: CubeState, way: Way, goal: Goal): boolean {
   }
   const solved = slotsSolved(end);
   if (!slotsSolved(start).every((slot) => solved.includes(slot))) return false;
+  // A recorded quarter can finish two pairs even if the next turn
+  // takes one out again and the split credits just one.
+  if (
+    recorded &&
+    !slotsSolved(play(recorded)).every((slot) => solved.includes(slot))
+  )
+    return false;
   if (typeof goal === "string") return solved.includes(goal);
   if ("sameAs" in goal)
     return JSON.stringify(end) === JSON.stringify(play(goal.sameAs));
@@ -510,6 +522,7 @@ export async function reviewSolve(
   analysis: Pick<AnalysisRecord, "steps" | "findings" | "input">,
   /** Each step of a smart cube's solve as its turns were read (`held-ways.ts`). */
   hands: readonly (readonly string[] | undefined)[] = [],
+  uncertainSteps?: ReadonlySet<number>,
 ): Promise<Review> {
   const style = request.style ?? "fast";
   const pairs = await loadPairs();
@@ -539,10 +552,11 @@ export async function reviewSolve(
     };
     analysis.steps.push(row);
     const loose = isLoose(split.parts, part, seen);
-    // Keep the inferred quarters for case recognition only. There was no
-    // recorded position between them from which to replace either step.
+    // A typed half turn has no recorded midpoint. A trace can supply one.
     const uncertain =
-      !!row.turns || !!part.open || (loose && !seen && !/cross/.test(kind));
+      (uncertainSteps?.has(index) ?? !!row.turns) ||
+      !!part.open ||
+      (loose && !seen && !/cross/.test(kind));
     if (uncertain) withheld = true;
     const reject = () => {
       withheld = true;
@@ -690,7 +704,9 @@ export async function reviewSolve(
       const mine = way(found.own.words, found.own.seconds);
       const better = way(best.moves, best.reasons.seconds);
       if (worth(mine, better)) {
-        if (!recorded(found.reading) || !reaches(start, better, slot)) reject();
+        const shared = seen && row.turns ? moves.join(" ") : undefined;
+        if (!recorded(found.reading) || !reaches(start, better, slot, shared))
+          reject();
         else
           suggest({
             step: "pair",

@@ -18,6 +18,9 @@ main[data-compete][data-layout] > :is(header, [data-part="settings-body"]) {
   max-width: none;
   margin-inline: 0;
 }
+main[data-compete] [data-part="settings-sections"][data-tabs] {
+  --ts-option: 1;
+}
 [data-part="compete-head"] {
   flex: none;
 }
@@ -52,5 +55,15 @@ main[data-compete][data-layout="tabs"] > [data-part="settings-body"] {
 @media (prefers-reduced-motion: reduce) {
   [data-part="compete-section"] {
     animation: none;
+  }
+}
+@media (max-width: 400px) {
+  :root[data-large-text]
+    main[data-compete]
+    [data-part="settings-sections"][data-tabs] {
+    --ts-option: 0.9;
+    > [data-part="plate-list"] {
+      flex-wrap: nowrap;
+    }
   }
 }

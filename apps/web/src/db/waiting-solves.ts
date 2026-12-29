@@ -11,7 +11,10 @@ import {
   MoveError,
   type Store,
   sessionRecordsKey,
+  type TrashEntry,
+  trashMs,
 } from "@cubehaus/storage";
+import { noRoom } from "./flow";
 import type { PendingJournal, WaitingSolve } from "./pending";
 import { withWaitingSeries } from "./waiting-series";
 
@@ -35,11 +38,17 @@ export function withWaiting(
   {
     inMemory,
     shown,
+    visible,
+    belongs,
+    placed,
     onChange,
   }: {
     inMemory: () => boolean;
     /** The waiting solves that are on show. */
     shown: () => Iterable<Solve>;
+    belongs: (solve: WaitingSolve) => boolean;
+    visible: (solve: WaitingSolve) => boolean;
+    placed: (solve: WaitingSolve) => WaitingSolve;
     onChange: (solve: WaitingSolve) => void;
   },
 ): Store {
@@ -50,10 +59,10 @@ export function withWaiting(
   /** Those started in a span. */
   const started = (from: number, to: number) =>
     [...shown()].filter(({ startedAt }) => startedAt >= from && startedAt < to);
-  const put = (change: WaitingSolve) => {
+  const put = (change: WaitingSolve, stored = false) => {
     const solve: WaitingSolve = { ...change, edited: true };
     journal.add(solve);
-    onChange(solve);
+    if (!stored) onChange(solve);
   };
   /**
    * Changes the journal's solves among `ids`; `rest` is for the store. The journal comes
@@ -87,6 +96,39 @@ export function withWaiting(
     const { comment, mark } = readComment(packed);
     return { ...rest, comment, ...(mark ? { mark } : {}) };
   };
+
+  // Deleted solves have already left the visible rows. Apply the same
+  // account and session rules to their journal entries.
+  async function waitingTrash(at: number): Promise<TrashEntry[]> {
+    const waiting = journal
+      .all()
+      .filter(
+        (s) =>
+          s.deletedAt !== undefined && s.repeatOf === undefined && visible(s),
+      );
+    if (!waiting.length) return [];
+    const names = new Map((await sessions.list()).map((s) => [s.id, s.name]));
+    const entries: TrashEntry[] = [];
+    for (const item of waiting) {
+      const { deletedAt, under: _, edited: __, ...solve } = placed(item);
+      const sessionName = names.get(solve.sessionId);
+      if (
+        deletedAt === undefined ||
+        deletedAt <= at - trashMs ||
+        sessionName === undefined
+      )
+        continue;
+      entries.push({
+        kind: "solve",
+        id: solve.id,
+        solve,
+        sessionName,
+        deletedAt,
+        expiresAt: deletedAt + trashMs,
+      });
+    }
+    return entries;
+  }
 
   const page: Store["solves"]["page"] = async (sessionId, options) => {
     const { limit, before, atOrBefore, offset = 0 } = options;
@@ -151,10 +193,107 @@ export function withWaiting(
       },
     }),
     trash: over(trash, {
+      async list(at) {
+        const stored = await trash.list(at);
+        if (inMemory()) return stored;
+        const waiting = await waitingTrash(at);
+        if (!waiting.length) return stored;
+        const ids = new Set(
+          stored.filter((e) => e.kind === "solve").map((e) => e.id),
+        );
+        let solves = 0;
+        return [...stored, ...waiting.filter((e) => !ids.has(e.id))]
+          .sort(
+            (a, b) =>
+              b.deletedAt - a.deletedAt ||
+              (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
+          )
+          .filter((e) => e.kind === "session" || ++solves <= 500);
+      },
+      async purge(entries, at) {
+        const waiting = await waitingTrash(at);
+        const selected =
+          entries === "all"
+            ? null
+            : new Set(
+                entries.filter((e) => e.kind === "solve").map((e) => e.id),
+              );
+        if (!waiting.length) return trash.purge(entries, at);
+        const stored = await trash.list(at);
+        const copies = new Set(
+          stored.filter((e) => e.kind === "solve").map((e) => e.id),
+        );
+        // A page can close after the insert but before confirmation. A journal
+        // delete alone would leave that live row outside the stored purge.
+        const live: string[] = [];
+        for (const { id, deletedAt } of waiting) {
+          if (selected && !selected.has(id)) continue;
+          if (copies.has(id) || !(await solves.get(id))) continue;
+          const current = journal.get(id);
+          if (current?.deletedAt !== deletedAt || !belongs(current)) continue;
+          live.push(id);
+          copies.add(id);
+        }
+        // An unrelated stored row must not turn a journal-only purge into
+        // a disk write. For a mixed selection keep any refused copies intact.
+        const journalOnly = new Set(
+          waiting.filter((e) => !copies.has(e.id)).map((e) => e.id),
+        );
+        const needsWrite =
+          entries === "all"
+            ? stored.length > 0 || live.length > 0
+            : entries.some(
+                (e) => e.kind === "session" || !journalOnly.has(e.id),
+              );
+        let count = 0;
+        let refused: unknown;
+        try {
+          if (live.length) await solves.removeAll(live);
+          if (needsWrite) count = await trash.purge(entries, at);
+        } catch (error) {
+          if (!noRoom(error)) throw error;
+          refused = error;
+        }
+        const attempts = journal.all().filter((s) => s.repeatOf !== undefined);
+        for (const { id, deletedAt } of waiting) {
+          if (selected && !selected.has(id)) continue;
+          const current = journal.get(id);
+          if (current?.deletedAt !== deletedAt || !visible(current)) continue;
+          if (refused && copies.has(id)) continue;
+          // An attempt made under another account must survive its own way.
+          for (const attempt of attempts)
+            if (
+              attempt.repeatOf === id &&
+              visible(attempt) &&
+              belongs(attempt) === belongs(current)
+            )
+              journal.confirm(attempt.id);
+          journal.confirm(id);
+          if (!copies.has(id)) count++;
+        }
+        if (refused && !count) throw refused;
+        return count;
+      },
       async restore(kind, id) {
         const solve = kind === "solve" ? journal.get(id) : undefined;
-        if (solve?.deletedAt !== undefined) put(kept(solve));
-        await trash.restore(kind, id);
+        if (!solve) return trash.restore(kind, id);
+        if (solve.deletedAt === undefined || !visible(solve)) return;
+        // Restore the durable copy first. Until it succeeds the journal must
+        // still say deleted. A live copy needs no second row in waitingRoom.
+        let stored = false;
+        if (belongs(solve)) {
+          const rows = await trash.list(Date.now());
+          // A full page may omit an older stored copy.
+          if (
+            rows.length >= 500 ||
+            rows.some((e) => e.kind === "solve" && e.id === id)
+          )
+            await trash.restore(kind, id);
+          stored = !!(await solves.get(id));
+        }
+        const current = journal.get(id);
+        if (current?.deletedAt === solve.deletedAt && visible(current))
+          put(kept(current), stored);
       },
     }),
     goals: over(goals, {

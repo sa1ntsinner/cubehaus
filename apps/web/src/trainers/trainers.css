@@ -58,25 +58,18 @@ main[data-part="train"] > [data-part="trainers-head"] > h1 {
   flex: 0 1 auto;
   min-width: 0;
   margin: 0;
-  overflow: hidden;
+  text-wrap: balance;
   font-size: calc(17px * var(--ts));
   font-weight: 600;
   line-height: 1.2;
   letter-spacing: 0;
   text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 /* The narrowest: a long name takes a second line before it loses its end. */
 @media (max-width: 359px) {
   main[data-part="train"] > [data-part="trainers-head"] > h1 {
     font-size: calc(15px * var(--ts));
-    text-wrap: balance;
-    white-space: normal;
   }
-}
-[data-part="tr-exercise-stage"] {
-  color: var(--dim);
 }
 [data-part="trainers-tools"] {
   display: flex;
@@ -1727,6 +1720,11 @@ main[data-part="train"] > [data-trainer="slow"] {
   /* The ring of the one in use and the plate that lights up beside it stay apart. */
   gap: 6px;
 }
+@media (max-width: 359px) {
+  :root[data-large-text] [data-part="slow-rates"] > [data-part="plate-list"] {
+    gap: var(--s1);
+  }
+}
 [data-part="slow-rates"] [data-part="plate-option"][data-offer] {
   background: color-mix(in srgb, var(--accent) 20%, transparent);
   color: var(--ink);
@@ -1906,27 +1904,21 @@ main[data-part="train"]:has(
     font-size: 30vw;
   }
   [data-part="slow-scramble"] {
-    font-size: clamp(17px, 5.4vw, 22px);
+    font-size: clamp(16px, (100vw - 88px) / 15, 22px);
+    word-spacing: -0.47ch;
   }
 }
-/* A narrow window, and any touch screen: both steps under the scramble's right end, as on
-   the timer, so the moves keep the whole width. */
 @media (max-width: 699px), (hover: none), (pointer: coarse) {
   [data-part="slow-scramble"] {
-    max-width: 100%;
-    margin-bottom: 44px;
+    /* The two targets can use the page gutters. Keep the moves centred even
+       when the exercise column stretches its children. */
+    margin-inline: auto;
+    max-width: min(100%, 100vw - 88px);
   }
   [data-part="slow-scramble"]
     > :is([data-action="scramble-previous"], [data-action="scramble-next"]) {
-    top: 100%;
+    top: calc(50% - 22px);
     bottom: auto;
-    left: auto;
-  }
-  [data-part="slow-scramble"] > [data-action="scramble-previous"] {
-    right: 44px;
-  }
-  [data-part="slow-scramble"] > [data-action="scramble-next"] {
-    right: -12px;
   }
 }
 /* A phone on its side: the plates beside the figure, so all of it fits the height. */

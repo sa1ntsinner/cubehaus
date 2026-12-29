@@ -321,7 +321,7 @@ test("a case's page tells a learner less and explains a cuber's word", async ({
   await expect(setup).toBeVisible();
 });
 
-test("the letters of a slot stand in the middle of their button on a case's page", async ({
+test("the slot letters are centred beside the corner icon on a case's page", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -332,18 +332,25 @@ test("the letters of a slot stand in the middle of their button on a case's page
     '[data-part="train-pair-foot"] [data-action="train-slot"]',
   );
   await expect(slots.first()).toBeVisible();
-  for (const [left, right] of await slots.evaluateAll((all) =>
+  for (const { left, right, icon } of await slots.evaluateAll((all) =>
     all.map((each) => {
       const range = document.createRange();
       range.selectNodeContents(each);
-      const [box, text] = [
-        each.getBoundingClientRect(),
-        range.getBoundingClientRect(),
-      ];
-      return [text.left - box.left, box.right - text.right] as const;
+      const box = each.getBoundingClientRect();
+      const text = range.getBoundingClientRect();
+      return {
+        left: text.left - box.left,
+        right: box.right - text.right,
+        icon: getComputedStyle(each).backgroundImage,
+      };
     }),
-  ))
-    expect(Math.abs(left - right)).toBeLessThan(3);
+  )) {
+    expect(icon).not.toBe("none");
+    // The corner occupies 28 px before the centred text.
+    expect(left).toBeGreaterThanOrEqual(31);
+    expect(right).toBeGreaterThanOrEqual(3);
+    expect(Math.abs(left - 28 - right)).toBeLessThan(3);
+  }
 });
 
 test("a key pressed as the page comes up still leads back to the timer", async ({

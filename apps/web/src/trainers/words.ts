@@ -92,6 +92,7 @@ const en = {
    * what the corners show after them.
    */
   predict: {
+    title: "Predict",
     ask: "Do this OLL in your head. The corners will be:",
     solved: "Solved",
     lights: "Headlights",
@@ -680,6 +681,7 @@ const ru: TrainerWords = {
     predict: "Предсказать PLL",
   },
   predict: {
+    title: "Предсказать",
     ask: "Сделайте этот OLL в уме. Углы будут:",
     solved: "Собраны",
     lights: "Фары",

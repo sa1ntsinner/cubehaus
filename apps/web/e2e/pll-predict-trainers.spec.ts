@@ -33,7 +33,7 @@ test("predicts the corners from the keys: right, wrong, and kept", async ({
 }) => {
   await open(page);
   await expect(page.locator('[data-part="trainers-head"] > h1')).toHaveText(
-    "Predict PLL",
+    "PLL · Predict",
   );
   await expect(part(page, "tr-said")).toHaveText(
     "Do this OLL in your head. The corners will be:",
@@ -130,7 +130,7 @@ test.describe("on a small phone in Russian", () => {
     );
     await expect(task(page)).toHaveAttribute("data-phase", "ask");
     const plate = page.locator('[data-part="trainers-head"] > h1');
-    await expect(plate).toContainText("Предсказать PLL");
+    await expect(plate).toHaveText("PLL · Предсказать");
     const box = await plate.boundingBox();
     expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
     expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(320);

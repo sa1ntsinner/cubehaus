@@ -1000,10 +1000,6 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
   margin-top: var(--s7);
   animation: sheet-in 160ms var(--ease);
 }
-/* Over rows, a heading and what is said in their place take the rows' inset. */
-[data-part="progress-coach"] > :is(h2, p) {
-  padding-inline: var(--s3);
-}
 [data-part="progress-aside"] > [data-part="progress-coach"] {
   margin-top: 0;
 }
@@ -1037,7 +1033,7 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
   width: 100%;
   min-height: 52px;
   margin: 0;
-  padding: var(--s1) var(--s3);
+  padding: var(--s1) 0;
   border: 0;
   background: none;
   font: 400 15px / 24px var(--font-ui);

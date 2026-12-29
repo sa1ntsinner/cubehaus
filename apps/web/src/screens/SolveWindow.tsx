@@ -868,7 +868,11 @@ function Content({
           onClick={() => onLeave()}
         />
       </header>
-      <div ref={bodyRef} data-part="solve-window-body">
+      <div
+        ref={bodyRef}
+        data-part="solve-window-body"
+        data-withheld={(asked && !entering && !review) || undefined}
+      >
         <output
           data-part="solve-window-time"
           data-penalty={penaltyOf(solve)}

@@ -23,7 +23,14 @@ main > :is([data-part="drill"], [data-part="cross"]) {
   padding-block: var(--s1);
   white-space: normal;
 }
+[data-action="drill-change"] > span {
+  display: flex;
+  align-items: center;
+  line-height: 1.2;
+  text-wrap: balance;
+}
 [data-action="drill-change"] > span::after {
+  flex: none;
   content: "";
   display: inline-block;
   width: 10px;
@@ -177,10 +184,18 @@ main > [data-part="drill"] [data-action="cross-pick"] {
   color: var(--gutter);
   text-align: start;
 }
-[data-part="cross-cells"]:not([data-count="1"], [data-count="2"]) {
+[data-part="cross-cells"]:is(
+  [data-count="4"],
+  [data-count="5"],
+  [data-count="6"]
+) {
   grid-template-rows: repeat(2, auto);
 }
 @media (max-width: 479px) {
+  /* Opposite colours share a column, just as they do in the picker. */
+  [data-part="time-cross"] [data-count="3"] {
+    grid-template-rows: repeat(2, auto);
+  }
   [data-part="cross-cells"]:is([data-count="5"], [data-count="6"]) {
     grid-auto-flow: row;
     grid-template-rows: none;
@@ -213,4 +228,9 @@ main > [data-part="drill"] [data-action="cross-pick"] {
 }
 [data-part="choice-over"][data-near] {
   color: var(--pb);
+}
+@media (orientation: portrait) {
+  main[data-touch-phone]:has(> [data-part="drill"]) {
+    --phone-air-row: minmax(min-content, var(--phone-time-room, 1fr));
+  }
 }

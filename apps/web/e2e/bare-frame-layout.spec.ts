@@ -2972,6 +2972,7 @@ for (const address of [
   });
 /** The screen each address names, as it stands on the page. */
 const NAMED: Record<string, string> = {
+  "#/competition": 'main[data-part="competition"]',
   "": 'main:is([data-phase="idle"], [data-phase="stopped"])',
   "#/trainers": '[data-part="practice"]',
   "#/trainers/learn": '[data-part="practice"]',
@@ -3689,7 +3690,7 @@ async function standingAt(page: Page, at: string) {
 
 // Hold the target still until the browser delivers the touch. The Back
 // control starts the spring on click.
-async function holdBack(page: Page, ms: number, bar = false) {
+async function holdBack(page: Page, ms: number, bar = false, tablet = false) {
   await page.evaluate((ms) => {
     window.addEventListener(
       "click",
@@ -3705,6 +3706,7 @@ async function holdBack(page: Page, ms: number, bar = false) {
     );
   }, ms);
   if (bar) await page.locator(timerLink).tap();
+  else if (tablet) await page.locator(wayOut).first().tap();
   else await page.touchscreen.tap(40, 26);
 }
 async function touchInSlide(page: Page, x: number, y: number) {
@@ -3958,3 +3960,77 @@ test.describe("computer", () => {
     await standingAt(page, "");
   });
 });
+
+async function openSetFromFind(page: Page, tablet = false) {
+  await page.setViewportSize(
+    tablet ? { width: 1180, height: 820 } : { width: 390, height: 844 },
+  );
+  await page.goto(`/?${slideQuery}`);
+  await ready(page);
+  await page.locator('[data-action="trainers"]').first().tap();
+  await standingAt(page, "#/trainers");
+  await page.locator('[data-action="practice-find"]').tap();
+  await standingAt(page, "#/trainers/all");
+  await page.locator('[data-part="everything-field"]').fill("oll");
+  await page.locator('main a[href="#/train/oll/learn"]').first().tap();
+  await standingAt(page, "#/train/oll/learn");
+}
+
+test("a second tap on Back as a practice set leaves goes no further", async ({
+  page,
+}) => {
+  await openSetFromFind(page);
+  await holdBack(page, 180);
+  await expect(page.locator("html")).toHaveAttribute("data-nav", "back");
+  await touchInSlide(page, 40, 26);
+  await standingAt(page, "#/trainers/all");
+});
+
+test("the timer icon takes a tap just after the app's Back", async ({
+  page,
+}) => {
+  await openSetFromFind(page);
+  await holdBack(page, 90);
+  await expect(page.locator("html")).toHaveAttribute("data-nav", "back");
+  const { x, y } = await page.locator(timerLink).evaluate((link) => {
+    const box = link.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    if (!link.contains(document.elementFromPoint(x, y)))
+      throw Error("Timer is covered");
+    return { x, y };
+  });
+  await touchInSlide(page, x, y);
+  await standingAt(page, "");
+});
+
+for (const part of ["rail", "bar"]) {
+  for (const [place, route] of [
+    ["timer", ""],
+    ["progress", "#/progress"],
+    ["settings", "#/settings"],
+    ["compete", "#/competition"],
+    ["practice", "#/trainers"],
+  ] as const) {
+    test(`the ${part} honours ${place} during Back from a set`, async ({
+      page,
+    }) => {
+      await openSetFromFind(page, part === "rail");
+      await holdBack(page, 40, false, part === "rail");
+      await expect(page.locator("html")).toHaveAttribute("data-nav", "back");
+      const icon = page.locator(
+        `[data-part="${part}"] a[data-place="${place}"]`,
+      );
+      const { x, y } = await icon.evaluate((link) => {
+        const box = link.getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        const y = box.top + box.height / 2;
+        if (!link.contains(document.elementFromPoint(x, y)))
+          throw Error("Icon is covered");
+        return { x, y };
+      });
+      await touchInSlide(page, x, y);
+      await standingAt(page, route);
+    });
+  }
+}

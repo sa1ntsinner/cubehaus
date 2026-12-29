@@ -431,12 +431,14 @@ export function AverageWindow({
                     type="button"
                     data-action="average-best"
                     data-part="plate-option"
+                    aria-label={bestName}
                     data-label={bestName}
                     data-on={best ? "" : undefined}
                     aria-pressed={best}
                     onClick={() => switchTo(true)}
                   >
-                    {bestName}
+                    <span data-part="best-full">{bestName}</span>
+                    <span data-part="best-short">{words.best}</span>
                   </button>
                 </SegmentedRow>
               </>

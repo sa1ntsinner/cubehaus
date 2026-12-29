@@ -953,7 +953,8 @@ function LookAlikes({
                 arrows={
                   set === "pll" && !wrong ? pllArrows(stickers) : undefined
                 }
-                marks={wrong && (isRight || isChosen) ? marks : undefined}
+                marks={isRight || isChosen ? marks : undefined}
+                dimOthers={isChosen}
               />
               <span data-part="rec-option-name">{name(c)}</span>
             </button>

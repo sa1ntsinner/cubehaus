@@ -225,6 +225,7 @@ main[data-touch-phone]
   > :is([data-part="db-state"], [data-part="notice"], [data-part="update"]) {
   grid-area: 1 / 1 / 2 / -1;
   justify-self: start;
+  margin-bottom: var(--s3);
   padding-block: 0;
 }
 /* Beside a plate the words keep their size: the row they share has one height to give. */
@@ -251,7 +252,7 @@ main[data-touch-phone] > footer > [data-part="tour-entry"] {
  * goes. Over the status row it lifted the picture and the file by a line, two in Russian.
  * Upright it stands on the screen's axis in the free ground over the time, its foot 16 px
  * above the figure; where a long scramble, the drill's line or Multi-Blind's counts leave
- * that ground too short, under the averages, the file stepping back meanwhile (MessagePlace
+ * that ground too short, under the figure, the file stepping back if needed (MessagePlace
  * in App.tsx sets `top`). On its side it is the middle of the status row, between the
  * session and the pictures. A finger passes through it to the timer, except on its one
  * word (input/behavior.css). It comes on the message's fade and leaves on one as short,

@@ -868,7 +868,8 @@ export function App({
   }, [language, seed, snapshot?.current]);
   useEffect(() => tellDesktopLanguage(language), [language]);
 
-  useEffect(() => {
+  // A direct visit needs its parent entries before the first visible frame.
+  useLayoutEffect(() => {
     // Onto another screen, a transition: the one in view stays until the next is ready
     // (its code may still be loading), so no blank frame stands between them. Within a
     // screen the change is at once, so a key that follows it lands on what it shows.
@@ -4861,6 +4862,13 @@ function TimerPage({
       data-commenting={commenting ? "" : undefined}
       data-arrangement="c"
       data-touch-phone={phone || undefined}
+      data-picture-space={
+        (phone &&
+          (dbKind === undefined || (pending && shownScramble === null)) &&
+          view.settings.picture &&
+          pictureSupport(event) === "flat") ||
+        undefined
+      }
       data-empty-session={!hasRows && !recentInSession ? "" : undefined}
       data-no-solves={hasRows ? undefined : ""}
       data-layout={view.settings.layout}
@@ -6140,14 +6148,25 @@ function MessagePlace({
         main.removeAttribute("data-message-over-file");
         return;
       }
-      // Under the averages (or the figure, with none), over the file, which steps back.
+      // The averages share the bottom band with the picture, below the file.
       let under = figure ? bottomOf(figure) : above;
       for (const part of main.querySelectorAll<HTMLElement>(
-        ':scope > :is([data-part="time-under"], [data-part="stats"], [data-part="focus-history"])',
+        ':scope > [data-part="time-under"]',
       ))
         if (part.offsetHeight) under = Math.max(under, bottomOf(part));
-      element.style.top = `${under + 8}px`;
-      main.setAttribute("data-message-over-file", "");
+      const foot = main.querySelector("footer");
+      const top = Math.min(
+        under + 12,
+        (foot?.offsetTop ?? main.clientHeight) - height - 12,
+      );
+      element.style.top = `${top}px`;
+      const file = main.querySelector<HTMLElement>(
+        ':scope > [data-part="file"]',
+      );
+      main.toggleAttribute(
+        "data-message-over-file",
+        !!file && top + height + 8 > file.offsetTop,
+      );
     };
     measure();
     const resize = new ResizeObserver(measure);

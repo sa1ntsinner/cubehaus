@@ -89,10 +89,21 @@
     color: var(--gutter);
   }
 }
-[data-part="solve-window-box"][data-mode="own"]
-  [data-part="solve-window-notes"]
-  > [data-action="recon-open"] {
-  justify-self: start;
+[data-mode="own"]
+  [data-part="solve-window-actions"]:has([data-action="recon-open"]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  > button[data-action] {
+    min-width: 0;
+    min-height: var(--plate-h);
+    height: auto;
+    width: 100%;
+    padding: var(--s2) var(--s1);
+    line-height: 1.2;
+    white-space: normal;
+    text-wrap: balance;
+  }
 }
 
 /* The word turns to Copied in the plate's own place: the two lie in one cell. */
@@ -119,7 +130,7 @@
   }
   [data-part="solve-window-actions"] > [data-action="own-save"] {
     flex: 1 0 100%;
-    margin: 0 0 var(--s1);
+    margin: 0;
   }
   /* While the scramble or the time is written the keys take half the screen: the cube
      steps back. */
@@ -128,5 +139,13 @@
     )
     [data-part="solve-window-picture"] {
     display: none;
+  }
+}
+@media (max-width: 359px) {
+  :root[data-large-text]
+    [data-mode="own"]
+    [data-part="solve-window-actions"]
+    > button[data-action] {
+    font-size: 13px;
   }
 }

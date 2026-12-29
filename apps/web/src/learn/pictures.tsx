@@ -142,16 +142,19 @@ const INSET = 0.045;
 const ROUND = 0.13;
 function Cells({
   cells,
-  solid,
+  full,
+  outlined = false,
   line,
 }: {
   cells: readonly Cell[];
-  solid: (i: number) => boolean;
+  full: boolean;
+  outlined?: boolean;
   line: number;
 }) {
   const faces = useContext(Held);
+  // Keep the coloured edge inside the same footprint as a known sticker.
+  const width = full ? (outlined ? line / 2 : 0) : line;
   return cells.map((cell, i) => {
-    const full = solid(i);
     const letter = faces?.[cell.c] ?? cell.c;
     const colour =
       cell.c === "x"
@@ -163,14 +166,16 @@ function Cells({
       <path
         // biome-ignore lint/suspicious/noArrayIndexKey: a fixed drawing
         key={i}
-        d={sticker(
-          cell,
-          full ? INSET : INSET + line / 2,
-          full ? ROUND : ROUND - line / 2,
-        )}
-        fill={full ? colour : letter === "D" ? "var(--pz-yellow-wash)" : "none"}
-        stroke={full ? "none" : (LINES[letter] ?? colour)}
-        strokeWidth={full ? undefined : line}
+        d={sticker(cell, INSET + width / 2, ROUND - width / 2)}
+        fill={
+          width && letter === "D"
+            ? "var(--pz-yellow-wash)"
+            : full
+              ? colour
+              : "none"
+        }
+        stroke={width ? (LINES[letter] ?? colour) : "none"}
+        strokeWidth={width || undefined}
       />
     );
   });
@@ -194,11 +199,13 @@ const behindCell = (c: string): Cell => ({
 export function CubePicture({
   stickers,
   know = "known",
+  filled = know !== "new",
   mirrored = false,
   small = false,
 }: {
   stickers: string;
   know?: Know;
+  filled?: boolean;
   mirrored?: boolean;
   /** A tile: its outline is drawn heavier, to be seen at that size. */
   small?: boolean;
@@ -207,7 +214,6 @@ export function CubePicture({
     f: stickers.slice(9 + r * 3, 12 + r * 3),
     r: stickers.slice(18 + r * 3, 21 + r * 3),
   }));
-  const full = know !== "new";
   const behind = stickers[27] ? behindCell(stickers[27]) : null;
   return (
     <svg
@@ -218,18 +224,22 @@ export function CubePicture({
       viewBox="-2.66 -3.06 5.32 6.12"
       aria-hidden="true"
     >
-      {full && <path d={bodyPath(3)} fill="var(--pz-body)" />}
+      {filled && <path d={bodyPath(3)} fill="var(--pz-body)" />}
       <Cells
         cells={isoCells(stickers.slice(0, 9), rows)}
-        solid={() => full}
+        full={filled}
+        outlined={know === "new"}
         line={small ? FINE : LINE}
       />
       {behind && (
         <g data-part="case-behind">
-          {full && <path d={sticker(behind, 0, ROUND)} fill="var(--pz-body)" />}
+          {filled && (
+            <path d={sticker(behind, 0, ROUND)} fill="var(--pz-body)" />
+          )}
           <Cells
             cells={[behind]}
-            solid={() => full}
+            full={filled}
+            outlined={know === "new"}
             line={small ? FINE : LINE}
           />
         </g>
@@ -247,18 +257,19 @@ const cornersOnly = (stickers: string) =>
 function TopPicture({
   stickers,
   know,
+  filled,
   orientationOnly,
   small,
   arrows,
 }: {
   stickers: string;
   know: Know;
+  filled: boolean;
   orientationOnly: boolean;
   small: boolean;
   /** PLL: which piece goes where. */
   arrows: boolean;
 }) {
-  const full = know !== "new";
   return (
     <svg
       data-part="know-picture"
@@ -267,7 +278,7 @@ function TopPicture({
       viewBox="0.5 0.5 4 4"
       aria-hidden="true"
     >
-      {full && (
+      {filled && (
         <rect
           x="0.53"
           y="0.53"
@@ -279,10 +290,11 @@ function TopPicture({
       )}
       <Cells
         cells={topCells(stickers, orientationOnly)}
-        solid={() => full}
+        full={filled}
+        outlined={know === "new"}
         line={small ? FINE : LINE}
       />
-      {arrows && full && (
+      {arrows && filled && (
         <g data-part="swap" fill="var(--pz-body)">
           {pllArrows(stickers).map((arrow) => (
             <ArrowLine
@@ -305,6 +317,7 @@ export function KnowPicture({
   c,
   stickers = stickersOf(set, c),
   know,
+  filled = know !== "new",
   small = false,
   arrows = false,
 }: {
@@ -312,6 +325,8 @@ export function KnowPicture({
   c: TrainerCaseData;
   stickers?: string | undefined;
   know: Know;
+  /** A set shows solid stickers at every stage. */
+  filled?: boolean;
   small?: boolean;
   /** PLL: which piece goes where, on the case's own screen. */
   arrows?: boolean;
@@ -321,6 +336,7 @@ export function KnowPicture({
       <CubePicture
         stickers={stickers}
         know={know}
+        filled={filled}
         mirrored={slotMirrored(slotOf(set) ?? "fr")}
         small={small}
       />
@@ -330,6 +346,7 @@ export function KnowPicture({
       <TopPicture
         stickers={set === "coll" ? cornersOnly(stickers) : stickers}
         know={know}
+        filled={filled}
         orientationOnly={plainSet(set) === "oll"}
         arrows={arrows && plainSet(set) === "pll"}
         small={small}
@@ -376,7 +393,7 @@ export function PartBlock({ part }: { part: PartId }) {
       aria-hidden="true"
     >
       <path d={bodyPath(h)} fill="var(--pz-body)" />
-      <Cells cells={isoCells(top, rows)} solid={() => true} line={LINE} />
+      <Cells cells={isoCells(top, rows)} full line={LINE} />
     </svg>
   );
 }

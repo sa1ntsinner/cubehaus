@@ -227,6 +227,7 @@
 
 /* ---- the rows ---- */
 [data-part="settings"] [data-look="group"] {
+  --group-pad: var(--s3);
   margin-inline: calc(-1 * var(--group-pad));
   overflow: clip;
 }
@@ -437,24 +438,6 @@
 }
 
 /* ---- Solving ---- */
-/* Scrambles: the drill's name on a plate with the menus' mark, as every value that opens
-   its choices. */
-[data-action="training-open"] {
-  flex-direction: row;
-  gap: var(--s2);
-  padding-inline: var(--s4) var(--s3);
-  max-width: 100%;
-  font-size: calc(15px * var(--ts, 1));
-}
-[data-action="training-open"]::after {
-  content: "";
-  flex: none;
-  width: 8px;
-  height: 12px;
-  background: var(--gutter);
-  -webkit-mask: var(--chevron-menu) center / contain no-repeat;
-  mask: var(--chevron-menu) center / contain no-repeat;
-}
 [data-part="training-current"] {
   min-width: 0;
   overflow: hidden;
@@ -661,7 +644,7 @@
   container-type: size;
 }
 [data-theme-choice="system"] > [data-part="theme-picture"]:last-child {
-  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  clip-path: polygon(100% 8%, 100% 100%, 0 100%, 0 54%);
 }
 [data-part="pv-scramble"] {
   grid-column: 1 / -1;
@@ -995,6 +978,16 @@
 }
 [data-part="setting-accent-choice"] [data-part="plate-option"][data-on]::after {
   scale: 1.15;
+}
+
+:root[data-large-text]
+  [data-part="settings"]
+  [data-part="setting-accent-choice"]
+  [data-part="plate-option"] {
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  gap: var(--s3);
+  padding-inline: var(--s3);
 }
 
 /* A choice that passes its row even on a line of its own never scrolls (Segmented.tsx

@@ -1,7 +1,7 @@
 /*
  * Practice (learn/; DESIGN.md section 14c): the first screen with the solve's parts, the
  * page of a part, the cross's steps, everything there is, and the short set. The cube
- * carries each of them: outline for what is new, colour for what is learnt or known.
+ * carries each of them. In a set its frame and brightness show what is known.
  */
 main:is(
   [data-part="practice"],
@@ -103,6 +103,12 @@ main[data-part="run"] {
     flex: 1 1 0;
     min-width: 0;
     min-height: 54px;
+    height: auto;
+    padding-block: var(--s2);
+    white-space: normal;
+    text-wrap: balance;
+    text-align: center;
+    line-height: 1.2;
     font-size: calc(17px * var(--tt));
   }
 }
@@ -128,8 +134,8 @@ main[data-part="train"][data-mode="learn"]
     [data-part="part-foot"]:has(> :nth-child(2)) {
     gap: var(--s2);
     > [data-look="plate"] {
-      flex: 1 1 auto;
-      padding-inline: var(--s2);
+      flex: 1 1 min-content;
+      padding-inline: var(--s1);
       font-size: 14px;
     }
   }
@@ -427,12 +433,28 @@ main:is([data-part="practice"], [data-part="everything"])
 }
 @media (max-width: 699px) {
   /* Keep the outer columns inside the page on both tabs. */
-  main[data-part="practice"] [data-part="cell-word"] {
+  main:is([data-part="practice"], [data-part="everything"])
+    [data-part="cell-word"] {
     margin-inline: 0;
   }
   [data-part="practice-exercises"] ul[data-row] {
     grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
     column-gap: var(--s2);
+  }
+  /* Leave two words together under the one-handed sets in Find. */
+  :root:not([data-large-text])
+    main[data-part="everything"]:lang(ru)
+    ul[data-row]:has([data-set^="oh-"]) {
+    grid-template-columns: repeat(4, minmax(0, 90px));
+    column-gap: var(--s1);
+    [data-part="cell-picture"] {
+      max-width: var(--tile);
+    }
+  }
+  :root[data-large-text]
+    main:is([data-part="practice"], [data-part="everything"]):lang(ru)
+    ul[data-row]:has([data-set="four-parity"]) {
+    grid-template-columns: repeat(4, minmax(0, 68px));
   }
 }
 @media (min-width: 700px) {
@@ -538,14 +560,6 @@ main[data-part="review"] {
 [data-part="slot-row"] {
   display: grid;
 }
-/* As the groups under it: its name at the left, its choice where their cases begin. */
-@container (min-width: 820px) {
-  [data-part="slot-row"] {
-    grid-template-columns: 132px minmax(0, 1fr);
-    column-gap: var(--s5);
-    align-items: center;
-  }
-}
 /* From a tablet on they begin on the edge of the rows under them. */
 @media (min-width: 700px) {
   [data-part="train-group"] > [data-part="ideas"] {
@@ -621,17 +635,6 @@ main[data-part="review"] {
     inset: -12px -8px;
   }
 }
-/* On two lines at the left of its cases, the mark stays by the last word. */
-@container (min-width: 820px) {
-  [data-part="train-group-name"] > a {
-    display: inline-block;
-    > [data-part="learn-glyph"] {
-      display: inline-block;
-      margin-left: 2px;
-      vertical-align: -4px;
-    }
-  }
-}
 main[data-part="train"][data-mode="learn"] {
   [data-part="train-learn"] {
     margin-top: 0;
@@ -674,7 +677,8 @@ main[data-part="train"][data-mode="learn"] {
     margin: 0;
   }
   /* Which corner the letters mean: the cube from above, its front at the bottom. */
-  [data-part="slot-choice"] [data-action="train-slot"] {
+  :is([data-part="slot-choice"], [data-part="pair-cards"])
+    [data-action="train-slot"] {
     --line: linear-gradient(currentColor 0 0) no-repeat;
     --x: 12px;
     --at-x: var(--x);
@@ -702,7 +706,7 @@ main:where([data-part="practice"], [data-part="train"][data-mode="learn"]) {
     position: sticky;
     z-index: 2;
     bottom: 0;
-    align-items: center;
+    align-items: stretch;
     /* A lit picture's ring reaches past the column: it goes under the foot too. */
     margin: var(--s6) -8px 0;
     padding: var(--s5) 8px calc(var(--s4) + env(safe-area-inset-bottom));
@@ -755,6 +759,11 @@ main[data-part="train"][data-mode="learn"]:not(:has(> [data-open])) {
     [data-part="train-case"] {
       margin-bottom: var(--s5);
     }
+    /* The sticky row stops at the list edge, clear of the neighbouring case. */
+    [data-part="part-way"] {
+      margin-inline-end: 0;
+      padding-inline-end: 0;
+    }
     /* The way back stays over the list as the case beside it does. */
     [data-look="top-row"][data-off] {
       transform: none;
@@ -802,7 +811,22 @@ main[data-part="train"][data-mode="learn"]:not(:has(> [data-open])) {
 [data-part="train-case-list"] li > button {
   scroll-margin: calc(52px + env(safe-area-inset-top)) 0 112px;
 }
-/* What is being learnt has its ring round the picture; what is known needs none. */
+/* The wash on a filled tile sits over dark plastic. Mix it with white
+   here so the backing cannot turn it brown. */
+:is([data-part="train-case-list"], [data-part="ideas"])
+  [data-part="know-picture"] {
+  --pz-yellow-wash: color-mix(in srgb, var(--pz-D) 88%, var(--pz-U));
+}
+/* The set uses one filled drawing at every stage. The button carries its state. */
+:is([data-part="train-case-list"], [data-part="ideas"])
+  [data-know="new"]:where(:not([aria-current]))
+  > :is([data-part="know-picture"], [data-part="know-diagram"]) {
+  opacity: var(--pz-unknown);
+  /* Keep the dark plastic distinct from grey stickers on a white page. */
+  :where(:root[data-theme="light"]) & {
+    opacity: 0.84;
+  }
+}
 [data-part="train-case-list"] :is(button, a)[data-know],
 [data-part="ideas"] a,
 [data-part="steps"] a {
@@ -822,13 +846,16 @@ main[data-part="train"][data-mode="learn"]:not(:has(> [data-open])) {
   outline: 1.5px solid var(--accent);
   outline-offset: 3px;
 }
-/* On a phone the rows are as wide as the page: the frame takes the picture's own place, so
-   the last of a row ends on the margin as the others do. */
+/* Leave room outside the stickers, including at the ends of a row. */
 @media (max-width: 699px) {
+  main[data-part="train"] [data-part="train-case-list"] {
+    padding-inline: 4px;
+  }
   :is([data-part="train-case-list"], [data-part="ideas"], [data-part="steps"])
     [data-know="learning"]
     > :is([data-part="know-picture"], [data-part="know-diagram"]) {
-    scale: 0.82;
+    outline-offset: 2px;
+    outline-width: 2px;
   }
 }
 main[data-part="train"] [data-part="train-case-list"] [data-part="tile-name"] {
@@ -866,53 +893,10 @@ main[data-part="train"] [data-part="train-case-list"] [data-part="tile-name"] {
   font-variant-numeric: tabular-nums;
   text-wrap: balance;
 }
-/* Each word shows how a case of it is drawn in the list: an outline, a ring round it, a
-   solid one. */
-[data-part="know-filter"] {
-  --opt-pad: 12px;
-}
 @media (max-width: 699px) {
-  /* The five words of a set gone through stand in one row, in Russian too, from a phone of
-     390 px; on a narrower one the row is drawn along. */
-  main[data-part="train"][data-mode="learn"] [data-part="know-filter"] {
-    --opt-pad: 6.5px;
-    max-width: calc(100% + 13px);
-    /* The last word ends on the page's margin, whichever one is framed. */
-    margin-inline-end: calc(-1 * var(--opt-pad));
+  [data-part="know-filter"] {
+    --opt-pad: 8px;
   }
-}
-[data-part="know-filter"]
-  [data-part="plate-option"]:is(
-    [data-know="new"],
-    [data-know="learning"],
-    [data-know="known"]
-  ) {
-  --mark: linear-gradient(currentColor 0 0) no-repeat;
-  padding-inline-start: calc(var(--opt-pad) + 16px);
-  background: var(--mark) var(--opt-pad) 50% / 9px 9px;
-}
-[data-part="know-filter"]
-  [data-part="plate-option"]:is([data-know="new"], [data-know="learning"]) {
-  --side: 9px;
-  --line: currentColor;
-  --edge: linear-gradient(var(--line) 0 0) no-repeat;
-  background:
-    var(--mark) calc(var(--at, var(--opt-pad)) + 3px) 50% / var(--core, 0)
-    var(--core, 0),
-    var(--edge) var(--at, var(--opt-pad)) calc(50% - (var(--side) - 1.5px) / 2)
-    / var(--side) 1.5px,
-    var(--edge) var(--at, var(--opt-pad)) calc(50% + (var(--side) - 1.5px) / 2)
-    / var(--side) 1.5px,
-    var(--edge) var(--at, var(--opt-pad)) 50% / 1.5px var(--side),
-    var(--edge) calc(var(--at, var(--opt-pad)) + var(--side) - 1.5px) 50% /
-    1.5px var(--side);
-}
-[data-part="know-filter"] [data-part="plate-option"][data-know="learning"] {
-  --side: 13px;
-  --line: var(--accent);
-  --core: 7px;
-  --at: calc(var(--opt-pad) - 1.5px);
-  padding-inline-start: calc(var(--opt-pad) + 18px);
 }
 [data-part="train-case-list"]
   :is([data-know="learning"], [data-know="known"])
@@ -929,11 +913,26 @@ main[data-part="train"] [data-part="train-case-list"]:not([data-level]) {
     column-gap: var(--s4);
   }
 }
+/* With the headings above the cases, keep the last visible row clear of the
+   footer on a short desktop. Keep the same spacing with a case open. */
+@media (min-width: 900px) and (max-height: 899px) {
+  main[data-part="train"] :is([data-case-set="pll"], [data-case-set="f2l"]) {
+    [data-part="train-group"][data-named]:not(:first-of-type) {
+      margin-top: 14px;
+    }
+    [data-part="train-group-name"] {
+      margin-bottom: 6px;
+    }
+    [data-part="train-case-list"] [data-part="tile-name"] {
+      padding-bottom: 0;
+    }
+  }
+}
 @media (max-width: 699px) {
   main[data-part="train"] [data-part="train-case-list"]:not([data-level]) {
     /* The groups of the last layer are sixes as a rule. */
     grid-template-columns: repeat(6, minmax(0, 1fr));
-    column-gap: 14px;
+    column-gap: 12px;
   }
   /* All of PLL stands on one screen of a phone (owner, 2026-12-28): what gives way is the
      air between the groups, not the pictures. */
@@ -943,6 +942,18 @@ main[data-part="train"] [data-part="train-case-list"]:not([data-level]) {
     }
     [data-part="train-group"][data-named]:not(:first-of-type) {
       margin-top: 14px;
+    }
+    /* Leave the final case names above the sticky fade. */
+    [data-case-set="pll"]
+      [data-part="train-group"][data-named]:not(:first-of-type) {
+      margin-top: 10px;
+    }
+    @media (min-width: 360px) {
+      [data-case-set="four-parity"]
+        [data-part="part-foot"]:has(> :nth-child(2))
+        > [data-look="plate"] {
+        padding-inline: var(--s2);
+      }
     }
     [data-part="train-group-name"] {
       margin-bottom: 6px;
@@ -1043,23 +1054,24 @@ main[data-part="train"] [data-part="train-case-list"]:not([data-level]) {
     width: min(100%, 132px);
   }
 }
-/* The idea of this lesson: framed in ink, as the open case of a wall is. */
+/* Only the current lesson gets a frame in the chooser. */
 [data-part="ideas"] a[aria-current]::after {
   content: "";
   position: absolute;
   /* Clear of the longest name on the narrowest phone. */
   inset: 0 -4px;
   border-radius: 13px;
-  box-shadow: inset 0 0 0 2px var(--ink);
+  box-shadow: inset 0 0 0 2px var(--on-line);
   pointer-events: none;
 }
-/* One frame at a time: under the ink one the ring of what is being learnt goes. */
-[data-part="ideas"] a[aria-current] > [data-know="learning"] {
+[data-part="ideas"]:has(a[aria-current])
+  a[data-know]
+  > [data-part="know-picture"] {
   outline: none;
 }
 /* Not known yet: the word steps back with its picture. The one in hand never does. */
 :is([data-part="ideas"], [data-part="steps"])
-  a[data-know="new"]:not([aria-current])
+  a[data-know="new"]:where(:not([aria-current]))
   > span {
   color: var(--dim);
 }
@@ -1310,8 +1322,16 @@ main[data-part="train"] [data-part="train-table"] {
   visibility: hidden;
 }
 main[data-part="train"] [data-part="pair-cards"][data-pair-cards] {
-  grid-template-columns: repeat(4, 48px);
+  grid-template-columns: repeat(4, minmax(0, 62px));
+  gap: 0;
   margin: 0;
+  > button {
+    border: 0;
+    font-size: calc(16px * var(--ts-option, 1));
+  }
+  > button[aria-pressed="false"] {
+    box-shadow: none;
+  }
 }
 
 /* The try: the case set up on her cube, then her time. */
@@ -1370,7 +1390,7 @@ main [data-part="try"] [data-part="train-setup"][data-waiting] {
 main
   [data-part="try"]
   [data-part="train-setup"][data-alone]:not([data-waiting]) {
-  /* The tick of a copy hangs past the last line and still stands on the screen. */
+  position: relative;
   padding-inline: 28px;
   cursor: pointer;
   [data-part="train-alg"] {
@@ -1378,11 +1398,11 @@ main
     font: inherit;
   }
   svg {
-    display: inline-block;
+    position: absolute;
+    inset: 50% 0 auto auto;
+    translate: 0 -50%;
     width: 20px;
     height: 20px;
-    margin: 0 -28px 0 8px;
-    vertical-align: -3px;
   }
 }
 [data-part="try-result"] {
@@ -1731,6 +1751,9 @@ main[data-part="run"]
     [data-part="run-room"]:has([data-part="ideas"])
     [data-part="case-stage"] {
     --cube: calc(122px / var(--tt));
+    :root[data-large-text] & {
+      --cube: clamp(72px, 100dvh - 490px, 122px / var(--tt));
+    }
   }
   main[data-part="run"] {
     [data-part="case-stage"] {
@@ -1903,4 +1926,66 @@ main:is([data-part="practice"], [data-part="train"]) li > a[href] {
   svg {
     pointer-events: none;
   }
+}
+/* The setup and the clock set the minimum room they need. The picture
+   takes the remaining height, including when the text size changes. */
+@media (max-width: 699px) and (orientation: portrait) {
+  main[data-part="run"]
+    [data-part="run-room"]:has([data-part="try-time"])
+    [data-part="case-stage"] {
+    flex-shrink: 1;
+    min-height: 60px;
+  }
+  [data-part="train-case"][data-act="try"]
+    [data-part="train-case-pages"]:has([data-part="try-time"]) {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    > [data-part="train-case-head"] {
+      min-height: 60px;
+      > [data-part="case-stage"] {
+        max-height: 100%;
+      }
+    }
+  }
+  [data-part="try"]:has([data-part="try-time"]) {
+    flex: 1 0 auto;
+    gap: var(--s3);
+    [data-part="try-result"] {
+      min-height: min(132px, 16dvh);
+    }
+  }
+}
+@media (max-height: 620px) and (orientation: portrait) {
+  main:is([data-part="run"], [data-part="train"])
+    [data-part="try"]:has([data-part="try-time"]) {
+    gap: var(--s1);
+    [data-part="try-setup"] {
+      gap: var(--s1);
+    }
+    [data-part="try-result"] {
+      min-height: 0;
+      gap: var(--s1);
+    }
+    :root[data-large-text] & [data-part="try-time"] {
+      font-size: min(15vw, 8dvh);
+    }
+  }
+}
+/* The top row slides away on scroll. The fixed status strip stays. */
+main[data-part="practice"][data-look="page"]::before {
+  height: calc(env(safe-area-inset-top) + var(--s4));
+  background: linear-gradient(
+    to bottom,
+    var(--ground) env(safe-area-inset-top),
+    transparent
+  );
+}
+main[data-part="practice"] > [data-look="top-row"]::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: var(--s3);
+  background: linear-gradient(var(--ground), transparent);
+  pointer-events: none;
 }

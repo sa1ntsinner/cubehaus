@@ -50,6 +50,15 @@
         var(--zoom)
       );
     }
+    > output[data-part="time"][data-result-kind="multi"] {
+      font-size: min(
+        14vw *
+        var(--size-time, 1),
+        (100cqi - 8px) /
+        4.8 /
+        var(--zoom)
+      );
+    }
     > output[data-part="time"][data-wide-time] {
       font-size: min(
         20vw *
@@ -65,12 +74,53 @@
 /* Both system strips come out of the height available for the scramble. */
 @media (orientation: portrait) and (max-height: 620px) {
   :root[data-large-text] main[data-touch-phone] {
+    /* A first solve adds the cards, averages and backup action together.
+       Let the warning keep its own row without moving the idle digits. */
+    &:has(> footer > [data-kind="memory"]) {
+      --note-room: min-content;
+      --phone-block-gap: var(--s2);
+      row-gap: 0;
+      > [data-part="scramble-picture"] {
+        align-self: center;
+      }
+      > [data-part="file"][data-opens] [data-card] {
+        height: 44px;
+      }
+      [data-part="stats-now"] {
+        font-size: 15px;
+        line-height: 1.15;
+      }
+      > footer > [data-kind="memory"] {
+        column-gap: var(--s2);
+        > button {
+          max-width: 40%;
+          height: auto;
+          min-height: 44px;
+          padding: var(--s1) 6px;
+          font-size: 13px;
+          line-height: 1.2;
+          white-space: normal;
+        }
+      }
+    }
     > [data-part="scramble"][data-ready="true"] {
       --cap: calc(
         (100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) /
         5 /
         var(--zoom)
       );
+    }
+    &:has(> [data-part="drill"]) {
+      > [data-part="scramble"][data-ready="true"] {
+        font-size: min(4.5vw, 2.5dvh);
+        line-height: 1.35;
+      }
+      > output[data-part="time"] {
+        font-size: min(17vw, 9dvh);
+      }
+      > [data-part="drill"] {
+        gap: var(--s1);
+      }
     }
     > [data-part="file"][data-opens] {
       padding-top: 12px;
@@ -168,5 +218,13 @@
         padding-inline: var(--s1);
       }
     }
+  }
+}
+@media (orientation: portrait) and (max-height: 620px) {
+  :root[data-large-text]
+    main[data-touch-phone]
+    > [data-part="scramble"][data-event="333mbf"] {
+    font-size: calc(12.5px / var(--zoom));
+    line-height: 1.35;
   }
 }

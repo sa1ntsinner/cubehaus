@@ -866,10 +866,6 @@ dialog[data-layout="grid"] [data-tile] > [data-action="switch-pick"]::before {
   dialog[data-part="switch"][data-layout="grid"] {
     padding-top: calc(var(--s3) + 44px + var(--s3) + env(safe-area-inset-top));
     padding-bottom: calc(var(--phone-foot) + var(--s3));
-    /* On a phone the sheet has no ground of its own: the timer stays behind it, out of
-       focus under a veil of the ground's colour, and the tiles come up from the foot over
-       it (owner on the iPhone, 2026-11-26). The veil is `--veil` and `--veil-blur`
-       (motion.css); without `backdrop-filter` it is a plain, deeper dim. */
     background: transparent;
     --tile-ground: transparent;
   }
@@ -879,41 +875,15 @@ dialog[data-layout="grid"] [data-tile] > [data-action="switch-pick"]::before {
     background: transparent;
     animation: none;
   }
-  /* Denser than under a window: the cards have no ground of their own, and the digits stood
-     between their words. */
+  /* A single solid surface behind the tiles, including the spaces between them. */
   [data-part="sheet-scrim"][data-layout="grid"] {
-    background: color-mix(in srgb, var(--ground) 96%, transparent);
-    -webkit-backdrop-filter: var(--veil-blur);
-    backdrop-filter: var(--veil-blur);
+    background: var(--ground);
   }
-  /* The veil takes colour from the timer under it: `gutter` there came to 4.40–4.49:1, on
-     the floor. The foot's words and the trash's note step up to `dim`, as the notes do on
-     the `line` fill. */
   dialog[data-layout="grid"] [data-part="switch-foot"] {
     color: var(--dim);
   }
-  @supports not (
-      (backdrop-filter: blur(1px)) or
-      (-webkit-backdrop-filter: blur(1px))
-    ) {
-    [data-part="sheet-scrim"][data-layout="grid"] {
-      background: var(--ground);
-    }
-  }
-  @media (prefers-reduced-transparency: reduce) {
-    [data-part="sheet-scrim"][data-layout="grid"] {
-      background: var(--ground);
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
-  }
-  /* The iPhone app's webview never matches that query: the app marks the page instead
-     (phone-app.ts, followReducedTransparency). */
-  :root[data-reduced-transparency]
-    [data-part="sheet-scrim"][data-layout="grid"] {
-    background: var(--ground);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+  dialog[data-part="switch"][data-layout="grid"][data-undo] {
+    padding-bottom: calc(var(--phone-foot) + 72px);
   }
   /* The way back at the top, as on every screen (owner, 2026-12-16; it stood in the foot
      band by the thumb until then): it scrolls with the tiles, as a screen's does. */
@@ -1397,7 +1367,7 @@ dialog[data-part="switch"][data-anchored][data-view]
   > [data-part="switch-undo"] {
   padding-inline-start: 52px;
 }
-dialog[data-part="switch"][data-anchored][data-undo]
+dialog[data-part="switch"][data-anchored][data-undo]:not([data-view="trash"])
   > :is(
     [data-part="switch-places"]:not([data-view] > *),
     [data-part="switch-find"]
@@ -1407,7 +1377,7 @@ dialog[data-part="switch"][data-anchored][data-undo]
   pointer-events: none;
 }
 /* The way back out of a view keeps its chevron; its word gives the undo its room. */
-dialog[data-part="switch"][data-anchored][data-undo]
+dialog[data-part="switch"][data-anchored][data-undo]:not([data-view="trash"])
   > [data-part="switch-find"]
   > [data-look="back"] {
   max-width: 44px;
@@ -1415,6 +1385,15 @@ dialog[data-part="switch"][data-anchored][data-undo]
   > [data-part="back-word"] {
     opacity: 0;
   }
+}
+dialog[data-part="switch"][data-anchored][data-view="trash"]
+  > [data-part="switch-undo"] {
+  order: 1;
+  inset: auto 0 0;
+  height: auto;
+  margin: 0;
+  padding: var(--s3) 0 0;
+  background: var(--pop-ground);
 }
 dialog[data-part="switch"][data-anchored][data-undo] {
   padding-bottom: var(--s3);
@@ -1424,7 +1403,7 @@ dialog[data-part="switch"][data-anchored] > label[data-part="switch-find"] {
   top: var(--s3);
   box-sizing: border-box;
   width: calc(100% - var(--plate-h-compact) - var(--s2));
-  margin: var(--s3) 0 var(--s2);
+  margin: var(--s3) 0 var(--s4);
   padding: 0 var(--s3);
   border-radius: var(--plate-radius-compact);
   box-shadow: 0 0 0 var(--s3) var(--pop-ground);
@@ -1547,5 +1526,17 @@ dialog[data-part="switch"][data-anchored] [data-part="switch-menu"] {
   }
   :root[data-large-text] dialog[data-cards] [data-part="switch-figures"] {
     flex-wrap: wrap;
+  }
+}
+:root:not([data-focus-keys])
+  [data-layout="grid"]
+  [data-action="switch-pick"]:focus-visible {
+  outline: none;
+}
+@media (max-width: 359px) {
+  :root[data-large-text]
+    [data-view="move"]
+    [data-part="switch-query"]::placeholder {
+    font-size: 13px;
   }
 }

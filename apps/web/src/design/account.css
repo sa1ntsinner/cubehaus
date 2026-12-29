@@ -140,8 +140,8 @@
   align-items: center;
   justify-content: center;
   min-width: 0;
-  height: var(--control-h);
-  padding-inline: 46px;
+  min-height: var(--control-h);
+  padding: var(--s2) 48px;
   border-radius: var(--control-r);
   corner-shape: var(--plate-corner);
   background: var(--sign-ground);
@@ -158,12 +158,6 @@
     opacity var(--colour-t),
     var(--press-t);
 }
-/* The narrowest phones keep every title whole. */
-@media (max-width: 359px) {
-  [data-part="provider-button"] {
-    padding-inline: 42px;
-  }
-}
 /* The edge and the hover's veil lie over the button, Apple's file included. */
 [data-part="provider-button"]::after {
   content: "";
@@ -176,8 +170,9 @@
   transition: background-color var(--colour-t);
 }
 [data-part="provider-title"] {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  text-wrap: balance;
+  line-height: 1.2;
   transition: opacity var(--colour-t);
 }
 [data-part="provider-button"] > [data-part="provider-mark"] {
@@ -250,7 +245,7 @@
  * right end; the address, ID, date or "This device" under the name in `dim`, on one line,
  * an email's own part cut first and its domain last. Where the group is narrow (a phone,
  * the one column) the second line runs on under the action, so an address is not cut for
- * the plate's sake; a device's two actions take the second line at the right. Where it is
+ * the plate's sake; a device's actions wrap together when space runs out. Where it is
  * wide the action stands at the right of both lines.
  */
 [data-screen="account"] [data-look="group"] {
@@ -316,15 +311,30 @@ li[data-row="item"] > [data-part="account-actions"] {
   gap: var(--s2);
   justify-self: end;
 }
-/* A device's name has the first line to itself; its actions the second, at the right. */
 [data-part="settings"]
   [data-group="account-devices"]
   [data-look="group"]
-  > li[data-row="item"] {
-  grid-template-areas:
-    "title title"
-    "value actions";
-  row-gap: var(--s1);
+  > li[data-row="item"]:not(:has([data-part="account-value"])) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s2);
+  > [data-part="item-title"] {
+    flex: 1 1 5em;
+    text-wrap: balance;
+  }
+  > [data-part="account-actions"] {
+    max-width: 100%;
+    column-gap: var(--s2);
+    margin-inline-start: auto;
+  }
+}
+@container (max-width: 400px) {
+  [data-group="account-devices"]
+    [data-part="account-actions"]
+    > button[data-look="plate"][data-size="compact"] {
+    padding-inline: var(--s2);
+    font-size: 14px;
+  }
 }
 /* A row with nothing under its name is one line, the name on the action's middle. */
 [data-part="settings"]
@@ -339,11 +349,7 @@ li[data-row="item"] > [data-part="account-actions"] {
   display: none;
 }
 @container (min-width: 480px) {
-  [data-part="settings"] [data-look="group"] > li[data-row="item"],
-  [data-part="settings"]
-    [data-group="account-devices"]
-    [data-look="group"]
-    > li[data-row="item"] {
+  [data-part="settings"] [data-look="group"] > li[data-row="item"] {
     grid-template-areas:
       "title actions"
       "value actions";

@@ -421,9 +421,9 @@ main[data-part="train"] [data-part="atk-next"] [data-part="case-diagram"] {
       "cases"
       "controls";
   }
-  /* Eight to a row: every case of the set on one screen. */
+  /* Seven rows leave the last case above Start. */
   [data-trainer="attack"][data-set="oll"] > [data-part="atk-cases"] {
-    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-template-columns: repeat(9, minmax(0, 1fr));
     gap: clamp(0px, calc((100dvh - 560px) / 40), 8px) 2px;
   }
   [data-trainer="attack"][data-set="oll"] [data-part="atk-case"] {
@@ -439,10 +439,12 @@ main[data-part="train"] [data-part="atk-next"] [data-part="case-diagram"] {
         100dvh -
         env(safe-area-inset-top) -
         env(safe-area-inset-bottom) -
-        238px
+        280px -
+        100px *
+        (var(--text-zoom, 1) - 1)
       ) /
-      8 -
-      16px
+      7 -
+      18px
     );
   }
 }

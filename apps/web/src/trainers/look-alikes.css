@@ -138,7 +138,7 @@ main[data-part="train"] [data-part="rec-option"] [data-part="case-diagram"] {
 main[data-part="train"]
   [data-part="rec-option"][data-aside]
   > [data-part="case-diagram"] {
-  opacity: 0.25;
+  opacity: 0.55;
 }
 [data-part="rec-option"][data-aside] > [data-part="rec-option-name"] {
   color: var(--gutter);

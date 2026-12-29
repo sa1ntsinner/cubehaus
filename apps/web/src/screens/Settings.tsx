@@ -1718,8 +1718,8 @@ export function Settings({
                         <a
                           href="#/drills"
                           data-action="training-open"
-                          data-look="plate"
-                          data-size="compact"
+                          data-part="choice"
+                          data-look="menu"
                           // Heard alone, the drill's name says nothing of what it changes.
                           aria-label={`${words.drill.setting}: ${drillName(values.training, words) ?? words.drill.official}. ${words.drill.change}`}
                         >

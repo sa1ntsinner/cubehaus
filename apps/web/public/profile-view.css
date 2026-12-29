@@ -118,13 +118,9 @@
 [data-today="false"] [data-part="flame"] path {
   fill: none;
 }
-[data-part="profile-slots"] [data-key="run"][data-today="false"] dd {
-  -webkit-text-stroke: 1.5px var(--ink);
-  -webkit-text-fill-color: transparent;
-}
+[data-part="profile-slots"] [data-key="run"][data-today="false"] dd,
 [data-part="profile-slots"] [data-key="run"][data-live="false"] dd {
   color: var(--gutter);
-  -webkit-text-stroke-color: var(--gutter);
 }
 
 [data-part="profile-view"] h2 {

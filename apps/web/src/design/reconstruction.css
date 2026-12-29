@@ -247,14 +247,22 @@
 
 /* The scramble, the steps, the totals. */
 [data-part="recon-side"] {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   row-gap: var(--s3);
   min-width: 0;
   min-height: 0;
 }
-[data-part="recon-side"] > :not([data-part="recon-scroll"]) {
-  flex: none;
+@media (max-width: 699px) and (max-height: 620px), (max-height: 560px) {
+  [data-part="recon-side"] {
+    grid-template-rows: minmax(0, 1fr);
+  }
+}
+@media (max-width: 699px) {
+  [data-system] > [data-part="recon-side"] {
+    grid-template-rows: minmax(0, 1fr);
+  }
 }
 [data-part="recon-scramble"] {
   margin: 0;
@@ -275,7 +283,12 @@
   display: none;
 }
 [data-part="recon-scroll"] {
-  flex: 1 1 0;
+  font-family: var(--font-mono);
+  font-weight: 400;
+  font-size: 17px;
+  line-height: 1.7;
+  height: round(down, 100%, 1lh);
+  align-self: center;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -289,7 +302,6 @@
   position: relative;
   isolation: isolate;
   min-height: 100%;
-  font: 400 17px / 1.7 var(--font-mono);
   letter-spacing: 0;
   word-spacing: 0;
   tab-size: 2;
@@ -320,6 +332,14 @@
   display: inline-block;
   width: 0;
   white-space: pre;
+}
+/* Only the final suggestion can take another line without shifting the text
+   under the caret. The count keeps its column on every line. */
+[data-part="recon-line"]:last-child [data-part="recon-offer"] {
+  width: auto;
+}
+[data-part="recon-text"]:has([data-part="recon-offer"]) {
+  overflow: clip;
 }
 [data-part="recon-offer"] > span {
   color: var(--gutter);
@@ -372,6 +392,59 @@
 }
 [data-part="recon-foot"] > [data-part="recon-totals"] {
   font-size: 15px;
+}
+/* Keep the count and the transparent editing field on the same grid.
+   On a small phone tighten the spaces between turns before shrinking the type. */
+@media (max-width: 419px) {
+  [data-part="recon-scroll"] {
+    font-size: clamp(15px, 4.4vw, 17px);
+    line-height: 1.6;
+    :root[data-large-text] & {
+      font-size: min(17px, 4.6vw / var(--text-zoom, 1));
+    }
+  }
+  [data-part="recon-sheet"]:not([data-timed]) {
+    --nums: 3ch;
+    word-spacing: -0.2ch;
+    :root[data-large-text] & {
+      letter-spacing: -0.025em;
+    }
+    [data-part="recon-line"] {
+      grid-template-columns: minmax(0, 1fr) var(--nums);
+    }
+  }
+}
+@media (max-width: 359px) {
+  :root [data-part="recon-sheet"]:not([data-timed]) {
+    letter-spacing: -0.05em;
+  }
+}
+/* Wrap the two measurements as one unit. A short verdict stays beside them. */
+[data-part="recon-measures"] {
+  display: inline-flex;
+  align-items: baseline;
+  gap: inherit;
+  &:empty {
+    display: none;
+  }
+}
+@media (max-width: 699px) {
+  [data-part="recon-foot"] {
+    gap: var(--s2);
+    align-items: end;
+    > [data-part="recon-totals"] {
+      column-gap: var(--s2);
+      [data-unread] {
+        flex-basis: 100%;
+      }
+    }
+    > [data-part="choice"] {
+      flex: none;
+      max-width: 40%;
+      white-space: normal;
+      line-height: 1.15;
+    }
+  }
 }
 [data-action="recon-metric"] {
   min-height: 44px;
@@ -513,7 +586,7 @@
     grid-area: speed;
     justify-self: end;
   }
-  [data-part="recon-sheet"] {
+  [data-part="recon-scroll"] {
     font-size: 16px;
     line-height: 1.6;
   }
@@ -560,6 +633,11 @@
     height: clamp(150px, 30dvh, 270px);
     gap: var(--s1);
   }
+  :where(:root[data-large-text])
+    [data-part="recon"]:not([data-system])
+    [data-part="recon-stage"] {
+    max-height: 24dvh;
+  }
   [data-part="recon-under"] {
     flex: none;
     max-width: none;
@@ -603,11 +681,19 @@
   }
 }
 @media (max-width: 419px) {
-  [data-part="recon-result"] {
+  [data-mode="recon"]
+    > [data-part="solve-window-meta"]:has([data-part="recon-result"]) {
     display: none;
   }
 }
 @media (max-width: 359px) {
+  [data-part="recon"] > [data-part="solve-window-head"] {
+    padding-inline-end: 36px;
+  }
+  [data-action="recon-back"] > [data-part="back-word"] {
+    white-space: normal;
+    line-height: 1.1;
+  }
   /* Copy and Share both stand here: their targets touch, so the way back keeps its number. */
   [data-part="recon-head-end"] {
     gap: 0;

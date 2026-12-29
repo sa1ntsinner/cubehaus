@@ -19,9 +19,6 @@
   font: 400 var(--face) / 1.4 var(--font-ui);
   font-variant-numeric: tabular-nums;
   list-style: none;
-  /* Closes the last row where the plate is taller than its steps; on the plate's own edge
-     it is out of sight. */
-  box-shadow: 0 1px var(--plate-line);
 }
 [data-part="advice-lines"] > li,
 [data-part="advice-row"],

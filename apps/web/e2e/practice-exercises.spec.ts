@@ -680,3 +680,26 @@ for (const [width, height] of [
         ).toBeLessThanOrEqual(1);
       }
     });
+
+test("Space while an exercise is opening never cancels it", async ({
+  page,
+}) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/\/Trainers-[\w-]+\.js/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  try {
+    await page.goto(at("#/trainers/exercises"));
+    await page.locator('main a[href*="/xcross/"]:visible').first().click();
+    await expect(page).toHaveURL(/xcross\/practice/);
+    await page.keyboard.press("Space");
+  } finally {
+    release();
+  }
+  await expect(part(page, "train")).toBeVisible();
+  await expect(page).toHaveURL(/xcross\/practice/);
+});

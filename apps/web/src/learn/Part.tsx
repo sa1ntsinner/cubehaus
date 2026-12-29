@@ -1950,13 +1950,17 @@ function Wall({
   };
 
   const started = begun || knows.some((each) => each !== "new");
+  // The heading already identifies the hand. Keep the two actions to two lines.
+  const actionName = set.startsWith("oh-")
+    ? plainSet(set).toUpperCase()
+    : whole;
   const word = only
     ? t.only[only]
     : // Whoever solves already is not told to learn OLL or PLL, as on the first screen.
       all === "known" || (swift && !started && isReviewed(set))
       ? t.practiseSet(whole)
       : started
-        ? t.goOnSet(whole)
+        ? t.goOnSet(actionName)
         : t.learnSet(whole);
   // The way to the set's drill, for whoever has begun it or solves fast already.
   const drilled =
@@ -1972,6 +1976,7 @@ function Wall({
     // biome-ignore lint/a11y/noStaticElementInteractions: Tab is delegated from the tile and case controls.
     <div
       data-part="train-learn"
+      data-case-set={plainSet(set)}
       data-open={current ? "" : undefined}
       data-ollcp={set === "ollcp" ? "" : undefined}
       onKeyDown={tabThroughCase}
@@ -2077,6 +2082,7 @@ function Wall({
                       c={g.cases[0] as TrainerCaseData}
                       stickers={g.stickers}
                       know={state}
+                      filled
                       small
                     />
                   </button>
@@ -2148,6 +2154,7 @@ function Wall({
                               stickersAt(set, c, mineAt(c)))
                         }
                         know={state}
+                        filled
                         small
                       />
                       <span data-part="tile-name" aria-hidden="true">
@@ -2213,7 +2220,7 @@ function Wall({
               data-action="part-review"
             >
               {/* OLL and PLL have a page of drills; of another set one opens at once. */}
-              {isReviewed(set) ? t.drills : t.practiseSet(whole)}
+              {isReviewed(set) ? t.drills : t.practiseSet(actionName)}
             </a>
           )}
           <a
@@ -2410,6 +2417,7 @@ export function IdeaTiles({
                 <CubePicture
                   stickers={pictureNow("f2l", c, {})}
                   know={know}
+                  filled
                   small
                 />
               )}

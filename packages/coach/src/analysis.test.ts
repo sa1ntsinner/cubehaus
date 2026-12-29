@@ -662,3 +662,84 @@ it("does not infer a clean solve when a joint insertion has no single-pair compa
   expect(record.steps.at(-1)?.slots).toHaveLength(2);
   expect(record.advice).toMatchObject({ steps: [], withheld: true });
 });
+
+it.each(["R' R'", "R R", "R2"])(
+  "checks the recorded pair boundary in %s",
+  async (middle) => {
+    for (const delay of ["", "U U' U U' U U' U U' "]) {
+      const moves =
+        `R U ${middle} ${delay}U' R U R U R' U' R' F R2 U' R' U' R U R' F'`.split(
+          " ",
+        );
+      const record = await analyseSolve({
+        scramble: moves.slice().reverse().map(inverseMove).join(" "),
+        moves,
+        offsets: moves.map((_, i) => i * 200),
+        ms: (moves.length - 1) * 200,
+      });
+      if (record.advice.kind !== "review") throw Error(record.advice.kind);
+      if (middle === "R' R'") {
+        expect.soft(record.advice.withheld).toBeFalsy();
+        if (delay) {
+          const [pair] = record.advice.steps;
+          expect(pair).toMatchObject({ step: "pair", slot: "BR" });
+          if (!pair) throw Error("Missing pair");
+          const start = cubeState(
+            3,
+            "R U R'",
+            cubeState(3, record.input.scramble),
+          );
+          expect(
+            slotsSolved(cubeState(3, pair.better.moves, start)),
+          ).toHaveLength(4);
+        } else expect(record.advice.steps).toEqual([]);
+      } else {
+        expect(record.advice.withheld).toBe(true);
+        expect(record.advice.steps).toEqual([]);
+      }
+    }
+  },
+);
+
+it("keeps every pair the recording finished at a shared turn", async () => {
+  // At the first F of F F the insertion has finished both remaining pairs.
+  const moves =
+    "L L U B B L B B L B B D D B' L' D' R D F' R' F F D F' D F D' F' D' F' R F F D' F' D' F D F' R' F D F' D' F' R F R' D D".split(
+      " ",
+    );
+  const record = await analyseSolve({
+    scramble: moves.slice().reverse().map(inverseMove).join(" "),
+    moves,
+    offsets: moves.map((_, i) => i * 90),
+    ms: (moves.length - 1) * 90,
+  });
+  if (record.advice.kind !== "review") throw Error(record.advice.kind);
+  expect(record.steps[1]?.moves).toEqual("D' R D F' R' F".split(" "));
+  expect(record.advice.steps).not.toContainEqual(
+    expect.objectContaining({ step: "pair", number: 3 }),
+  );
+  expect(record.advice.withheld).toBe(true);
+});
+
+it("keeps a valid alternative starting before an opposite quarter", async () => {
+  const moves =
+    "R U U' U U' U U' U U' U R R U' R U R U R' U' R' F R2 U' R' U' R U R' F'".split(
+      " ",
+    );
+  const record = await analyseSolve({
+    scramble: moves.slice().reverse().map(inverseMove).join(" "),
+    moves,
+    offsets: moves.map((_, i) => i * 200),
+    ms: (moves.length - 1) * 200,
+  });
+  if (record.advice.kind !== "review") throw Error(record.advice.kind);
+  const [pair] = record.advice.steps;
+  expect(pair).toMatchObject({ step: "pair", slot: "FR" });
+  if (!pair) throw Error("Missing pair");
+  expect(pair.mine.moves).toBe(record.steps[1]?.moves.join(" "));
+  const start = cubeState(3, record.input.scramble);
+  expect(slotsSolved(cubeState(3, pair.better.moves, start))).toEqual(
+    expect.arrayContaining(["FR", "FL", "BL"]),
+  );
+  expect(record.advice.withheld).toBe(true);
+});

@@ -1122,31 +1122,33 @@ export function ReconEditor({
         <div data-part="recon-foot">
           <p data-part="recon-totals" role="status">
             <Verdict result={numbers.result} unread={unread} words={words} />
-            {numbers.moves > 0 && (
-              <button
-                type="button"
-                data-action="recon-metric"
-                title={words.recon.metric}
-                aria-label={`${numbers.moves} ${METRIC_NAME[prefs.metric]}. ${words.recon.metric}`}
-                onClick={() => {
-                  const next = {
-                    ...prefs,
-                    metric: METRICS[
-                      (METRICS.indexOf(prefs.metric) + 1) % METRICS.length
-                    ] as Metric,
-                  };
-                  setPrefs(next);
-                  keepPrefs(next);
-                }}
-              >
-                {numbers.moves} {METRIC_NAME[prefs.metric]}
-              </button>
-            )}
-            {numbers.tps && (
-              <span>
-                {numbers.tps} {words.recon.tps}
-              </span>
-            )}
+            <span data-part="recon-measures">
+              {numbers.moves > 0 && (
+                <button
+                  type="button"
+                  data-action="recon-metric"
+                  title={words.recon.metric}
+                  aria-label={`${numbers.moves} ${METRIC_NAME[prefs.metric]}. ${words.recon.metric}`}
+                  onClick={() => {
+                    const next = {
+                      ...prefs,
+                      metric: METRICS[
+                        (METRICS.indexOf(prefs.metric) + 1) % METRICS.length
+                      ] as Metric,
+                    };
+                    setPrefs(next);
+                    keepPrefs(next);
+                  }}
+                >
+                  {numbers.moves} {METRIC_NAME[prefs.metric]}
+                </button>
+              )}
+              {numbers.tps && (
+                <span>
+                  {numbers.tps} {words.recon.tps}
+                </span>
+              )}
+            </span>
           </p>
           <Choice
             value={stepValue}

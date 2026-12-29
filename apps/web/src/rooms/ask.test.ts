@@ -29,6 +29,10 @@ class Button extends EventTarget {
   }
 }
 class Page extends EventTarget {
+  readonly documentElement = {
+    toggleAttribute: vi.fn(),
+    removeAttribute: vi.fn(),
+  };
   activeElement: Button | null = null;
   say(type: string, target: Button, more: object = {}) {
     const event = new Event(type);
@@ -80,4 +84,18 @@ it("Cancelled, a button the keyboard had walked to is still the keyboard's", () 
   backTo(dnf as unknown as Element, true);
   expect(page.activeElement).toBe(dnf);
   expect(strayControl(dnf)).toBeNull();
+});
+it("the ring follows a key and goes away on a pointer press", () => {
+  const page = new Page();
+  remove = installFocusIntent(page as unknown as Document);
+  const button = new Button(page);
+  page.say("keydown", button, { key: "Tab" });
+  expect(page.documentElement.toggleAttribute).toHaveBeenCalledWith(
+    "data-focus-keys",
+    true,
+  );
+  page.click(button);
+  expect(page.documentElement.removeAttribute).toHaveBeenCalledWith(
+    "data-focus-keys",
+  );
 });

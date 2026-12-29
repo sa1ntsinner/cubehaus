@@ -634,3 +634,190 @@ test("a solve stored just before the page closed is on show once while the next 
   expect(two.times()).toEqual([1000]);
   expect(two.state.view.stats.count).toBe(1);
 });
+
+test("a deleted waiting solve can be restored or purged before the account decision", async () => {
+  const { now, tab, become } = await browser();
+  now.account = "a";
+  await become("a", "merge");
+  const one = await tab();
+  await one.time(1000);
+  now.account = "b";
+  await one.state.accountChanged();
+  const session = one.state.session();
+  if (!session) throw Error("no session");
+  for (const ms of [2000, 3000, 4000]) {
+    await one.time(ms);
+    await one.state.deleteSolve(solve(ms, session.id));
+  }
+  const { state, times } = await tab();
+  const trash = await state.trash();
+  expect(trash).toMatchObject(
+    [4000, 3000, 2000].map((timeMs) => ({
+      kind: "solve",
+      sessionName: session.name,
+      solve: { timeMs },
+    })),
+  );
+  const [restore, remove] = trash;
+  if (!restore || !remove) throw Error("missing solves");
+  await state.restoreFromTrash(restore);
+  expect(times()).toEqual([4000, 1000]);
+  expect(await state.purgeTrash([remove])).toBe(1);
+  now.account = "a";
+  await state.accountChanged();
+  expect(await state.trash()).toEqual([]);
+  await state.purgeTrash("all");
+  now.account = "b";
+  await state.accountChanged();
+  expect(await state.trash()).toMatchObject([{ id: "solve-2000" }]);
+  expect(await state.purgeTrash("all")).toBe(1);
+  await become("b", "merge");
+  await state.syncChanged();
+  expect(await state.trash()).toEqual([]);
+  expect(times()).toEqual([4000, 1000]);
+});
+
+test("a waiting solve can leave Trash even when the store refuses writes", async () => {
+  const { now, tab } = await browser();
+  const { state, time, times, journal } = await tab();
+  const row = solve(1000, state.session()?.id ?? "");
+  now.noRoom = true;
+  await time(1000);
+  await state.deleteSolve(row);
+  const [first] = await state.trash();
+  if (!first) throw Error("missing solve");
+  await state.restoreFromTrash(first);
+  expect(times()).toEqual([1000]);
+  await state.deleteSolve(row);
+  expect(await state.purgeTrash(await state.trash())).toBe(1);
+  expect(journal.all()).toEqual([]);
+});
+
+for (const all of [true, false]) {
+  test(`purging a waiting solve removes its attempts before the account decision (all: ${all})`, async () => {
+    const { now, tab, become, goesUp, stored } = await browser();
+    now.account = "a";
+    await become("a", "merge");
+    const { state, time, journal } = await tab();
+    now.account = "b";
+    await state.accountChanged();
+    const root = solve(2000, state.session()?.id ?? "");
+    await time(2000);
+    await state.repeat();
+    for (const ms of [2500, 3000])
+      await state.add({ ...solve(ms, root.sessionId), repeatOf: root.id });
+    await state.leaveRepeat();
+    await state.deleteSolve(root);
+    const other = {
+      ...solve(4000, root.sessionId),
+      repeatOf: root.id,
+      under: { account: "c" },
+    };
+    journal.add(other);
+    expect(await state.purgeTrash(all ? "all" : await state.trash())).toBe(1);
+    expect(await goesUp()).toEqual([]);
+    await become("b", "merge");
+    await state.syncChanged();
+    expect(await stored()).toEqual([]);
+    expect(await goesUp()).toEqual([]);
+    expect((await tab()).state.view.stats.count).toBe(0);
+    expect(journal.all()).toEqual([other]);
+  });
+}
+
+async function interruptedWrite(deleted: boolean) {
+  const device = await browser();
+  device.now.account = "a";
+  await device.become("a", "merge");
+  const first = await device.tab();
+  await first.time(1000);
+  const row = solve(1000, first.state.session()?.id ?? "");
+  const owner = await first.state.store()?.owner();
+  if (deleted) await first.state.deleteSolve(row);
+  first.journal.add({
+    ...row,
+    under: { account: "a", history: owner?.name ?? "" },
+    ...(deleted && { deletedAt: Date.now() }),
+  });
+  device.now.account = "b";
+  return { ...device, row, next: await device.tab() };
+}
+
+for (const all of [true, false]) {
+  test(`purging an unconfirmed write also removes the stored solve (all: ${all})`, async () => {
+    const { next, now, tab, row, db } = await interruptedWrite(false);
+    await next.state.deleteSolve(row);
+    const trash = await next.state.trash();
+    expect(trash).toHaveLength(1);
+    expect(await next.state.purgeTrash(all ? "all" : trash)).toBe(1);
+    expect((await tab()).times()).toEqual([]);
+    now.account = "a";
+    const back = await tab();
+    expect(back.times()).toEqual([]);
+    expect(await back.state.trash()).toEqual([]);
+    expect(await db.all("SELECT id FROM solve")).toEqual([]);
+    expect(back.journal.all()).toEqual([]);
+  });
+}
+
+test("restoring an unconfirmed write survives the original account returning", async () => {
+  const { next, now, tab } = await interruptedWrite(true);
+  const [entry] = await next.state.trash();
+  if (!entry) throw Error("missing solve");
+  await next.state.restoreFromTrash(entry);
+  expect(next.times()).toEqual([1000]);
+  expect(await next.state.trash()).toEqual([]);
+  expect(next.state.view.stats.count).toBe(1);
+  expect((await tab()).times()).toEqual([1000]);
+  now.account = "a";
+  const back = await tab();
+  expect(back.times()).toEqual([1000]);
+  expect(await back.state.trash()).toEqual([]);
+  expect(back.journal.all()).toEqual([]);
+});
+
+for (const mode of ["waiting", "both", "all"]) {
+  test(`a full store does not block purging waiting solves from mixed Trash (${mode})`, async () => {
+    const { now, tab } = await browser();
+    const { state, time, journal } = await tab();
+    const session = state.session()?.id ?? "";
+    await time(1000);
+    await state.deleteSolve(solve(1000, session));
+    now.noRoom = true;
+    await time(2000);
+    await state.deleteSolve(solve(2000, session));
+    const entries = await state.trash();
+    expect(entries).toHaveLength(2);
+    const selected =
+      mode === "waiting"
+        ? entries.filter((e) => e.id === "solve-2000")
+        : entries;
+    expect(await state.purgeTrash(mode === "all" ? "all" : selected)).toBe(1);
+    expect(journal.all()).toEqual([]);
+    expect(await state.trash()).toMatchObject([{ id: "solve-1000" }]);
+    now.noRoom = false;
+    const back = await tab();
+    expect(back.times()).toEqual([]);
+    expect(await back.state.purgeTrash("all")).toBe(1);
+    expect(await back.state.trash()).toEqual([]);
+  });
+}
+
+test("emptying mixed Trash purges both kinds when the store can write", async () => {
+  const { now, tab, become, goesUp } = await browser();
+  now.account = "a";
+  await become("a", "merge");
+  const { state, time, journal } = await tab();
+  const session = state.session()?.id ?? "";
+  await time(1000);
+  await state.deleteSolve(solve(1000, session));
+  now.account = "b";
+  await state.accountChanged();
+  await time(2000);
+  await state.deleteSolve(solve(2000, session));
+  expect(await state.purgeTrash("all")).toBe(2);
+  expect(journal.all()).toEqual([]);
+  expect(await state.trash()).toEqual([]);
+  await become("b", "merge");
+  expect(await goesUp()).not.toContain(2000);
+});

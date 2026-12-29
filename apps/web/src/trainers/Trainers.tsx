@@ -296,15 +296,9 @@ export function Trainers({
           <header data-part="trainers-head" data-no-timer={apart}>
             {wayBack}
             <h1>
-              {lastLayer && way && way !== "predict" ? (
-                <>
-                  <span data-part="tr-exercise-stage">{t.tabs[lastLayer]}</span>{" "}
-                  {t.way[way]}
-                </>
-              ) : (
-                // `Predict PLL` names its set itself.
-                (lastLayer && way && t.way[way]) || ownName
-              )}
+              {lastLayer && way
+                ? `${t.tabs[lastLayer]} · ${way === "predict" ? t.predict.title : t.way[way]}`
+                : ownName}
             </h1>
             <div data-part="trainers-tools" data-no-drill="">
               {/* No guide speaks of Predict PLL yet: PLL's own is about naming a case. */}

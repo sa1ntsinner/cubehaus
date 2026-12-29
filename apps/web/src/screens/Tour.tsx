@@ -42,6 +42,7 @@ const TARGETS: Record<TourStepId, readonly string[]> = {
   penalty: ['main > output[data-part="time"]'],
   scramble: ['main > [data-part="scramble"]'],
   stats: [
+    'main[data-touch-phone] :is([data-part="stats-now"]:has([data-stat]:not(:empty)), [data-part="solves"] > [data-card])',
     'main [data-part="stats-now"]:has([data-stat]:not(:empty))',
     'main [data-part="solves"] > li',
   ],

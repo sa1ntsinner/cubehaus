@@ -35,9 +35,8 @@
   padding-block: var(--s1);
 }
 [data-part="import-sessions"] li > span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 [data-part="import-sessions"] li > span:nth-child(2) {
   color: var(--dim);
@@ -74,6 +73,12 @@
   color: var(--warn);
 }
 [data-part="import-actions"] > button {
+  height: auto;
+  min-height: var(--plate-h);
+  padding-block: var(--s2);
+  white-space: normal;
+  text-wrap: balance;
+  line-height: 1.2;
   scroll-margin-block: var(--s5)
     calc(var(--s5) + env(safe-area-inset-bottom, 0px));
 }
@@ -86,5 +91,30 @@
 @media (prefers-reduced-motion: reduce) {
   [data-part="import-preview"] {
     animation: none;
+  }
+}
+@media (max-width: 374px) {
+  [data-part="import-actions"] > button {
+    padding-inline: var(--s2);
+  }
+}
+:root[data-large-text] [data-part="import-actions"] > button {
+  padding-inline: var(--s2);
+}
+[data-part="import-actions"] > [data-action="import-confirm"] {
+  flex: 0 1 auto;
+  min-width: min-content;
+}
+[data-part="import-actions"]:has(> [data-action="import-confirm"]) {
+  flex-wrap: nowrap;
+}
+:root[data-large-text]
+  [data-part="settings"]
+  [data-look="group"]
+  > li:has(> #data-import) {
+  flex-wrap: wrap;
+  row-gap: var(--s2);
+  > #data-import {
+    min-width: min-content;
   }
 }

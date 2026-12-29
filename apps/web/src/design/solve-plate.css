@@ -163,10 +163,20 @@
 /* The mistake's cell is its menu's place. */
 [data-part="plate-row"] > [data-part="solve-mark-place"] {
   display: flex;
-  flex-grow: 1.4;
+  /* The second average and the mistake share their starting edge.
+     An unusually long penalty can still send the mistake to a full row. */
+  flex: 0 0 calc(50% - 0.5px);
 }
 [data-part="solve-mark-place"] > [data-action="solve-mark"] {
   width: auto;
+}
+/* Alone on its line the mistake fills it; beside the penalties they take
+   the spare width and the shared edge stays. */
+[data-part="plate-row"][data-wrong] > [data-part="solve-mark-place"] {
+  flex-grow: 1;
+}
+[data-part="plate-row"][data-wrong] > button {
+  flex-grow: 999;
 }
 [data-part="plate-row"] > * + * {
   border-inline-start: 1px solid var(--plate-line);
@@ -386,6 +396,8 @@ button:is([data-part="solve-advice"], [data-part="solve-recon"])[data-cell] {
   }
   [data-part="solve-plate"][data-turned] {
     --cell-h: 48px;
+    min-height: 0;
+    align-self: start;
     max-height: calc(100% + var(--s2));
     margin-block-start: calc(-1 * var(--s2));
   }
@@ -410,15 +422,47 @@ button:is([data-part="solve-advice"], [data-part="solve-recon"])[data-cell] {
     align-items: center;
     gap: var(--s4) var(--s3);
   }
+  [data-part="solve-mark-place"] > [data-part="pop-menu"] {
+    padding-block: var(--s2);
+  }
+  @media (orientation: portrait), (min-height: 501px) {
+    /* The pending cell and its hairline size the grid track. Fill that
+       track with the remaining rows, keeping the plate on its ordinary foot. */
+    [data-withheld] > [data-part="solve-plate"] {
+      margin-block-start: calc(var(--cell-h) + 1px);
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+    [data-withheld] > [data-part="solve-plate"] > [data-part="plate-row"] {
+      flex: 1 0 auto;
+    }
+    [data-withheld]
+      :is([data-part="solve-window-comment"], [data-part="solve-recon"]) {
+      align-self: center;
+    }
+  }
   /* The analysis scrolls in its own plate; everything else stands still. */
   [data-mode="solve"] > [data-part="solve-window-body"]:has(> [data-turned]) {
     grid-template-rows: auto auto minmax(0, auto);
   }
+  /* The original plate can be taller than the room under a wrapped scramble. */
+  [data-part="solve-plate"][data-turned] {
+    min-height: min(100%, var(--was, 0px));
+  }
   [data-mode="solve"] [data-part="solve-window-time"] {
-    font-size: calc((100cqi - var(--cube-w) - var(--s3)) / 3.3);
+    font-size: calc(
+      (100cqi - var(--cube-w) - var(--s3)) /
+      3.3 /
+      var(--text-zoom, 1)
+    );
   }
   [data-mode="solve"] [data-part="solve-window-time"][data-long] {
-    font-size: calc((100cqi - var(--cube-w) - var(--s3)) / 4.6);
+    font-size: calc(
+      (100cqi - var(--cube-w) - var(--s3)) /
+      4.6 /
+      var(--text-zoom, 1)
+    );
   }
   [data-mode="solve"] [data-part="solve-window-picture"] {
     width: var(--cube-w);
@@ -470,6 +514,11 @@ button:is([data-part="solve-advice"], [data-part="solve-recon"])[data-cell] {
 
 /* ---- a phone on its side: the solve at the left, its plate at the right ---- */
 @media (orientation: landscape) and (max-height: 500px) {
+  @media (max-width: 699px) {
+    [data-withheld] > [data-part="solve-plate"] {
+      margin-block-end: calc(var(--cell-h) + 1px);
+    }
+  }
   dialog[data-part="solve-window"]:has([data-mode="solve"]) {
     min-height: min(320px, calc(100dvh - var(--s4)));
   }
@@ -610,8 +659,13 @@ button:is([data-part="solve-advice"], [data-part="solve-recon"])[data-cell] {
   [data-part="plate-row"][data-wrong] [data-cell] {
     padding-inline: var(--s2);
   }
+  [data-part="plate-row"][data-wrong] > button[data-cell] {
+    padding-inline: var(--s1);
+    min-width: 44px;
+  }
 }
-@media (orientation: landscape) and (max-height: 500px) {
+@media (orientation: landscape) and (max-height: 500px),
+  (max-height: 620px) and (max-width: 359px) {
   [data-part="solve-mark-place"] > [data-part="pop-menu"] {
     display: grid;
     grid-template-columns: 1fr 1fr;

@@ -745,7 +745,13 @@ export function Timer({
         ) : (
           <>
             {words.noScramble}{" "}
-            <button data-no-timer type="button" onClick={retry}>
+            <button
+              data-no-timer
+              data-look="plate"
+              data-size="compact"
+              type="button"
+              onClick={retry}
+            >
               {words.retry}
             </button>
           </>

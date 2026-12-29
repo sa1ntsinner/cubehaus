@@ -427,19 +427,8 @@ export function OwnRecon({
           </div>
           <OwnPicture event={cube} scramble={readable ? state.scramble : ""} />
         </div>
-        <div data-part="solve-window-notes">
-          {(draft.text ?? "").trim() === "" ? (
-            <button
-              type="button"
-              data-action="recon-open"
-              data-look="plate"
-              data-size="compact"
-              aria-disabled={!reads || undefined}
-              onClick={() => turn(true)}
-            >
-              {words.recon.title}
-            </button>
-          ) : (
+        {(draft.text ?? "").trim() !== "" && (
+          <div data-part="solve-window-notes">
             <ReconSummary
               solve={solve}
               size={state.size}
@@ -447,9 +436,20 @@ export function OwnRecon({
               precision={precision}
               onOpen={() => turn(true)}
             />
-          )}
-        </div>
+          </div>
+        )}
         <div data-part="solve-window-actions">
+          {(draft.text ?? "").trim() === "" && (
+            <button
+              type="button"
+              data-action="recon-open"
+              data-look="plate"
+              aria-disabled={!reads || undefined}
+              onClick={() => turn(true)}
+            >
+              {words.recon.title}
+            </button>
+          )}
           <button
             type="button"
             data-action="own-save"

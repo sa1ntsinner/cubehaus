@@ -880,15 +880,12 @@ a[data-back][data-look="back"] {
  * ---- the group (2026-12-07; no ground since 2026-12-15) ----
  * `[data-look="group"]` on a list (`ul`) of rows. One level only: a group never holds a
  * group, a card or a box. It has no ground of its own (decisions D3 and aw-27, one look
- * everywhere): rows are parted by a hairline as wide as the column, groups by space. Words
- * and controls stand `--group-pad` inside it, as a plate's words stand inside its edge:
- * a row that acts is a plate whose ground shows under the pointer (hover.css), and it
- * fills the column without passing it (owner, 2026-12-25). The group's heading and its
- * note take the same inset, so a group's words share one edge.
+ * everywhere): rows are parted by a hairline as wide as the column, groups by space. Unframed
+ * rows share the column edges. Settings extends the hover ground around its rows.
  */
 [data-look="group"] {
   --group-r: 16px;
-  --group-pad: var(--s3);
+  --group-pad: 0px;
   --group-rule: color-mix(in srgb, var(--ink) 14%, transparent);
   box-sizing: border-box;
   margin: 0;

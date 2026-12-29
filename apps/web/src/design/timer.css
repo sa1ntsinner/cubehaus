@@ -254,8 +254,8 @@ main > [data-part="scramble"] {
   --per: 21;
   --move-measure: 3;
   --max: 44px;
-  /* The steps' room at both ends together. A line of 3×3 leaves it by itself. */
-  --step-space: 0px;
+  /* Reserve the part of each 44px step beyond the page padding. */
+  --step-space: 32px;
   /* --lines: the lines the event reserves, the most its scrambles take at --per (measured);
      the box keeps that height, so nothing below it moves from one scramble to the next.
      Together they take at most 36 % of the height, so a short window (a phone on its side)
@@ -474,6 +474,12 @@ main > [data-part="scramble"] [data-part="scramble-wait"] {
     /* biome-ignore lint/complexity/noImportantStyles: has to beat reduced motion's own !important */
     animation-duration: 700ms !important;
   }
+}
+main > [data-part="scramble"][data-ready="false"]:has(> [data-look="plate"]) {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: var(--s2);
 }
 main > [data-part="scramble"][data-ready="false"] button {
   color: var(--ink);
@@ -2936,9 +2942,22 @@ main[data-touch-phone] > [data-part="time-under"]:not([data-repeat]) {
       "status status";
     column-gap: var(--s4);
   }
+  /* Before the first solve there is no penalty or comment. Let the
+     temporary storage warning use that room before lifting the time. */
+  main[data-touch-phone][data-no-solves]:has(
+    > footer > [data-part="db-state"][data-kind="memory"]
+  ) {
+    --note-room: 0px;
+  }
   /* The block's two columns: the picture as tall as the times and averages beside it,
      standing on the same foot as ao12. */
+  /* Reserve the picture's share of the foot while the scramble is made. */
+  main[data-picture-space]::before {
+    content: "";
+  }
+  main[data-picture-space]::before,
   main[data-touch-phone] > [data-part="scramble-picture"] {
+    grid-area: picture;
     justify-self: start;
     align-self: end;
     height: calc(clamp(96px, 17dvh, 144px) * min(var(--size-picture, 1), 1.2));
@@ -3141,6 +3160,7 @@ main[data-touch-phone] > [data-part="time-under"]:not([data-repeat]) {
   main[data-touch-phone] [data-part="stats-now"] {
     --slot-block-margin: calc(-1 * var(--s1));
   }
+  main[data-picture-space]::before,
   main[data-touch-phone] > [data-part="scramble-picture"] {
     height: calc(clamp(64px, 16dvh, 120px) * min(var(--size-picture, 1), 1.2));
   }
@@ -3413,6 +3433,13 @@ main[data-touch-phone] > [data-part="file"] {
 }
 main:not([data-touch-phone]) > [data-part="file"][data-opens] {
   isolation: isolate;
+  @media (min-width: 1100px) {
+    > [data-action="solves-history"] {
+      right: -24px;
+      padding-right: 8px;
+      justify-items: end;
+    }
+  }
   /* biome-ignore lint/style/noDescendingSpecificity: the narrower rules above override this one on purpose */
   > [data-part="solves"] {
     position: relative;
@@ -3488,8 +3515,8 @@ main[data-touch-phone]
   min-height: 28px;
   margin-block: 0;
   padding-block: 2px 0;
-  /* The figures end on the card's own line of figures, over them. */
-  padding-inline: 12px;
+  /* The figures end on the outer edge of the cards above. */
+  padding-inline: 12px 0;
   box-sizing: border-box;
 }
 /* The free ground over the first line and under the last is theirs to the finger. */

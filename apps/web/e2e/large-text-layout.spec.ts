@@ -382,3 +382,186 @@ test("the Russian session name fits beside Undo at 130%", async ({ page }) => {
       .toBeLessThanOrEqual((await undo.boundingBox())?.x ?? -1);
   }
 });
+
+for (const width of [320, 390]) {
+  test(`enlarged drill and timer controls stay in view at ${width}`, async ({
+    page,
+  }) => {
+    const height = width === 320 ? 568 : 844;
+    await page.setViewportSize({ width, height });
+    await enlarge(page, 130);
+    await page.goto("/?state=drill-cross&lang=ru");
+    await ready(page, part("drill"));
+    await expect
+      .poll(() =>
+        page
+          .locator(part("sessions"))
+          .evaluate((el) => el.getBoundingClientRect().bottom),
+      )
+      .toBeLessThanOrEqual(height);
+    const time = page.locator('output[data-part="time"]');
+    const top = await time.evaluate((el) => el.getBoundingClientRect().top);
+    expect(
+      await page
+        .locator(part("drill"))
+        .evaluate((el) => el.getBoundingClientRect().bottom),
+    ).toBeLessThanOrEqual(top + 1);
+    await page.goto("/?state=mbld&lang=ru");
+    await ready(page, part("cubes-solved"));
+    await expect
+      .poll(() =>
+        page.locator(part("entry")).evaluate((el) => {
+          const scramble = document.querySelector('[data-part="scramble"]');
+          return (
+            el.getBoundingClientRect().top -
+            (scramble?.getBoundingClientRect().bottom ?? Infinity)
+          );
+        }),
+      )
+      .toBeGreaterThanOrEqual(-1);
+    expect(
+      await time.evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const r = range.getBoundingClientRect();
+        return r.left >= 0 && r.right <= innerWidth;
+      }),
+    ).toBe(true);
+    await page.goto(
+      "/?state=train-mastery&algorithms=1&lang=ru#/train/pll/drill",
+    );
+    await ready(page, part("try-time"));
+    await expect
+      .poll(() =>
+        page.locator(part("try-time")).evaluate((el) => {
+          const room = el.closest('[data-part="run-room"]');
+          return (
+            (room?.getBoundingClientRect().bottom ?? 0) -
+            el.getBoundingClientRect().bottom
+          );
+        }),
+      )
+      .toBeGreaterThanOrEqual(0);
+  });
+}
+
+test("enlarged time and penalty leave the cube clear", async ({ page }) => {
+  await enlarge(page, 130);
+  await page.goto("/?state=solve-window&lang=ru");
+  await ready(page, part("solve-window-time"));
+  const result = page.locator(part("solve-window-time"));
+  const cube = page.locator(part("solve-window-picture"));
+  const left = await cube.evaluate((el) => el.getBoundingClientRect().left);
+  await expect
+    .poll(() =>
+      result.evaluate((el) => {
+        const r = document.createRange();
+        r.selectNodeContents(el);
+        return r.getBoundingClientRect().right;
+      }),
+    )
+    .toBeLessThanOrEqual(left);
+});
+
+test("open analysis keeps the last enlarged scramble line clear", async ({
+  page,
+}) => {
+  await enlarge(page, 130, true);
+  await page.goto("/?state=recon&lang=ru");
+  await page.locator('[data-action="advice-open"]').first().click();
+  await ready(page, part("solve-analysis"));
+  const body = page.locator(part("solve-window-body"));
+  await expect
+    .poll(() =>
+      body.evaluate((el) => {
+        const moves = el.querySelector('[data-part="solve-window-scramble"]');
+        const plate = el.querySelector('[data-part="solve-plate"]');
+        return (
+          moves &&
+          plate &&
+          plate.getBoundingClientRect().top -
+            moves.getBoundingClientRect().bottom
+        );
+      }),
+    )
+    .toBeGreaterThanOrEqual(0);
+});
+test("the last enlarged metronome rate fits beside the other rates", async ({
+  page,
+}) => {
+  await enlarge(page, 130);
+  await page.goto(
+    "/?state=train-mastery&algorithms=1&lang=ru#/trainers/slow/practice",
+  );
+  await ready(page, part("slow-rates"));
+  const rates = page.locator(part("slow-rates"));
+  await expect
+    .poll(() => rates.evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBeLessThanOrEqual(1);
+});
+
+test("the first scramble keeps the time in place at 130% on a narrow phone", async ({
+  page,
+}) => {
+  await enlarge(page, 130);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/\/seeded-scramble-[\w-]+\.js$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const time = page.locator('main > output[data-part="time"]');
+  const position = () => time.evaluate((el: HTMLElement) => el.offsetTop);
+  let before: number;
+  try {
+    await page.goto("/?test-seed=5&lang=en");
+    await ready(page, part("time"));
+    await expect(page.locator(part("scramble"))).toHaveAttribute(
+      "data-ready",
+      "false",
+    );
+    // The storage warning in ephemeral WebKit has its own height.
+    await ready(page, '[data-action="session-switch"]');
+    before = await position();
+  } finally {
+    release();
+  }
+  await ready(page, part("scramble-moves"));
+  expect(await position()).toBe(before);
+});
+
+test("the temporary storage warning keeps the time still from the first frame at 130%", async ({
+  page,
+  browserName,
+}) => {
+  // Temporary WebKit lacks the file store already. Exercise the same path in Blink.
+  if (browserName === "chromium")
+    await page.addInitScript(() => {
+      Reflect.deleteProperty(
+        Object.getPrototypeOf(navigator.storage),
+        "getDirectory",
+      );
+    });
+  await enlarge(page, 130);
+  await page.addInitScript(() => {
+    const positions = new Set<number>();
+    Object.assign(window, { positions });
+    const sample = () => {
+      const time = document.querySelector<HTMLElement>(
+        'main > output[data-part="time"]',
+      );
+      if (time?.offsetHeight) positions.add(time.offsetTop);
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  await page.goto("/?lang=en");
+  await ready(page, 'footer [data-kind="memory"]');
+  await ready(page, part("scramble-moves"));
+  const positions = await page.evaluate(() =>
+    Array.from((window as unknown as { positions: Set<number> }).positions),
+  );
+  expect(positions).toHaveLength(1);
+});

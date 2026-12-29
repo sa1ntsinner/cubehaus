@@ -61,6 +61,7 @@ export function installFocusIntent(doc: Document): () => void {
     if (!["Shift", "Control", "Alt", "Meta"].includes(event.key)) {
       escaping = event.key === "Escape";
       pointerLast = false;
+      doc.documentElement.toggleAttribute("data-focus-keys", true);
       clearReturn(event);
     }
     if (WALK.has(event.key)) walkedAt = performance.now();
@@ -68,6 +69,7 @@ export function installFocusIntent(doc: Document): () => void {
   };
   const press = (event: PointerEvent) => {
     pointerLast = true;
+    doc.documentElement.removeAttribute("data-focus-keys");
     escaping = false;
     if (event.target instanceof Element) {
       pressed = { at: performance.now(), target: event.target };
@@ -119,6 +121,7 @@ export function installFocusIntent(doc: Document): () => void {
   doc.addEventListener("close", closed, true);
   doc.addEventListener("focusin", focus, true);
   return () => {
+    doc.documentElement.removeAttribute("data-focus-keys");
     doc.removeEventListener("focusout", clearReturn, true);
     keys.removeEventListener("keydown", key as EventListener, true);
     doc.removeEventListener("pointerdown", press, true);

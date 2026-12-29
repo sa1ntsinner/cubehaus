@@ -122,20 +122,7 @@ main[data-part="train"] [data-part="case-diagram"][data-shape="slot"] {
     column-gap: var(--s4);
   }
 }
-/* A wide list is a table: a group's name in the margin, its cases beside it. */
 @container (min-width: 820px) {
-  [data-part="train-group"][data-named] {
-    display: grid;
-    grid-template-columns: 132px minmax(0, 1fr);
-    column-gap: var(--s5);
-    margin-top: var(--s5);
-  }
-  [data-part="train-group"][data-named]:first-of-type {
-    margin-top: 0;
-  }
-  [data-part="train-group-name"] {
-    margin: 0;
-  }
   [data-part="train-case-list"]:not([data-level]) {
     grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
     column-gap: var(--s5);
@@ -1216,5 +1203,10 @@ main[data-part="train"]
       margin-inline: 0;
       padding-inline: 0;
     }
+  }
+}
+@media (min-width: 900px) {
+  [data-part="train-recognise"] {
+    margin-top: var(--s3);
   }
 }

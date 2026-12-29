@@ -12,6 +12,7 @@ export function CaseDiagram({
   faces,
   arrows,
   marks,
+  dimOthers = true,
   held,
 }: {
   /**
@@ -19,11 +20,10 @@ export function CaseDiagram({
    * so its stickers are drawn hollow, in their own colours; the free side is solid.
    */
   held?: "left" | "right" | undefined;
-  /**
-   * Stickers spoken of (indices into `stickers`): every other sticker is quieted, 72 %
-   * toward the body's colour, as the trainers mark pieces.
-   */
+  /** The same differing sticker indices on both sides of a comparison. */
   marks?: ReadonlySet<number> | undefined;
+  /** The reference case keeps all its colours. */
+  dimOthers?: boolean;
   /** PLL: which top piece goes where (`pllArrows`), drawn on the top face. */
   arrows?: readonly Arrow[] | undefined;
   stickers: string;
@@ -88,7 +88,7 @@ export function CaseDiagram({
     }); // L
   }
   const quiet = (i: number, colour: string) =>
-    marks && !marks.has(i)
+    dimOthers && marks && !marks.has(i)
       ? `color-mix(in srgb, ${colour}, var(--pz-body) 72%)`
       : colour;
   const gap = 0.07;

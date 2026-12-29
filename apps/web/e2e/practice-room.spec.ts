@@ -65,7 +65,7 @@ test.describe("the smallest phone, in Russian", () => {
     }
   });
 
-  test("the mark of a word over the cases stands on the word's line, before it", async ({
+  test("the set filter centres each label without a separate mark", async ({
     page,
   }) => {
     await open(page, "#/train/coll/learn");
@@ -78,20 +78,19 @@ test.describe("the smallest phone, in Russian", () => {
       const said = await word.evaluate((button) => {
         const text = document.createRange();
         text.selectNodeContents(button);
-        const mark = getComputedStyle(button, "::before");
+        const box = button.getBoundingClientRect();
+        const label = text.getBoundingClientRect();
         return {
-          room:
-            text.getBoundingClientRect().left -
-            button.getBoundingClientRect().left,
-          // The space over the word is the finger's, as in every such row.
-          finger: mark.position,
+          left: label.left - box.left,
+          right: box.right - label.right,
+          finger: getComputedStyle(button, "::before").position,
           drawn: getComputedStyle(button).backgroundImage !== "none",
         };
       });
-      // The mark ends 15 to 18 px in, and the word begins clear of it.
-      expect(said.room, as).toBeGreaterThan(21);
+      expect(Math.min(said.left, said.right), as).toBeGreaterThan(7);
+      expect(Math.abs(said.left - said.right), as).toBeLessThan(2);
       expect(said.finger, as).toBe("absolute");
-      expect(said.drawn, as).toBe(true);
+      expect(said.drawn, as).toBe(false);
     }
   });
 
@@ -267,7 +266,7 @@ test("the main button of Practice and of a set stands at the foot of the page", 
 test("an exercise says its set once", async ({ page }) => {
   await open(page, "#/trainers/pll/practice/predict", "en");
   await expect(page.locator('[data-part="trainers-head"] > h1')).toHaveText(
-    "Predict PLL",
+    "PLL · Predict",
   );
 });
 

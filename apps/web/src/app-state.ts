@@ -1762,6 +1762,9 @@ export function createAppState(
         store = withWaiting(next.store, journal, {
           inMemory: () => inMemory !== undefined,
           shown: () => waitingRoom.values(),
+          visible,
+          belongs,
+          placed,
           onChange(solve) {
             if (inMemory || solve.repeatOf !== undefined) return;
             if (solve.deletedAt !== undefined) waitingRoom.delete(solve.id);

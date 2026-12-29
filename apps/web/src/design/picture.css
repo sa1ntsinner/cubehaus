@@ -209,6 +209,9 @@ g[data-part="picture-body"] {
 }
 
 /* ---- enlarged: the page dims and blurs under it; only the scramble stays clear ---- */
+main:has([data-part="picture-zoom"]) > output[data-part="time"] {
+  opacity: 0;
+}
 [data-part="picture-zoom"] {
   position: fixed;
   inset: 0;

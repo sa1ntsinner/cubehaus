@@ -53,10 +53,10 @@ main
   [data-part="entry-input"] {
   width: calc(5ch + 0.5em);
   padding: 0.06em 0.25em;
-  border-radius: calc(var(--field-r) * 2);
+  border-radius: var(--plate-radius);
   font-family: var(--font-solid);
   font-weight: 700;
-  font-size: min(9cqi, 18vh);
+  font-size: min(17cqi, 13dvh);
   line-height: 1;
   letter-spacing: -0.035em;
   text-align: center;
@@ -372,7 +372,7 @@ main > [data-part="entry"]:has([data-part="cubes-solved"]) {
 main[data-touch-phone]:has(> output[data-part="time"]):has(
   > [data-part="entry"] [data-part="cubes-solved"]
 ) {
-  --phone-air-row: minmax(min-content, var(--phone-time-room, 1fr));
+  --phone-air-row: minmax(max-content, var(--phone-time-room, 1fr));
 }
 main[data-touch-phone]:has(> output[data-part="time"])
   > [data-part="entry"]:has([data-part="cubes-solved"]) {
@@ -384,7 +384,7 @@ main[data-touch-phone]:has(> output[data-part="time"])
   display: block;
   position: relative;
   color: var(--ink);
-  font: 700 min(9cqi, 18vh) / 1 var(--font-solid);
+  font: 700 min(17cqi, 13dvh) / 1 var(--font-solid);
   letter-spacing: -0.035em;
 }
 
@@ -498,5 +498,13 @@ main[data-touch-phone][data-entry-typing]
 @media (prefers-reduced-motion: reduce) {
   main[data-touch-phone][data-entry-typing] > [data-part="entry"] {
     transition: none;
+  }
+}
+/* Typed times have their own label, error and action. The spare note row
+   belongs above the field so the digits stay at the timer's height. */
+@media (orientation: portrait) {
+  main[data-touch-phone]:has(> [data-part="entry"] [data-part="typed-time"]) {
+    --note-room: 0px;
+    --phone-air-row: minmax(0, 4fr);
   }
 }

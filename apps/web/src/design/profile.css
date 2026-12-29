@@ -134,11 +134,12 @@
 
 /* As wide as the fields over it. */
 [data-part="settings"]
-  > ul[data-look="group"]:is(
+  ul[data-look="group"]:is(
     [data-part="profile-switches"],
     [data-part="people"],
     [data-part="people-blocked"]
   ) {
+  --group-pad: 0px;
   width: min(448px, 100%);
   max-width: none;
 }
@@ -529,13 +530,9 @@ dialog[data-part="photo-crop"]::backdrop {
   font-size: 22px;
   line-height: 1;
 }
-[data-part="people-streak"][data-today="false"] {
-  -webkit-text-stroke: 1px var(--ink);
-  -webkit-text-fill-color: transparent;
-}
+[data-part="people-streak"][data-today="false"],
 [data-part="people-streak"][data-live="false"] {
   color: var(--gutter);
-  -webkit-text-stroke-color: var(--gutter);
 }
 /* biome-ignore lint/style/noDescendingSpecificity: the two rules never meet on one element. */
 [data-part="people-blocked"] li > span {
@@ -906,4 +903,13 @@ dialog[data-part="photo-crop"]::backdrop {
 /* A long nickname is cut; the round picture beside it keeps its shape. */
 [data-screen="account"] li[data-setting="profile"] [data-part="profile-photo"] {
   flex: none;
+}
+[data-part="profile-actions"] > [data-action="profile-sign-in"] {
+  min-height: var(--plate-h);
+  height: auto;
+  padding-block: var(--s2);
+  white-space: normal;
+  text-wrap: balance;
+  text-align: center;
+  line-height: 1.25;
 }

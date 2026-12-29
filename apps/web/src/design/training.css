@@ -82,6 +82,11 @@ fieldset[data-part="training-kinds"] {
   cursor: pointer;
 }
 [data-part="training-kinds"] input[type="radio"]:focus-visible {
+  outline: none;
+}
+:root[data-focus-keys]
+  [data-part="training-kinds"]
+  input[type="radio"]:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
@@ -95,7 +100,7 @@ fieldset[data-part="training-kinds"] {
   margin-inline-end: var(--s3);
 }
 [data-part="training-kinds"] > div > label:first-child:has(:checked)::before {
-  background: var(--ink);
+  background: var(--on-ink);
   -webkit-mask: var(--tick) center / contain no-repeat;
   mask: var(--tick) center / contain no-repeat;
 }

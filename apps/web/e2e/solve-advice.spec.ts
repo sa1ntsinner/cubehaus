@@ -269,3 +269,43 @@ for (const penalty of ["dnf", "plus2"]) {
     await expect(summary(page)).toHaveText("Clean solve");
   });
 }
+
+for (const [width, screenHeight] of [
+  [390, 844],
+  [320, 568],
+  [1280, 800],
+] as const)
+  test(`withholding every row keeps the window at its opening height at ${width} × ${screenHeight}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: screenHeight });
+    await holdAdvice(page);
+    await page.goto(at("clean-solve"));
+    await page
+      .locator(
+        'dialog[open] [data-part="plate-row"] [data-action="penalty-dnf"]',
+      )
+      .click();
+    await expect(cell(page)).toHaveAttribute("data-state", "working");
+    await settled(page);
+    const height = () =>
+      page
+        .locator("dialog[open]")
+        .evaluate((el: HTMLElement) => el.offsetHeight);
+    const before = await height();
+    await expect(cell(page)).toHaveCount(0);
+    expect(await height()).toBe(before);
+    if (width < 700) {
+      const gap = await page
+        .locator('[data-part="solve-plate"]')
+        .evaluate((plate) => {
+          const dialog = plate.closest("dialog");
+          if (!dialog) throw Error("Missing dialog");
+          return (
+            dialog.getBoundingClientRect().bottom -
+            plate.getBoundingClientRect().bottom
+          );
+        });
+      expect(Math.round(gap)).toBe(16);
+    }
+  });

@@ -54,6 +54,27 @@ dialog[data-part="average-window"][data-under] {
     padding-inline: 76px 32px;
   }
 }
+@media (max-width: 479px) {
+  :root[data-large-text] [data-part="average-window-switch"] {
+    --best-short: block;
+    --best-full: none;
+  }
+}
+@media (max-width: 374px) {
+  [data-part="average-window-switch"] {
+    --best-short: block;
+    --best-full: none;
+  }
+}
+[data-part="average-window-switch"] [data-action="average-best"] {
+  > [data-part="best-short"] {
+    display: var(--best-short, none);
+  }
+  > [data-part="best-full"],
+  &::after {
+    display: var(--best-full, block);
+  }
+}
 /* A small phone: the same between Copy and the ×. */
 @media (max-width: 374px) {
   [data-part="solve-window-head"]:has(> [data-part="average-hands"]):not(

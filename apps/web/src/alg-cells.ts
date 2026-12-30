@@ -2,6 +2,7 @@ import {
   type CSSProperties,
   type RefObject,
   useLayoutEffect,
+  useRef,
   useState,
 } from "react";
 import type { AlgTable } from "./alg-table";
@@ -77,6 +78,7 @@ export function useAlgCells(
     cells: 8,
     gap: CELL_GAP[0] as number,
   });
+  const first = useRef(true);
   const key = JSON.stringify(table);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key is the table.
   useLayoutEffect(() => {
@@ -94,17 +96,27 @@ export function useAlgCells(
       const wide = Math.max(CELL_GAP[0], Math.min(CELL_GAP[1], spare));
       // Down to a hundredth, so the last cell still fits.
       const to = { cells: next, gap: Math.floor(wide * 100) / 100 };
-      // Wrap the moves before the plate's layout effect measures the rows.
-      // React applies the state update below in the next render.
-      if (at.dataset.part === "advice-lines")
+      // The opening plate measures its rows before React renders again.
+      // Later resizes go through React alone, outside observer delivery.
+      if (first.current && at.dataset.part === "advice-lines") {
         at.style.setProperty("--cells", String(next));
+        at.style.setProperty("--cell", `${table.signs + to.gap}ch`);
+      }
       setCells((was) =>
         was.cells === to.cells && was.gap === to.gap ? was : to,
       );
     };
     measure();
+    first.current = false;
     const seen = new ResizeObserver(measure);
     seen.observe(at);
+    // A stretched list can stay the same size while the move column
+    // narrows or its text grows. Each move is one line (1.5em) tall.
+    if (at.dataset.part === "advice-lines") {
+      const row = at.querySelector("[data-cells]");
+      if (row) seen.observe(row);
+      if (row?.firstElementChild) seen.observe(row.firstElementChild);
+    }
     return () => seen.disconnect();
   }, [key, shared]);
   return {

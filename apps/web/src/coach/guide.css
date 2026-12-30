@@ -435,19 +435,26 @@ button[data-part="guide-way"]:focus-visible {
   height: 18px;
 }
 [data-part="analysis-head"] > [data-action="analysis-train"] {
+  min-width: 0;
   justify-content: space-between;
 }
 [data-action="analysis-train"] > [data-part="cell-name"] {
-  overflow: hidden;
   color: var(--ink);
   font-weight: 500;
-  text-overflow: ellipsis;
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 [data-part="analysis-head"] > [data-cell] {
   font-size: calc(15px * min(var(--ts, 1), 1.15));
 }
 /* Beside the one thing to train a narrow plate keeps the way back as its arrow. */
-@container analysis (max-width: 330px) {
+[data-large-text] [data-part="solve-analysis"] {
+  --large-text: true;
+}
+@container analysis (max-width: 330px) or (
+  (max-width: 360px) and style(--large-text: true)
+) {
   [data-part="solve-analysis"]
     > [data-part="analysis-head"]:has(> [data-action="analysis-train"])
     > [data-action="analysis-back"] {

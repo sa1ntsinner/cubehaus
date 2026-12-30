@@ -400,7 +400,9 @@ function traverse(doc: Document, go: () => void) {
   gone = true;
   go();
   setTimeout(() => {
-    if (gone && !slide && trailHere().here === here) screenShown(doc);
+    // A copy waiting for its real screen has its own deadline in uncover.
+    if (gone && !slide && !returned && trailHere().here === here)
+      screenShown(doc);
   }, 300);
 }
 
@@ -1001,6 +1003,11 @@ let landed: {
 export const sliding = (doc: Document = document) =>
   !!doc.documentElement.dataset.nav;
 
+/** The timer hears shortcuts as Back starts, but edits wait until the solve is in view. */
+export const timerExposed = () =>
+  !slide?.leaving &&
+  document.querySelector<HTMLElement>(TIMER_LAYER)?.inert === false;
+
 const navigationControls =
   '[data-action="trainers"], [data-action="progress"], [data-action="settings"], [role="tab"], [data-look="back"], [data-back]';
 
@@ -1219,7 +1226,9 @@ export function heedPresses(
   // The copy waits for the list to settle. Its scroll and contents can
   // change while a case is open, so neither decides when keys go through.
   const covered = () => {
-    if (slide?.leaving && slide.place !== undefined) return true;
+    // A touch Back still has its history step to take. Browser Back and
+    // Escape have already woken the timer for its non-destructive keys.
+    if (slide?.leaving && slide.after) return true;
     if (!mounted?.element.hasAttribute("front")) return false;
     if (coming || location.hash !== mounted.route) return true;
     const over = doc.querySelector<HTMLElement>(OVER);
@@ -1231,7 +1240,8 @@ export function heedPresses(
   };
   const key = (event: KeyboardEvent) => {
     if (location.hash === COMMANDS) return;
-    if (covered()) {
+    const backspace = event.key === "Backspace";
+    if (covered() || (gone && backspace)) {
       if (event.code === "Backquote" || commands(event)) return;
       if (event.key === "Escape" && slide?.leaving && slide.place) {
         // Back is already under way. Let it return to the original list.
@@ -1242,7 +1252,12 @@ export function heedPresses(
       }
       if (event.key !== "Escape" || !coming) {
         event.stopImmediatePropagation();
-        if (event.target instanceof Element && event.target.closest(OVER))
+        // WebKit can take a second history step even with focus on the body.
+        if (
+          backspace
+            ? !isTyping(event.target)
+            : event.target instanceof Element && event.target.closest(OVER)
+        )
           event.preventDefault();
         return;
       }

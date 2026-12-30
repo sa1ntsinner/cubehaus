@@ -391,8 +391,64 @@ async function sevenSteps(page: Page, width: number, height: number) {
   return page.locator('[data-part="solve-plate"]');
 }
 
+test("larger text in an open analysis keeps moves clear of the savings", async ({
+  page,
+}) => {
+  await sevenSteps(page, 1440, 900);
+  await turnOver(page);
+  await expect(lines(page)).toHaveCount(7);
+  await still(page);
+  await page.locator('[data-part="advice-lines"]').evaluate((list) => {
+    list.style.fontSize = `${parseFloat(getComputedStyle(list).fontSize) * 1.15}px`;
+  });
+  await expect
+    .poll(() =>
+      lines(page).evaluateAll((rows) => {
+        const ink = (element: Element) => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          return range.getBoundingClientRect();
+        };
+        return rows
+          .filter((row) => {
+            const cost = row.querySelector('[data-part="advice-cost"]');
+            if (!cost) throw Error("Missing saving");
+            const edge = ink(cost).left;
+            return [...row.querySelectorAll("[data-cells] > span")].some(
+              (move) => ink(move).right > edge,
+            );
+          })
+          .map((row) => row.dataset.step);
+      }),
+    )
+    .toEqual([]);
+});
+
 test.describe("seven steps on a touch screen", () => {
   test.use({ hasTouch: true, isMobile: true });
+
+  test("changing text size in landscape avoids resize observer loops", async ({
+    page,
+  }) => {
+    await sevenSteps(page, 390, 844);
+    await turnOver(page);
+    await still(page);
+    await page.setViewportSize({ width: 568, height: 320 });
+    await still(page);
+    const errors = await page.evaluateHandle(() => {
+      const messages: string[] = [];
+      window.addEventListener("error", (event) => messages.push(event.message));
+      return messages;
+    });
+    for (const size of [1.35, 1]) {
+      await page.evaluate((value) => {
+        document.documentElement.style.setProperty("--type", String(value));
+        document.dispatchEvent(new Event("cubehaus-text-scale"));
+      }, size);
+      await still(page);
+    }
+    expect(await errors.jsonValue()).toEqual([]);
+  });
 
   for (const [width, height] of [
     [900, 500],
@@ -543,3 +599,55 @@ for (const width of [390, 1280])
       "data-more",
     );
   });
+
+test.describe("the Russian training label in landscape", () => {
+  test.use({ hasTouch: true });
+
+  for (const [width, height] of [
+    [780, 360],
+    [568, 320],
+  ] as const)
+    test(`the case and chevron fit at ${width} with 140% text`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto(at("recon", "ru"));
+      await expect(cell(page)).toHaveAttribute("data-state", "review");
+      await turnOver(page);
+      await still(page);
+      const head = analysis(page).locator('[data-part="analysis-head"]');
+      await head.evaluate((el) => {
+        for (const node of [
+          document.documentElement,
+          ...el.querySelectorAll("button"),
+        ])
+          node.style.fontSize = `${parseFloat(getComputedStyle(node).fontSize) * 1.4}px`;
+        window.dispatchEvent(new Event("resize"));
+      });
+      await still(page);
+      await expect(head.locator('[data-action="analysis-back"]')).toHaveCSS(
+        "width",
+        "44px",
+      );
+      const train = head.locator('[data-action="analysis-train"]');
+      await expect(train).toContainText("Тренировать PLL Ua");
+      expect(
+        await train.evaluate((button) => {
+          const label = button.querySelector('[data-part="cell-name"]');
+          const icon = button.querySelector("svg");
+          const head = button.parentElement;
+          if (!label || !icon || !head) throw Error("Missing training header");
+          const range = document.createRange();
+          range.selectNodeContents(label);
+          return (
+            range.getBoundingClientRect().right <=
+              icon.getBoundingClientRect().left &&
+            icon.getBoundingClientRect().right <=
+              head.getBoundingClientRect().right
+          );
+        }),
+      ).toBe(true);
+      await train.tap();
+      await expect(page).toHaveURL(/#\/trainers\/pll\/practice/);
+    });
+});

@@ -82,6 +82,7 @@ import {
   screenArrived,
   screenLayer,
   screenShown,
+  timerExposed,
   waitingWithBar,
   watchWaitingBar,
   wholeBehind,
@@ -4129,17 +4130,17 @@ function TimerPage({
   };
   const handlers: Record<string, () => void> = {
     "solve.plus2": () => {
-      if (!editable) return;
+      if (!editable || !timerExposed()) return;
       if (!target) unavailable(words.noSolve);
       else if (hasTimePenalty(target.event)) void app.penalty(target, "plus2");
     },
     "solve.dnf": () => {
-      if (!editable) return;
+      if (!editable || !timerExposed()) return;
       if (!target) unavailable(words.noSolve);
       else void app.penalty(target, "dnf");
     },
     "solve.delete": () => {
-      if (!editable) return;
+      if (!editable || !timerExposed()) return;
       if (view.selected.size > 0) void app.deleteSelected();
       else if (!target) unavailable(words.noSolve);
       // A walk through the history by keys goes on to the solve before.

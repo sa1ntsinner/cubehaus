@@ -41,15 +41,24 @@ async function edgeSwipe(page: Page) {
   await page.evaluate(async () => {
     const target = document.elementFromPoint(6, 420) as Element;
     const fire = (type: string, x: number) => {
-      const at = new Touch({ identifier: 3, target, clientX: x, clientY: 420 });
-      target.dispatchEvent(
-        new TouchEvent(type, {
-          bubbles: true,
-          cancelable: true,
+      const point = { identifier: 3, target, clientX: x, clientY: 420 };
+      const options = { bubbles: true, cancelable: true };
+      let event: Event;
+      try {
+        const at = new Touch(point);
+        event = new TouchEvent(type, {
+          ...options,
           touches: type === "touchend" ? [] : [at],
           changedTouches: [at],
-        }),
-      );
+        });
+      } catch {
+        // Desktop WebKit exposes Touch but rejects its constructor.
+        event = Object.assign(new Event(type, options), {
+          touches: type === "touchend" ? [] : [point],
+          changedTouches: [point],
+        });
+      }
+      target.dispatchEvent(event);
     };
     fire("touchstart", 6);
     for (let x = 20; x <= 160; x += 20) {
@@ -171,4 +180,103 @@ test.describe("a page that owns its left edge", () => {
     expect(await windows(page)).toBe("solve-window");
     await expect(no).toHaveText(before ?? "");
   });
+});
+
+async function backspace(page: Page) {
+  const press = await page.evaluateHandle(() => {
+    const keys: KeyboardEvent[] = [];
+    window.addEventListener("keydown", (event) => keys.push(event), {
+      capture: true,
+      once: true,
+    });
+    return keys;
+  });
+  await page.keyboard.press("Backspace");
+  expect(await press.evaluate((keys) => keys[0]?.defaultPrevented)).toBe(true);
+}
+
+test("Backspace stays in the inline import preview and Escape cancels it", async ({
+  page,
+}) => {
+  await page.goto("/?state=session&lang=en#/settings/data");
+  const input = page.locator('[data-action="import-file"] input');
+  await expect(input).toBeEnabled();
+  await input.setInputFiles({
+    name: "times.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from(
+      JSON.stringify({
+        session1: [[[0, 12000], "R U", "", 1734000000]],
+        properties: {
+          sessionData: JSON.stringify({
+            1: { name: "Test", opt: {}, rank: 1 },
+          }),
+        },
+      }),
+    ),
+  });
+  const confirm = page.locator('[data-action="import-confirm"]');
+  await expect(confirm).toBeFocused();
+  await backspace(page);
+  await expect(confirm).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(confirm).toHaveCount(0);
+  await expect(page.locator("#settings-tab-data")).toBeVisible();
+});
+
+test("Backspace preserves the selected read-only average", async ({ page }) => {
+  await page.goto("/?state=average-window&lang=en");
+  await expect(page.locator('[data-part="solve-no"]').first()).toHaveText("6");
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: () =>
+          Promise.reject(new DOMException("Denied", "NotAllowedError")),
+      },
+    }),
+  );
+  await page.keyboard.press("KeyA");
+  await expect.poll(() => windows(page)).toBe("average-window");
+  await page.keyboard.press("ControlOrMeta+KeyC");
+  const field = page.locator('[data-part="average-copy-text"]');
+  await expect(field).toBeFocused();
+  await backspace(page);
+  await expect(field).toBeFocused();
+  expect(
+    await field.evaluate(
+      (el: HTMLTextAreaElement) => el.selectionEnd - el.selectionStart,
+    ),
+  ).toBeGreaterThan(0);
+});
+
+test.describe("the gestures guide in Settings", () => {
+  test.use({
+    viewport: { width: 390, height: 800 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  for (const way of ["Back", "edge swipe"])
+    test(`${way} closes the gestures guide and keeps Settings`, async ({
+      page,
+    }) => {
+      await page.addInitScript(() =>
+        Object.defineProperty(navigator, "standalone", { value: true }),
+      );
+      await page.goto("/?state=learn-fast&lang=en");
+      await page.locator('[data-action="settings"]:visible').first().tap();
+      const opener = page.locator('[data-action="settings-gestures"]');
+      await opener.tap();
+      await expect.poll(() => windows(page)).toBe("welcome");
+      await expect
+        .poll(() => page.evaluate(() => history.state?.cubehausWindows))
+        .toBe(1);
+      if (way === "Back") await page.evaluate(() => history.back());
+      else await edgeSwipe(page);
+      await expect.poll(() => windows(page)).toBe("");
+      await expect(opener).toBeFocused();
+      await expect
+        .poll(() => page.evaluate(() => history.state?.cubehausWindows ?? 0))
+        .toBe(0);
+    });
 });

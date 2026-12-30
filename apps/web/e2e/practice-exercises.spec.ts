@@ -703,3 +703,28 @@ test("Space while an exercise is opening never cancels it", async ({
   await expect(part(page, "train")).toBeVisible();
   await expect(page).toHaveURL(/xcross\/practice/);
 });
+
+test("two Escapes before the first history step lands leave Practice", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?state=one&algorithms=1&lang=en&theme=dark");
+  await expect(part(page, "time")).toHaveText("10.00");
+  await page.keyboard.press("q");
+  await page.keyboard.press("2");
+  await expect(partNow(page)).toHaveText("F2L");
+  await page.evaluate(() => {
+    for (let press = 0; press < 2; press++)
+      (document.activeElement ?? document.body).dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          code: "Escape",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+  });
+  await expect(partNow(page)).toHaveCount(0);
+  await expect(part(page, "practice")).toHaveCount(0);
+  await expect(page.locator("main[data-timer-surface]")).toBeVisible();
+});

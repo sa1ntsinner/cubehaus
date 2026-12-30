@@ -211,11 +211,17 @@ export function installWindowLevels(
   // WebKit can leave the page before a new dialog has its history entry.
   // Cancel only the browser action, and only after the dialog has had the
   // key: its own shortcuts pass over a key that is already cancelled.
+  // The inline import preview has no entry. Only editable fields need
+  // the native action, not the selected text in a read-only copy field.
   const guardBackspace = (event: KeyboardEvent) => {
     if (
       event.key === "Backspace" &&
-      !isTyping(event.target) &&
-      doc.querySelector('dialog[open], [role="dialog"]')
+      (!isTyping(event.target) ||
+        (event.target instanceof win.Element &&
+          event.target.matches("textarea[readonly], input[readonly]"))) &&
+      doc.querySelector(
+        'dialog[open], [role="dialog"], [data-part="import-preview"]',
+      )
     )
       event.preventDefault();
   };

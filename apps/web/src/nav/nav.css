@@ -131,8 +131,9 @@
   }
 }
 /* The timer owns its row while waiting for a screen and as Back uncovers it.
-   The fixed bar must not cover the timer's links during the slide. */
+   Keep the bar hidden with its screen until React removes both after the slide. */
 :root[data-coming] [data-part="bar"],
+[data-part="screen-layer"][hidden] ~ [data-part="bar"],
 :root[data-nav="back"]
   [data-part="timer-layer"]:not([data-hidden])
   ~ [data-part="bar"] {

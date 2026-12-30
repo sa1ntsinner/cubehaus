@@ -46,6 +46,8 @@ export function Welcome({
     <dialog
       ref={sheet}
       data-part="welcome"
+      data-level=""
+      onCancel={onClose}
       data-no-timer
       open
       aria-modal="true"

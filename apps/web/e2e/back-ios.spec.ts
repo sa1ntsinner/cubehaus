@@ -55,6 +55,67 @@ const onTimer = (page: Page) =>
 const onPractice = (page: Page) =>
   expect(page.locator('main[data-part="practice"]')).toBeVisible();
 
+test("the labelled bar never returns over the timer after leaving Practice", async ({
+  browser,
+}) => {
+  const page = await phone(browser, true);
+  await page.locator('[data-phone-nav] [data-place="practice"]').tap();
+  await onPractice(page);
+  await page.locator('[data-part="timer-layer"][data-hidden]').waitFor({
+    state: "attached",
+  });
+
+  const watch = await page.evaluateHandle(() => {
+    const seen = { settled: false, flashes: [] as number[], done: false };
+    const visible = (selector: string) => {
+      const node = document.querySelector(selector);
+      const checks = { opacityProperty: true, visibilityProperty: true };
+      if (!node?.checkVisibility(checks)) return;
+      const box = node.getBoundingClientRect();
+      if (
+        box.width &&
+        box.height &&
+        box.right > 0 &&
+        box.left < innerWidth &&
+        box.bottom > 0 &&
+        box.top < innerHeight
+      )
+        return box;
+    };
+    const start = () => {
+      const since = performance.now();
+      let alone: number | undefined;
+      const look = (now: number) => {
+        const labelled = visible('[data-part="bar"]');
+        // The last icon is the last part of the timer's row to come into view.
+        const gear = visible('[data-phone-nav] [data-place="settings"] svg');
+        const screen = visible('[data-part="screen-layer"]');
+        if (!labelled && gear && (!screen || screen.left >= gear.right)) {
+          alone ??= now;
+          if (now - alone >= 100) seen.settled = true;
+        } else alone = undefined;
+        if (seen.settled && labelled) seen.flashes.push(now - since);
+        if (now - since >= 1500) seen.done = true;
+        else requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    };
+    document.addEventListener("touchstart", start, {
+      capture: true,
+      once: true,
+    });
+    return seen;
+  });
+  await wayBack(page).tap();
+  await page.waitForFunction((seen) => seen.done, watch);
+  await onTimer(page);
+  expect(await watch.jsonValue()).toEqual({
+    settled: true,
+    flashes: [],
+    done: true,
+  });
+});
+
 async function openCase(page: Page, name = "Ga") {
   await page
     .locator(`[data-part="train-case-list"] li button[aria-label^="${name},"]`)

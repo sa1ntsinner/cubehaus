@@ -403,10 +403,29 @@ export function goTo(step: Step | null, win: Window = window): void {
   win.history.go(-over);
 }
 
+// WebKit can merge two history.go calls made from the same entry. Remember
+// a second Back until the first one reaches its parent. A lost step expires.
+const backing = new WeakMap<
+  Window,
+  { parent: Step; again: boolean; until: number }
+>();
+
 /** One level up: the screen the one in view was opened from. */
 export function goBack(win: Window = window): void {
-  if (unnoted(win)) win.history.back();
-  else goTo(stepBelow(win), win);
+  if (unnoted(win)) {
+    win.history.back();
+    return;
+  }
+  const parent = stepBelow(win);
+  if (parent && parent.route !== TIMER) {
+    const pending = backing.get(win);
+    if (pending?.parent === parent && performance.now() < pending.until) {
+      pending.again = true;
+      return;
+    }
+    backing.set(win, { parent, again: false, until: performance.now() + 1000 });
+  }
+  goTo(parent, win);
 }
 
 /**
@@ -758,6 +777,8 @@ export function closeLevel(name: string, win: Window = window): boolean {
 /** Follows the entries that change without an address (a level closed by Back). */
 export function followTrail(win: Window = window): () => void {
   const popped = () => {
+    const pending = backing.get(win);
+    backing.delete(win);
     heal(win);
     passSpares(win);
     // A new entry has no state yet: its change of address marks it.
@@ -768,6 +789,13 @@ export function followTrail(win: Window = window): () => void {
     // Gone back: known at once, before the change of address is told. A second Escape
     // pressed in between counted from the screen just left, went nowhere and reloaded.
     if (now.at < here.at || (same && now.at !== here.at)) keep(win, same);
+    if (
+      pending?.again &&
+      performance.now() < pending.until &&
+      now.at === pending.parent.at &&
+      now.route === pending.parent.route
+    )
+      goBack(win);
   };
   win.addEventListener("popstate", popped);
   return () => win.removeEventListener("popstate", popped);

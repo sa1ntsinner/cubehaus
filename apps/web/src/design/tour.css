@@ -75,7 +75,11 @@ body:has([data-part="tour"]:not([data-step="start"]))
   --left: max(16px, env(safe-area-inset-left));
   --right: max(16px, env(safe-area-inset-right));
   max-width: calc(100dvw - var(--left) - var(--right));
-  max-height: calc(100dvh - var(--top) - var(--bottom));
+  max-height: min(
+    calc(100dvh - var(--top) - var(--bottom)),
+    var(--tour-limit, 100dvh) -
+    max(0px, var(--top) - 16px, var(--bottom) - 16px)
+  );
   transform: translate(
     clamp(var(--left), var(--tour-x), 100dvw - var(--right) - 100%),
     clamp(var(--top), var(--tour-y), 100dvh - var(--bottom) - 100%)
@@ -106,6 +110,9 @@ body:has([data-part="tour"]:not([data-step="start"]))
   line-height: 1.45;
   outline: none;
   text-wrap: pretty;
+  &[data-more] {
+    mask-image: linear-gradient(to top, transparent, #000 1lh);
+  }
 }
 [data-part="tour-said"] kbd {
   display: inline-block;
@@ -182,6 +189,18 @@ body:has([data-part="tour"]:not([data-step="start"]))
   gap: var(--s2) var(--s1);
   margin: 20px 0 14px;
 }
+[data-part="tour-card"][data-limited] {
+  display: flex;
+  flex-direction: column;
+  max-height: var(--tour-limit);
+  > [data-part="tour-step"] {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  > [data-part="tour-foot"] {
+    flex: none;
+  }
+}
 /* The last step has no Skip: its side stays, so the dots keep their place. */
 [data-part="tour-foot"] > span:not([data-part="tour-dots"]) {
   flex: 1 1 0;
@@ -200,6 +219,11 @@ body:has([data-part="tour"]:not([data-step="start"]))
 }
 [data-part="tour-foot"] [data-action="tour-skip"] {
   min-height: 44px;
+  @media (max-width: 699px), (max-height: 460px) and (orientation: landscape) {
+    min-width: 44px;
+    justify-content: flex-start;
+    text-align: start;
+  }
   color: var(--dim);
   font: 500 15px / 1.25 var(--font-ui);
 }
@@ -515,7 +539,7 @@ body:has([data-part="tour"]:not([data-step="start"]))
     transition: none;
   }
 }
-@media (max-width: 420px) {
+@media (max-width: 420px), (max-height: 460px) and (orientation: landscape) {
   :root[data-large-text] [data-step="start"] [data-part="tour-card"] {
     padding: var(--s3);
     [data-part="tour-picture"] {
@@ -529,7 +553,59 @@ body:has([data-part="tour"]:not([data-step="start"]))
     }
   }
 }
-@media (max-height: 620px) and (orientation: portrait) {
+@media (max-height: 460px) and (orientation: landscape) {
+  /* Use the actual left edge of the highlighted time, even at normal
+     text size. A strip above the time may hold only the buttons. */
+  [data-step="start"] [data-part="tour-card"] {
+    width: min(
+      280px,
+      var(--tour-clock, 100vw) -
+      max(16px, env(safe-area-inset-left)) -
+      16px
+    );
+    max-height: calc(
+      100dvh -
+      16px -
+      max(16px, env(safe-area-inset-bottom) + 4px)
+    );
+    display: flex;
+    flex-direction: column;
+    > [data-part="tour-step"] {
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      > [data-part="tour-picture"] {
+        flex: none;
+      }
+      > [data-part="tour-said"] {
+        overflow-y: auto;
+        overscroll-behavior: contain;
+      }
+      > [data-action="tour-timer-only"] {
+        flex: none;
+        white-space: normal;
+      }
+    }
+    > [data-part="tour-foot"] {
+      flex: none;
+    }
+  }
+  :root[data-large-text] [data-step="start"] [data-part="tour-foot"]:lang(ru) {
+    margin-top: 20px;
+  }
+  :root[data-large-text] [data-step="scramble"] [data-part="tour-card"] {
+    width: min(396px, 100vw - 32px);
+    padding: var(--s3);
+    [data-part="tour-picture"] {
+      max-height: 36px;
+    }
+    [data-part="tour-foot"] {
+      margin: var(--s3) 0 0;
+    }
+  }
+}
+@media (max-height: 740px) and (orientation: portrait) {
   [data-step="start"] [data-part="tour-card"] {
     padding: var(--s3);
     [data-part="tour-picture"] {
@@ -542,15 +618,66 @@ body:has([data-part="tour"]:not([data-step="start"]))
       margin: var(--s2) 0 0;
     }
   }
+}
+/* If the illustration would cost a control, give the instructions that
+   space. Only their words scroll, leaving both ways out in view. */
+@media (max-height: 375px) and (orientation: landscape) {
+  :root [data-step="start"] [data-part="tour-card"] {
+    padding: var(--s2);
+    [data-part="tour-picture"] {
+      max-height: 32px;
+    }
+    /* Fit both actions on one line in the space left by a notch. */
+    @media (max-width: 600px) {
+      padding-inline: var(--s1);
+      [data-part="tour-picture"] {
+        display: none;
+      }
+    }
+    [data-action="tour-timer-only"] {
+      margin-top: var(--s2);
+    }
+    [data-part="tour-foot"] {
+      margin-bottom: 0;
+    }
+    [data-part="tour-foot"]:lang(ru) {
+      margin-block: var(--s2) calc(5px + var(--s2));
+      > [data-part="tour-dots"] {
+        top: calc(100% + var(--s2));
+        bottom: auto;
+      }
+    }
+    [data-action="tour-next"] {
+      padding-inline: var(--s1);
+    }
+  }
+  :root[data-large-text] [data-step="start"] [data-part="tour-picture"] {
+    display: none;
+  }
+}
+:root [data-step="start"] [data-part="tour-card"][data-limited] {
+  padding: var(--s2);
+  > [data-part="tour-step"] {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    > [data-part="tour-picture"] {
+      display: none;
+    }
+    > [data-part="tour-said"] {
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    > [data-action="tour-timer-only"] {
+      flex: none;
+    }
+  }
+}
+@media (max-height: 620px) and (orientation: portrait) {
   /* Leave the top of the time clear of the first card. */
   body:has([data-part="tour"][data-step="start"])
     main
     > output[data-part="time"] {
     top: var(--s6);
-  }
-  :root[data-large-text]:has([data-part="tour"])
-    main
-    > output[data-part="time"] {
-    opacity: 0;
   }
 }

@@ -10,7 +10,11 @@ test.use({
 
 // Mobile Blink adjusts absolute sizes too, including buttons. A root font change
 // would miss those, and page zoom would also change the available CSS pixels.
-async function enlarge(page: Page, percent: number, strips = false) {
+async function enlarge(
+  page: Page,
+  percent: number,
+  strips: boolean | "landscape" = false,
+) {
   const blink = page.context().browser()?.browserType().name() === "chromium";
   if (!blink || strips) {
     // Desktop WebKit ignores text-size-adjust. Stress the same absolute CSS
@@ -18,11 +22,17 @@ async function enlarge(page: Page, percent: number, strips = false) {
     await page.route("**/*.css", async (route) => {
       const response = await route.fetch();
       let body = await response.text();
-      if (strips)
+      if (strips) {
+        const insets: Record<string, number> =
+          strips === "landscape"
+            ? { top: 0, bottom: 21, left: 47, right: 47 }
+            : { top: 24, bottom: 48 };
         body = body.replace(
-          /env\(safe-area-inset-(top|bottom)(?:,[^)]*)?\)/g,
-          (_, side) => (side === "top" ? "24px" : "48px"),
+          /env\(safe-area-inset-(top|bottom|left|right)(?:,[^)]*)?\)/g,
+          (value, side: string) =>
+            side in insets ? `${insets[side]}px` : value,
         );
+      }
       if (!blink)
         body = body.replace(
           /(font-size:|font:(?:[1-9]00 )?)([^;{}]+)/g,
@@ -673,24 +683,1301 @@ test("a wrapped import action leaves room for Cancel at 130%", async ({
   expect(inset).toBeGreaterThanOrEqual(15);
 });
 
-for (const percent of [100, 130])
-  test(`the first temporary solve keeps the time at 375 and ${percent}%`, async ({
+for (const [width, height, percent] of [
+  [320, 568, 100],
+  [320, 568, 130],
+  [360, 640, 130],
+  [360, 640, 100],
+  [375, 667, 100],
+  [375, 667, 130],
+] as const)
+  test(`the first temporary solve keeps the time at ${width} and ${percent}%`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 375, height: 667 });
+    await page.setViewportSize({ width, height });
     await enlarge(page, percent);
-    await page.goto("/?state=db-memory&test-seed=5&lang=ru");
-    await expect(page.locator(part("scramble"))).toHaveAttribute(
-      "data-ready",
-      "true",
+    for (const lang of ["ru", "en"]) {
+      await page.goto(`/?state=db-memory&test-seed=5&lang=${lang}`);
+      await expect(page.locator(part("scramble"))).toHaveAttribute(
+        "data-ready",
+        "true",
+      );
+      const time = page.locator('main > [data-part="time"]');
+      await ready(page, 'footer [data-kind="memory"]');
+      const top = await time.evaluate((e) => e.getBoundingClientRect().top);
+      await keyboardSolve(page);
+      await ready(page, 'footer [data-kind="memory"] button');
+      expect
+        .soft(await time.evaluate((e) => e.getBoundingClientRect().top))
+        .toBeCloseTo(top, 0);
+      const cue = await page
+        .locator('[data-action="solves-history"] svg')
+        .boundingBox();
+      const card = await page.locator("main [data-card]").first().boundingBox();
+      if (!cue || !card) throw Error("Missing history cue or card");
+      expect.soft(cue.y + cue.height).toBeLessThanOrEqual(card.y);
+      await checkFoot(page, lang);
+    }
+    await page.unrouteAll({ behavior: "wait" });
+  });
+
+test("portrait scramble refits after text changes without observer loops", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await enlarge(page, 100);
+  await page.goto(
+    "/?state=recon&test-seed=118&lang=en&theme=light&now=2026-11-22T12:00",
+  );
+  await ready(page, '[data-action="advice-open"]');
+  const line = page.locator('main > [data-part="scramble"]').first();
+  const errors = await page.evaluateHandle(() => {
+    const messages: string[] = [];
+    window.addEventListener("error", (event) => messages.push(event.message));
+    return messages;
+  });
+  for (const scale of [1.3, 1.35, 1.4, 1]) {
+    await line.evaluate((el, scale) => {
+      el.style.fontSize = `calc(var(--scramble-size) * var(--fit, 1) * ${scale})`;
+    }, scale);
+    await ready(page, '[data-action="advice-open"]');
+    expect
+      .soft(
+        await line.evaluate((el) => {
+          const moves = el.querySelector('[data-part="scramble-moves"]');
+          if (!moves) throw Error("Missing scramble");
+          return (
+            moves.getBoundingClientRect().height -
+            parseFloat(getComputedStyle(el).minHeight)
+          );
+        }),
+      )
+      .toBeLessThanOrEqual(1);
+  }
+  expect(await errors.jsonValue()).toEqual([]);
+  await page.unrouteAll({ behavior: "wait" });
+});
+
+test("a long 7x7 scramble can use the last readable size", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await enlarge(page, 140);
+  await page.goto("/?state=event-777&lang=en&theme=light&test-seed=4");
+  await ready(page, part("scramble-moves"));
+  const line = page.locator('main > [data-part="scramble"]');
+  expect(await line.evaluate((el) => el.style.getPropertyValue("--fit"))).toBe(
+    "0.75",
+  );
+  await page.unrouteAll({ behavior: "wait" });
+});
+
+// WebKit may composite a portrait layout before dispatching resize. Paint
+// markers on the two edges without changing layout. The third, at a known
+// height, identifies portrait content and measures any screencast scaling.
+// Chromium can stop recording on the old landscape surface if the
+// portrait is already still. Keep painting the reference stripe during
+// the turn. Its edges, and both edges under test, stay in place.
+const markers = `@keyframes paint-reference {
+  from { background: #00d000; }
+  to { background: lime; }
+}
+@media (orientation: portrait) {
+  main [data-part="scramble-moves"] { position: relative; }
+  main [data-part="scramble-moves"]::after, main > output::after, html::after {
+    content: ""; position: absolute; left: 25%; width: 50%; height: 12px;
+    z-index: 100; background: lime;
+  }
+  main [data-part="scramble-moves"]::after { bottom: 0; }
+  main > output::after { top: 0; }
+  html::after {
+    position: fixed;
+    top: 554px;
+    animation: paint-reference 240ms linear !important;
+  }
+}`;
+
+async function portraitEdges(page: Page, frames: Buffer[]) {
+  return page.evaluate(
+    async (images) => {
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      if (!ctx) throw Error("No frame decoder");
+      const edges = [];
+      for (const data of images) {
+        const img = new Image();
+        img.src = data;
+        await img.decode();
+        canvas.width = img.width;
+        canvas.height = img.height;
+        ctx.drawImage(img, 0, 0);
+        const pixels = ctx.getImageData(0, 0, img.width, img.height).data;
+        const bands: { start: number; end: number }[] = [];
+        for (let y = 0; y < img.height; y++) {
+          let green = 0;
+          for (let x = 0; x < img.width; x++) {
+            const i = 4 * (y * img.width + x);
+            if (
+              (pixels[i + 1] ?? 0) -
+                Math.max(pixels[i] ?? 0, pixels[i + 2] ?? 0) >
+              120
+            )
+              green++;
+          }
+          if (green < img.width * 0.08) continue;
+          const last = bands.at(-1);
+          if (last && last.end === y) last.end++;
+          else bands.push({ start: y, end: y + 1 });
+        }
+        // Some engines first deliver a cropped copy of the old landscape.
+        if (!bands.length) continue;
+        const [moves, time, ref] = bands;
+        if (!moves || !time || !ref || bands.length !== 3)
+          throw Error(JSON.stringify(bands));
+        const scale = (ref.start + ref.end) / 2 / 560;
+        edges.push({ top: time.start / scale, bottom: moves.end / scale });
+      }
+      return edges;
+    },
+    frames.map(
+      (f) =>
+        "data:image/" +
+        (f[0] === 0x89 ? "png" : "jpeg") +
+        ";base64," +
+        f.toString("base64"),
+    ),
+  );
+}
+
+test("7x7 clears the time on the first portrait frame after rotation", async ({
+  page,
+}) => {
+  const portrait = { width: 390, height: 844 };
+  await page.setViewportSize(portrait);
+  await enlarge(page, 140);
+  await page.goto("/?state=event-777&lang=en&theme=light&test-seed=118");
+  await ready(page, part("scramble-moves"));
+  await page.evaluate((css) => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  }, markers);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await ready(page, part("scramble-moves"));
+  const gaps = await page.evaluateHandle(() => {
+    const samples: number[] = [];
+    const sample = () => {
+      const time = document.querySelector('main > [data-part="time"]');
+      const moves = document.querySelectorAll(
+        'main > [data-part="scramble"] [data-move]',
+      );
+      if (!time || !moves.length) throw Error("Missing time or moves");
+      const bottom = Math.max(
+        ...Array.from(moves, (move) => move.getBoundingClientRect().bottom),
+      );
+      samples.push(time.getBoundingClientRect().top - bottom);
+    };
+    window.addEventListener(
+      "resize",
+      () => {
+        requestAnimationFrame(() => {
+          sample();
+          requestAnimationFrame(() => requestAnimationFrame(sample));
+        });
+      },
+      { once: true },
     );
-    const time = page.locator('main > [data-part="time"]');
-    await ready(page, 'footer [data-kind="memory"]');
-    const top = await time.evaluate((e) => e.getBoundingClientRect().top);
-    await keyboardSolve(page);
-    await ready(page, 'footer [data-kind="memory"] button');
+    return samples;
+  });
+  const frames: Buffer[] = [];
+  await page.screencast.start({
+    size: { width: 844, height: 844 },
+    quality: 100,
+    fps: 60,
+    onFrame: ({ data }) => {
+      frames.push(data);
+    },
+  });
+  await expect.poll(() => frames.length).toBeGreaterThan(0);
+  // Let the encoder finish its first frame before turning the phone.
+  await ready(page, part("scramble-moves"));
+  const landscape = frames.length;
+  await page.setViewportSize(portrait);
+  await page.waitForFunction((values) => values.length === 2, gaps);
+  await expect.poll(() => frames.length).toBeGreaterThan(landscape);
+  // A cropped landscape copy can arrive first in WebKit. Keep the
+  // recording open until it also contains a marked portrait frame.
+  await expect
+    .poll(async () => (await portraitEdges(page, frames)).length)
+    .toBeGreaterThan(0);
+  const settled = await page.screenshot();
+  await page.screencast.stop();
+  for (const gap of await gaps.jsonValue()) expect(gap).toBeGreaterThan(0);
+  const [first] = await portraitEdges(page, frames);
+  const [last] = await portraitEdges(page, [settled]);
+  if (!first || !last) throw Error("Missing portrait capture");
+  expect(Math.abs(first.top - last.top)).toBeLessThan(1);
+  expect(Math.abs(first.bottom - last.bottom)).toBeLessThan(1);
+  expect(first.top).toBeGreaterThan(first.bottom);
+  await page.unrouteAll({ behavior: "wait" });
+});
+
+test("a short phone keeps the session switch below twelve scramble lines", async ({
+  page,
+}) => {
+  await enlarge(page, 130);
+  for (const [width, height] of [
+    [360, 640],
+    [375, 667],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/?state=long&bulk=120&lang=ru");
+    await ready(page, part("scramble-moves"));
+    const foot = await page.locator(part("status-line")).boundingBox();
+    if (!foot) throw Error("Missing footer");
+    expect.soft(foot.y + foot.height).toBeLessThanOrEqual(height);
+  }
+});
+
+test("a landscape solve keeps the penalty clear of the cube", async ({
+  page,
+}) => {
+  await enlarge(page, 130);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto("/?state=solve-window&lang=ru");
+  await ready(page, part("solve-window-time"));
+  const end = await page.locator(part("solve-window-time")).evaluate((e) => {
+    const range = document.createRange();
+    range.selectNodeContents(e);
+    return range.getBoundingClientRect().right;
+  });
+  const cube = await page.locator(part("solve-window-picture")).boundingBox();
+  if (!cube) throw Error("Missing cube");
+  expect(end).toBeLessThan(cube.x);
+});
+
+test("the whole Russian theme name fits under its preview", async ({
+  page,
+}) => {
+  await enlarge(page, 130);
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto("/?state=settings-look&lang=ru#/settings/look");
+  await ready(page, part("theme-name"));
+  expect(
+    await page
+      .locator(part("theme-name"))
+      .evaluateAll((names) =>
+        names.every((e) => e.scrollWidth <= e.clientWidth + 1),
+      ),
+  ).toBe(true);
+  await page.unrouteAll({ behavior: "wait" });
+});
+
+test("both Progress sections fit beside or under the heading", async ({
+  page,
+}) => {
+  await enlarge(page, 130);
+  for (const lang of ["ru", "en"]) {
+    await page.goto(`/?state=progress-coach&lang=${lang}#/progress/days`);
+    for (const [width, height] of [
+      [320, 568],
+      [360, 640],
+      [375, 667],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await ready(page, part("progress-tabs"));
+      expect
+        .soft(
+          await page
+            .locator(part("progress-tabs"))
+            .evaluate((e) => e.scrollWidth - e.clientWidth),
+          lang + width,
+        )
+        .toBeLessThanOrEqual(1);
+    }
+  }
+});
+
+for (const [width, height, percent] of [
+  [360, 640, 100],
+  [320, 568, 130],
+] as const) {
+  test(`the first tour card leaves the clock visible at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await enlarge(page, percent);
+    await page.goto("/?state=empty&lang=ru#/tour");
+    await ready(page, part("tour-card"));
+    const time = page.locator(`main > output${part("time")}`);
+    await expect.soft(time).toHaveCSS("opacity", "1", { timeout: 1000 });
+    const clock = await time.boundingBox();
+    const card = await page.locator(part("tour-card")).boundingBox();
+    if (!clock || !card) throw Error("Missing clock or tour card");
+    expect
+      .soft(card.y + card.height <= clock.y || card.y >= clock.y + clock.height)
+      .toBe(true);
+    const only = page.locator('[data-action="tour-timer-only"]');
+    await expect(only).toBeInViewport({ ratio: 1 });
+  });
+}
+
+test("the statistics menu keeps its first row after rotation", async ({
+  page,
+}) => {
+  await enlarge(page, 130);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?state=stat-picker&lang=ru");
+  await ready(page, part("scramble-moves"));
+  await page.locator('button[data-slot="ao5"]').click({ button: "right" });
+  const menu = page.locator(part("stat-picker"));
+  await expect(menu).toBeVisible();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await ready(page, part("stat-picker"));
+  await expect
+    .poll(() => menu.evaluate((e) => e.getBoundingClientRect().top), {
+      timeout: 1500,
+    })
+    .toBeGreaterThanOrEqual(0);
+  expect(await menu.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(
+    true,
+  );
+});
+
+test("narrow Practice tiles keep each word together", async ({ page }) => {
+  await enlarge(page, 130);
+  for (const route of ["trainers", "trainers/exercises"]) {
+    await page.goto(`/?state=train-mastery&algorithms=1&lang=ru#/${route}`);
+    await ready(page, part("cell-word"));
+    const broken = await page
+      .locator(`${part("cell-word")} > span`)
+      .evaluateAll((words) =>
+        words
+          .filter((e) => {
+            const r = document.createRange();
+            r.selectNodeContents(e);
+            return r.getClientRects().length > 1;
+          })
+          .map((e) => e.textContent),
+      );
+    expect.soft(broken).toEqual([]);
+  }
+});
+
+test("the iPhone beta value stays on one line", async ({ page }) => {
+  await enlarge(page, 130);
+  await page.goto("/?state=session&lang=ru#/settings/data/about");
+  const value = `[data-setting="phone-app"] ${part("row-value")}`;
+  await ready(page, value);
+  expect(
+    await page.locator(value).evaluate((e) => {
+      const r = document.createRange();
+      r.selectNodeContents(e);
+      return r.getClientRects().length;
+    }),
+  ).toBe(1);
+});
+
+for (const strips of [false, "landscape"] as const)
+  test(`the enlarged welcome clears the digits and dots ${strips ? "with insets" : "without insets"}`, async ({
+    page,
+  }) => {
+    await enlarge(page, 130, strips);
+    for (const [width, height] of strips
+      ? [[844, 390] as const]
+      : [...shortPhones, [390, 844] as const, [844, 390] as const]) {
+      await page.setViewportSize({ width, height });
+      await page.goto(`/?state=empty&lang=ru&test-seed=${width}#/tour`);
+      await ready(page, part("tour-ring"));
+      const { left, right, card, ring } = await page.evaluate(() => {
+        const clock = document.querySelector("main > output");
+        if (!clock) throw Error("Missing clock");
+        const range = new Range();
+        range.selectNodeContents(clock);
+        const { left, right } = range.getBoundingClientRect();
+        const rect = (selector: string) => {
+          const node = document.querySelector(selector);
+          if (!node) throw Error(selector);
+          const { left, right, top, bottom } = node.getBoundingClientRect();
+          return { left, right, top, bottom };
+        };
+        return {
+          left,
+          right,
+          card: rect("[data-part=tour-card]"),
+          ring: rect("[data-part=tour-ring]"),
+        };
+      });
+      expect.soft(ring.left).toBeLessThanOrEqual(left);
+      expect.soft(ring.right).toBeGreaterThanOrEqual(right);
+      expect
+        .soft(
+          card.right <= ring.left ||
+            card.left >= ring.right ||
+            card.bottom <= ring.top ||
+            card.top >= ring.bottom,
+        )
+        .toBe(true);
+      if (width === 844) {
+        await expect(page.locator(part("tour-said"))).toBeInViewport({
+          ratio: 1,
+        });
+        const plate = await page
+          .locator("[data-action=tour-timer-only]")
+          .boundingBox();
+        const dot = await page
+          .locator("[data-part=tour-dots] i")
+          .first()
+          .boundingBox();
+        if (!plate || !dot) throw Error("Missing tour plate or dots");
+        expect.soft(dot.y - plate.y - plate.height).toBeGreaterThanOrEqual(7);
+        expect
+          .soft(card.bottom)
+          .toBeLessThanOrEqual(height - (strips ? 21 : 0));
+        expect.soft(card.left).toBeGreaterThanOrEqual(strips ? 47 : 0);
+        expect
+          .soft(
+            await page
+              .locator(part("tour-card"))
+              .evaluate((e) => e.scrollHeight - e.clientHeight),
+          )
+          .toBe(0);
+      }
+    }
+    await page.unrouteAll({ behavior: "wait" });
+  });
+
+test("the tour leaves its scramble clear on a phone on its side", async ({
+  page,
+}) => {
+  await enlarge(page, 130);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto("/?state=empty&lang=ru#/tour");
+  const next = page.locator('[data-action="tour-next"]');
+  await next.tap();
+  await next.tap();
+  // A quick pair of taps can reach this step while the shorter loading
+  // message is still in place. Measure both boxes against the same moves.
+  await page
+    .locator('main > [data-part="scramble"][data-ready="true"]')
+    .waitFor();
+  await ready(page, `[data-step="scramble"] ${part("tour-card")}`);
+  const card = await page.locator(part("tour-card")).boundingBox();
+  const moves = await page.locator(part("scramble")).boundingBox();
+  if (!card || !moves) throw Error("Missing scramble or tour card");
+  expect(card.y).toBeGreaterThanOrEqual(moves.y + moves.height);
+});
+
+for (const [state, selector] of [
+  ["train-mastery&algorithms=1#/train/pll/learn", "li[data-case-id] button"],
+  ["train-mastery&algorithms=1#/train/oll/learn", "li[data-case-id] button"],
+  [
+    "train-learn&test-seed=7#/trainers/pair/practice",
+    '[data-action="tr-place"]',
+  ],
+  ["empty#/tour", '[data-action="tour-skip"]'],
+] as const) {
+  test(`a finger has 44 pixels both ways on ${state}`, async ({ page }) => {
+    await enlarge(page, 100);
+    await page.goto(`/?state=${state}`);
+    await ready(page, selector);
+    const button = page.locator(selector).first();
+    await button.scrollIntoViewIfNeeded();
     expect(
-      await time.evaluate((e) => e.getBoundingClientRect().top),
-    ).toBeCloseTo(top, 0);
+      await button.evaluate((e) => {
+        const r = e.getBoundingClientRect();
+        const x = r.x + r.width / 2,
+          y = r.y + r.height / 2;
+        return (
+          [
+            [0, 1],
+            [1, 0],
+          ] as const
+        ).every(([dx, dy]) => {
+          let count = 0;
+          for (let i = -44; i < 44; i++)
+            if (
+              e.contains(
+                document.elementFromPoint(
+                  x + dx * (i + 0.5),
+                  y + dy * (i + 0.5),
+                ),
+              )
+            )
+              count++;
+          return count >= 44;
+        });
+      }),
+    ).toBe(true);
+  });
+}
+
+test("the metronome keeps every rate inside the track", async ({ page }) => {
+  for (const width of [320, 360]) {
+    if (width === 360) await enlarge(page, 130);
+    await page.setViewportSize({ width, height: 640 });
+    await page.goto(
+      `/?state=train-mastery&algorithms=1&lang=en&test-seed=${width}#/trainers/slow/practice`,
+    );
+    await ready(page, part("slow-rates"));
+    const row = page.locator(part("slow-rates"));
+    expect
+      .soft(await row.evaluate((e) => e.scrollWidth - e.clientWidth))
+      .toBeLessThanOrEqual(1);
+    expect
+      .soft(
+        await row
+          .locator("button")
+          .evaluateAll((buttons) =>
+            buttons.every((e) => e.getBoundingClientRect().width >= 44),
+          ),
+      )
+      .toBe(true);
+  }
+});
+
+test("the import preview opens with a whole session name above the count", async ({
+  page,
+}) => {
+  await enlarge(page, 130);
+  await page.goto("/?state=session&lang=ru#/settings/data");
+  const input = page.locator('[data-action="import-file"] input');
+  await expect(input).toBeEnabled();
+  await input.setInputFiles({
+    name: "practice.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from(
+      JSON.stringify({
+        properties: {
+          sessionData: JSON.stringify({
+            1: { name: "Тренировка перед соревнованиями", opt: {}, rank: 1 },
+          }),
+        },
+        session1: Array.from({ length: 132 }, (_, i) => [
+          [0, 12000 + i],
+          "R U",
+          "",
+          1734000000 + i,
+        ]),
+      }),
+    ),
+  });
+  const label = `${part("import-sessions")} li:first-child span:first-child`;
+  await ready(page, label);
+  const box = await page.locator(label).boundingBox();
+  if (!box) throw Error("Missing session name");
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.width).toBeGreaterThan(260);
+});
+
+test("the mastery choices share one line on a narrow case page", async ({
+  page,
+}) => {
+  await enlarge(page, 130);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?state=train-oll&lang=ru#/train/oll/learn");
+  await page.locator("li[data-case-id] button").first().click();
+  await ready(page, part("know-choice"));
+  const options = page.locator(
+    `${part("know-choice")} ${part("plate-option")}`,
+  );
+  await expect(options).toHaveCount(3);
+  expect(
+    await options.evaluateAll(
+      (items) =>
+        new Set(items.map((item) => item.getBoundingClientRect().top)).size,
+    ),
+  ).toBe(1);
+});
+
+test("enlarged mastery choices clear the case picture", async ({ page }) => {
+  await enlarge(page, 130);
+  for (const [state, set, lang] of [
+    ["train-case", "pll", "en"],
+    ["train-oll", "oll", "ru"],
+  ] as const) {
+    await page.goto(
+      `/?state=${state}&lang=${lang}&algorithms=1#/train/${set}/learn`,
+    );
+    await page.locator("li[data-case-id] button").first().click();
+    await ready(page, part("know-choice"));
+    for (const [width, height] of [...shortPhones, [390, 844] as const]) {
+      await page.setViewportSize({ width, height });
+      await ready(page, part("know-choice"));
+      const head = await page.locator(part("train-case-head")).boundingBox();
+      const row = await page.locator(part("know-choice")).boundingBox();
+      if (!head || !row) throw Error("Missing picture or choices");
+      expect
+        .soft(row.y - head.y - head.height, `${set} at ${width}`)
+        .toBeGreaterThanOrEqual(8);
+    }
+  }
+});
+
+test("the colour editor fits its longest word within the label", async ({
+  page,
+}) => {
+  await enlarge(page, 130);
+  await page.goto("/?state=settings-theme&lang=ru#/settings/look");
+  const labels = `${part("theme-editor")} li > label:first-child`;
+  await ready(page, labels);
+  expect(
+    await page
+      .locator(labels)
+      .evaluateAll((items) =>
+        items.every((e) => e.scrollWidth <= e.clientWidth + 1),
+      ),
+  ).toBe(true);
+});
+
+for (const trainer of ["cross", "pair"]) {
+  test(`${trainer} keeps the landscape action below the prompt and on screen`, async ({
+    page,
+  }) => {
+    await enlarge(page, 130);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto(
+      `/?state=train-learn&lang=ru&test-seed=7#/trainers/${trainer}/practice`,
+    );
+    await ready(page, '[data-action="tr-primary"]');
+    const action = await page
+      .locator('[data-action="tr-primary"]')
+      .boundingBox();
+    const prompt = await page
+      .locator(part(trainer === "cross" ? "tr-said" : "tr-how"))
+      .boundingBox();
+    if (!action || !prompt) throw Error("Missing action or prompt");
+    expect(action.y + action.height).toBeLessThanOrEqual(390);
+    expect(action.y).toBeGreaterThanOrEqual(prompt.y + prompt.height);
+  });
+}
+
+test("the Megaminx footer clears the landscape home indicator", async ({
+  page,
+}) => {
+  await enlarge(page, 130, "landscape");
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto("/?state=event-minx&rows=60&lang=ru&test-seed=7");
+  await ready(page, part("scramble-moves"));
+  const foot = await page.locator(part("status-line")).boundingBox();
+  if (!foot) throw Error("Missing session controls");
+  expect(foot.y + foot.height).toBeLessThanOrEqual(390 - 21);
+});
+
+test("the accent squares remain centred at large text sizes", async ({
+  page,
+}) => {
+  await enlarge(page, 130);
+  await page.goto("/?state=settings-look&lang=ru#/settings/look");
+  const choice = `${part("setting-accent-choice")} ${part("plate-option")}`;
+  await ready(page, choice);
+  expect(
+    await page.locator(choice).evaluateAll((buttons) =>
+      buttons.every((button) => {
+        const square = getComputedStyle(button, "::after");
+        const box = button.getBoundingClientRect();
+        return (
+          square.width === square.height && box.width >= 44 && box.height >= 44
+        );
+      }),
+    ),
+  ).toBe(true);
+});
+
+test("a long session tile has at most two lines of text", async ({ page }) => {
+  await enlarge(page, 130);
+  await page.goto("/?state=switch-crowd&bulk=120&lang=en");
+  await ready(page, part("switch-label"));
+  const labels = page.locator(part("switch-label"));
+  expect(
+    await labels.evaluateAll((items) =>
+      items.every(
+        (item) =>
+          item.clientHeight <=
+          2 * parseFloat(getComputedStyle(item).lineHeight) + 1,
+      ),
+    ),
+  ).toBe(true);
+});
+
+test("the custom average minimum shares a line with its wording", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?state=stat-custom&lang=en");
+  await ready(page, part("scramble-moves"));
+  await page.locator('button[data-slot="ao5"]').click({ button: "right" });
+  const field = page.locator(part("custom-stat"));
+  await field.locator("input").fill("4");
+  await field.locator("button").click();
+  const alert = field.locator('[role="alert"]');
+  await expect(alert).toBeVisible();
+  expect(
+    await alert.evaluate((e) => {
+      const r = document.createRange();
+      r.selectNodeContents(e);
+      const lines = [...r.getClientRects()];
+      return lines.at(-1)?.width ?? 0;
+    }),
+  ).toBeGreaterThan(24);
+});
+
+for (const lang of ["en", "ru"]) {
+  test(`the entire Find hint fits the field in ${lang}`, async ({ page }) => {
+    await enlarge(page, 130);
+    await page.goto(
+      `/?state=train-mastery&algorithms=1&lang=${lang}#/trainers/all`,
+    );
+    const field = page.locator(part("everything-field"));
+    await ready(page, part("everything-field"));
+    const extra = await field.evaluate((input: HTMLInputElement) => {
+      const hint = getComputedStyle(input, "::placeholder");
+      const style = getComputedStyle(input);
+      const context = document.createElement("canvas").getContext("2d");
+      if (!context) throw Error("Missing text measurement");
+      context.font = `${hint.fontWeight} ${hint.fontSize} ${hint.fontFamily}`;
+      const width =
+        input.clientWidth -
+        parseFloat(style.paddingLeft) -
+        parseFloat(style.paddingRight);
+      return context.measureText(input.placeholder).width - width;
+    });
+    expect(extra).toBeLessThanOrEqual(0);
+  });
+}
+
+test("the first gesture keeps the last two words together", async ({
+  page,
+}) => {
+  await page.goto("/?state=keys&lang=en&bulk=120");
+  await ready(page, part("gesture-does"));
+  const gesture = page.locator(part("gesture-does")).first();
+  expect(
+    await gesture.evaluate((e) => {
+      const r = document.createRange();
+      const text = e.firstChild;
+      if (!text?.textContent) throw Error("Missing gesture");
+      const start = text.textContent.lastIndexOf(
+        " ",
+        text.textContent.lastIndexOf(" ") - 1,
+      );
+      r.selectNodeContents(e);
+      r.setStart(text, start + 1);
+      return r.getClientRects().length;
+    }),
+  ).toBe(1);
+});
+test("Cross keeps the last instruction above Start on the smallest phone", async ({
+  page,
+}) => {
+  await enlarge(page, 130);
+  await page.goto(
+    "/?state=train-mastery&lang=ru&test-seed=7#/trainers/cross/practice",
+  );
+  await ready(page, part("tr-said"));
+  const prompt = await page.locator(part("tr-said")).boundingBox();
+  const room = await page.locator(part("tr-room")).boundingBox();
+  if (!prompt || !room) throw Error("Missing Cross instruction");
+  expect(prompt.y + prompt.height).toBeLessThanOrEqual(
+    room.y + room.height + 1,
+  );
+});
+
+test("both pair grids and their captions fit above Check", async ({ page }) => {
+  await enlarge(page, 130);
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto(
+    "/?state=train-mastery&lang=ru&test-seed=7#/trainers/pair/practice",
+  );
+  await ready(page, part("tr-pickers"));
+  const grids = await page.locator(part("tr-pickers")).boundingBox();
+  const room = await page.locator(part("tr-room")).boundingBox();
+  if (!grids || !room) throw Error("Missing pair grids");
+  expect(grids.y + grids.height).toBeLessThanOrEqual(room.y + room.height + 1);
+});
+
+test("landscape exercise names break only between words or at hyphens", async ({
+  page,
+}) => {
+  await enlarge(page, 130);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto(
+    "/?state=train-mastery&algorithms=1&lang=ru#/trainers/exercises",
+  );
+  await ready(page, part("cell-word"));
+  const words = page.locator(`${part("cell-word")} > span`);
+  expect(
+    await words.evaluateAll((items) =>
+      items
+        .filter((e) => {
+          if (e.textContent?.includes("-")) return false;
+          const range = document.createRange();
+          range.selectNodeContents(e);
+          return range.getClientRects().length > 1;
+        })
+        .map((e) => e.textContent),
+    ),
+  ).toEqual([]);
+});
+
+test("the portrait Megaminx footer clears the short phone's system strip", async ({
+  page,
+}) => {
+  await enlarge(page, 130, true);
+  await page.goto("/?state=event-minx&rows=60&lang=ru&test-seed=7");
+  await ready(page, part("scramble-moves"));
+  const foot = await page.locator(part("status-line")).boundingBox();
+  if (!foot) throw Error("Missing session controls");
+  expect(foot.y + foot.height).toBeLessThanOrEqual(568 - 48);
+  await page.unrouteAll({ behavior: "wait" });
+});
+
+test("wrapped rates leave the scramble and inspection action clear", async ({
+  page,
+}) => {
+  await enlarge(page, 130, true);
+  await page.goto(
+    "/?state=train-mastery&algorithms=1&lang=ru&test-seed=7#/trainers/slow/practice",
+  );
+  await ready(page, part("slow-rates"));
+  const action = await page.locator(part("tr-actions")).boundingBox();
+  const moves = await page.locator(part("slow-scramble")).boundingBox();
+  const figure = await page.locator(part("slow-figure")).boundingBox();
+  if (!action || !moves || !figure) throw Error("Missing metronome controls");
+  expect(action.y + action.height).toBeLessThanOrEqual(568 - 48);
+  expect(figure.y).toBeGreaterThanOrEqual(moves.y + moves.height);
+});
+
+test("Find keeps the field's text size when the full hint fits", async ({
+  page,
+}) => {
+  await enlarge(page, 130);
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto("/?state=train-mastery&algorithms=1&lang=ru#/trainers/all");
+  await ready(page, part("everything-field"));
+  const sizes = await page
+    .locator(part("everything-field"))
+    .evaluate((e) => [
+      parseFloat(getComputedStyle(e, "::placeholder").fontSize),
+      parseFloat(getComputedStyle(e).fontSize),
+    ]);
+  expect(sizes[0]).toBe(sizes[1]);
+});
+
+test("fitting the System label preserves the theme row's height", async ({
+  page,
+}) => {
+  await enlarge(page, 130);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?state=settings-look&lang=ru#/settings/look");
+  await ready(page, part("theme-name"));
+  const name = page.locator(part("theme-name")).first();
+  // The original preview reserved one line at the fitted CSS pixel
+  // size. Compare its box independently of how the browser zooms text.
+  const heights = await name.evaluate((e) => {
+    const original = e.cloneNode(true) as HTMLElement;
+    original.style.fontSize = getComputedStyle(e).fontSize;
+    original.style.removeProperty("line-height");
+    original.style.position = "absolute";
+    original.style.visibility = "hidden";
+    e.after(original);
+    const height = original.getBoundingClientRect().height;
+    original.remove();
+    return [e.getBoundingClientRect().height, height] as const;
+  });
+  expect(heights[0]).toBeCloseTo(heights[1], 1);
+});
+const shortPhones = [
+  [320, 568],
+  [360, 640],
+  [375, 667],
+] as const;
+
+async function chooseLayout(page: Page, layout: "times" | "focus") {
+  await page.evaluate(() => {
+    location.hash = "/settings/look";
+  });
+  const control = page.locator("#setting-layout");
+  await control.waitFor();
+  if ((await control.getAttribute("role")) === "radiogroup")
+    await control.locator(`[role=radio][data-value=${layout}]`).click();
+  else {
+    await control.click();
+    await page.locator(`[role=option][data-value=${layout}]`).click();
+  }
+  await page.locator('[data-place="timer"]').first().click();
+  await ready(
+    page,
+    `main[data-layout="${layout}"] [data-ready=true] [data-move]`,
+  );
+}
+
+async function checkFoot(page: Page, label: string) {
+  const targets = await page
+    .locator(
+      'main > footer :is([data-action="session-switch"], a[data-place]), main button[data-slot]:visible',
+    )
+    .evaluateAll((items) =>
+      items.map((item) => {
+        const { left, top, width, height, bottom } =
+          item.getBoundingClientRect();
+        // Test whole pixels inside each line. On a fractional boundary
+        // the last partial pixel can belong to the next button.
+        const slot = item.hasAttribute("data-slot");
+        const x = Math.floor(left + width / 2);
+        const y = Math.floor(top + height / 2);
+        const hit = (x: number, y: number) =>
+          item.contains(document.elementFromPoint(x, y));
+        return {
+          name:
+            item.getAttribute("data-place") ??
+            item.getAttribute("data-action") ??
+            item.getAttribute("data-slot"),
+          bottom,
+          whole:
+            bottom <= innerHeight &&
+            // Adjacent averages each own one line. The first and last
+            // also take the free space outside the stack.
+            height >= (slot ? 28 : 44) &&
+            width >= 44 &&
+            hit(x, slot ? Math.ceil(top) : Math.round(top)) &&
+            hit(x, (slot ? Math.floor(bottom) : Math.round(bottom)) - 1) &&
+            hit(Math.round(left + width / 2) - 22, y) &&
+            hit(Math.round(left + width / 2) + 21, y),
+        };
+      }),
+    );
+  expect
+    .soft(
+      targets.filter((t) => !t.whole),
+      label,
+    )
+    .toEqual([]);
+  return targets.length;
+}
+
+for (const percent of [100, 115, 130, 140]) {
+  for (const lang of ["en", "ru"]) {
+    test(`Times keeps the foot and statistics reachable at ${percent}% in ${lang}`, async ({
+      page,
+    }) => {
+      await enlarge(page, percent);
+      for (const state of ["layout-times", "stopped-plus2", "stopped-dnf"]) {
+        await page.goto(`/?state=${state}&bulk=120&test-seed=7&lang=${lang}`);
+        await ready(page, part("scramble-moves"));
+        if (state !== "layout-times") {
+          await chooseLayout(page, "times");
+          await expect(page.locator("main > output")).toHaveAttribute(
+            "data-penalty",
+            state.slice(8),
+          );
+        }
+        const slots = page.locator("main button[data-slot]");
+        await expect(slots).toHaveCount(4);
+        await expect(page.locator("main > footer a[data-place]")).toHaveCount(
+          4,
+        );
+        await expect(
+          page.locator('main > footer [data-action="session-switch"]'),
+        ).toHaveCount(1);
+        // Exercise the shorter stacks with the same stopped result and type.
+        for (const count of [4, 3, 2]) {
+          if (count < 4)
+            await slots.nth(count).evaluate((slot) => {
+              slot.style.display = "none";
+            });
+          for (const [width, height] of shortPhones) {
+            await page.setViewportSize({ width, height });
+            await ready(page, part("stats-now"));
+            const label = `${state} at ${width}, ${count} slots`;
+            expect(await checkFoot(page, label), label).toBe(5 + count);
+            if (state !== "layout-times") {
+              const note = await page.locator(part("time-note")).boundingBox();
+              const cue = await page
+                .locator('[data-action="solves-history"] svg')
+                .boundingBox();
+              if (!note || !cue) throw Error("Missing penalty or chevron");
+              expect
+                .soft(note.y + note.height, label)
+                .toBeLessThanOrEqual(cue.y);
+            }
+          }
+        }
+      }
+      await page.unrouteAll({ behavior: "wait" });
+    });
+  }
+}
+
+for (const percent of [130, 140])
+  test(`a short phone keeps the 7x7 foot in Times and Focus at ${percent}%`, async ({
+    page,
+  }) => {
+    await enlarge(page, percent);
+    await page.goto("/?state=event-777&rows=60&lang=ru&test-seed=7");
+    await ready(page, part("scramble-moves"));
+    for (const layout of ["times", "focus"] as const) {
+      await chooseLayout(page, layout);
+      for (const [width, height] of shortPhones) {
+        await page.setViewportSize({ width, height });
+        await ready(page, part("stats-now"));
+        expect(await checkFoot(page, `${layout} at ${width}`)).toBeGreaterThan(
+          5,
+        );
+        const gap = await page
+          .locator("main > output")
+          .evaluate(
+            (clock) =>
+              clock.getBoundingClientRect().top -
+              Math.max(
+                ...Array.from(
+                  document.querySelectorAll("main [data-move]"),
+                  (m) => m.getBoundingClientRect().bottom,
+                ),
+              ),
+          );
+        expect(gap).toBeGreaterThan(0);
+      }
+    }
+  });
+
+for (const percent of [100, 130, 140]) {
+  test(`the first landscape tour step keeps its words and actions at ${percent}%`, async ({
+    page,
+  }) => {
+    await enlarge(page, percent);
+    for (const lang of ["en", "ru"]) {
+      for (const [width, height] of [
+        [568, 320],
+        [640, 360],
+        [667, 375],
+        [812, 375],
+        [844, 390],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        await page.goto(`/?state=empty&lang=${lang}&test-seed=${width}#/tour`);
+        await ready(page, part("tour-card"));
+        const label = `${lang} at ${width}`;
+        const said = page.locator(part("tour-said"));
+        expect
+          .soft(
+            await said.evaluate(
+              (e) =>
+                e.clientHeight / parseFloat(getComputedStyle(e).lineHeight),
+            ),
+            label,
+          )
+          .toBeGreaterThanOrEqual(1);
+        for (const name of ["timer-only", "skip", "next"]) {
+          const action = page.locator(`[data-action="tour-${name}"]`);
+          expect
+            .soft(
+              await action.evaluate((e) => {
+                const { x, y, width, height, bottom, right } =
+                  e.getBoundingClientRect();
+                return (
+                  x >= 0 &&
+                  y >= 0 &&
+                  bottom <= innerHeight &&
+                  right <= innerWidth &&
+                  e.contains(
+                    document.elementFromPoint(x + width / 2, y + height / 2),
+                  )
+                );
+              }),
+              `${label} ${name}`,
+            )
+            .toBe(true);
+        }
+      }
+    }
+    await page.unrouteAll({ behavior: "wait" });
+  });
+}
+
+test("the stop instruction fits on a short phone with safe insets", async ({
+  page,
+}) => {
+  await enlarge(page, 100, "landscape");
+  await page.setViewportSize({ width: 568, height: 320 });
+  for (const lang of ["ru", "en"]) {
+    await page.goto(`/?state=empty&lang=${lang}&test-seed=7#/tour`);
+    await ready(page, part("tour-said"));
+    const card = await page.locator(part("tour-card")).boundingBox();
+    if (!card) throw Error("Missing tour card");
+    expect.soft(card.x).toBeGreaterThanOrEqual(47);
+    expect.soft(card.y + card.height).toBeLessThanOrEqual(320 - 21);
+    expect
+      .soft(
+        await page
+          .locator(part("tour-said"))
+          .evaluate((e) => e.scrollHeight - e.clientHeight),
+        lang,
+      )
+      .toBe(0);
+  }
+  await page.unrouteAll({ behavior: "wait" });
+});
+
+test("a finger can scroll the first instructions without starting the timer", async ({
+  page,
+}) => {
+  await enlarge(page, 140, "landscape");
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.goto("/?state=empty&lang=ru&test-seed=7#/tour");
+  await ready(page, part("tour-said"));
+  const paragraph = page.locator(part("tour-said"));
+  if (await paragraph.evaluate((e) => e.scrollHeight > e.clientHeight)) {
+    await expect(paragraph).toHaveAttribute("data-more", "");
+    await paragraph.tap();
+    await expect(paragraph).toBeVisible();
+    const end = await paragraph.evaluate((e) => {
+      e.scrollTop = e.scrollHeight;
+      return e.scrollHeight - e.clientHeight - e.scrollTop;
+    });
+    expect(end).toBeLessThan(1);
+    await expect(paragraph).not.toHaveAttribute("data-more", "");
+  }
+  await page.unrouteAll({ behavior: "wait" });
+});
+
+test("averages keep their lines and take only the free space beyond the stack", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const state of ["session", "layout-times", "layout-focus"]) {
+    await page.goto(`/?state=${state}&bulk=120&test-seed=7`);
+    await ready(page, part("stats-now"));
+    const slots = page.locator("main button[data-slot]");
+    await expect(slots).toHaveCount(state === "session" ? 2 : 4);
+    expect
+      .soft(
+        await slots.evaluateAll((items) =>
+          items.map((item, i) => {
+            const { left, width, height, top, bottom } =
+              item.getBoundingClientRect();
+            const hit = (y: number) =>
+              item.contains(document.elementFromPoint(left + width / 2, y));
+            return (
+              height === 28 &&
+              hit(top + 1) &&
+              hit(bottom - 1) &&
+              (i !== 0 || hit(top - 11)) &&
+              (i !== items.length - 1 || hit(bottom + 15))
+            );
+          }),
+        ),
+        state,
+      )
+      .toEqual(Array(await slots.count()).fill(true));
+  }
+});
+
+for (const lang of ["ru", "en"]) {
+  test(`a marked result in Times leaves its saved comment above history in ${lang}`, async ({
+    page,
+  }) => {
+    await enlarge(page, 130);
+    await page.goto(`/?state=layout-times&bulk=120&test-seed=7&lang=${lang}`);
+    await ready(page, part("stats-now"));
+    await page.keyboard.press("Digit2");
+    await page.keyboard.press("KeyC");
+    const field = page.locator(part("time-comment-input"));
+    await field.fill(lang === "ru" ? "Поздний старт" : "Late start");
+    await field.press("Enter");
+    for (const penalty of ["plus2", "dnf"]) {
+      if (penalty === "dnf") await page.keyboard.press("KeyD");
+      await expect(page.locator("main > output")).toHaveAttribute(
+        "data-penalty",
+        penalty,
+      );
+      for (const [width, height] of shortPhones) {
+        await page.setViewportSize({ width, height });
+        await ready(page, part("time-comment"));
+        const comment = await page.locator(part("time-comment")).boundingBox();
+        const cue = await page
+          .locator('[data-action="solves-history"] svg')
+          .boundingBox();
+        if (!comment || !cue) throw Error("Missing comment or history control");
+        expect
+          .soft(comment.y + comment.height, `${width} ${penalty}`)
+          .toBeLessThanOrEqual(cue.y);
+      }
+    }
+    await page.unrouteAll({ behavior: "wait" });
+  });
+}
+
+for (const percent of [100, 130, 140])
+  test(`short phones keep the 5x5 and 6x6 controls through a stop at ${percent}%`, async ({
+    page,
+  }) => {
+    test.setTimeout(90000);
+    await enlarge(page, percent);
+    for (const lang of ["en", "ru"]) {
+      for (const event of ["555", "666"]) {
+        for (const layout of ["times", "focus"] as const) {
+          await page.goto(
+            `/?state=event-${event}&rows=60&bulk=120&test-seed=7&lang=${lang}`,
+          );
+          await ready(page, part("scramble-moves"));
+          await chooseLayout(page, layout);
+          const check = async (state: string) => {
+            for (const [width, height] of shortPhones) {
+              await page.setViewportSize({ width, height });
+              await ready(page, part("stats-now"));
+              const label = `${lang} ${event} ${layout} ${state} at ${width}`;
+              expect(await checkFoot(page, label), label).toBe(9);
+            }
+          };
+          await check("idle");
+          // A real finish slower than Best leaves all four lines in place.
+          // Use minute results here, since DNF switches to the wider figure.
+          await page.evaluate(
+            (duration) => {
+              const space = (type: string, at: number) => {
+                const key = new KeyboardEvent(type, {
+                  key: " ",
+                  code: "Space",
+                  bubbles: true,
+                  cancelable: true,
+                });
+                Object.defineProperty(key, "timeStamp", { value: at });
+                window.dispatchEvent(key);
+              };
+              const start = -duration - 1000;
+              space("keydown", start - 12000);
+              space("keyup", start - 11990);
+              space("keydown", start - 500);
+              space("keyup", start);
+              space("keydown", start + duration);
+            },
+            event === "555" ? 67090 : 152400,
+          );
+          const main = page.locator("main");
+          await expect(main).toHaveAttribute("data-phase", "stopped");
+          await ready(page, 'main > [data-part="scramble"][data-ready="true"]');
+          await check("stopped");
+          await page.keyboard.up("Space");
+          await expect(main).toHaveAttribute("data-phase", "idle");
+          // A fast viewport sweep can finish inside the 200 ms guard
+          // against a second key from the hand that stopped the clock.
+          await page.waitForTimeout(210);
+          await expect(page.locator("main > output[data-fresh]")).toHaveCount(
+            0,
+          );
+          await page.keyboard.press("Digit2");
+          await expect(page.locator("main > output")).toHaveAttribute(
+            "data-penalty",
+            "plus2",
+          );
+          await check("plus2");
+          await page.keyboard.press("KeyD");
+          await expect(page.locator("main > output")).toHaveAttribute(
+            "data-penalty",
+            "dnf",
+          );
+          await check("dnf");
+        }
+      }
+    }
     await page.unrouteAll({ behavior: "wait" });
   });

@@ -93,13 +93,15 @@ main[data-part="train"] > [data-part="trainers-head"] > h1 {
     --opt-pad: 6px;
     gap: var(--s2);
   }
-  :is([data-part="tr-options"], [data-part="slow-controls"])
+  [data-part="tr-options"]
     > [data-look="segmented"]
     [data-part="plate-option"] {
     min-width: 38px;
   }
-  [data-part="slow-controls"] [data-part="tr-rate"] {
-    width: 68px;
+  [data-part="slow-controls"]
+    [data-part="slow-rates"]
+    [data-part="plate-option"] {
+    min-width: 44px;
   }
 }
 @media (max-width: 339px) {
@@ -375,7 +377,17 @@ main[data-part="train"] > [data-part="trainers-head"] > h1 {
     }
     /* With the words over it the cube takes what is left. */
     &:has([data-part="tr-how"]) {
-      --cube: clamp(72px, calc(100dvh - 304px), 190px);
+      --strip: max(0px, env(safe-area-inset-bottom) - var(--s2));
+      --cube: clamp(60px, 100dvh - 304px - var(--strip), 190px);
+      /* A second scramble line and a taller prompt still leave the
+         action its own row. The cross already has the grid's gaps. */
+      :root[data-large-text] & {
+        --cube: clamp(60px, 100dvh - 314px - var(--strip), 190px);
+        row-gap: var(--s1);
+        [data-part="tr-cross"] {
+          margin-block: 0;
+        }
+      }
     }
     & [data-part="tr-own"] {
       grid-area: scramble;
@@ -407,7 +419,15 @@ main[data-part="train"] > [data-part="trainers-head"] > h1 {
       width: var(--cube);
     }
     & [data-part="tr-grid"] {
-      --cell: min(44px, calc((100dvh - 244px) / 3), calc((50vw - 112px) / 6));
+      --cell: min(
+        44px -
+        var(--strip, 0px) /
+        3,
+        (100dvh - 244px) /
+        3,
+        (50vw - 112px) /
+        6
+      );
     }
     & [data-part="tr-facing"] {
       margin-top: 0;
@@ -535,6 +555,13 @@ main[data-part="train"] > [data-part="trainers-head"] > h1 {
     grid-template-rows: auto auto minmax(0, 1fr) auto;
     column-gap: var(--s4);
     min-height: calc(100dvh - 76px);
+    &[data-trainer="cross"] {
+      min-height: calc(
+        100dvh -
+        68px -
+        max(var(--s2), env(safe-area-inset-bottom))
+      );
+    }
     & > [data-part="tr-body"] {
       display: contents;
     }
@@ -559,6 +586,28 @@ main[data-part="train"] > [data-part="trainers-head"] > h1 {
     }
     & > [data-part="tr-progress"] {
       display: none;
+    }
+  }
+  /* The second instruction takes another line in Russian. Keep the
+     controls below it rather than letting their sticky backing cover it. */
+  :root[data-large-text]
+    [data-trainer="cross"][data-part="tr-task"]:not([data-phase="revealed"]) {
+    --cube: clamp(
+      80px,
+      100dvh -
+      257px -
+      1.25 *
+      env(safe-area-inset-bottom),
+      min(200px, 34dvh)
+    );
+    &:lang(ru) {
+      --cube: clamp(
+        80px,
+        100dvh -
+        270px -
+        max(0px, env(safe-area-inset-bottom) - var(--s2)),
+        min(200px, 34dvh)
+      );
     }
   }
   [data-part="train-show"] > [data-action="tr-start"] {
@@ -1378,6 +1427,12 @@ main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
   font-size: var(--t-head);
   font-weight: 600;
 }
+@media (max-width: 699px), (max-height: 460px) and (orientation: landscape) {
+  [data-part="tr-guide"] > p,
+  [data-part="tr-guide"] > ol > li {
+    text-wrap: pretty;
+  }
+}
 [data-part="tr-guide"] > p {
   margin: 0 0 var(--s3);
 }
@@ -1717,7 +1772,10 @@ main[data-part="train"] > [data-trainer="slow"] {
 /* Another pace, asked for by the runs themselves: its plate lights up in the row, with the
    way it goes, and one press takes it. It arrives once and then stands still. */
 [data-part="slow-rates"] > [data-part="plate-list"] {
-  /* The ring of the one in use and the plate that lights up beside it stay apart. */
+  /* Keep the presets together and let the custom rate wrap below them. */
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 6px;
 }
 @media (max-width: 359px) {
@@ -2385,6 +2443,20 @@ main[data-part="train"]
     justify-content: center;
     min-height: 48px;
   }
+  /* The longer instruction can take the spare height of the diagram.
+     A system strip may also need the space held for the answer. */
+  :root[data-large-text]
+    [data-trainer="cross"]:not([data-phase="revealed"])
+    [data-part="tr-room"] {
+    gap: max(var(--s2), var(--s3) - env(safe-area-inset-top));
+    [data-part="tr-stage"] {
+      min-height: 72px;
+    }
+    [data-part="tr-aside"]:empty {
+      flex: 0 1 48px;
+      min-height: 0;
+    }
+  }
   /* Two pictures to a row are as tall as they are wide, and no taller. */
   main[data-part="train"]
     [data-part="rec-options"]:is([data-count="2"], [data-count="4"])
@@ -2392,5 +2464,14 @@ main[data-part="train"]
     [data-part="case-diagram"] {
     align-self: center;
     max-height: calc(50vw - 36px);
+  }
+}
+
+[data-part="tr-picker"][data-kind="corner"] [data-part="tr-grid"] > button {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: min(0px, 50% - 22px);
   }
 }

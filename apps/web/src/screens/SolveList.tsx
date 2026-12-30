@@ -1131,27 +1131,24 @@ function StatSlots({
   }
   // An average still waiting for solves says how many, not a bare dash.
   const toGo = (name: StatId) => solvesToGo(name, stats.count);
+  useLayoutEffect(() => {
+    if (!picking) return;
+    const resize = () => {
+      const button = opener.current;
+      if (!button) return;
+      const room = pickerRoom(button);
+      setChoosing((current) => current && { ...current, ...room });
+    };
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, [picking]);
   /** The list of statistics for the slot at `index`, opened from `button`. */
   const choose = (index: number, button: HTMLButtonElement) => {
     if (choosing?.index === index || attemptOn()) return;
     opener.current = button;
     setCustom("");
     setInvalid(false);
-    const rect = button.getBoundingClientRect();
-    // The room below ends at the status row, which the list must not cover
-    // (a tablet opened it downward over the row, its custom field cut off).
-    const foot =
-      button
-        .closest("main")
-        ?.querySelector(':scope > [data-part="status-line"]')
-        ?.getBoundingClientRect().top || window.innerHeight;
-    const below = Math.min(window.innerHeight, foot) - rect.bottom;
-    const above = below < 440 && rect.top > below;
-    setChoosing({
-      index,
-      above,
-      maxHeight: Math.max(90, (above ? rect.top : below) - 24),
-    });
+    setChoosing({ index, ...pickerRoom(button) });
     tell?.(true);
   };
   /**
@@ -1545,4 +1542,21 @@ function Stats({
       )}
     </ul>
   );
+}
+
+function pickerRoom(button: HTMLButtonElement) {
+  const rect = button.getBoundingClientRect();
+  // The room below ends at the status row, which the list must not cover
+  // (a tablet opened it downward over the row, its custom field cut off).
+  const foot =
+    button
+      .closest("main")
+      ?.querySelector(':scope > [data-part="status-line"]')
+      ?.getBoundingClientRect().top || window.innerHeight;
+  const below = Math.min(window.innerHeight, foot) - rect.bottom;
+  const above = below < 440 && rect.top > below;
+  return {
+    above,
+    maxHeight: Math.max(90, (above ? rect.top : below) - 24),
+  };
 }

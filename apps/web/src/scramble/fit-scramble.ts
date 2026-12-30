@@ -1,8 +1,7 @@
 import { type RefObject, useLayoutEffect } from "react";
 
-/** How much smaller each try is, and the last one. */
-const STEP = 0.01;
-const LEAST = 0.75;
+/** The smallest readable percentage, including the last try. */
+const LEAST = 75;
 
 /**
  * The scramble's box reserves the lines its puzzle takes (`--lines`, `--plines` in
@@ -16,14 +15,19 @@ export function fitScramble(line: HTMLElement): void {
   const moves = line.querySelector<HTMLElement>(
     ':scope > [data-part="scramble-moves"]',
   );
-  line.style.removeProperty("--fit");
+  const side =
+    innerWidth > innerHeight &&
+    line.parentElement?.hasAttribute("data-touch-phone");
+  const size = side ? "--landscape-fit" : "--fit";
+  const pair = side ? "data-landscape-pair" : "data-pair";
+  line.style.removeProperty(size);
   if (!moves) return;
-  moves.removeAttribute("data-pair");
-  fitLines(line, moves);
+  moves.removeAttribute(pair);
+  fitLines(line, moves, size);
   // The last two then go down together (`move-pair`, design/timer.css), which takes no line
   // more. Only there: in WebKit a pair that cannot part measures a quarter of a pixel short,
   // and a scramble of one line broke into two for it.
-  if (loneMove(moves)) moves.setAttribute("data-pair", "");
+  if (loneMove(moves)) moves.setAttribute(pair, "");
 }
 
 /** Whether the last line of several holds one move alone (a pair of Square-1 with its slash). */
@@ -35,19 +39,19 @@ export function loneMove(moves: HTMLElement): boolean {
   return before !== undefined && last !== undefined && last > before + 1;
 }
 
-function fitLines(line: HTMLElement, moves: HTMLElement): void {
+function fitLines(line: HTMLElement, moves: HTMLElement, size: string): void {
   // Multi-Blind reserves nothing (`min-content`): every cube has its own line.
   const kept = Number.parseFloat(getComputedStyle(line).minHeight);
   if (!(kept > 0)) return;
   const over = () => moves.getBoundingClientRect().height > kept + 1;
-  for (let fit = 1 - STEP; over(); fit -= STEP) {
+  for (let fit = 99; over(); fit--) {
     // Past that it is not a long scramble but a box too small for the puzzle (a tiny
     // window): letters a person can read, and the box grows.
     if (fit < LEAST) {
-      line.style.removeProperty("--fit");
+      line.style.removeProperty(size);
       return;
     }
-    line.style.setProperty("--fit", fit.toFixed(2));
+    line.style.setProperty(size, (fit / 100).toFixed(2));
   }
 }
 
@@ -77,18 +81,43 @@ export function useFittedScramble(
     // Observed anew, the line is reported before this frame is painted, with the page laid
     // out once for everything that changed with it. Fitting here as well would lay it out
     // on its own first, in the middle of a stop.
-    let first = true;
+    let fitted: DOMRect | undefined;
+    let frame = 0;
+    const refit = () => {
+      unfitted.delete(element);
+      fitScramble(element);
+      fitted = element.getBoundingClientRect();
+    };
     const watch = new ResizeObserver(() => {
-      // The first report: already fitted when the page around it was measured before.
-      if (first) fitNewScrambles();
-      else fitScramble(element);
-      first = false;
+      if (!fitted) {
+        fitNewScrambles();
+        fitted = element.getBoundingClientRect();
+      } else if (!frame) {
+        // Fitting can shrink the observed box. Ignore that report and
+        // coalesce further changes outside the observer's delivery.
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          const { width, height } = element.getBoundingClientRect();
+          if (width !== fitted?.width || height !== fitted.height) refit();
+        });
+      }
     });
+    // Run before the phone measures its spacer, even when this line was
+    // mounted after the timer. Waiting for the observer would miss a paint.
+    window.addEventListener("resize", refit, true);
     watch.observe(element);
     return () => {
+      window.removeEventListener("resize", refit, true);
+      cancelAnimationFrame(frame);
       watch.disconnect();
       unfitted.delete(element);
       element.style.removeProperty("--fit");
+      element.style.removeProperty("--landscape-fit");
+      element.style.removeProperty("--portrait-leading");
+      element.style.removeProperty("--landscape-leading");
+      const moves = element.querySelector('[data-part="scramble-moves"]');
+      moves?.removeAttribute("data-pair");
+      moves?.removeAttribute("data-landscape-pair");
     };
   }, [line, scramble, size]);
 }

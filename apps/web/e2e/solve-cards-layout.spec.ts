@@ -465,3 +465,37 @@ test("a comment mark clears the figures even with a penalty", async ({
     for (const gap of gaps) expect(gap).toBeGreaterThanOrEqual(0.25);
   }
 });
+
+test("a selected penalty keeps its own fill around the result", async ({
+  page,
+}) => {
+  await page.goto("/?state=browsing&bulk=120&lang=en&theme=dark");
+  const selected = page.locator(
+    '[data-card][data-shown][data-penalty="plus2"]',
+  );
+  await expect(selected).toBeVisible();
+  const result = await selected.evaluate((e) => {
+    const card = e.getBoundingClientRect();
+    const text = e
+      .querySelector('[data-part="card-text"]')
+      ?.getBoundingClientRect();
+    if (!text) throw Error("Missing card text");
+    const style = getComputedStyle(e);
+    const sample = document.createElement("span");
+    sample.style.backgroundColor = "var(--card-plus)";
+    e.append(sample);
+    const penalty = getComputedStyle(sample).backgroundColor;
+    sample.remove();
+    return {
+      inside:
+        text.left >= card.left &&
+        text.right <= card.right &&
+        text.top >= card.top &&
+        text.bottom <= card.bottom,
+      fill: style.backgroundColor,
+      penalty,
+    };
+  });
+  expect(result.inside).toBe(true);
+  expect(result.fill).toBe(result.penalty);
+});

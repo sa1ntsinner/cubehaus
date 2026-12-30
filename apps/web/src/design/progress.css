@@ -47,6 +47,28 @@ main[data-part="progress"] > nav:empty {
   [data-part="progress-heading"] > [data-action="find"] {
     order: 2;
   }
+  /* Leave the search at the end of the title line when the two words
+     and their minimum padding need a row to themselves. */
+  :root[data-large-text] [data-part="progress-heading"][data-title-row] {
+    position: relative;
+    flex-wrap: wrap;
+    > [data-action="find"] {
+      position: absolute;
+      inset: 0 0 auto auto;
+    }
+    > [data-part="progress-sections"] {
+      margin-inline-end: 42px;
+      flex-basis: calc(38px + 90px * var(--text-zoom, 1));
+      /* Keep the tight tab padding on the narrowest phones. */
+      @media (max-width: 359px) {
+        flex-grow: 0;
+        margin-inline-start: auto;
+      }
+      &:lang(ru) {
+        flex-basis: calc(38px + 67px * var(--text-zoom, 1));
+      }
+    }
+  }
 }
 main[data-part="progress"]
   > :is(

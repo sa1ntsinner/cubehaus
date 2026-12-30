@@ -582,10 +582,18 @@ button:is([data-part="solve-advice"], [data-part="solve-recon"])[data-cell] {
   }
   [data-mode="solve"] [data-part="solve-window-time"] {
     align-self: center;
-    font-size: calc((var(--half) - var(--cube-w) - var(--s5)) / 3.3);
+    font-size: calc(
+      (var(--half) - var(--cube-w) - var(--s5)) /
+      3.3 /
+      var(--text-zoom, 1)
+    );
   }
   [data-mode="solve"] [data-part="solve-window-time"][data-long] {
-    font-size: calc((var(--half) - var(--cube-w) - var(--s5)) / 4.6);
+    font-size: calc(
+      (var(--half) - var(--cube-w) - var(--s5)) /
+      4.6 /
+      var(--text-zoom, 1)
+    );
   }
   [data-mode="solve"] [data-part="solve-window-scramble"] {
     justify-self: start;

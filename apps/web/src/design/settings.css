@@ -345,6 +345,14 @@
   flex: none;
 }
 
+:root[data-large-text]
+  [data-part="settings"]
+  [data-setting="phone-app"]
+  [data-part="row-value"] {
+  flex: none;
+  white-space: nowrap;
+}
+
 /* A value beside a row's name (the version), quiet. */
 [data-part="version-value"] {
   font: 400 calc(15px * var(--ts, 1)) var(--font-ui);
@@ -980,14 +988,16 @@
   scale: 1.15;
 }
 
-:root[data-large-text]
-  [data-part="settings"]
-  [data-part="setting-accent-choice"]
-  [data-part="plate-option"] {
-  flex-direction: row-reverse;
-  justify-content: flex-end;
-  gap: var(--s3);
-  padding-inline: var(--s3);
+@media (min-width: 700px) and (min-height: 461px) {
+  :root[data-large-text]
+    [data-part="settings"]
+    [data-part="setting-accent-choice"]
+    [data-part="plate-option"] {
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    gap: var(--s3);
+    padding-inline: var(--s3);
+  }
 }
 
 /* A choice that passes its row even on a line of its own never scrolls (Segmented.tsx

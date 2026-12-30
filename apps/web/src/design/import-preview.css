@@ -1,6 +1,7 @@
 /* What the chosen file will add, before anything is written: their sessions as a plain
    table (name, puzzle, solves), what stays out in `warn`, then go ahead or not. */
 [data-part="import-preview"] {
+  container: import-preview / inline-size;
   margin-top: var(--s4);
   animation: preview-in 160ms var(--ease);
 }
@@ -46,6 +47,33 @@
   text-align: end;
   color: var(--dim);
 }
+/* A long name should get a full line before the event and solve count. */
+@container import-preview (width < 300px) {
+  [data-part="import-sessions"]:lang(ru) li > span:first-child,
+  :root[data-large-text] [data-part="import-sessions"] li > span:first-child {
+    grid-column: 1 / -1;
+  }
+  /* When counts move under the names, keep a line below the focused
+     action too. At enlarged sizes leave room for the wrapped export row.
+     This preserves the scroll position on widening the preview. */
+  :root:not([data-large-text]) [data-part="import-actions"]:lang(ru) > button {
+    --preview-tail: calc(1lh + var(--s1));
+  }
+  :root[data-large-text] [data-part="import-actions"]:lang(en) > button {
+    --preview-tail: calc(3 * (1lh + var(--s1)));
+  }
+}
+@container import-preview (width < 366px) {
+  :root[data-large-text]
+    [data-part="import-sessions"]:lang(ru)
+    li
+    > span:first-child {
+    grid-column: 1 / -1;
+  }
+}
+[data-part="import-sessions"] li > span:nth-child(2) {
+  grid-column: 2;
+}
 /* The session here a row goes into, under its name (2026-11-27): an earlier import of the
    same source session decides it, and the person may not remember that one. */
 [data-part="import-sessions"] [data-part="import-into"] {
@@ -80,7 +108,11 @@
   text-wrap: balance;
   line-height: 1.2;
   scroll-margin-block: var(--s5)
-    calc(var(--s5) + env(safe-area-inset-bottom, 0px));
+    calc(
+      var(--s5) +
+      var(--preview-tail, 0px) +
+      env(safe-area-inset-bottom, 0px)
+    );
 }
 [data-part="import-actions"] {
   display: flex;
@@ -125,5 +157,12 @@
   row-gap: var(--s2);
   > #data-import {
     min-width: min-content;
+  }
+}
+
+/* The focused action should bring the first sessions with it. */
+@media (max-height: 700px) and (orientation: portrait) {
+  :root[data-large-text] [data-part="import-actions"] > button {
+    scroll-margin-block-start: min(40dvh, 240px);
   }
 }

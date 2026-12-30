@@ -736,11 +736,14 @@ function ThemePicker({
       const all = [
         ...box.querySelectorAll<HTMLElement>('[data-part="theme-name"]'),
       ];
-      for (const name of all) name.style.removeProperty("font-size");
+      for (const name of all) {
+        name.style.removeProperty("font-size");
+        name.style.removeProperty("line-height");
+      }
       const long = all.filter(
         (name) => name.scrollWidth > name.clientWidth + 1,
       );
-      if (long.length === 0) return;
+      if (!long[0]) return;
       const sizes = long.map((name) => {
         const size = Number.parseFloat(getComputedStyle(name).fontSize);
         return (
@@ -748,7 +751,21 @@ function ThemePicker({
         );
       });
       const next = Math.max(11, Math.min(...sizes));
-      for (const name of all) name.style.fontSize = `${next}px`;
+      if (!isTouchPhone()) {
+        for (const name of all) name.style.fontSize = `${next}px`;
+        return;
+      }
+      // The measured pixels already include the system text scale. Express
+      // the fit relative to the original type so it is not scaled twice.
+      const base = Number.parseFloat(getComputedStyle(long[0]).fontSize);
+      // Keep the line box of the absolute fit. Some browsers enlarge an
+      // inline pixel size and others only enlarge the inherited type.
+      long[0].style.fontSize = `${next}px`;
+      const line = Number.parseFloat(getComputedStyle(long[0]).lineHeight);
+      for (const name of all) {
+        name.style.fontSize = `${next / base}em`;
+        name.style.lineHeight = String(line / next);
+      }
     };
     fit();
     const observer = new ResizeObserver(fit);

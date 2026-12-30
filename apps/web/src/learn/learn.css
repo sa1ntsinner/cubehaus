@@ -380,6 +380,12 @@ main:is([data-part="practice"], [data-part="everything"])
     border-color: transparent;
   }
 }
+/* The search field also reserves room for the browser's clear button. */
+:root[data-large-text]
+  [data-part="everything"]:not([data-in])
+  [data-part="everything-field"]::placeholder {
+  font-size: min(1em, (100vw - 89px) / 13 / var(--text-zoom, 1));
+}
 [data-part="everything-list"] {
   display: grid;
   gap: var(--s6) var(--s7);
@@ -441,6 +447,28 @@ main:is([data-part="practice"], [data-part="everything"])
     grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
     column-gap: var(--s2);
   }
+  /* A set name can use the space beside the picture for one long word. */
+  :root[data-large-text]
+    main:is([data-part="practice"], [data-part="everything"]) {
+    ul[data-row] > li > a[data-entry] {
+      grid-template-columns: minmax(0, 1fr);
+      [data-part="cell-word"] {
+        min-width: min-content;
+        overflow-wrap: normal;
+        > span {
+          white-space: nowrap;
+        }
+      }
+    }
+  }
+  :root[data-large-text]
+    [data-part="practice-exercises"]:lang(ru)
+    ul[data-row] {
+    grid-template-columns: repeat(
+        auto-fill,
+        minmax(calc(86px * var(--text-zoom, 1)), 1fr)
+      );
+  }
   /* Leave two words together under the one-handed sets in Find. */
   :root:not([data-large-text])
     main[data-part="everything"]:lang(ru)
@@ -472,6 +500,15 @@ main:is([data-part="practice"], [data-part="everything"])
   }
   [data-part="practice-exercises"] ul[data-row] {
     --past: 10px;
+    @media (max-height: 460px) and (orientation: landscape) {
+      :root[data-large-text] & > li > a[data-entry] {
+        grid-template-columns: minmax(0, 1fr);
+        [data-part="cell-word"] {
+          min-width: min-content;
+          overflow-wrap: normal;
+        }
+      }
+    }
   }
 }
 @media (min-width: 1100px) {
@@ -915,6 +952,12 @@ main[data-part="train"] [data-part="train-case-list"]:not([data-level]) {
     /* The groups of the last layer are sixes as a rule. */
     grid-template-columns: repeat(6, minmax(0, 1fr));
     column-gap: 12px;
+    /* Let narrow pictures borrow from the gap on both sides. */
+    > li > button[data-know]::after {
+      content: "";
+      position: absolute;
+      inset: 0 min(0px, 50% - 22px);
+    }
   }
   /* All of PLL stands on one screen of a phone (owner, 2026-12-28): what gives way is the
      air between the groups, not the pictures. */

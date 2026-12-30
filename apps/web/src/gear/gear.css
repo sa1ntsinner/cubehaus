@@ -63,6 +63,9 @@ main[data-part="gear"] [data-look="plate"] {
   }
 }
 #gear-page p {
+  @media (max-width: 699px), (max-height: 460px) and (orientation: landscape) {
+    text-wrap: pretty;
+  }
   max-width: 34rem;
   margin: 0;
   line-height: 1.4;

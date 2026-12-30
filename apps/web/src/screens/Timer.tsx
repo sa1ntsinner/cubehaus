@@ -32,7 +32,11 @@ import { useScrub } from "../input/use-scrub";
 import { dateFormat, dayAndTime } from "../intl";
 import type { Keymap } from "../keys/keymap";
 import { formatRunning, inspectionDisplay } from "../running";
-import { fitNewScrambles, useFittedScramble } from "../scramble/fit-scramble";
+import {
+  fitNewScrambles,
+  fitScramble,
+  useFittedScramble,
+} from "../scramble/fit-scramble";
 import { Picture } from "../scramble/Picture.tsx";
 import type { ZoomState } from "../scramble/PictureZoom";
 import {
@@ -108,15 +112,23 @@ export function usePhoneTimeLayout(
       }
     };
     const place = () => {
-      const stats = main.querySelector<HTMLElement>(statsSelector);
-      main.style.setProperty(
-        "--phone-stats-height",
-        `${stats?.offsetHeight ?? 0}px`,
-      );
+      // WebKit can paint the new orientation before delivering resize.
+      // Leave the other orientation's measurements in place for that paint.
+      const axis = innerWidth > innerHeight ? "landscape" : "portrait";
+      const timeRoom = `--${axis}-time-room`;
+      const scrambleRoom = `--${axis}-scramble-room`;
+      const leading = `--${axis}-leading`;
+      if (axis === "landscape") {
+        const stats = main.querySelector<HTMLElement>(statsSelector);
+        main.style.setProperty(
+          "--phone-stats-height",
+          `${stats?.offsetHeight ?? 0}px`,
+        );
+      }
       const time = main.querySelector<HTMLOutputElement>(selector);
       if (!time) {
-        main.style.removeProperty("--phone-time-room");
-        main.style.removeProperty("--phone-scramble-room");
+        main.style.removeProperty(timeRoom);
+        main.style.removeProperty(scrambleRoom);
         return;
       }
       const style = getComputedStyle(main);
@@ -127,19 +139,24 @@ export function usePhoneTimeLayout(
         halfTime -
         Number.parseFloat(style.paddingTop) -
         2 * gap;
-      main.style.setProperty(
-        "--phone-scramble-room",
-        `${Math.max(0, above)}px`,
-      );
+      const available = `${Math.max(0, above)}px`;
+      const changed = main.style.getPropertyValue(scrambleRoom) !== available;
+      main.style.setProperty(scrambleRoom, available);
       const scramble = main.querySelector<HTMLElement>(scrambleSelector);
+      // The capture-phase resize handler fitted against the previous
+      // room. Refit before measuring if the line budget changed.
+      if (scramble && (changed || scramble.style.getPropertyValue(leading))) {
+        scramble.style.removeProperty(leading);
+        fitScramble(scramble);
+      }
       const room = above - (scramble ? scramble.offsetHeight : 0);
-      main.style.setProperty("--phone-time-room", `${Math.max(0, room)}px`);
+      main.style.setProperty(timeRoom, `${Math.max(0, room)}px`);
       // At large sizes the parts under the figure can need more than the half screen
       // below its centre: the figure then gives up the centre, rising as far as needed,
       // so no control leaves the screen (2026-11-26: Focus on its side at 150 % pushed
       // the session row off).
       const foot = main.lastElementChild;
-      if (!(foot instanceof HTMLElement) || room <= 0) return;
+      if (!(foot instanceof HTMLElement)) return;
       // Upright the foot stands on the end of the last row, so where a message makes it
       // taller than that row it reaches up into the picture instead of off the screen.
       const row =
@@ -152,11 +169,25 @@ export function usePhoneTimeLayout(
             Number.parseFloat(style.paddingBottom)),
         Number.isNaN(row) ? 0 : foot.offsetHeight - row,
       );
-      if (over > 0.5)
-        main.style.setProperty(
-          "--phone-time-room",
-          `${Math.max(0, room - over)}px`,
-        );
+      if (over <= 0.5) return;
+      main.style.setProperty(timeRoom, `${Math.max(0, room - over)}px`);
+      // Once the spacer is gone, take any remaining excess out of the
+      // reserved lines. Their measured height already includes text zoom.
+      const excess = over - Math.max(0, room);
+      if (
+        excess > 0 &&
+        document.documentElement.hasAttribute("data-large-text") &&
+        scramble?.matches(
+          '[data-event="555"],[data-event="666"],[data-event="777"],[data-event="minx"]',
+        )
+      ) {
+        const height = scramble.getBoundingClientRect().height;
+        if (height > 0)
+          scramble.style.setProperty(
+            leading,
+            String(Math.max(0.7, (height - excess - 1) / height)),
+          );
+      }
     };
     // A resize may change how many lines of the comment fit.
     // Let the observer finish delivering this layout before writing the next.
@@ -192,8 +223,10 @@ export function usePhoneTimeLayout(
       cancelAnimationFrame(frame);
       resize.disconnect();
       children.disconnect();
-      main.style.removeProperty("--phone-time-room");
-      main.style.removeProperty("--phone-scramble-room");
+      for (const axis of ["portrait", "landscape"]) {
+        main.style.removeProperty(`--${axis}-time-room`);
+        main.style.removeProperty(`--${axis}-scramble-room`);
+      }
       main.style.removeProperty("--phone-stats-height");
     };
   }, [page, phone]);

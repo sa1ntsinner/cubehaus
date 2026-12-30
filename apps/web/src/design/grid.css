@@ -1519,6 +1519,9 @@ dialog[data-part="switch"][data-anchored] [data-part="switch-menu"] {
     padding-inline: var(--s2);
   }
   :root[data-large-text] dialog[data-cards] [data-part="switch-label"] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
     hyphens: auto;
     white-space: normal;
     overflow-wrap: anywhere;

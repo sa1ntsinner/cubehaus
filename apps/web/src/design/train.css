@@ -633,11 +633,15 @@ main[data-part="train"]
         align-self: center;
       }
       > [data-part="know-choice"] {
-        grid-area: 2 / 2 / auto / -1;
+        grid-area: 2 / var(--mastery-start, 2) / auto / -1;
+        margin-block-start: var(--mastery-gap, 0);
         align-self: center;
         justify-self: start;
         /* Its first word stands under the name, whether it is framed or not. */
-        margin-inline-start: calc(var(--s4) - var(--opt-pad, 12px));
+        margin-inline-start: var(
+          --mastery-indent,
+          calc(var(--s4) - var(--opt-pad, 12px))
+        );
       }
     }
     > [data-part="train-recognise"] {
@@ -652,9 +656,18 @@ main[data-part="train"]
       :has(> [data-part="train-case-head"] > :nth-child(2))
     )
     > [data-part="train-case-head"] {
-    grid-area: 1 / 1 / span 2;
+    grid-area: 1 / 1 / span var(--picture-rows, 2);
     width: var(--shown);
     align-self: center;
+  }
+}
+/* At larger text sizes the three choices need the picture's column too. */
+@media (min-width: 360px) and (max-width: 412px) and (orientation: portrait) {
+  :root[data-large-text] [data-part="train-case"] {
+    --mastery-start: 1;
+    --mastery-indent: -1px;
+    --mastery-gap: var(--s2);
+    --picture-rows: 1;
   }
 }
 /* The narrowest one: the three words have the whole line. */

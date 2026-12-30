@@ -74,10 +74,24 @@ interface Box {
   height: number;
 }
 
-function targetBox(selectors: readonly string[]): Box | null {
+function targetBox(selectors: readonly string[], digits?: Range): Box | null {
   for (const selector of selectors) {
     const boxes = [...document.querySelectorAll(selector)]
-      .map((element) => element.getBoundingClientRect())
+      .map((element) => {
+        const box = element.getBoundingClientRect();
+        // Text adjustment can widen the zeros beyond their centred box.
+        if (
+          digits &&
+          document.documentElement.hasAttribute("data-large-text")
+        ) {
+          digits.selectNodeContents(element);
+          const ink = digits.getBoundingClientRect();
+          const right = Math.max(box.right, ink.right);
+          box.x = Math.min(box.left, ink.left);
+          box.width = right - box.x;
+        }
+        return box;
+      })
       .filter((box) => box.width > 0 && box.height > 0);
     if (boxes.length === 0) continue;
     const left = Math.min(...boxes.map((box) => box.left));
@@ -145,6 +159,7 @@ export function Tour({
   >([]);
   // A plain name: url(#…) does not take the colons and guillemets of an id from useId.
   const maskId = `tour-dim-${useId().replace(/[^a-zA-Z0-9-]/g, "")}`;
+  const [coverPicture, setCoverPicture] = useState(false);
   const [place, setPlace] = useState<CardPlace | null>(null);
   const [view, setView] = useState({
     width: window.innerWidth,
@@ -173,8 +188,17 @@ export function Tour({
     let shown: Box | null | undefined;
     let shownAlso: readonly ({ box: Box; ring: boolean } | null)[] | undefined;
     const besides = ALSO[step] ?? [];
+    const digits = phone && step === "start" ? new Range() : undefined;
     const follow = () => {
-      const box = padded(targetBox(TARGETS[step]));
+      const box = padded(targetBox(TARGETS[step], digits));
+      // A short phone can show only part of the instructions. Let the
+      // finger scroll them and fade the cut edge until the last line.
+      const words = said.current;
+      if (digits && words) {
+        const rest = words.scrollHeight - words.clientHeight;
+        words.toggleAttribute("data-no-timer", rest > 1);
+        words.toggleAttribute("data-more", rest - words.scrollTop > 1);
+      }
       if (shown === undefined || !same(shown, box)) {
         shown = box;
         setHole(box);
@@ -205,18 +229,37 @@ export function Tour({
     };
     follow();
     return () => cancelAnimationFrame(frame);
-  }, [step]);
+  }, [phone, step]);
 
   // The card goes where it fits, once its own size is known.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the step changes the card's size.
   useLayoutEffect(() => {
-    const box = card.current?.getBoundingClientRect();
-    if (!box) return;
+    const element = card.current;
+    if (!element) return;
+    // Measure without the preceding step's height limit, including on rotation.
+    element.style.removeProperty("--tour-limit");
+    element.removeAttribute("data-limited");
+    const box = element.getBoundingClientRect();
     const next = placeCard(
       // No times yet to point at: clear of the big figure all the same.
       hole ?? (step === "stats" ? padded(targetBox(TARGETS.start)) : null),
       { width: box.width, height: box.height },
       view,
+      phone && (step === "start" || step === "scramble"),
+    );
+    if (next.maxHeight) {
+      element.setAttribute("data-limited", "");
+      element.style.setProperty("--tour-limit", `${next.maxHeight}px`);
+    }
+    const picture = also.find((other) => other?.ring)?.box;
+    setCoverPicture(
+      Boolean(
+        picture &&
+          next.x < picture.x + picture.width &&
+          next.x + box.width > picture.x &&
+          next.y < picture.y + picture.height &&
+          next.y + element.offsetHeight > picture.y,
+      ),
     );
     setPlace((before) =>
       before &&
@@ -226,7 +269,7 @@ export function Tour({
         ? before
         : next,
     );
-  }, [hole, view, step, language]);
+  }, [hole, view, step, language, phone, also]);
 
   // Each step is read as it comes: the keyboard and a screen reader land on its words.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per step.
@@ -354,7 +397,9 @@ export function Tour({
   const live = LIVE.includes(step) && hole !== null;
   const lit = [
     ...(hole ? [{ box: hole, ring: true }] : []),
-    ...also.filter((other) => other !== null),
+    ...also
+      .filter((other) => other !== null)
+      .filter((other) => !other.ring || !coverPicture),
   ];
   const mac = isMacPlatform();
   const keyName = (name: keyof typeof TOUR_KEYS) => {
@@ -436,6 +481,8 @@ export function Tour({
           {
             "--tour-x": `${place?.x ?? 0}px`,
             "--tour-y": `${place?.y ?? 0}px`,
+            "--tour-clock":
+              step === "start" && hole ? `${hole.x}px` : undefined,
             // Not hidden: its words take the focus before the first place is known.
             opacity: place ? undefined : 0,
           } as CSSProperties

@@ -20,6 +20,12 @@
 [data-part="theme-colour"]:has(input[data-weak]) output {
   color: var(--error);
 }
+[data-part="settings"]
+  [data-part="theme-editor"][data-look="group"]
+  > li
+  > label:first-child {
+  min-width: min-content;
+}
 [data-part="theme-editor"] li > span:first-child {
   color: var(--dim);
 }

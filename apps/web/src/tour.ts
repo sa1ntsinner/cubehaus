@@ -133,6 +133,7 @@ interface Size {
 export interface CardPlace {
   x: number;
   y: number;
+  maxHeight?: number;
   side: "below" | "above" | "beside" | "centre";
 }
 
@@ -149,6 +150,7 @@ export function placeCard(
   target: Box | null,
   card: Size,
   view: Size,
+  scroll = false,
 ): CardPlace {
   const clampX = (x: number) =>
     Math.round(
@@ -188,8 +190,16 @@ export function placeCard(
   if (left >= EDGE) return { x: Math.round(left), y, side: "beside" };
   if (right + card.width <= view.width - EDGE)
     return { x: Math.round(right), y, side: "beside" };
-  // Nowhere clear: over the part, at the end with more room.
   const roomBelow = view.height - (target.y + target.height);
+  // A phone can scroll the instructions within the larger free strip.
+  const available = Math.floor(Math.max(roomBelow, target.y) - EDGE - GAP);
+  if (scroll && available >= 96 && available + GAP < card.height)
+    return {
+      x: centredX,
+      y: roomBelow >= target.y ? Math.round(below) : EDGE,
+      maxHeight: available,
+      side: roomBelow >= target.y ? "below" : "above",
+    };
   return {
     x: centredX,
     y: clampY(roomBelow >= target.y ? below : above),

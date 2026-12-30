@@ -71,6 +71,35 @@
   }
 }
 
+@media (orientation: portrait) and (max-height: 700px) {
+  /* A long scramble and four large averages can exhaust the spacer.
+     Keep the full note allowance for a comment and its penalty. */
+  :root[data-large-text]
+    main[data-touch-phone]:is([data-layout="times"], [data-layout="focus"]):has(
+      > [data-part="scramble"]:is(
+          [data-event="555"],
+          [data-event="666"],
+          [data-event="777"]
+        )
+    ) {
+    &:not(:has([data-part="time-comment"], [data-part="comment-bar"])) {
+      --note-room: min-content;
+      &:has([data-part="time-note"]) {
+        --note-room: calc(24px * var(--zoom) - var(--s2));
+      }
+    }
+    /* With no gap, the navigation can take the last pixel of Mean. */
+    @media (max-width: 359px) {
+      &[data-layout="focus"] {
+        --phone-row-gap: 2px;
+      }
+    }
+    @media (min-width: 360px) {
+      --phone-row-gap: var(--s1);
+    }
+  }
+}
+
 /* Both system strips come out of the height available for the scramble. */
 @media (orientation: portrait) and (max-height: 620px) {
   :root[data-large-text] main[data-touch-phone] {
@@ -107,7 +136,7 @@
 @media (orientation: landscape) {
   :root[data-large-text] main[data-touch-phone] {
     --note-room: calc(46px * var(--zoom) - 10px);
-    row-gap: var(--s1);
+    --phone-row-gap: var(--s1);
     > [data-part="time-under"] {
       max-width: max(12ch, 100cqi - 360px);
     }
@@ -137,7 +166,7 @@
 }
 @media (orientation: landscape) and (max-height: 350px) {
   :root[data-large-text] main[data-touch-phone] {
-    row-gap: 0;
+    --phone-row-gap: 0px;
     padding-top: max(4px, env(safe-area-inset-top));
     --phone-air-row: clamp(0px, 100dvh - 320px, 12px);
     > [data-part="scramble"][data-ready="true"] {

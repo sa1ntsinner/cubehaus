@@ -278,6 +278,9 @@ dialog[data-part="keys-help"] {
   stroke: none;
 }
 [data-part="gesture-does"] {
+  @media (max-width: 699px), (max-height: 460px) and (orientation: landscape) {
+    text-wrap: pretty;
+  }
   min-width: 0;
   line-height: 1.3;
 }

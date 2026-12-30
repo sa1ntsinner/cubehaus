@@ -47,10 +47,12 @@ export function usePlateRow(
       if (!on) return;
       const left = on.offsetLeft;
       // The last plate ends with the row. Counted in whole pixels its end could pass a row
-      // that ends on a part of one, and the row cut the ring there.
-      const right = on.nextElementSibling
-        ? plates.offsetWidth - left - on.offsetWidth
-        : 0;
+      // that ends on a part of one, and the row cut the ring there. On a second line
+      // the last word can end well before the edge of the list.
+      const right =
+        on.nextElementSibling || on.offsetTop > 0
+          ? plates.offsetWidth - left - on.offsetWidth
+          : 0;
       plates.style.setProperty("--plate-l", `${left}px`);
       plates.style.setProperty("--plate-r", `${right}px`);
       // The same cut across, for a row that stands upright (a sidebar).

@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { still } from "./helpers";
 
 // Better options after a 3×3 solve (advice/SolveAdvice.tsx; DESIGN.md section 8b): the
 // base's way from the solve's own positions, worked out off the page's thread.
@@ -308,4 +309,237 @@ for (const [width, screenHeight] of [
         });
       expect(Math.round(gap)).toBe(16);
     }
+  });
+
+test("a seven-step review fits the stationary desktop plate", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto(at("recon"));
+  await expect(cell(page)).toHaveAttribute("data-state", "review");
+  await page.keyboard.press("e");
+  const field = page.locator('[data-part="recon-field"]');
+  await field.fill(WHOLE);
+  await field.press("Escape");
+  await expect(summary(page)).toHaveText("X-cross, pairs, OLL, PLL");
+  await settled(page);
+  const plate = page.locator('[data-part="solve-plate"]');
+  const before = await plate.boundingBox();
+  await turnOver(page);
+  await settled(page);
+  await expect(lines(page)).toHaveCount(7);
+  expect(await plate.boundingBox()).toEqual(before);
+  await expect(lines(page).last()).toBeInViewport({ ratio: 0.99 });
+  await page.locator('[data-action="analysis-back"]').click();
+  await expect(page.locator('[data-action="advice-open"]')).toBeVisible();
+  await settled(page);
+  expect(await plate.boundingBox()).toEqual(before);
+});
+
+// Read the keyframes at the turn itself. By the time tap returns, the
+// animation may already have finished and disappeared from getAnimations().
+function captureTurn(plate: Locator) {
+  return plate.evaluateHandle((el) => {
+    const turn = {
+      start: "",
+      end: NaN,
+      lastTop: NaN,
+      aim: null as { x: number; y: number } | null,
+    };
+    const watch = new MutationObserver(() => {
+      watch.disconnect();
+      for (const animation of el.getAnimations()) {
+        const { effect } = animation;
+        if (!(effect instanceof KeyframeEffect)) continue;
+        const frames = effect.getKeyframes();
+        const start = frames[0]?.height;
+        if (typeof start !== "string") continue;
+        turn.start = start;
+        turn.end = Number.parseFloat(String(frames.at(-1)?.height));
+        const back = el.querySelector('[data-action="analysis-back"]');
+        if (!back) return;
+        const sample = () => {
+          if (animation.playState !== "running") return;
+          const rect = back.getBoundingClientRect();
+          turn.lastTop = rect.top;
+          if (!turn.aim && Number(animation.currentTime) >= 245)
+            turn.aim = {
+              x: rect.left + rect.width / 2,
+              y: rect.top + rect.height / 2,
+            };
+          requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+        return;
+      }
+    });
+    watch.observe(el, { attributes: true, attributeFilter: ["data-turned"] });
+    return turn;
+  });
+}
+
+async function sevenSteps(page: Page, width: number, height: number) {
+  await page.setViewportSize({ width, height });
+  await page.goto(at("recon"));
+  await expect(cell(page)).toHaveAttribute("data-state", "review");
+  await page.keyboard.press("e");
+  const field = page.locator('[data-part="recon-field"]');
+  await field.fill(WHOLE);
+  await field.press("Escape");
+  await expect(summary(page)).toHaveText("X-cross, pairs, OLL, PLL");
+  await still(page);
+  return page.locator('[data-part="solve-plate"]');
+}
+
+test.describe("seven steps on a touch screen", () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  for (const [width, height] of [
+    [900, 500],
+    [844, 390],
+    [390, 844],
+    [375, 667],
+  ] as const)
+    test(`Analysis finishes at its resting height and Back stays under the finger at ${width} × ${height}`, async ({
+      page,
+    }) => {
+      const plate = await sevenSteps(page, width, height);
+      const opening = await captureTurn(plate);
+      await cell(page).tap();
+      await expect(lines(page)).toHaveCount(7);
+      await still(page);
+      const { end, lastTop, aim } = await opening.jsonValue();
+      const settledHeight = await plate.evaluate(
+        (el) => el.getBoundingClientRect().height,
+      );
+      const top = await plate
+        .locator('[data-action="analysis-back"]')
+        .evaluate((el) => el.getBoundingClientRect().top);
+      expect.soft(Math.abs(end - settledHeight)).toBeLessThanOrEqual(2);
+      expect.soft(Math.abs(lastTop - top)).toBeLessThanOrEqual(2);
+      if (!aim) throw Error("No Back centre during the turn");
+      await page.touchscreen.tap(aim.x, aim.y);
+      await expect(cell(page)).toBeVisible();
+    });
+});
+
+test.describe("seven steps on a landscape touch screen", () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  for (const [width, height] of [
+    [700, 320],
+    [900, 500],
+  ] as const)
+    test(`Back starts at the displayed height after opening at ${width} × ${height}`, async ({
+      page,
+    }) => {
+      const plate = await sevenSteps(page, width, height);
+      await cell(page).tap();
+      await expect(lines(page)).toHaveCount(7);
+      await still(page);
+      if (width === 700) {
+        await page.setViewportSize({ width: 900, height: 500 });
+        await still(page);
+      }
+      const displayed = await plate.evaluate(
+        (el) => el.getBoundingClientRect().height,
+      );
+      const closing = await captureTurn(plate);
+      await plate.locator('[data-action="analysis-back"]').tap();
+      const { start } = await closing.jsonValue();
+      expect(start).toBe(`${displayed}px`);
+      await expect(cell(page)).toBeVisible();
+    });
+
+  for (const [width, height] of [
+    [844, 390],
+    [660, 375],
+    [900, 500],
+  ] as const)
+    test(`a tap 43 px into Pair 3 opens Pair 3 at ${width} × ${height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(at("recon"));
+      await expect(cell(page)).toHaveAttribute("data-state", "review");
+      await page.keyboard.press("e");
+      const field = page.locator('[data-part="recon-field"]');
+      await field.fill(WHOLE);
+      await field.press("Escape");
+      await expect(summary(page)).toHaveText("X-cross, pairs, OLL, PLL");
+      await page.setViewportSize({ width, height });
+      await cell(page).tap();
+      await expect(lines(page)).toHaveCount(7);
+      await settled(page);
+      const rows = lines(page).locator('[data-action="advice-row"]');
+      for (const row of await rows.all())
+        expect
+          .soft((await row.boundingBox())?.height)
+          .toBeGreaterThanOrEqual(44);
+      // At 140% the scramble beside the list can be taller than the window.
+      await page
+        .locator(
+          '[data-part="advice-lines"], [data-part="solve-window-scramble"]',
+        )
+        .evaluateAll((parts) => {
+          for (const part of parts)
+            part.style.fontSize = `${parseFloat(getComputedStyle(part).fontSize) * 1.4}px`;
+        });
+      await still(page);
+      const pair = rows.nth(3);
+      await expect(pair).toContainText("Pair 3");
+      await pair.evaluate((row) =>
+        row.scrollIntoView({ block: "center", behavior: "instant" }),
+      );
+      await still(page);
+      await expect(page.locator('[data-part="analysis-head"]')).toBeInViewport({
+        ratio: 0.99,
+      });
+      const box = await pair.boundingBox();
+      if (!box) throw Error("Missing Pair 3");
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + 43);
+      await expect(pair).toHaveAttribute("aria-expanded", "true");
+    });
+});
+
+test("a single step keeps its own height above plain ground", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "cubehaus.pending-alg.pll/pll-01323012",
+      JSON.stringify("R U' R U R U R U' R' U' R2"),
+    ),
+  );
+  await page.goto(at("recon"));
+  await expect(summary(page)).toHaveText("cross");
+  await turnOver(page);
+  await settled(page);
+  const row = line(page, "cross").locator("button");
+  expect((await row.boundingBox())?.height).toBeLessThanOrEqual(85);
+});
+
+for (const width of [390, 1280])
+  test(`seven steps use the room above the plate at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
+    await page.goto(at("recon"));
+    await expect(cell(page)).toHaveAttribute("data-state", "review");
+    await page.keyboard.press("e");
+    const field = page.locator('[data-part="recon-field"]');
+    await field.fill(WHOLE);
+    await field.press("Escape");
+    await expect(summary(page)).toHaveText("X-cross, pairs, OLL, PLL");
+    await turnOver(page);
+    await settled(page);
+    await expect(lines(page)).toHaveCount(7);
+    await expect(lines(page).last()).toBeInViewport({ ratio: 0.99 });
+    expect(
+      (await lines(page).first().boundingBox())?.height,
+    ).toBeGreaterThanOrEqual(36);
+    await expect(page.locator('[data-part="solve-plate"]')).not.toHaveAttribute(
+      "data-more",
+    );
   });

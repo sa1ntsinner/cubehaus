@@ -26,7 +26,7 @@
  */
 import { firstScramble } from "../first-scramble";
 import { isTyping } from "../input/target";
-import { isActivity } from "../nav/destinations";
+import { destinationOf, isActivity } from "../nav/destinations";
 import {
   COMMANDS,
   goBack,
@@ -91,7 +91,8 @@ interface Slide {
   step: Step;
   leaving: boolean;
   after?: () => void;
-  place?: HTMLElement;
+  /** null after Escape: the destination is cancelled but the case is still leaving. */
+  place?: HTMLElement | null;
   wanted?: Draw;
   stop(): void;
 }
@@ -108,7 +109,7 @@ export function screensMove(): boolean {
 }
 
 /** A screen as it was left: a still copy, and where it was scrolled. */
-type Picture = Still & { scroll: number };
+type Picture = Still & { scroll: number; route: string };
 /** The screens under the one in view, by the place of their entry (navigation.ts). */
 const pictures = new Map<number, Picture>();
 /** The copy on the page now, under the screen or, for a moment after it left, over it. */
@@ -120,6 +121,13 @@ let openedAt = 0;
 let openedFrom: Step = { route: TIMER, at: 0 };
 /** A screen was asked for and nothing of it has come into view yet. */
 let coming = false;
+
+/** The place visible behind Back while its replacement is still loading. */
+export const uncoveredPlace = () =>
+  coming && mounted?.element.hasAttribute("front")
+    ? destinationOf(mounted.route)
+    : null;
+
 /** It is being given up: the address goes back at once, and nothing moves (App.tsx). */
 let undoing = false;
 export const openingUndone = (): boolean => undoing;
@@ -210,6 +218,7 @@ function keepPicture(from: Step, doc: Document): void {
     held.push(each);
   pictures.set(from.at, {
     ...still,
+    route: from.route,
     scroll: doc.scrollingElement?.scrollTop ?? 0,
   });
 }
@@ -219,6 +228,7 @@ export function forgetPictures(): void {
 }
 
 function unmount() {
+  returned = null;
   mounted?.element.remove();
   mounted = null;
 }
@@ -667,17 +677,30 @@ function uncover(
   over: HTMLElement,
   changedPlace = false,
 ) {
+  // Until the new route commits, the layer behind the copy still belongs
+  // to the departing list. Only the fixed navigation can take a press.
+  if (changedPlace) over.inert = true;
   picture.element.setAttribute("front", "");
   picture.dim.style.opacity = "0";
   const done = () => {
-    if (mounted === picture) unmount();
+    if (mounted !== picture) return;
+    if (changedPlace) {
+      stopComing();
+      standLevels();
+      over.inert = false;
+    }
+    unmount();
   };
   const drawn = () => {
     returned = null;
     gone = false;
     clearTimeout(late);
     const since = performance.now();
-    let scroll = Number.NaN;
+    // Cancelling an opening from the keyboard can put the original page
+    // straight back at its saved scroll. Give it the very next key.
+    const immediate =
+      !changedPlace && !screensMove() && shownStep?.route === picture.route;
+    let scroll = immediate ? picture.scroll : Number.NaN;
     let still = 0;
     const look = () => {
       if (mounted !== picture) return;
@@ -700,12 +723,17 @@ function uncover(
       if (ready || waited > COVER_MS) done();
       else requestAnimationFrame(look);
     };
-    requestAnimationFrame(look);
+    if (immediate) look();
+    else requestAnimationFrame(look);
   };
   returned = drawn;
-  const late = setTimeout(() => {
-    if (returned === drawn) drawn();
-  }, 4000);
+  // A change of place can suspend for as long as its code takes. Only
+  // screenShown can tell us the old list has been replaced.
+  const late = changedPlace
+    ? undefined
+    : setTimeout(() => {
+        if (returned === drawn) drawn();
+      }, 4000);
 }
 
 /** Back one level, or to a level further up, along the finger's path where one drives. */
@@ -1059,6 +1087,7 @@ const onHeld = ({ clientX, clientY }: PointerEvent) =>
 export function heedPresses(
   heard: (key: KeyboardEvent) => boolean,
   ahead: (key: KeyboardEvent) => boolean,
+  commands: (key: KeyboardEvent) => boolean,
   now: (run: () => void) => void,
   doc: Document = document,
 ): () => void {
@@ -1093,6 +1122,9 @@ export function heedPresses(
       }
       return;
     }
+    // A copy uncovered by Back is already the destination of that step.
+    // Replaying its taps on the previous route would open a hidden case.
+    if (mounted?.element.hasAttribute("front")) return;
     if (!coming || location.hash === COMMANDS || onHeld(event)) return;
     const edge = event.clientX <= EDGE_PX;
     // Where the edge is the browser's, a finger there may be its Back, which gives the
@@ -1184,8 +1216,38 @@ export function heedPresses(
           ?.click(),
       );
   };
+  // The copy waits for the list to settle. Its scroll and contents can
+  // change while a case is open, so neither decides when keys go through.
+  const covered = () => {
+    if (slide?.leaving && slide.place !== undefined) return true;
+    if (!mounted?.element.hasAttribute("front")) return false;
+    if (coming || location.hash !== mounted.route) return true;
+    const over = doc.querySelector<HTMLElement>(OVER);
+    return !over || over.inert;
+  };
+  const release = (event: KeyboardEvent) => {
+    if (location.hash !== COMMANDS && covered())
+      event.stopImmediatePropagation();
+  };
   const key = (event: KeyboardEvent) => {
-    if (!coming || location.hash === COMMANDS || event.repeat) return;
+    if (location.hash === COMMANDS) return;
+    if (covered()) {
+      if (event.code === "Backquote" || commands(event)) return;
+      if (event.key === "Escape" && slide?.leaving && slide.place) {
+        // Back is already under way. Let it return to the original list.
+        slide.place = null;
+        event.stopImmediatePropagation();
+        event.preventDefault();
+        return;
+      }
+      if (event.key !== "Escape" || !coming) {
+        event.stopImmediatePropagation();
+        if (event.target instanceof Element && event.target.closest(OVER))
+          event.preventDefault();
+        return;
+      }
+    }
+    if (!coming || event.repeat) return;
     // An early start belongs to the exercise, never to the page under it.
     if (
       event.code === "Space" &&
@@ -1223,11 +1285,13 @@ export function heedPresses(
   win.addEventListener("pointerdown", down, true);
   win.addEventListener("pointerup", up, true);
   win.addEventListener("keydown", key, true);
+  win.addEventListener("keyup", release, true);
   return () => {
     win.removeEventListener("click", click, true);
     win.removeEventListener("pointerdown", down, true);
     win.removeEventListener("pointerup", up, true);
     win.removeEventListener("keydown", key, true);
+    win.removeEventListener("keyup", release, true);
   };
 }
 

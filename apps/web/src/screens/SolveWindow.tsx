@@ -260,7 +260,21 @@ export function SolveWindow({
 
   // The plate turned over to the analysis: it stays so while the steps walk, and Back,
   // an edge swipe and Escape turn it back before they close the window.
-  const [analysis, setAnalysis] = useState(scroll?.analysis ?? false);
+  const [analysis, setAnalysisOpen] = useState(scroll?.analysis ?? false);
+
+  // Replacing the rows can briefly shorten a scrolled body. Return it to
+  // the same line before painting either side of the plate.
+  const turnTop = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (body.current && turnTop.current !== undefined)
+      body.current.scrollTop = turnTop.current;
+    turnTop.current = undefined;
+  });
+
+  const setAnalysis = (open: boolean) => {
+    if (open !== analysis) turnTop.current = body.current?.scrollTop;
+    setAnalysisOpen(open);
+  };
 
   /** Its moves are being entered over the analysis it has without them: a level more. */
   const [entry, setEntry] = useState<string | null>(null);
@@ -1028,6 +1042,7 @@ function Content({
               solve={solve}
               words={words}
               onTyping={setTyping}
+              withAdvice={review !== null || entering !== null}
               waiting={app.unkeptComment(solve.id)}
               onKeep={(next) => app.setComment(solve, next)}
               onDone={() => box.current?.focus({ preventScroll: true })}
@@ -1209,9 +1224,14 @@ function Plate({
     if (!element) return;
     const from = was.current;
     // Turned over it is never the lower of its two sides: nothing under it moves.
-    if (from.turned !== turned && turned)
+    if (from.turned !== turned && turned) {
       element.style.setProperty("--was", `${from.height}px`);
-    const height = element.getBoundingClientRect().height;
+      // In landscape the observer still has the front's cap until the next frame.
+      const body = element.parentElement;
+      if (body) element.style.setProperty("--body-h", `${body.clientHeight}px`);
+    }
+    // The opening window may still be scaling when the review arrives.
+    const height = element.offsetHeight;
     was.current = { turned, height };
     const box = element.closest<HTMLElement>("[data-window-box]");
     if (from.turned === turned) {
@@ -1265,8 +1285,19 @@ function Plate({
   useLayoutEffect(() => {
     const element = plate.current;
     if (!element) return;
-    const watch = new ResizeObserver(() => told.current());
+    const body = element.parentElement;
+    const watch = new ResizeObserver((entries) => {
+      for (const entry of entries)
+        if (entry.target === body)
+          element.style.setProperty(
+            "--body-h",
+            `${entry.contentRect.height}px`,
+          );
+      was.current.height = element.offsetHeight;
+      told.current();
+    });
     watch.observe(element);
+    if (body) watch.observe(body);
     return () => watch.disconnect();
   }, []);
   useLayoutEffect(() => told.current());
@@ -1574,6 +1605,7 @@ export function keptComment(written: string): string {
  */
 function Comment({
   solve,
+  withAdvice,
   words,
   waiting,
   onTyping,
@@ -1582,6 +1614,8 @@ function Comment({
 }: {
   solve: Solve;
   words: Text;
+  /** The fifth row changes the cell height on desktop. */
+  withAdvice: boolean;
   /** Words the history has not taken yet (null: erased); they stand here all the same. */
   waiting: string | null | undefined;
   onTyping(typing: boolean): void;
@@ -1613,7 +1647,7 @@ function Comment({
   );
   const value = draft ?? pending?.text ?? solve.comment ?? "";
   // The field is as tall as its text, up to a few lines (design/solve-window.css).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: measured again when the text changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measured again when the text or the cell height changes.
   useLayoutEffect(() => {
     const area = field.current;
     if (!area) return;
@@ -1643,7 +1677,7 @@ function Comment({
       room.disconnect();
       area.removeEventListener("scroll", more);
     };
-  }, [value]);
+  }, [value, withAdvice]);
   return (
     <label data-part="solve-window-comment" data-cell>
       <span aria-hidden="true">{words.commentPrefix.trim()}</span>

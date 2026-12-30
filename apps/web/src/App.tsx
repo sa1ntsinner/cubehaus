@@ -1160,6 +1160,7 @@ export function App({
         ({ key, code }) =>
           sectionAt(location.hash) !== undefined &&
           (key === "/" || /^(?:Digit\d|Slash)$/.test(code)),
+        (key) => actionKey(keysNow.current, "palette", key),
         flushSync,
       ),
     [],

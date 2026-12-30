@@ -318,14 +318,29 @@
   background: linear-gradient(transparent, var(--ground));
   pointer-events: none;
 }
-[data-part="solve-analysis"] {
+[data-turned] > [data-part="solve-analysis"] {
   display: flex;
   flex-direction: column;
-  min-height: 100%;
+  /* A percentage alone has no basis while the plate grows with its rows. */
+  min-height: calc(var(--was, 0px) - 2px);
   container: analysis / inline-size;
 }
-[data-part="solve-analysis"] > * {
+[data-turned] > [data-part="solve-analysis"] > * {
   flex: none;
+}
+/* Share spare height between actual steps, never an empty last cell. */
+[data-turned] > [data-part="solve-analysis"] > [data-part="advice-lines"] {
+  flex-grow: 1;
+}
+@media (orientation: portrait), (min-height: 501px) {
+  [data-part="solve-plate"][data-turned]:not([data-guide]):has(
+    [data-part="advice-lines"]
+  ) {
+    min-height: var(--was, 0);
+    align-self: end;
+    margin-block-start: 0;
+    max-height: 100%;
+  }
 }
 [data-action="analysis-back"][data-cell] {
   position: sticky;
@@ -394,6 +409,13 @@ button:is([data-part="solve-advice"], [data-part="solve-recon"])[data-cell] {
   [data-part="solve-plate"] {
     --cell-h: 60px;
   }
+  /* A five-row front with a reconstruction has room for a full review,
+     including two lines of moves on the narrower desktop. */
+  [data-part="solve-plate"]:has(> :nth-child(5):last-child):has(
+    [data-part="solve-recon"]
+  ) {
+    --cell-h: 72px;
+  }
   [data-part="solve-plate"][data-turned] {
     --cell-h: 48px;
     min-height: 0;
@@ -428,7 +450,7 @@ button:is([data-part="solve-advice"], [data-part="solve-recon"])[data-cell] {
   @media (orientation: portrait), (min-height: 501px) {
     /* The pending cell and its hairline size the grid track. Fill that
        track with the remaining rows, keeping the plate on its ordinary foot. */
-    [data-withheld] > [data-part="solve-plate"] {
+    [data-withheld] > [data-part="solve-plate"]:not([data-turned]) {
       margin-block-start: calc(var(--cell-h) + 1px);
       height: 100%;
       display: flex;
@@ -442,8 +464,9 @@ button:is([data-part="solve-advice"], [data-part="solve-recon"])[data-cell] {
       align-self: center;
     }
   }
-  /* The analysis scrolls in its own plate; everything else stands still. */
-  [data-mode="solve"] > [data-part="solve-window-body"]:has(> [data-turned]) {
+  /* The guide fits under the scramble. A review keeps the original
+     plate's full track, even when the body already scrolls. */
+  [data-mode="solve"] > [data-part="solve-window-body"]:has(> [data-guide]) {
     grid-template-rows: auto auto minmax(0, auto);
   }
   /* The original plate can be taller than the room under a wrapped scramble. */
@@ -510,12 +533,25 @@ button:is([data-part="solve-advice"], [data-part="solve-recon"])[data-cell] {
   [data-mode="solve"] > [data-part="solve-window-body"] {
     row-gap: var(--s3);
   }
+  /* Keep the time visible over a five-line scramble on both faces. */
+  :root[data-large-text]
+    [data-mode="solve"]
+    > [data-part="solve-window-body"]:has(
+      [data-part="solve-advice"],
+      [data-part="solve-analysis"]
+    ) {
+    row-gap: 10px;
+    --cube-w: 108px;
+    > [data-part="solve-window-scramble"] {
+      line-height: 1.2;
+    }
+  }
 }
 
 /* ---- a phone on its side: the solve at the left, its plate at the right ---- */
 @media (orientation: landscape) and (max-height: 500px) {
   @media (max-width: 699px) {
-    [data-withheld] > [data-part="solve-plate"] {
+    [data-withheld] > [data-part="solve-plate"]:not([data-turned]) {
       margin-block-end: calc(var(--cell-h) + 1px);
     }
   }
@@ -597,6 +633,23 @@ button:is([data-part="solve-advice"], [data-part="solve-recon"])[data-cell] {
     height: 0;
     min-height: 100%;
   }
+  /* Let a review take only the height it needs beside the solve. */
+  dialog[data-part="solve-window"][data-inner]:has(
+    [data-part="advice-lines"]
+  ):not(:has([data-action="analysis-enter"])) {
+    height: fit-content;
+    [data-part="solve-plate"][data-turned] {
+      /* The scramble can make the grid taller than the visible body. */
+      --room: min(100%, var(--body-h, 100%));
+      min-height: min(var(--room), var(--was, 0px));
+      max-height: var(--room);
+      height: auto;
+      /* Opening a short step scrolls inside the same columns and frame. */
+      &:not(:has([data-part="advice-lines"] > :nth-child(4))) {
+        height: var(--was, auto);
+      }
+    }
+  }
   dialog[data-part="solve-window"][data-inner]:has([data-mode="solve"]) {
     max-height: calc(100dvh - var(--s4));
   }
@@ -633,7 +686,12 @@ button:is([data-part="solve-advice"], [data-part="solve-recon"])[data-cell] {
 /* Its analysis is wide enough for moves beside their names, which shows half as many steps
    again: the cube goes under the time, the time keeps its size. */
 @media (orientation: landscape) and (max-height: 500px) and (min-width: 660px) {
-  [data-mode="solve"] > [data-part="solve-window-body"]:has(> [data-turned]) {
+  [data-mode="solve"]
+    > [data-part="solve-window-body"]:has(
+      > [data-guide],
+      [data-part="advice-lines"] > :nth-child(4),
+      [data-action="analysis-enter"]
+    ) {
     grid-template-columns: minmax(0, 1fr) 428px;
     grid-template-rows: auto auto auto minmax(0, 1fr);
     grid-template-areas:
@@ -642,11 +700,9 @@ button:is([data-part="solve-advice"], [data-part="solve-recon"])[data-cell] {
       "scramble plate"
       "end plate";
     column-gap: var(--s5);
-  }
-  [data-mode="solve"]
-    > [data-part="solve-window-body"]:has(> [data-turned])
     > [data-part="solve-window-picture"] {
-    margin-block-start: var(--s3);
+      margin-block-start: var(--s3);
+    }
   }
 }
 /* Narrow plates: a little less at the cells' ends. The list of marks is in two columns

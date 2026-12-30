@@ -57,13 +57,17 @@ main[data-compete][data-layout="tabs"] > [data-part="settings-body"] {
     animation: none;
   }
 }
-@media (max-width: 400px) {
+@media (max-width: 699px) {
   :root[data-large-text]
     main[data-compete]
     [data-part="settings-sections"][data-tabs] {
-    --ts-option: 0.9;
+    @media (max-width: 400px) {
+      --ts-option: 0.9;
+    }
     > [data-part="plate-list"] {
-      flex-wrap: nowrap;
+      max-width: 100%;
+      flex-wrap: wrap;
+      row-gap: var(--s1);
     }
   }
 }

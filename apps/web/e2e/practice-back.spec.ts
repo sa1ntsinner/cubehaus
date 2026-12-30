@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { action, unfold } from "./helpers";
 
@@ -348,4 +348,366 @@ test("Back pressed as soon as a page opened by its address is seen goes one step
   await expect
     .poll(() => page.evaluate(() => location.hash || location.href))
     .toBe("#/trainers/learn");
+});
+
+test.describe("the first shortcut on return", () => {
+  test.use({ hasTouch: true, reducedMotion: "no-preference" });
+
+  for (const [width, height, key, change] of [
+    [390, 800, "/"],
+    [768, 1024, "/"],
+    [390, 800, "4"],
+    [390, 800, "/", "marking the case"],
+    [768, 1024, "/", "marking the case"],
+    [390, 800, "/", "moving 24 cases left"],
+    [768, 1024, "/", "moving 24 cases left"],
+  ] as const)
+    test(`the restored list hears ${key} at ${width} × ${height}${change ? ` after ${change}` : ""}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await openPractice(page, "learn-fast");
+      await page.locator('[data-solve-part="oll"]').tap();
+      const tile = part(page, "train-cases")
+        .locator("li[data-case-id] button")
+        .nth(45);
+      await expect(tile).toBeVisible();
+      await still(page);
+      await tile.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      const top = await scrolled(page);
+      await tile.tap();
+      await expect(caseOpen(page)).toBeVisible();
+      await still(page);
+      if (change === "marking the case") {
+        await page.keyboard.press("2");
+        await expect(
+          part(page, "know-choice").locator('[aria-checked="true"]'),
+        ).toHaveAttribute("data-know", "learning");
+        await still(page);
+      } else if (change === "moving 24 cases left") {
+        const first = page.url();
+        for (let i = 0; i < 24; i++) await page.keyboard.press("ArrowLeft");
+        await expect(page).not.toHaveURL(first);
+        await still(page);
+      }
+      const back = page
+        .locator('[data-part="screen-layer"] a[data-back]:visible')
+        .first();
+      if (key === "4") {
+        await back.tap();
+        await expect(caseOpen(page)).toHaveCount(0);
+        await still(page);
+      }
+      // Send the key in the first restored frame. A round trip to the keyboard
+      // can miss the frame where the live list still has a copy over it.
+      await page.evaluate(
+        ({ key, top }) => {
+          // After moving between cases the list centres the last tile, then
+          // restores the saved scroll before the next animation frame.
+          const watch = top === null ? new MutationObserver(press) : null;
+          function press() {
+            const layer = document.querySelector<HTMLElement>(
+              '[data-part="screen-layer"]',
+            );
+            const ready =
+              key === "/"
+                ? layer?.querySelector('[data-part="train-cases"]') &&
+                  (top === null || Math.abs(scrollY - top) <= 1)
+                : layer?.querySelector('[data-part="practice-puzzles"]');
+            if (
+              !ready ||
+              layer?.inert ||
+              document.documentElement.dataset.nav ||
+              layer?.querySelector('[data-part="train-case"]')
+            ) {
+              if (!watch) requestAnimationFrame(press);
+              return;
+            }
+            watch?.disconnect();
+            const code = key === "/" ? "Slash" : "Digit4";
+            (document.activeElement ?? document.body).dispatchEvent(
+              new KeyboardEvent("keydown", {
+                key,
+                code,
+                bubbles: true,
+                cancelable: true,
+              }),
+            );
+          }
+          if (watch)
+            watch.observe(document.documentElement, {
+              childList: true,
+              attributes: true,
+              subtree: true,
+            });
+          else requestAnimationFrame(press);
+        },
+        { key, top: change === "moving 24 cases left" ? null : top },
+      );
+      await back.tap();
+      await expect(page).toHaveURL(
+        key === "/" ? /#\/trainers\/all/ : /#\/train\/pll/,
+      );
+    });
+});
+
+test.describe("changing destination during Back", () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const bar = (page: Page, place: string) =>
+    page.locator(`[data-part="bar"] a[data-place="${place}"]`);
+
+  async function holdProgress(page: Page) {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/\/Progress-.*\.js$/, async (route) => {
+      await gate;
+      await route.continue();
+    });
+    return release;
+  }
+
+  async function openList(page: Page) {
+    if (await bar(page, "practice").isVisible())
+      await bar(page, "practice").tap();
+    else await action(page, "trainers").first().tap();
+    // A tap on a screen that is still sliding in is dropped: wait for each.
+    const find = action(page, "practice-find");
+    await expect(find).toBeVisible();
+    await still(page);
+    await find.tap();
+    await part(page, "everything-field").fill("oll");
+    const oll = page.locator('main a[href="#/train/oll/learn"]');
+    await expect(oll).toBeVisible();
+    await still(page);
+    await oll.tap();
+    await expect(page).toHaveURL(/#\/train\/oll\/learn$/);
+    const tile = part(page, "train-case-list").locator("button").first();
+    await expect(tile).toBeVisible();
+    await still(page);
+    return tile;
+  }
+
+  async function leaveFor(page: Page, place: string, during = false) {
+    await page.locator('[data-part="screen-layer"] a[data-back]:visible').tap();
+    await page.waitForFunction(
+      () => document.documentElement.dataset.nav === "back",
+    );
+    await bar(page, place).tap();
+    if (during) await page.keyboard.press("3");
+    await expect(page).toHaveURL(new RegExp(`#/${place}(/|$)`));
+  }
+
+  test("a key on a plain Back cover cannot mark the hidden case", async ({
+    page,
+  }) => {
+    await page.goto(at("session"));
+    const tile = await openList(page);
+    await expect(tile).toHaveAttribute("data-know", "new");
+    await tile.tap();
+    await expect(caseOpen(page)).toBeVisible();
+    await still(page);
+    const release = await page.evaluateHandle(() => {
+      const go = history.go.bind(history);
+      let step: number | undefined;
+      history.go = (by) => {
+        step = by;
+      };
+      return () => {
+        history.go = go;
+        if (step === undefined) throw Error("No Back step to release");
+        go(step);
+      };
+    });
+    await page.locator('[data-part="screen-layer"] a[data-back]:visible').tap();
+    // The plain cover has a short fallback when the browser is slow.
+    await page.waitForFunction(
+      () => !!document.querySelector("still-copy[front]"),
+    );
+    const heard = await page.evaluateHandle(() => {
+      const keys: string[] = [];
+      window.addEventListener("keyup", ({ code }) => keys.push(code));
+      return keys;
+    });
+    await page.keyboard.press("3");
+    await release.evaluate((go) => go());
+    expect.soft(await heard.jsonValue()).not.toContain("Digit3");
+    await expect(part(page, "train-case")).toHaveCount(0);
+    await still(page);
+    await expect(tile).toHaveAttribute("data-know", "new");
+  });
+
+  test("one Escape during Back cancels queued Progress", async ({ page }) => {
+    const release = await holdProgress(page);
+    const choice = part(page, "train-case").locator(
+      '[data-part="know-choice"] [aria-checked="true"]',
+    );
+    let tile: Locator;
+    try {
+      await page.goto(at("session"));
+      tile = await openList(page);
+      await tile.tap();
+      await expect(caseOpen(page)).toBeVisible();
+      await still(page);
+      await page.keyboard.press("3");
+      await expect(choice).toHaveAttribute("data-know", "known");
+      await page
+        .locator('[data-part="screen-layer"] a[data-back]:visible')
+        .tap();
+      await page.waitForFunction(
+        () => document.documentElement.dataset.nav === "back",
+      );
+      await bar(page, "progress").tap();
+      expect(await page.locator("html").getAttribute("data-nav")).toBe("back");
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("2");
+      await still(page);
+      await expect(page).toHaveURL(/#\/train\/oll\/learn$/);
+      await expect(tile).toBeVisible();
+    } finally {
+      release();
+      await page.unrouteAll({ behavior: "wait" });
+    }
+    await still(page);
+    await expect(page).toHaveURL(/#\/train\/oll\/learn$/);
+    await expect(page.locator("still-copy[front]")).toHaveCount(0);
+    await tile.tap();
+    await expect(choice).toHaveAttribute("data-know", "known");
+  });
+
+  for (const during of [true, false])
+    test(`a key cannot mark a departed case ${during ? "during" : "after"} the slide to Progress`, async ({
+      page,
+    }) => {
+      const release = await holdProgress(page);
+      try {
+        await page.goto(at("session"));
+        const tile = await openList(page);
+        await expect(tile).toHaveAttribute("data-know", "new");
+        await tile.tap();
+        const choice = part(page, "train-case").locator(
+          '[data-part="know-choice"] [aria-checked="true"]',
+        );
+        await expect(choice).toHaveAttribute("data-know", "new");
+        await still(page);
+        // A case also listens on the window for undo with a modifier.
+        const heard = await page.evaluateHandle(() => {
+          const keys: string[] = [];
+          window.addEventListener("keydown", ({ code }) => keys.push(code));
+          return keys;
+        });
+        await leaveFor(page, "progress", during);
+        await expect(page.locator("still-copy[front]")).toBeAttached();
+        if (!during) await page.keyboard.press("3");
+        await still(page);
+        expect(await choice.getAttribute("data-know")).toBe("new");
+        await page.keyboard.press("Control+z");
+        expect(await heard.jsonValue()).not.toContain("KeyZ");
+        await expect(page).toHaveURL(/#\/progress$/);
+      } finally {
+        release();
+      }
+      await expect(part(page, "progress")).toBeVisible();
+    });
+
+  for (const replace of [true, false])
+    test(`Sizes keeps its parent when ${replace ? "replacing Progress" : "chosen during Back"}`, async ({
+      page,
+    }) => {
+      const release = await holdProgress(page);
+      try {
+        await page.goto(at("session"));
+        await action(page, "settings").first().tap();
+        await page.locator("#settings-tab-look").tap();
+        await page.locator('main a[href="#/settings/look/sizes"]').tap();
+        const sizes = page.locator('[data-size-control="time"]');
+        await expect(sizes).toBeVisible();
+        await still(page);
+        await openList(page);
+        await leaveFor(page, replace ? "progress" : "settings");
+        if (replace) {
+          await expect(page.locator("still-copy[front]")).toBeAttached();
+          await bar(page, "settings").tap();
+        }
+        await expect(sizes).toBeVisible();
+        await still(page);
+        await page.goBack();
+        await expect(page).toHaveURL(/#\/settings\/look$/);
+      } finally {
+        release();
+      }
+    });
+
+  test("Progress restores its scroll when chosen during Back", async ({
+    page,
+  }) => {
+    await page.goto(at("session"));
+    await action(page, "progress").first().tap();
+    await expect(part(page, "progress")).toBeVisible();
+    await still(page);
+    await page.evaluate(() => scrollTo(0, 300));
+    await expect.poll(() => scrolled(page)).toBe(300);
+    await openList(page);
+    await leaveFor(page, "progress");
+    await expect(part(page, "progress")).toBeVisible();
+    await expect.poll(() => scrolled(page)).toBe(300);
+  });
+
+  for (const destination of ["progress", "timer", "practice"])
+    test(`a slow destination keeps Find in view and the departing cases inert until ${destination}`, async ({
+      page,
+    }) => {
+      const release = await holdProgress(page);
+      try {
+        await page.goto(at("session"));
+        const tile = await openList(page);
+        await still(page);
+        const target = await tile.evaluate((e) => {
+          const r = e.getBoundingClientRect();
+          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        });
+        await leaveFor(page, "progress");
+        await expect(page).toHaveURL(/#\/progress$/);
+        const cover = page.locator("still-copy[front]");
+        await expect(cover).toBeAttached();
+        if (destination === "progress") {
+          await page.touchscreen.tap(target.x, target.y);
+          // The old four-second fallback must not expose the cases either.
+          await page.waitForTimeout(5100);
+          expect(await cover.count()).toBe(1);
+          await page.touchscreen.tap(target.x, target.y);
+          await still(page);
+          await expect(page).toHaveURL(/#\/progress$/);
+        } else {
+          await page
+            .locator(`[data-part="bar"] a[data-place="${destination}"]`)
+            .tap();
+          await expect(page.locator("still-copy")).toHaveCount(0);
+          await expect(part(page, "train-case-list")).toHaveCount(0);
+        }
+      } finally {
+        release();
+      }
+      await expect(page.locator("still-copy")).toHaveCount(0);
+      await still(page);
+      if (destination === "timer")
+        await expect(
+          page.locator('[data-part="timer-layer"]:not([inert])'),
+        ).toBeVisible();
+      else {
+        await expect(part(page, destination)).toBeVisible();
+        await expect(part(page, "screen-layer")).not.toHaveAttribute("inert");
+        if (destination === "progress") {
+          await part(page, "progress-tabs")
+            .locator('[data-section="days"]')
+            .tap();
+          await expect(page).toHaveURL(/#\/progress\/days$/);
+        }
+      }
+    });
 });

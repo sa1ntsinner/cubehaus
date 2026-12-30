@@ -74,35 +74,6 @@
 /* Both system strips come out of the height available for the scramble. */
 @media (orientation: portrait) and (max-height: 620px) {
   :root[data-large-text] main[data-touch-phone] {
-    /* A first solve adds the cards, averages and backup action together.
-       Let the warning keep its own row without moving the idle digits. */
-    &:has(> footer > [data-kind="memory"]) {
-      --note-room: min-content;
-      --phone-block-gap: var(--s2);
-      row-gap: 0;
-      > [data-part="scramble-picture"] {
-        align-self: center;
-      }
-      > [data-part="file"][data-opens] [data-card] {
-        height: 44px;
-      }
-      [data-part="stats-now"] {
-        font-size: 15px;
-        line-height: 1.15;
-      }
-      > footer > [data-kind="memory"] {
-        column-gap: var(--s2);
-        > button {
-          max-width: 40%;
-          height: auto;
-          min-height: 44px;
-          padding: var(--s1) 6px;
-          font-size: 13px;
-          line-height: 1.2;
-          white-space: normal;
-        }
-      }
-    }
     > [data-part="scramble"][data-ready="true"] {
       --cap: calc(
         (100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) /

@@ -565,3 +565,132 @@ test("the temporary storage warning keeps the time still from the first frame at
   );
   expect(positions).toHaveLength(1);
 });
+
+for (const [width, percent] of [
+  [320, 115],
+  [320, 130],
+  [375, 150],
+] as const)
+  test(`Compete fits each Russian word inside its tab at ${width} and ${percent}%`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 667 });
+    await enlarge(page, percent);
+    await page.goto("/?account-fixture=rich&lang=ru#/people");
+    const tabs = page.locator('[data-compete] [role="tab"]');
+    await expect(tabs).toHaveCount(4);
+    await ready(page, '[data-compete="people"] [data-placed]');
+    const ring = await page
+      .locator('[data-compete] [data-part="plate-ground"]')
+      .boundingBox();
+    const selected = await tabs.last().boundingBox();
+    if (!ring || !selected) throw new Error("Missing tab or selection");
+    expect(Math.abs(ring.width - selected.width)).toBeLessThan(1.5);
+    expect(Math.abs(ring.x - selected.x)).toBeLessThan(1);
+    for (const tab of await tabs.all()) {
+      const fits = await tab.evaluate((e) => {
+        const r = document.createRange();
+        r.selectNodeContents(e);
+        const word = r.getBoundingClientRect(),
+          frame = e.getBoundingClientRect();
+        return (
+          word.width > 0 &&
+          frame.left >= 0 &&
+          frame.right <=
+            (e.parentElement?.getBoundingClientRect().right ?? 0) + 0.5 &&
+          frame.right <= innerWidth &&
+          word.left >= frame.left &&
+          word.right <= frame.right
+        );
+      });
+      expect(fits, (await tab.textContent()) ?? "").toBe(true);
+    }
+    // Preloaded sections can still be fetching the enlarged style sheets.
+    await page.unrouteAll({ behavior: "wait" });
+  });
+
+test("Analysis stays below a wrapped scramble at 130%", async ({ page }) => {
+  await enlarge(page, 130);
+  await page.goto("/?state=recon&lang=ru");
+  const open = page.locator('[data-action="advice-open"]');
+  await ready(page, '[data-action="advice-open"]');
+  await open.scrollIntoViewIfNeeded();
+  const plate = page.locator(part("solve-plate"));
+  const before = await plate.boundingBox();
+  await open.click();
+  await ready(page, part("solve-analysis"));
+  const scramble = await page
+    .locator(part("solve-window-scramble"))
+    .boundingBox();
+  const box = await plate.boundingBox();
+  if (!box || !scramble) throw new Error("Missing solve");
+  expect(box.y).toBeGreaterThan(scramble.y + scramble.height);
+  expect(box.y - scramble.y - scramble.height).toBeGreaterThanOrEqual(10);
+  await expect(page.locator(part("solve-window-picture"))).toBeInViewport({
+    ratio: 0.99,
+  });
+  expect(box).toEqual(before);
+  await page.locator('[data-action="analysis-back"]').click();
+  await ready(page, '[data-action="advice-open"]');
+  expect(await plate.boundingBox()).toEqual(before);
+  await page.unrouteAll({ behavior: "wait" });
+});
+
+test("a wrapped import action leaves room for Cancel at 130%", async ({
+  page,
+}) => {
+  await enlarge(page, 130);
+  await page.goto("/?state=session&lang=ru#/settings/data");
+  const input = page.locator('[data-action="import-file"] input');
+  await expect(input).toBeEnabled();
+  await ready(page, '[data-action="import-file"]');
+  await input.setInputFiles({
+    name: "cstimer.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from(
+      JSON.stringify({
+        session1: Array.from({ length: 60 }, (_, i) => [
+          [0, 12000 + i],
+          "R U",
+          "",
+          1734000000 + i,
+        ]),
+        properties: {
+          sessionData: JSON.stringify({
+            1: { name: "Main", opt: {}, rank: 1 },
+          }),
+        },
+      }),
+    ),
+  });
+  const cancel = page.locator('[data-action="import-cancel"]');
+  await expect(cancel).toBeVisible();
+  const inset = await cancel.evaluate((e) => {
+    const r = document.createRange();
+    r.selectNodeContents(e);
+    return e.getBoundingClientRect().width - r.getBoundingClientRect().width;
+  });
+  expect(inset).toBeGreaterThanOrEqual(15);
+});
+
+for (const percent of [100, 130])
+  test(`the first temporary solve keeps the time at 375 and ${percent}%`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await enlarge(page, percent);
+    await page.goto("/?state=db-memory&test-seed=5&lang=ru");
+    await expect(page.locator(part("scramble"))).toHaveAttribute(
+      "data-ready",
+      "true",
+    );
+    const time = page.locator('main > [data-part="time"]');
+    await ready(page, 'footer [data-kind="memory"]');
+    const top = await time.evaluate((e) => e.getBoundingClientRect().top);
+    await keyboardSolve(page);
+    await ready(page, 'footer [data-kind="memory"] button');
+    expect(
+      await time.evaluate((e) => e.getBoundingClientRect().top),
+    ).toBeCloseTo(top, 0);
+    await page.unrouteAll({ behavior: "wait" });
+  });

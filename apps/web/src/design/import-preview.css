@@ -94,8 +94,17 @@
   }
 }
 @media (max-width: 374px) {
-  [data-part="import-actions"] > button {
+  [data-part="import-actions"]:is(
+      :lang(ru),
+      :not(:has([data-action="import-confirm"]))
+    )
+    > button {
     padding-inline: var(--s2);
+  }
+  :root[data-large-text]
+    [data-part="import-actions"]
+    > [data-action="import-cancel"] {
+    flex-shrink: 0;
   }
 }
 :root[data-large-text] [data-part="import-actions"] > button {

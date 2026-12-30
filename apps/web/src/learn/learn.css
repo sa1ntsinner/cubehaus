@@ -445,10 +445,8 @@ main:is([data-part="practice"], [data-part="everything"])
   :root:not([data-large-text])
     main[data-part="everything"]:lang(ru)
     ul[data-row]:has([data-set^="oh-"]) {
-    grid-template-columns: repeat(4, minmax(0, 90px));
-    column-gap: var(--s1);
-    [data-part="cell-picture"] {
-      max-width: var(--tile);
+    [data-part="cell-word"] {
+      margin-inline: calc(-1 * var(--past));
     }
   }
   :root[data-large-text]
@@ -822,9 +820,8 @@ main[data-part="train"][data-mode="learn"]:not(:has(> [data-open])) {
   [data-know="new"]:where(:not([aria-current]))
   > :is([data-part="know-picture"], [data-part="know-diagram"]) {
   opacity: var(--pz-unknown);
-  /* Keep the dark plastic distinct from grey stickers on a white page. */
   :where(:root[data-theme="light"]) & {
-    opacity: 0.84;
+    opacity: 0.52;
   }
 }
 [data-part="train-case-list"] :is(button, a)[data-know],
@@ -911,21 +908,6 @@ main[data-part="train"] [data-part="train-case-list"]:not([data-level]) {
   main[data-part="train"] [data-part="train-case-list"] {
     grid-template-columns: repeat(auto-fill, 72px);
     column-gap: var(--s4);
-  }
-}
-/* With the headings above the cases, keep the last visible row clear of the
-   footer on a short desktop. Keep the same spacing with a case open. */
-@media (min-width: 900px) and (max-height: 899px) {
-  main[data-part="train"] :is([data-case-set="pll"], [data-case-set="f2l"]) {
-    [data-part="train-group"][data-named]:not(:first-of-type) {
-      margin-top: 14px;
-    }
-    [data-part="train-group-name"] {
-      margin-bottom: 6px;
-    }
-    [data-part="train-case-list"] [data-part="tile-name"] {
-      padding-bottom: 0;
-    }
   }
 }
 @media (max-width: 699px) {

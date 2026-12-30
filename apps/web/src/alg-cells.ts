@@ -94,6 +94,10 @@ export function useAlgCells(
       const wide = Math.max(CELL_GAP[0], Math.min(CELL_GAP[1], spare));
       // Down to a hundredth, so the last cell still fits.
       const to = { cells: next, gap: Math.floor(wide * 100) / 100 };
+      // Wrap the moves before the plate's layout effect measures the rows.
+      // React applies the state update below in the next render.
+      if (at.dataset.part === "advice-lines")
+        at.style.setProperty("--cells", String(next));
       setCells((was) =>
         was.cells === to.cells && was.gap === to.gap ? was : to,
       );

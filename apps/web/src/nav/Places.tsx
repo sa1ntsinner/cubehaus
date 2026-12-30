@@ -5,7 +5,7 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
-import { forgetPictures, wayBackTo } from "../feel/screens";
+import { forgetPictures, uncoveredPlace, wayBackTo } from "../feel/screens";
 import { isTyping } from "../input/target";
 import {
   goTo,
@@ -52,10 +52,11 @@ const actions: Record<Destination, string> = {
  */
 export function openPlace(place: Destination, touched = false): void {
   const { steps, here } = trailHere();
+  const uncovered = uncoveredPlace();
   if (place === "timer") {
     // A change of place already has a step to the timer in flight. Cancel
     // its destination without making a spare entry for that step to skip.
-    if (isPlacing()) {
+    if (isPlacing() || uncovered) {
       goTo(null);
       return;
     }
@@ -66,7 +67,9 @@ export function openPlace(place: Destination, touched = false): void {
   }
   if (destinationOf(here.route) !== place) {
     forgetPictures();
-    openStack(levelsOf(place));
+    // A second press on the place still in view opens its first screen.
+    // Its saved stack still ends at the list that just slid away.
+    openStack(uncovered === place ? [FIRST[place]] : levelsOf(place));
     return;
   }
   if (isFirst(here.route)) {

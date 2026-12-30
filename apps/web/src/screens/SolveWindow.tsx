@@ -1215,6 +1215,7 @@ function Plate({
   }, []);
   // It grows and gives back from the height it had, and what comes in slides the way it
   // opened; the focus goes with it.
+  const motion = useRef<Animation | null>(null);
   const was = useRef<{ turned: boolean; height: number }>({
     turned,
     height: 0,
@@ -1223,6 +1224,14 @@ function Plate({
     const element = plate.current;
     if (!element) return;
     const from = was.current;
+    // The last resting height sets the minimum. An interrupted turn only
+    // supplies the visual start, and must not constrain the new destination.
+    let start = from.height;
+    if (from.turned !== turned && motion.current) {
+      start = element.offsetHeight;
+      motion.current.cancel();
+      motion.current = null;
+    }
     // Turned over it is never the lower of its two sides: nothing under it moves.
     if (from.turned !== turned && turned) {
       element.style.setProperty("--was", `${from.height}px`);
@@ -1232,7 +1241,7 @@ function Plate({
     }
     // The opening window may still be scaling when the review arrives.
     const height = element.offsetHeight;
-    was.current = { turned, height };
+    if (!motion.current) was.current = { turned, height };
     const box = element.closest<HTMLElement>("[data-window-box]");
     if (from.turned === turned) {
       // The control the keys were on may have gone with its solve: they stay in the window
@@ -1255,13 +1264,19 @@ function Plate({
     )?.focus({ preventScroll: true });
     if (reducedMotion()) return;
     const curve = springCurve(SPRINGS.snappy);
-    element.animate(
+    const turn = element.animate(
       [
-        { height: `${from.height}px`, overflow: "hidden" },
+        { height: `${start}px`, overflow: "hidden" },
         { height: `${height}px`, overflow: "hidden" },
       ],
       { duration: curve.duration, easing: curve.easing },
     );
+    motion.current = turn;
+    turn.onfinish = () => {
+      if (motion.current !== turn) return;
+      motion.current = null;
+      was.current.height = element.offsetHeight;
+    };
     for (const child of element.children)
       child.animate(
         [
@@ -1293,7 +1308,7 @@ function Plate({
             "--body-h",
             `${entry.contentRect.height}px`,
           );
-      was.current.height = element.offsetHeight;
+      if (!motion.current) was.current.height = element.offsetHeight;
       told.current();
     });
     watch.observe(element);
@@ -1669,12 +1684,25 @@ function Comment({
     if (!prefix) return;
     const watch = new ResizeObserver(fit);
     watch.observe(prefix);
-    const room = new ResizeObserver(more);
+    // The cell can get shorter without changing the prefix. Its padding
+    // changes the field's content box even while the inline height stays put.
+    let minimum = getComputedStyle(area).minHeight;
+    let frame = 0;
+    const room = new ResizeObserver(() => {
+      const next = getComputedStyle(area).minHeight;
+      if (next !== minimum) {
+        minimum = next;
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(fit);
+      }
+      more();
+    });
     room.observe(area);
     area.addEventListener("scroll", more, { passive: true });
     return () => {
       watch.disconnect();
       room.disconnect();
+      cancelAnimationFrame(frame);
       area.removeEventListener("scroll", more);
     };
   }, [value, withAdvice]);

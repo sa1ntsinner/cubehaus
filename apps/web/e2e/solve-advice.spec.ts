@@ -427,6 +427,63 @@ test("larger text in an open analysis keeps moves clear of the savings", async (
 test.describe("seven steps on a touch screen", () => {
   test.use({ hasTouch: true, isMobile: true });
 
+  test("reopening Analysis mid-turn keeps the resting front minimum", async ({
+    page,
+  }) => {
+    const plate = await sevenSteps(page, 390, 844);
+    const height = () => plate.evaluate((el: HTMLElement) => el.offsetHeight);
+    const front = await height();
+    await page.locator('[data-action="advice-open"]').focus();
+    await page.keyboard.press("Enter");
+    await expect(analysis(page)).toBeVisible();
+    await still(page);
+    const open = await height();
+    await page.keyboard.press("Enter");
+    // Hold the return at six 60 Hz frames, even on a slow runner.
+    const displayed = await plate.evaluate((el: HTMLElement) => {
+      const motion = el
+        .getAnimations()
+        .find(
+          (a) =>
+            a.effect instanceof KeyframeEffect &&
+            a.effect.getKeyframes()[0]?.height,
+        );
+      if (!motion) throw Error("Missing height animation");
+      motion.pause();
+      motion.currentTime = 100;
+      return el.offsetHeight;
+    });
+    expect(displayed).toBeGreaterThan(front);
+    expect(displayed).toBeLessThan(open);
+    const turn = await captureTurn(plate);
+    await page.keyboard.press("Enter");
+    await expect(analysis(page)).toBeVisible();
+    const { start, end } = await turn.jsonValue();
+    expect
+      .soft(await plate.evaluate((el) => el.style.getPropertyValue("--was")))
+      .toBe(`${front}px`);
+    expect.soft(Number.parseFloat(start)).toBe(displayed);
+    expect(end).toBe(open);
+    await still(page);
+    expect(await height()).toBe(open);
+  });
+
+  test("the resized front has the same height before and after Analysis", async ({
+    page,
+  }) => {
+    const plate = await sevenSteps(page, 1440, 900);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await still(page);
+    const height = () => plate.evaluate((el: HTMLElement) => el.offsetHeight);
+    const before = await height();
+    await turnOver(page);
+    await still(page);
+    await page.keyboard.press("Escape");
+    await expect(cell(page)).toBeVisible();
+    await still(page);
+    expect(await height()).toBe(before);
+  });
+
   test("changing text size in landscape avoids resize observer loops", async ({
     page,
   }) => {

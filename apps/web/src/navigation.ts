@@ -585,6 +585,17 @@ const placing = new WeakMap<
   Window,
   { routes: readonly string[] | null; until: number }
 >();
+/** A discarded history step must not open its queued place on the next popstate. */
+export function cancelStalledPlace(
+  source: Step,
+  win: Window = window,
+): boolean {
+  const { here } = read(win);
+  if (here.at !== source.at || here.route !== source.route) return false;
+  placing.delete(win);
+  return true;
+}
+
 function goBy(
   by: number,
   routes: readonly string[] | null,
@@ -596,6 +607,7 @@ function goBy(
   win.addEventListener(
     "popstate",
     () => {
+      if (placing.get(win) !== way) return;
       placing.delete(win);
       if (way.routes) put(way.routes);
       // The timer asked for while another's step landed: what is open still lies over it.

@@ -451,12 +451,88 @@ test.describe("the first shortcut on return", () => {
     });
 });
 
+// Capture before the app's window listener can stop the event. The runner may
+// hear about a key after the very cover that protected it has gone.
+type BackKey = {
+  key: string;
+  nav: string | null;
+  front: boolean;
+  inert: boolean | undefined;
+};
+type BackWindow = Window & { backKey?: BackKey };
+
+async function recordBackKeys({ page }: { page: Page }) {
+  await page.addInitScript(() => {
+    window.addEventListener(
+      "keydown",
+      (event) => {
+        (window as BackWindow).backKey = {
+          key: event.code === "Backquote" ? event.code : event.key,
+          nav: document.documentElement.getAttribute("data-nav"),
+          front: !!document.querySelector("still-copy[front]"),
+          inert: document.querySelector<HTMLElement>(
+            '[data-part="timer-layer"]',
+          )?.inert,
+        };
+      },
+      true,
+    );
+  });
+}
+
+async function duringBack(
+  page: Page,
+  start: () => Promise<void>,
+  front = false,
+) {
+  const edge = await page.evaluateHandle((front) => {
+    const ready = new Promise<void>((resolve) => {
+      const observer = new MutationObserver(() => {
+        if (
+          front
+            ? document.querySelector("still-copy[front]")
+            : document.documentElement.dataset.nav === "back"
+        ) {
+          observer.disconnect();
+          resolve();
+        }
+      });
+      observer.observe(document.documentElement, {
+        subtree: true,
+        attributeFilter: ["front", "data-nav"],
+      });
+    });
+    return { ready };
+  }, front);
+  await start();
+  await edge.evaluate((edge) => edge.ready);
+}
+
+async function pressDuringBack(page: Page, key: string, front = false) {
+  await page.keyboard.press(key);
+  expect(await page.evaluate(() => (window as BackWindow).backKey)).toEqual({
+    key,
+    front,
+    nav: front ? null : "back",
+    inert: true,
+  });
+}
+
 test.describe("changing destination during Back", () => {
   test.use({
     viewport: { width: 390, height: 844 },
     hasTouch: true,
     isMobile: true,
   });
+  test.beforeEach(recordBackKeys);
+  const back = (page: Page, front = false) =>
+    duringBack(
+      page,
+      () =>
+        page.locator('[data-part="screen-layer"] a[data-back]:visible').tap(),
+      front,
+    );
+
   const bar = (page: Page, place: string) =>
     page.locator(`[data-part="bar"] a[data-place="${place}"]`);
 
@@ -494,12 +570,9 @@ test.describe("changing destination during Back", () => {
   }
 
   async function leaveFor(page: Page, place: string, during = false) {
-    await page.locator('[data-part="screen-layer"] a[data-back]:visible').tap();
-    await page.waitForFunction(
-      () => document.documentElement.dataset.nav === "back",
-    );
+    await back(page);
     await bar(page, place).tap();
-    if (during) await page.keyboard.press("3");
+    if (during) await pressDuringBack(page, "3");
     await expect(page).toHaveURL(new RegExp(`#/${place}(/|$)`));
   }
 
@@ -518,6 +591,53 @@ test.describe("changing destination during Back", () => {
     });
   }
 
+  for (const destination of ["progress", "practice"])
+    test(`a stalled step to ${destination} gives the case its keys back`, async ({
+      page,
+    }) => {
+      await page.goto(at("session"));
+      const tile = await openList(page);
+      await tile.tap();
+      await expect(caseOpen(page)).toBeVisible();
+      await still(page);
+      const source = page.url();
+      const release = await holdTraversal(page);
+      await back(page);
+      await bar(page, destination).tap();
+      const cover = page.locator("still-copy[front]");
+      await expect(cover).toBeAttached();
+      await expect(part(page, "screen-layer")).toHaveAttribute("inert", "");
+      await expect(cover).toHaveCount(0, { timeout: 5000 });
+      await expect(page).toHaveURL(source);
+      await expect(part(page, "screen-layer")).not.toHaveAttribute("inert");
+      await page.keyboard.press("2");
+      await expect(
+        part(page, "train-case").locator(
+          '[aria-checked="true"][data-know="learning"]',
+        ),
+      ).toBeVisible();
+      await release.evaluate((go) => go());
+      await expect(caseOpen(page)).toHaveCount(0);
+      await still(page);
+      await expect(page).not.toHaveURL(/#\/progress/);
+    });
+
+  test("one Backquote during touch Back goes straight to Timer", async ({
+    page,
+  }) => {
+    await page.goto(at("session"));
+    const timer = page.url();
+    const tile = await openList(page);
+    await tile.tap();
+    await expect(caseOpen(page)).toBeVisible();
+    await still(page);
+    await back(page);
+    await pressDuringBack(page, "Backquote");
+    await still(page);
+    await expect(page).toHaveURL(timer);
+    await expect(part(page, "timer-layer")).not.toHaveAttribute("inert");
+  });
+
   for (const delayed of [false, true])
     test(`a plain Back protects a known case ${delayed ? "while history is slow" : "during the slide"}`, async ({
       page,
@@ -534,24 +654,11 @@ test.describe("changing destination during Back", () => {
       await expect(caseOpen(page)).toBeVisible();
       await still(page);
       const release = delayed ? await holdTraversal(page) : null;
-      await page
-        .locator('[data-part="screen-layer"] a[data-back]:visible')
-        .tap();
-      if (release) {
-        await page.locator("still-copy[front]").waitFor({ state: "attached" });
-        // Keep the browser step pending beyond the 300 ms traversal fallback.
-        await page.waitForTimeout(590);
-      } else {
-        await page.waitForFunction(
-          () => document.documentElement.dataset.nav === "back",
-        );
-      }
-      await page.keyboard.press("2");
+      await back(page, delayed);
+      // Keep the browser step pending beyond the 300 ms traversal fallback.
+      if (release) await page.waitForTimeout(590);
+      await pressDuringBack(page, "2", delayed);
       if (release) await release.evaluate((go) => go());
-      else
-        expect(await page.locator("html").getAttribute("data-nav")).toBe(
-          "back",
-        );
       await expect(caseOpen(page)).toHaveCount(0);
       await still(page);
       await expect(tile).toHaveAttribute("data-know", "known");
@@ -567,17 +674,13 @@ test.describe("changing destination during Back", () => {
     await expect(caseOpen(page)).toBeVisible();
     await still(page);
     const release = await holdTraversal(page);
-    await page.locator('[data-part="screen-layer"] a[data-back]:visible').tap();
-    // The plain cover has a short fallback when the browser is slow.
-    await page.waitForFunction(
-      () => !!document.querySelector("still-copy[front]"),
-    );
     const heard = await page.evaluateHandle(() => {
       const keys: string[] = [];
       window.addEventListener("keyup", ({ code }) => keys.push(code));
       return keys;
     });
-    await page.keyboard.press("3");
+    await back(page, true);
+    await pressDuringBack(page, "3", true);
     await release.evaluate((go) => go());
     expect.soft(await heard.jsonValue()).not.toContain("Digit3");
     await expect(part(page, "train-case")).toHaveCount(0);
@@ -596,9 +699,8 @@ test.describe("changing destination during Back", () => {
     await still(page);
     const current = page.url();
     const release = await holdTraversal(page);
-    await page.locator('[data-part="screen-layer"] a[data-back]:visible').tap();
-    await page.locator("still-copy[front]").waitFor({ state: "attached" });
-    await page.keyboard.press("Backspace");
+    await back(page, true);
+    await pressDuringBack(page, "Backspace", true);
     await still(page);
     expect.soft(page.url()).toBe(current);
     await release.evaluate((go) => go());
@@ -621,12 +723,7 @@ test.describe("changing destination during Back", () => {
       await still(page);
       await page.keyboard.press("3");
       await expect(choice).toHaveAttribute("data-know", "known");
-      await page
-        .locator('[data-part="screen-layer"] a[data-back]:visible')
-        .tap();
-      await page.waitForFunction(
-        () => document.documentElement.dataset.nav === "back",
-      );
+      await back(page);
       await bar(page, "progress").tap();
       expect(await page.locator("html").getAttribute("data-nav")).toBe("back");
       await page.keyboard.press("Escape");
@@ -668,7 +765,7 @@ test.describe("changing destination during Back", () => {
         });
         await leaveFor(page, "progress", during);
         await expect(page.locator("still-copy[front]")).toBeAttached();
-        if (!during) await page.keyboard.press("3");
+        if (!during) await pressDuringBack(page, "3", true);
         await still(page);
         expect(await choice.getAttribute("data-know")).toBe("new");
         await page.keyboard.press("Control+z");
@@ -784,32 +881,31 @@ for (const [width, height] of [
   test.describe(`returning to the timer at ${width} × ${height}`, () => {
     test.use({ hasTouch: true, viewport: { width, height } });
 
+    test.beforeEach(recordBackKeys);
     for (const via of ["Escape", "browser Back"])
-      test(`${via} keeps the covered solve safe until the slide ends`, async ({
-        page,
-      }) => {
-        await page.goto(at("learn-fast"));
-        const timer = part(page, "timer-layer");
-        const newest = timer.locator("li[data-newest]");
-        await expect(newest).toHaveAttribute("aria-setsize", "160");
-        const penalty = await newest.getAttribute("data-penalty");
-        await still(page);
-        await action(page, "trainers").first().tap();
-        await expect(part(page, "practice-puzzles")).toBeVisible();
-        await still(page);
-        if (via === "Escape") await page.keyboard.press("Escape");
-        else await page.evaluate(() => history.back());
-        await page.waitForFunction(
-          () => document.documentElement.dataset.nav === "back",
-        );
-        await page.keyboard.press("Backspace");
-        await page.keyboard.press("2");
-        await page.keyboard.press("d");
-        expect(await timer.getAttribute("inert")).not.toBeNull();
-        await still(page);
-        expect(await newest.getAttribute("aria-setsize")).toBe("160");
-        expect(await newest.getAttribute("data-penalty")).toBe(penalty);
-        await page.keyboard.press("Backspace");
-        await expect(newest).toHaveAttribute("aria-setsize", "159");
-      });
+      for (const key of ["Backspace", "2", "d"])
+        test(`${via} keeps the covered solve safe until the slide ends (${key})`, async ({
+          page,
+        }) => {
+          await page.goto(at("learn-fast"));
+          const timer = part(page, "timer-layer");
+          const newest = timer.locator("li[data-newest]");
+          await expect(newest).toHaveAttribute("aria-setsize", "160");
+          const penalty = await newest.getAttribute("data-penalty");
+          await still(page);
+          await action(page, "trainers").first().tap();
+          await expect(part(page, "practice-puzzles")).toBeVisible();
+          await still(page);
+          await duringBack(page, () =>
+            via === "Escape"
+              ? page.keyboard.press("Escape")
+              : page.evaluate(() => history.back()),
+          );
+          await pressDuringBack(page, key);
+          await still(page);
+          expect(await newest.getAttribute("aria-setsize")).toBe("160");
+          expect(await newest.getAttribute("data-penalty")).toBe(penalty);
+          await page.keyboard.press("Backspace");
+          await expect(newest).toHaveAttribute("aria-setsize", "159");
+        });
   });

@@ -700,7 +700,7 @@ export const SolveList = memo(function SolveList({
                       void app.toggleSelected(solve.id);
                     // The times are one thing: a press anywhere on them opens the list.
                     // Enter on a line walked to opens that solve.
-                    else if (onHistory && (phone || click.detail > 0))
+                    else if (onHistory && click.detail > 0)
                       onHistory(click.currentTarget, "tap");
                     else
                       onOpen?.(solve.id, click.currentTarget, click.detail > 0);

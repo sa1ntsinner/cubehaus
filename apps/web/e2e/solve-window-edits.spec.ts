@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { still } from "./helpers";
 
 // What a hand does faster than the window answers, and what it does while the plate is
 // turned (screens/SolveWindow.tsx): no press lands on another thing than the one pressed.
@@ -197,4 +198,35 @@ test("on a phone the cube stands beside the time, its box no taller than its pic
   // A base sheet loaded after the window's own once gave the box half as much again.
   const [outer, inner] = [await box.boundingBox(), await cube.boundingBox()];
   expect(outer?.height).toBeLessThanOrEqual((inner?.height ?? 0) + 2);
+});
+
+test.describe("keyboard on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 800 } });
+
+  test("Enter reopens the newest solve after each undo", async ({ page }) => {
+    await page.goto(at("learn-fast", "&algorithms=1&test-seed=118"));
+    const newest = page.locator('[data-part="timer-layer"] li[data-newest]');
+    await expect(newest).toHaveAttribute("aria-setsize", "160");
+    await still(page);
+    for (const [key, penalty] of [
+      ["2", "plus2"],
+      ["d", "dnf"],
+    ] as const) {
+      await page.keyboard.press("Enter");
+      await expect(win(page)).toBeVisible();
+      await still(page);
+      await page.keyboard.press(key);
+      await expect(newest).toHaveAttribute("data-penalty", penalty);
+      await still(page);
+      await page.keyboard.press("Escape");
+      await expect(win(page)).toBeHidden();
+      await still(page);
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect(newest).toHaveAttribute("data-penalty", "ok");
+      await still(page);
+    }
+    await page.keyboard.press("Enter");
+    await expect(win(page)).toBeVisible();
+    await expect(win(page)).toHaveAccessibleName(/160/);
+  });
 });

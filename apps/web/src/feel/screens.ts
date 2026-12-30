@@ -29,6 +29,7 @@ import { isTyping } from "../input/target";
 import { destinationOf, isActivity } from "../nav/destinations";
 import {
   COMMANDS,
+  cancelStalledPlace,
   goBack,
   goTo,
   levelHere,
@@ -729,13 +730,17 @@ function uncover(
     else requestAnimationFrame(look);
   };
   returned = drawn;
-  // A change of place can suspend for as long as its code takes. Only
-  // screenShown can tell us the old list has been replaced.
-  const late = changedPlace
-    ? undefined
-    : setTimeout(() => {
-        if (returned === drawn) drawn();
-      }, 4000);
+  // A landed place can suspend for as long as its code takes. Only give up
+  // a queued destination if the browser never left the source entry.
+  const source = trailHere().here;
+  const late = setTimeout(() => {
+    if (returned !== drawn) return;
+    if (!changedPlace) drawn();
+    else if (!coming && cancelStalledPlace(source)) {
+      gone = false;
+      done();
+    }
+  }, 4000);
 }
 
 /** Back one level, or to a level further up, along the finger's path where one drives. */
@@ -745,6 +750,13 @@ export function wayBackTo(
   doc: Document = document,
 ): void {
   const over = doc.querySelector<HTMLElement>(OVER);
+  if (slide?.leaving && slide.after && (!to || to.route === TIMER)) {
+    // Backquote replaces the pending step just like a tap on the fixed link.
+    slide.place = doc.querySelector<HTMLElement>(
+      `${fixedPlace}[data-place="timer"]`,
+    );
+    return;
+  }
   if (gone || slide?.leaving) return;
   // One opened from here is on its way still: it is given up, and nothing slides off.
   if (undo(doc)) return;

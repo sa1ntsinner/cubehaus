@@ -1,5 +1,6 @@
 import { haptic } from "../feel/haptics";
 import { isPlacing, noteStepping, noteWindows, WINDOWS } from "../navigation";
+import { isTyping } from "./target";
 
 /**
  * The windows of a page as levels of the history: past solves, a solve over them, its
@@ -207,6 +208,18 @@ export function installWindowLevels(
       sync();
     });
   };
+  // WebKit can leave the page before a new dialog has its history entry.
+  // Cancel only the browser action, and only after the dialog has had the
+  // key: its own shortcuts pass over a key that is already cancelled.
+  const guardBackspace = (event: KeyboardEvent) => {
+    if (
+      event.key === "Backspace" &&
+      !isTyping(event.target) &&
+      doc.querySelector('dialog[open], [role="dialog"]')
+    )
+      event.preventDefault();
+  };
+  win.addEventListener("keydown", guardBackspace);
   doc.addEventListener(LEVEL_KEPT, stays);
   doc.addEventListener("touchstart", down, passive);
   doc.addEventListener("touchmove", move, passive);
@@ -218,6 +231,7 @@ export function installWindowLevels(
   return () => {
     watcher.disconnect();
     win.clearTimeout(timer);
+    win.removeEventListener("keydown", guardBackspace);
     doc.removeEventListener(LEVEL_KEPT, stays);
     doc.removeEventListener("touchstart", down, passive);
     doc.removeEventListener("touchmove", move, passive);

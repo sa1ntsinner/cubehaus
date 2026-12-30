@@ -1947,3 +1947,43 @@ test.describe("a short pull on the sessions sheet", () => {
       });
     });
 });
+
+test.describe("Help on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 800 } });
+
+  test("Backspace before Help gets a history entry stays in the app", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.route("**/earlier", (route) =>
+      route.fulfill({ contentType: "text/html", body: "Previous page" }),
+    );
+    await page.goto("/earlier");
+    await page.goto("/?state=learn-fast&lang=en&algorithms=1");
+    const newest = page.locator("li[data-newest]").first();
+    await expect(newest).toHaveAttribute("aria-setsize", "160");
+    await still(page);
+    const level = await page.evaluateHandle(() => {
+      const sample: number[] = [];
+      window.addEventListener(
+        "keydown",
+        (e) => {
+          if (e.key === "Backspace")
+            sample.push(history.state?.cubehausWindows ?? 0);
+        },
+        true,
+      );
+      return sample;
+    });
+    await page.keyboard.press("Shift+Slash");
+    await page.waitForFunction(
+      () => !!document.querySelector('dialog[open][data-part="keys-help"]'),
+      null,
+      { polling: 2 },
+    );
+    await page.keyboard.press("Backspace");
+    await page.waitForTimeout(175);
+    await expect(newest).toHaveAttribute("aria-setsize", "160");
+    expect(await level.jsonValue()).toEqual([0]);
+  });
+});

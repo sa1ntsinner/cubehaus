@@ -65,7 +65,7 @@ export default defineConfig({
       // a scramble's lines, the first-run tour, storage, the theme's first paint, the app's own menu of choices, the reconstruction's field, the sign-in invitation's place and where the keys go in the solve window. The rest is the same code in both,
       // and Chromium runs it (axe and the keyboard walks too: one engine is enough).
       testMatch:
-        /(ios|gestures|timer|tour|voice|layout|landscape|storage|theme|csp|choice|recon|sweep|sweep-touch|monkey|average|trainers|mastery|guide|solve-window-edits|scramble-lines|learn|learn-walk|practice-back|practice-case|practice-exercises|practice-hands|practice-lesson|practice-sets|invite|setups|gear)\.spec\.ts$/,
+        /(ios|gestures|timer|tour|voice|layout|landscape|storage|theme|csp|choice|recon|sweep|sweep-touch|monkey|average|trainers|mastery|guide|solve-advice|solve-window-edits|scramble-lines|learn|learn-walk|practice-back|practice-case|practice-exercises|practice-hands|practice-lesson|practice-sets|invite|setups|gear)\.spec\.ts$/,
       testIgnore: left,
       use: { browserName: "webkit" },
     },

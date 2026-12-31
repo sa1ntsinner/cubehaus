@@ -894,6 +894,60 @@ test("a pointed slot stands on the hover plate, not on an underline", async ({
   expect(await boxOf(slot)).toEqual(before);
 });
 
+// Typed as the field first stands there, before the page has settled: what it read or put
+// in the field a moment later took the place of the words typed.
+for (const [name, before] of [
+  ["with none kept", undefined],
+  ["over the one kept", "9.5"],
+] as const)
+  test(`a target typed the moment Progress appears is kept, ${name}`, async ({
+    page,
+  }) => {
+    await page.goto("/?state=event-333&rows=50&lang=en#/progress");
+    const field = page.locator('[data-action="progress-target"]');
+    if (before) {
+      await field.fill(before);
+      await field.press("Enter");
+      await expect(field).toHaveValue("9.50");
+    }
+    const leave = () =>
+      page.evaluate(() => {
+        location.hash = "#/";
+      });
+    await leave();
+    await expect(field).toHaveCount(0);
+    await page.evaluate(() => {
+      const type = () => {
+        const field = document.querySelector<HTMLInputElement>(
+          '[data-action="progress-target"]',
+        );
+        if (!field) return;
+        come.disconnect();
+        field.focus();
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value",
+        )?.set?.call(field, "12");
+        field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      };
+      const come = new MutationObserver(type);
+      come.observe(document, { childList: true, subtree: true });
+      location.hash = "#/progress";
+    });
+    await expect(field).toBeFocused();
+    // Past the read of the target that was kept.
+    await page.waitForTimeout(300);
+    await expect(field).toHaveValue("12");
+    await field.press("Enter");
+    await expect(field).toHaveValue("12.00");
+    await leave();
+    await expect(field).toHaveCount(0);
+    await page.evaluate(() => {
+      location.hash = "#/progress";
+    });
+    await expect(field).toHaveValue("12.00");
+  });
+
 test("a target in Progress adds no forecast to the current or best ao5", async ({
   page,
 }) => {

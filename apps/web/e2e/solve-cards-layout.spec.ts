@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { still } from "./helpers";
+import { arrived, still } from "./helpers";
 
 // The session as cards (DESIGN.md section 8, *Past solves*): three in a row on a phone,
 // each result whole, a penalty said in words as well as in colour, no averages; the row of
@@ -20,6 +20,9 @@ async function open(page: Page, solves: readonly Made[]) {
   await page.goto("/#/settings/data");
   const input = page.locator('[data-action="import-file"] input');
   await expect(input).toBeEnabled();
+  // No one has chosen a file before Settings stands. Opened on the way in, the preview put
+  // WebKit's place on the page off by its own height, and the press on Import missed.
+  await arrived(page);
   const newest = Math.floor(new Date(2025, 5, 14, 20).getTime() / 1000);
   const rows = solves.map(([ms, penalty = 0, comment = ""], index) => [
     [penalty, ms],

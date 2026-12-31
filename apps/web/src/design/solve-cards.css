@@ -297,8 +297,8 @@ main > [data-part="file"][data-desk][data-above] > [data-part="solves"] {
   /* On a slim card "9.78" is no larger than "15.05" beside it. */
   --file-ems: 2.77;
 }
-/* An upright tablet's cards stay for every result: one too wide for the room beside them
-   steps to the left (SolveList's fit). The running clock keeps to the middle. */
+/* The cards stay for every result: one too wide for the room beside them steps to the
+   left (SolveList's fit). The running clock keeps to the middle. */
 main:not([data-touch-phone]):is([data-phase="idle"], [data-phase="stopped"])
   > :is(
     output[data-part="time"],

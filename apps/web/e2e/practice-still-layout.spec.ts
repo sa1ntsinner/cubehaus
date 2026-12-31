@@ -350,6 +350,36 @@ test("on a computer the cube of Follow a pair and its question stand in the midd
   ).toBeLessThanOrEqual(0);
 });
 
+for (const [width, height] of [
+  [1024, 768],
+  [1180, 820],
+] as const)
+  test(`the cube of Cross and X-cross stands in the middle until the answer at ${width}×${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    for (const [route, presses] of [
+      ["cross/practice/cross", 2],
+      ["xcross/practice", 1],
+    ] as const) {
+      await page.goto(at(`#/trainers/${route}`));
+      await ready(page);
+      for (let n = 0; n <= presses; n++) {
+        if (n) {
+          await next(page).click();
+          await page.waitForTimeout(300);
+        }
+        const cube = await part(page, "cube-3d").boundingBox();
+        if (!cube) throw new Error("no cube");
+        // The middle of the ground beside the rail of places, 80 px wide.
+        expect(
+          Math.abs(cube.x + cube.width / 2 - (80 + (width - 80) / 2)),
+          `${route} after ${n}`,
+        ).toBeLessThanOrEqual(2);
+      }
+    }
+  });
+
 test("on a phone every exercise has the same way back: the chevron, its word only read out", async ({
   page,
 }) => {

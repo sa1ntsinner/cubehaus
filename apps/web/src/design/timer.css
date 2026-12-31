@@ -541,6 +541,12 @@ main > output[data-part="time"][data-wide-time] {
   /* "1:00.000" and "10:00.00", about 3.82 em with the tracking (figures 0.6298 em). */
   --fit: calc((100cqi - 2 * var(--side) - 2 * var(--s6)) / 3.82);
 }
+/* Its line is as tall as a shorter time's whatever size its own figures are set in, so the
+   averages and the cards under it stand where they stood before it. */
+main:not([data-touch-phone], [data-part="phone-pad"])
+  > output[data-part="time"][data-wide-time] {
+  line-height: calc(0.92 * var(--usual));
+}
 main > output[data-part="time"] {
   --hue: var(--ink);
   --stroke: 2.5px;
@@ -549,7 +555,14 @@ main > output[data-part="time"] {
   /* Larger by the person's size (+ and −), but only as far as the middle column holds the
      figures (--fit: its width over the figures' width in em); never smaller than at 100 %. */
   /* "00.00": four figures of 0.6298 em, a period of 0.239, the tracking and its end. */
-  --fit: calc((100cqi - 2 * var(--side) - 2 * var(--s6)) / 2.62);
+  --fit-usual: calc((100cqi - 2 * var(--side) - 2 * var(--s6)) / 2.62);
+  --fit: var(--fit-usual);
+  /* What a time under a minute is set in (below, for the other windows). */
+  --usual: min(
+    max(min(15.5cqi, 30vh), var(--fit-usual)),
+    min(15.5cqi, 30vh) *
+    var(--size-time, 1)
+  );
   font-size: min(
     max(min(15.5cqi, 30vh), var(--fit)),
     min(15.5cqi, 30vh) *
@@ -1597,10 +1610,18 @@ main[data-inspecting]:is([data-phase="holding"], [data-phase="ready"])
   main > output[data-part="time"] {
     --stroke: 1.6px;
     /* "00.00" is 2.62 em: about three quarters of the screen, never past its margins. */
-    font-size: min(28vw * var(--size-time, 1), (100cqi - 8px) / 2.62);
+    --usual: min(28vw * var(--size-time, 1), (100cqi - 8px) / 2.62);
+    font-size: var(--usual);
   }
   main > output[data-part="time"][data-wide-time] {
-    font-size: min(20vw * var(--size-time, 1), (100cqi - 8px) / 3.82);
+    /* Never larger than a shorter time: in a low window that one is set by the height. */
+    font-size: min(
+      20vw *
+      var(--size-time, 1),
+      (100cqi - 8px) /
+      3.82,
+      var(--usual)
+    );
   }
   [data-part="stats-now"] {
     font-size: calc(20px * var(--size-averages, 1));
@@ -1734,12 +1755,13 @@ main[data-inspecting]:is([data-phase="holding"], [data-phase="ready"])
     display: none;
   }
   main > output[data-part="time"] {
-    font-size: min(
+    --usual: min(
       min(26vw, 13.5dvh) *
       var(--size-time, 1),
       (100cqi - 8px) /
       2.62
     );
+    font-size: var(--usual);
   }
 }
 
@@ -1773,7 +1795,8 @@ main[data-inspecting]:is([data-phase="holding"], [data-phase="ready"])
         )
     )
     > output[data-part="time"] {
-    font-size: calc(min(14vw, 12dvh) * var(--size-time, 1));
+    --usual: calc(min(14vw, 12dvh) * var(--size-time, 1));
+    font-size: var(--usual);
   }
   /* 4×4 and 5×5 keep their own moves per line upright; here they take 14 too. */
   main
@@ -1792,7 +1815,8 @@ main[data-inspecting]:is([data-phase="holding"], [data-phase="ready"])
   }
   /* biome-ignore lint/style/noDescendingSpecificity: the narrower rule above overrides this one on purpose */
   main > output[data-part="time"] {
-    font-size: calc(min(14vw, 20dvh) * var(--size-time, 1));
+    --usual: calc(min(14vw, 20dvh) * var(--size-time, 1));
+    font-size: var(--usual);
   }
 }
 
@@ -1805,6 +1829,13 @@ main[data-inspecting]:is([data-phase="holding"], [data-phase="ready"])
     padding-bottom: max(
       var(--s3),
       calc(env(safe-area-inset-bottom) - var(--s3))
+    );
+  }
+  main > output[data-part="time"] {
+    --usual: min(
+      max(min(15.5cqi, 24vh), var(--fit-usual)),
+      min(15.5cqi, 24vh) *
+      var(--size-time, 1)
     );
   }
   main > output[data-part="time"],
@@ -3505,6 +3536,10 @@ main > [data-desk][data-opens] {
     height: 44px;
     &::after {
       left: 0;
+    }
+    /* It stands at the window's edge, which would cut a ring round it. */
+    &:focus-visible {
+      outline-offset: -2px;
     }
     @media (pointer: coarse) {
       width: 44px;

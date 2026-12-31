@@ -4,8 +4,9 @@ main[data-compete] {
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
-  max-width: none;
-  margin-inline: 0;
+  /* The page's own measure (controls.css), whatever a section brings with it. */
+  max-width: calc(var(--page-max) + 2 * var(--page-pad));
+  margin-inline: auto;
   box-sizing: border-box;
 }
 main[data-compete] > [data-look="back"] {
@@ -51,6 +52,19 @@ main[data-compete][data-layout="tabs"] > [data-part="settings-body"] {
 [data-part="results-empty"] {
   margin: 0;
   color: var(--dim);
+}
+/* Beside the names, a section starts level with the first of them, as Settings' rows do. */
+main[data-layout="sidebar"]
+  > [data-part="settings-body"]
+  > [data-part="compete-section"] {
+  > :is(form, [data-part="profile-actions"]) {
+    margin-top: 0;
+  }
+  > [data-part="results-empty"] {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   [data-part="compete-section"] {

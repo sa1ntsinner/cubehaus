@@ -13,6 +13,16 @@
 - Practice's button goes on with the part you have just looked at, however short the look. Back within a second it still named the part before.
 - On a phone a name tapped at the bottom while the screen is still sliding in opens its place. The tap used to be lost.
 - On a phone Progress and the gear guide slide in whole. They used to come in empty and fade in on the way.
+- In a small window and on a tablet a message no longer moves the time or takes a row of cards. It stands over the time, as on a phone.
+- On an upright tablet the time and the averages keep clear of the cards beside them.
+- On a tablet on its side, and in a window as wide, a time over a minute no longer takes a third of the cards away. It steps a little to the left.
+- In a small window a time over a minute leaves the averages and the last times where they were. They used to move up by as much as 28 px.
+- A target typed the moment Progress opens stays in its field. It could be wiped as the page settled.
+- On a tablet on its side the cube of Cross and X-cross stands in the middle under its scramble until the answer. It stood to the left.
+- On a large monitor Compete starts on the same edge as the other places, and its sections start level with their names.
+- On an upright tablet the way back from a case stands where its set has it. It lay against the row of places.
+- On a tablet one session alone stands in the middle, over New session.
+- The keyboard's ring is whole round the arrow to all past solves, the themes, Remove in Keys and the cases of a set.
 - The title of Practice is no longer faded at its top in the row that stays as you scroll.
 - With the system's text enlarged on a phone on its side the X-cross shows its whole instruction and its choice of Cross + 1.
 - With the system's text enlarged on a phone on its side Target stays beside its field in Progress.

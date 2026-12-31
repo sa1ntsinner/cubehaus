@@ -202,6 +202,7 @@ import {
 } from "./scramble/training-client";
 import { CrossCells } from "./screens/CrossCells";
 import { Entry } from "./screens/Entry";
+import { useFootApart, useFootMessages } from "./screens/foot-message";
 import { InspectionCancel } from "./screens/InspectionCancel";
 import { NavIcon } from "./screens/NavIcon";
 import { Sessions } from "./screens/Sessions";
@@ -3860,6 +3861,10 @@ function TimerPage({
   const timePenalty = target ? hasTimePenalty(target.event) : false;
   const phone = useSyncExternalStore(watchTouchPhone, isTouchPhone);
   usePhoneTimeLayout(timerPage, phone);
+  // In a narrow window and on a tablet the foot's messages stand apart from its row.
+  const apart = useFootApart(phone);
+  const [footStanding, setFootStanding] = useState<string | null>(null);
+  useFootMessages(timerPage, apart, setFootStanding);
   usePhoneCommentBar(timerPage, phone && commenting !== null);
   const openComment = useCallback((solve: Solve) => {
     // iOS needs the input focused synchronously in the finger's release or tap.
@@ -4756,7 +4761,7 @@ function TimerPage({
         view={view}
         words={words}
         onLine={setSafetySaid}
-        standing={phone ? keptStanding : undefined}
+        standing={phone ? keptStanding : apart ? footStanding : undefined}
         idle={
           !(phone ? messageShown : adviceShown) &&
           !inviteUp &&
@@ -4775,7 +4780,7 @@ function TimerPage({
         newest={view.rows[0]?.solve.id}
         sessions={view.sessions.length}
         quiet={statusQuiet || accountAsk === "invite"}
-        standing={phone ? keptStanding : undefined}
+        standing={phone ? keptStanding : apart ? footStanding : undefined}
         onAsk={claimAsk}
       />
     </>

@@ -594,9 +594,10 @@
   color: var(--ink);
   font-weight: 600;
 }
+/* Inside the button: the group cuts what passes its edge. */
 [data-part="theme-choices"] > [role="radio"]:focus-visible {
   outline: 2px solid var(--ring);
-  outline-offset: 0;
+  outline-offset: -2px;
 }
 [data-part="theme-choices"] > [role="radio"]:disabled {
   cursor: default;
@@ -825,6 +826,12 @@
 }
 [data-binding] [data-action="binding-remove"]:active:enabled {
   color: var(--error);
+}
+/* Whole inside its row: the group cuts what passes its edge. */
+[data-part="settings"]
+  [data-binding]
+  [data-action="binding-remove"]:focus-visible {
+  outline-offset: 0;
 }
 /* Nothing to unbind: the word keeps its room but is not there. */
 [data-binding] [data-action="binding-remove"]:disabled {

@@ -97,14 +97,12 @@ export function ProgressTarget({
   precision?: 2 | 3;
 }) {
   const id = useId();
-  const [draft, setDraft] = useState("");
+  // What is being typed, until it is kept. Without it the field says the kept target, so
+  // one read or changed elsewhere meanwhile never takes the place of the words typed.
+  const [draft, setDraft] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
 
   const kept = target === null ? "" : formatTime(target, { precision });
-  // The field follows the kept target (another event, a change made elsewhere).
-  useEffect(() => {
-    setDraft(kept);
-  }, [kept]);
 
   // As the figure over the line is written, so the two never disagree by a hair.
   const unit = precision === 3 ? 1 : 10;
@@ -121,6 +119,7 @@ export function ProgressTarget({
     const text = typed.trim();
     if (text === "") {
       setInvalid(false);
+      setDraft(null);
       if (target === null) return;
       onTarget(null);
       return;
@@ -131,7 +130,7 @@ export function ProgressTarget({
       return;
     }
     setInvalid(false);
-    setDraft(formatTime(parsed.timeMs, { precision }));
+    setDraft(null);
     if (parsed.timeMs === target) return;
     onTarget(parsed.timeMs);
   }
@@ -153,7 +152,7 @@ export function ProgressTarget({
           spellCheck={false}
           placeholder="0.00"
           aria-invalid={invalid || undefined}
-          value={draft}
+          value={draft ?? kept}
           onChange={(input) => setDraft(input.currentTarget.value)}
           onBlur={(input) => commit(input.currentTarget.value)}
           onKeyDown={(input) => {
@@ -163,7 +162,7 @@ export function ProgressTarget({
             if (input.key === "Escape") {
               // Esc leaves the field as it was: what was typed is not kept.
               input.currentTarget.value = kept;
-              setDraft(kept);
+              setDraft(null);
               setInvalid(false);
               input.currentTarget.blur();
             }

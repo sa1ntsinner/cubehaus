@@ -646,6 +646,15 @@ dialog[data-layout="grid"]
     );
   }
 }
+/* One session alone stands in the middle, over New session, not in the first half of a row. */
+@media (min-width: 700px) and (min-height: 461px) {
+  dialog[data-cards]:not([data-anchored], [data-view], [data-purpose])
+    > [data-part="switch-grid"]
+    > [data-part="switch-tiles"]:only-child:has(> li:only-child) {
+    grid-template-columns: calc((100% - var(--s2)) / 2);
+    justify-content: center;
+  }
+}
 /* In the archive the way to the trash starts where the tiles and their heading do, as the
    trash's own button does. */
 dialog[data-part="switch"][data-view] > [data-part="switch-places"] {

@@ -1271,6 +1271,7 @@ export function Progress({
                     )}
                     {aims && settingStore && (
                       <ProgressTarget
+                        key={details.event}
                         target={target}
                         onTarget={setTarget}
                         current={current?.value ?? null}

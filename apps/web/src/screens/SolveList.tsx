@@ -85,6 +85,8 @@ const LINE = 29;
 const AVERAGES = 304;
 /** Upright, a window this wide holds cards of the usual size beside the time. */
 const ROOMY = 850;
+/** The least room between a result, its note or an average and the cards beside it. */
+const CLEAR = 16;
 /** How far a time or an average too wide for the room beside the cards steps to the left. */
 const ASIDE = "--clear-of-cards";
 /** The least height of the file, and what the gaps between the rows give to it. */
@@ -502,7 +504,7 @@ export const SolveList = memo(function SolveList({
           continue;
         clear = Math.min(
           clear,
-          right - part.offsetLeft - part.offsetWidth - 12,
+          right - part.offsetLeft - part.offsetWidth - CLEAR,
         );
         above = Math.min(above, part.offsetTop - aside.offsetTop - 8);
         beside = true;
@@ -522,10 +524,15 @@ export const SolveList = memo(function SolveList({
       const upright = beside && innerWidth <= 900 && innerHeight > innerWidth;
       const least = Math.max(upright ? slimmest : 56, card);
       const slim = CARDS * least + 4 * (CARDS - 1);
-      const row = innerWidth < ROOMY ? slim : Math.max(inner, slim);
-      // Upright the cards stand beside every result alike: a longer time or average steps
-      // to the left of them, as large as ever, and no card moves for it.
-      const edge = right - row - 10;
+      const row = !upright
+        ? inner
+        : innerWidth < ROOMY
+          ? slim
+          : Math.max(inner, slim);
+      // The cards stand beside every result alike: a longer time or average steps to the
+      // left of them, as large as ever, and no card moves for it. (A pixel more: the
+      // places read here are rounded to whole ones.)
+      const edge = right - row - CLEAR - 1;
       const start = Number.parseFloat(getComputedStyle(main).paddingLeft) || 0;
       const steps = (part: HTMLElement) =>
         Math.min(0, edge - part.offsetLeft - part.offsetWidth);
@@ -533,24 +540,30 @@ export const SolveList = memo(function SolveList({
         steps(part) === 0 ||
         (part.dataset.part !== "entry" &&
           part.offsetWidth + widening(part) <= edge - start);
-      const high = beside && (upright ? !middle.every(fits) : clear < least);
-      if (upright && !high)
+      const stand = beside && (upright || slim <= inner) && middle.every(fits);
+      const high = beside && !stand && (upright || clear < least);
+      // What is left over a file's whole rows stands above them, upright under them.
+      const over = upright ? 0 : result.list % PITCH;
+      if (stand)
         for (const part of middle) {
           const by = steps(part);
           // A short session's cards end above it: it keeps to the middle.
-          if (by === 0 || aside.offsetTop + drawn * PITCH <= part.offsetTop)
+          if (
+            by === 0 ||
+            aside.offsetTop + over + drawn * PITCH <= part.offsetTop
+          )
             continue;
           part.style.setProperty(ASIDE, `${by}px`);
           if (part.dataset.part === "time")
             under?.style.setProperty(ASIDE, `${by}px`);
         }
-      const width = !upright
-        ? high
-          ? inner
-          : Math.min(inner, clear)
-        : high
+      const width = stand
+        ? row
+        : upright
           ? Math.min(row, Math.max(inner, CARDS * slimmest + 4 * (CARDS - 1)))
-          : row;
+          : high
+            ? inner
+            : Math.min(inner, clear);
       const n = Math.min(
         CARDS,
         Math.max(1, Math.floor((width + 4) / (least + 4))),

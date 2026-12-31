@@ -185,10 +185,11 @@ main[data-part="train"] > [data-part="trainers-head"] > h1 {
   justify-self: end;
   text-align: end;
 }
-/* A narrow window: the answers are long lines, the clock at the left is two digits. */
+/* A narrow window: the answers are long lines, so they take the room of the clock. Until then
+   the cube stands in the middle, under its scramble. */
 @media (min-width: 900px) and (max-width: 1199px) and (min-height: 501px) {
-  [data-trainer="xcross"] [data-part="tr-main"],
-  [data-trainer="cross"] [data-part="tr-main"] {
+  :is([data-trainer="cross"], [data-trainer="xcross"])[data-phase="revealed"]
+    [data-part="tr-main"] {
     grid-template-columns: minmax(0, 0.4fr) minmax(0, var(--cube)) minmax(
         0,
         1.8fr

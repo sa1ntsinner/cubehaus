@@ -582,6 +582,13 @@ main[data-part="review"] {
     width: min(100%, 160px);
   }
 }
+/* A column is no wider than its picture, so the first stands on the edge of the title. */
+@media (min-width: 900px) and (min-height: 501px) {
+  [data-part="drills"] {
+    grid-template-columns: repeat(4, minmax(0, 160px));
+    column-gap: 44px;
+  }
+}
 @media (max-height: 500px) and (min-width: 600px) {
   [data-part="drills"] {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -995,6 +1002,12 @@ main[data-part="train"] [data-part="train-case-list"]:not([data-level]) {
     margin-inline: -7px;
   }
 }
+/* Round the picture, where the frame of the open case is: inside, the picture covers it. */
+main[data-part="train"]
+  [data-part="train-case-list"]
+  button:not([data-look], [data-part="plate-option"]):focus-visible {
+  outline-offset: 2px;
+}
 @media (min-width: 900px) {
   main[data-part="train"]
     [data-part="train-case-list"]
@@ -1072,7 +1085,9 @@ main[data-part="train"] [data-part="train-case-list"]:not([data-level]) {
 }
 @media (min-width: 700px) {
   [data-part="steps"] {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    /* No wider than the pictures: the first stands on the edge of the title. */
+    grid-template-columns: repeat(5, minmax(0, 132px));
+    justify-content: space-between;
     max-width: 900px;
   }
   [data-part="steps"] svg {

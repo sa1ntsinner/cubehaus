@@ -188,6 +188,7 @@ main[data-part="train"] [data-part="case-diagram"][data-shape="slot"] {
         0px,
         (
           100vw -
+          var(--rail, 0px) -
           max(var(--pad), env(safe-area-inset-left)) -
           max(var(--pad), env(safe-area-inset-right)) -
           34rem

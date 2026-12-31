@@ -721,3 +721,44 @@ main:has([data-entry-dirty]) [data-part="update"][data-kind="ready"] {
     content: none;
   }
 }
+
+/*
+ * A narrow window and a tablet: the foot's messages stand out of the flow, on the free
+ * ground over the time, as a phone's do (screens/foot-message.ts sets the place), so the
+ * time and the cards keep theirs as one comes, goes or takes another line. The words stand
+ * over their plates; a finger beside a plate is the timer's.
+ */
+main > footer[data-part="status-line"] > [data-apart] {
+  position: absolute;
+  z-index: 1;
+  display: block;
+  box-sizing: border-box;
+  width: max-content;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  font-size: calc(15px * var(--ts, 1));
+  line-height: 20px;
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
+  -webkit-line-clamp: none;
+  &:has(> [data-look="plate"]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--s1) var(--s3);
+  }
+  & :is(a, button) {
+    pointer-events: auto;
+  }
+  &:not([data-stands]) {
+    visibility: hidden;
+  }
+}
+/* biome-ignore lint/style/noDescendingSpecificity: the phone's rule above never meets this one */
+main:not([data-touch-phone])[data-message-over-file] > [data-part="file"] {
+  opacity: 0;
+  transition: opacity 140ms ease;
+}

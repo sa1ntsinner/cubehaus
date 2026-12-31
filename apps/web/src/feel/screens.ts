@@ -50,6 +50,7 @@ import { type Still, stillOf, warmStill } from "./still-copy";
 
 const TIMER_LAYER = '[data-part="timer-layer"]';
 const OVER = '[data-part="screen-layer"]';
+const BAR = '[data-part="bar"]';
 /** The dim over the timer under a screen that stands fully in. */
 const DIM = 0.1;
 /** How near the left edge a finger must land to take the screen. */
@@ -256,7 +257,11 @@ function mount(to: Step, over: HTMLElement): Picture | null {
   return picture;
 }
 
-/** The screen in view and what is drawn under it: the copy on the page, or the timer. */
+/**
+ * The screen in view and what is drawn under it: the copy on the page, or the timer. The
+ * timer has a row of its own at the foot, so over it the phone's bar moves with its screen;
+ * a copy was taken with the same bar, which stays where it is.
+ */
 function layers(doc: Document) {
   const over = doc.querySelector<HTMLElement>(OVER);
   const under = mounted?.element ?? doc.querySelector<HTMLElement>(TIMER_LAYER);
@@ -264,7 +269,8 @@ function layers(doc: Document) {
     mounted?.dim ??
     under?.querySelector<HTMLElement>('[data-part="under-dim"]') ??
     null;
-  return over && under ? { over, under, dim } : null;
+  const bar = mounted ? null : doc.querySelector<HTMLElement>(BAR);
+  return over && under ? { over, under, dim, bar } : null;
 }
 
 /** The same, with the screen `to` put under it first; `shown`: there was one to put. */
@@ -299,6 +305,7 @@ function place(
   width: number,
 ) {
   parts.over.style.translate = `${x}px 0`;
+  if (parts.bar) parts.bar.style.translate = `${x}px 0`;
   if (parts.dim) parts.dim.style.opacity = shade(x, width);
 }
 
@@ -326,6 +333,8 @@ function rest(
     layer.toggleAttribute("data-hidden", layer.inert);
   }
   if (over) over.hidden = onTimer;
+  const bar = doc.querySelector<HTMLElement>(BAR);
+  if (bar) bar.style.translate = "";
   if (timer) {
     const dim = timer.querySelector<HTMLElement>('[data-part="under-dim"]');
     if (dim) dim.style.opacity = onTimer ? "0" : "";
@@ -447,11 +456,10 @@ function settle(
   doc.addEventListener("visibilitychange", done);
   const timing = { ...curve, fill: "forwards" as const };
   try {
-    const move = parts.over.animate(
-      [{ translate: `${from}px 0` }, { translate: `${to}px 0` }],
-      timing,
-    );
+    const path = [{ translate: `${from}px 0` }, { translate: `${to}px 0` }];
+    const move = parts.over.animate(path, timing);
     moves.push(move);
+    if (parts.bar) moves.push(parts.bar.animate(path, timing));
     void move.finished.then(done, done);
     if (parts.dim)
       moves.push(
@@ -507,6 +515,7 @@ export function screenArrived(doc: Document = document): void {
   else {
     // It will not move: it waits in its place, unseen, and nothing can be pressed on it.
     parts.over.style.translate = "";
+    if (parts.bar) parts.bar.style.translate = "";
     parts.over.style.opacity = "0";
     parts.over.style.pointerEvents = "none";
   }
@@ -1015,6 +1024,10 @@ let landed: {
 export const sliding = (doc: Document = document) =>
   !!doc.documentElement.dataset.nav;
 
+/** Back is taking the phone's bar off with its screen: a name in it opens nothing. */
+export const barLeaves = (doc: Document = document) =>
+  doc.documentElement.dataset.nav === "back" && !mounted;
+
 /** The timer hears shortcuts as Back starts, but edits wait until the solve is in view. */
 export const timerExposed = () =>
   !slide?.leaving &&
@@ -1029,8 +1042,11 @@ function navigationAt(doc: Document, x: number, y: number) {
   if (doc.documentElement.dataset.nav !== "back") return null;
   const parts = layers(doc);
   if (!parts) return null;
-  const { over, under } = parts;
+  const { over, under, bar } = parts;
   const hit = doc.elementFromPoint(x, y);
+  // The names leaving with their screen are no longer where they were aimed at: a press
+  // there is nobody's, neither theirs nor of what the bar covers.
+  if (bar?.contains(hit)) return null;
   const place = hit?.closest<HTMLElement>(fixedPlace);
   if (place) return place;
   if (over.contains(hit))

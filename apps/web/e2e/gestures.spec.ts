@@ -791,6 +791,69 @@ test.describe("touch gestures", () => {
     await expect(page.locator("main")).toHaveAttribute("data-phase", "idle");
   });
 
+  test("the moving sessions hide the timer behind them on every frame", async ({
+    page,
+  }) => {
+    const watch = () =>
+      page.evaluateHandle(() => {
+        const seen = { moved: 0, through: [] as string[] };
+        const solid = (node: Element | null) => {
+          if (!node) return false;
+          const { backgroundColor, opacity } = getComputedStyle(node);
+          return opacity === "1" && /^rgb\(/.test(backgroundColor);
+        };
+        const look = () => {
+          requestAnimationFrame(look);
+          const sheet = document.querySelector(
+            'dialog[data-part="switch"][data-layout="grid"][open]',
+          );
+          if (!sheet) return;
+          const box = sheet.getBoundingClientRect();
+          if (box.top > 1 && box.top < innerHeight - 1) seen.moved++;
+          const veil = document.querySelector(
+            '[data-part="sheet-scrim"][data-layout="grid"]',
+          );
+          // At rest the veil is the ground; on the way the sheet brings its own.
+          if (Math.abs(box.top) <= 1 && solid(veil)) return;
+          const tiles = [...sheet.querySelectorAll("[data-tile]")].filter(
+            (tile) => tile.getBoundingClientRect().top < innerHeight,
+          );
+          const covered = tiles.every((tile) => {
+            const at = tile.getBoundingClientRect();
+            return (
+              at.left >= box.left &&
+              at.right <= box.right &&
+              at.top >= box.top &&
+              Math.min(at.bottom, innerHeight) <= box.bottom
+            );
+          });
+          if (!solid(sheet) || !covered)
+            seen.through.push(`at ${Math.round(box.top)} px`);
+        };
+        look();
+        return seen;
+      });
+    const sheet = page.locator(
+      'dialog[data-part="switch"][data-layout="grid"]',
+    );
+    const veil = page.locator('[data-part="sheet-scrim"][data-layout="grid"]');
+    const opening = await watch();
+    await sessionButton(page).tap();
+    await expect(sheet).toBeVisible();
+    await sheet.evaluate((node) =>
+      Promise.all(node.getAnimations().map((each) => each.finished)),
+    );
+    await expect(veil).toHaveCSS("opacity", "1");
+    const closing = await watch();
+    await sheet.locator('> [data-action="dialog-close"]').tap();
+    await expect(sheet).toHaveCount(0);
+    for (const seen of [opening, closing]) {
+      const { moved, through } = await seen.jsonValue();
+      expect(through).toEqual([]);
+      expect(moved).toBeGreaterThan(3);
+    }
+  });
+
   test("the scramble swiped left is the next one, right the one before", async ({
     page,
   }) => {

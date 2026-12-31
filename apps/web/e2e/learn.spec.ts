@@ -139,6 +139,21 @@ test.describe("on a phone", () => {
     await expect(go(page)).toHaveText("Learn F2L");
   });
 
+  // The row slides in under a mouse that has not moved since it pressed Practice.
+  test("a quick look at F2L with the mouse left on Practice's name counts at once", async ({
+    page,
+  }) => {
+    await page.goto(at("empty"));
+    await action(page, "trainers").first().click();
+    await expect(go(page)).toHaveText("Learn the cross");
+    await page.waitForFunction(() => !document.documentElement.dataset.nav);
+    await page.locator('[data-solve-part="f2l"]').click();
+    await expect(part(page, "part-title")).toBeInViewport();
+    await page.waitForFunction(() => !document.documentElement.dataset.nav);
+    await page.goBack();
+    await expect(go(page)).toHaveText("Learn F2L");
+  });
+
   test("the first pair: what it is, how it goes in, then her own cube and the next one", async ({
     page,
   }) => {

@@ -3,9 +3,15 @@ import {
   type PointerEvent,
   useLayoutEffect,
   useRef,
+  useState,
   useSyncExternalStore,
 } from "react";
-import { forgetPictures, uncoveredPlace, wayBackTo } from "../feel/screens";
+import {
+  barLeaves,
+  forgetPictures,
+  uncoveredPlace,
+  wayBackTo,
+} from "../feel/screens";
 import { isTyping } from "../input/target";
 import {
   goTo,
@@ -105,7 +111,11 @@ export function PlaceLink({
   ahead?: { start: () => void } | undefined;
 }) {
   const name = navWords[language].name[place];
-  const start = ahead?.start;
+  // Its first screen in view is not on its way: read now, it would be shown later as it is
+  // today. The phone's bar slides in under a mouse that rests, which counts as coming to it.
+  const start = () => {
+    if (!on || !isFirst(location.hash)) ahead?.start();
+  };
   // What came down: WebKit's click does not say it was a finger's (input/touch.ts).
   const pressed = useRef("");
   return (
@@ -121,7 +131,7 @@ export function PlaceLink({
       onFocus={start}
       onPointerDown={(down: PointerEvent) => {
         pressed.current = down.pointerType;
-        start?.();
+        start();
       }}
       onClick={(click: MouseEvent) => {
         // Another tab or window is the browser's to open.
@@ -135,6 +145,7 @@ export function PlaceLink({
         )
           return;
         click.preventDefault();
+        if (bar && barLeaves()) return;
         // A click of the keys has no press before it.
         const by = click.detail > 0 ? pressed.current : "";
         openPlace(place, by === "touch" || by === "pen");
@@ -182,7 +193,12 @@ export function Places({
   ahead?: Partial<Record<Destination, { start: () => void }>>;
 }) {
   const route = useSyncExternalStore(watchHash, hash);
-  const open = destinationOf(route);
+  const here = destinationOf(route);
+  // A phone's bar is never the timer's. The browser's Back changes the address before the
+  // screen slides off, and the bar leaves with it as it was.
+  const [left, setLeft] = useState(here);
+  if (!rail && here !== "timer" && here !== left) setLeft(here);
+  const open = rail ? here : left;
   // What stands beside or under them keeps clear of them (nav.css).
   useLayoutEffect(() => {
     const root = document.documentElement;

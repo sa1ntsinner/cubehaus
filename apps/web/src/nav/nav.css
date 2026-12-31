@@ -130,13 +130,10 @@
     --place-end: 5px;
   }
 }
-/* The timer owns its row while waiting for a screen and as Back uncovers it.
-   Keep the bar hidden with its screen until React removes both after the slide. */
+/* The timer owns its row while waiting for a screen. Over the timer the bar slides with its
+   screen (feel/screens.ts) and stays hidden with it until React removes both. */
 :root[data-coming] [data-part="bar"],
-[data-part="screen-layer"][hidden] ~ [data-part="bar"],
-:root[data-nav="back"]
-  [data-part="timer-layer"]:not([data-hidden])
-  ~ [data-part="bar"] {
+[data-part="screen-layer"][hidden] ~ [data-part="bar"] {
   visibility: hidden;
 }
 [data-part="bar"] > a {
@@ -222,15 +219,6 @@
   /* As far over the row on every screen of Practice: it stays under the thumb. */
   bottom: var(--bar);
   padding-block-end: var(--s3);
-}
-/* Back uncovers the timer's own row. The leaving list has the full height
-   again, so its sticky action covers the links at the foot of the screen. */
-:root[data-bar][data-nav="back"]
-  [data-part="timer-layer"]:not([data-hidden])
-  ~ [data-part="screen-layer"]
-  main[data-part="train"][data-mode="learn"]
-  [data-part="part-foot"] {
-  bottom: env(safe-area-inset-bottom, 0px);
 }
 
 /*

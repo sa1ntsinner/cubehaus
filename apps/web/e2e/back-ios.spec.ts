@@ -116,6 +116,172 @@ test("the labelled bar never returns over the timer after leaving Practice", asy
   });
 });
 
+/** A finger along `xs`, a move a frame, also where the engine builds no Touch by hand. */
+const finger = (page: Page, xs: number[]) =>
+  page.evaluate(async (xs) => {
+    const target = document.elementFromPoint(8, 400) as Element;
+    const fire = (type: string, x: number) => {
+      const at = { identifier: 7, target, clientX: x, clientY: 400 };
+      const lists = (touch: unknown) => ({
+        touches: type === "touchend" ? [] : [touch],
+        changedTouches: [touch],
+      });
+      const how = { bubbles: true, cancelable: true };
+      let event: Event;
+      try {
+        event = new TouchEvent(type, {
+          ...how,
+          ...(lists(new Touch(at)) as TouchEventInit),
+        });
+      } catch {
+        event = Object.assign(new Event(type, how), lists(at));
+      }
+      target.dispatchEvent(event);
+    };
+    const [first = 0, ...rest] = xs;
+    fire("touchstart", first);
+    for (const x of rest) {
+      await new Promise(requestAnimationFrame);
+      fire("touchmove", x);
+    }
+    fire("touchend", rest.at(-1) ?? first);
+  }, xs);
+const path = (to: number, moves: number) =>
+  Array.from({ length: moves + 1 }, (_, i) => 8 + ((to - 8) * i) / moves);
+
+/** Every frame of a move: where the screen and the labelled bar are drawn, if they are. */
+const watchBar = (page: Page) =>
+  page.evaluateHandle(() => {
+    const seen: { nav: string; screen: number | null; bar: number | null }[] =
+      [];
+    const left = (name: string) => {
+      const node = document.querySelector(`[data-part="${name}"]`);
+      return node?.checkVisibility({
+        opacityProperty: true,
+        visibilityProperty: true,
+      })
+        ? node.getBoundingClientRect().left
+        : null;
+    };
+    const look = () => {
+      // WebKit's clock can tick between two reads of one frame. The screen is read on both
+      // sides of the bar, and the bar is held to the nearer reading.
+      const before = left("screen-layer");
+      const bar = left("bar");
+      const after = left("screen-layer");
+      const nearer =
+        before !== null &&
+        after !== null &&
+        bar !== null &&
+        Math.abs(after - bar) < Math.abs(before - bar);
+      seen.push({
+        nav: document.documentElement.dataset.nav ?? "",
+        screen: nearer ? after : before,
+        bar,
+      });
+      requestAnimationFrame(look);
+    };
+    look();
+    return seen;
+  });
+
+const LEAVES = {
+  "a tap on Timer": (page: Page) => wayBack(page).tap(),
+  "the browser's Back": (page: Page) => page.goBack().then(() => {}),
+  Backquote: (page: Page) => page.keyboard.press("Backquote"),
+  "a slow swipe": (page: Page) => finger(page, path(300, 24)),
+  "a flick": (page: Page) => finger(page, path(140, 4)),
+  "a cancelled swipe": (page: Page) =>
+    finger(page, [...path(120, 12), ...Array(8).fill(120)]),
+};
+for (const [name, leave] of Object.entries(LEAVES))
+  test(`the labelled bar moves with its screen on every frame: ${name}`, async ({
+    browser,
+  }) => {
+    test.setTimeout(60_000);
+    const page = await phone(browser, true);
+    const cancelled = name === "a cancelled swipe";
+    for (const place of cancelled
+      ? ["practice"]
+      : ["practice", "progress", "compete", "settings"]) {
+      const coming = await watchBar(page);
+      await page.locator(`[data-phone-nav] [data-place="${place}"]`).tap();
+      await page
+        .locator('[data-part="timer-layer"][data-hidden]')
+        .waitFor({ state: "attached" });
+      await arrived(page);
+      const opening = await coming.jsonValue();
+      const going = await watchBar(page);
+      await leave(page);
+      if (cancelled) {
+        await arrived(page);
+        await onPractice(page);
+      } else await onTimer(page);
+      await page.waitForTimeout(100);
+      const leaving = await going.jsonValue();
+
+      for (const [way, frames] of [
+        ["in", opening],
+        ["out", leaving],
+      ] as const) {
+        const where = `${place}, ${way}`;
+        const sliding = frames.filter(
+          ({ nav, screen }) => nav && screen !== null,
+        );
+        // A key changes the screen at once (DESIGN.md section 15): nothing slides.
+        if (way === "in" || name !== "Backquote")
+          expect(
+            sliding.filter(({ screen }) => Number(screen) > 1).length,
+            where,
+          ).toBeGreaterThan(3);
+        for (const { screen, bar } of sliding) {
+          expect(bar, where).not.toBeNull();
+          expect(
+            Math.abs(Number(bar) - Number(screen)),
+            where,
+          ).toBeLessThanOrEqual(1);
+        }
+        // Without its screen it is never drawn, before the move or after it.
+        expect(
+          frames.filter(
+            ({ screen, bar }) =>
+              bar !== null && (screen === null || Math.abs(bar - screen) > 1),
+          ),
+          where,
+        ).toEqual([]);
+        if (way === "in" || cancelled)
+          expect(frames.at(-1), where).toEqual({ nav: "", screen: 0, bar: 0 });
+        else expect(frames.at(-1)?.bar, where).toBeNull();
+      }
+    }
+  });
+
+test("the bar keeps its place lit while the browser's Back slides it off", async ({
+  browser,
+}) => {
+  const page = await phone(browser, true);
+  await page.locator('[data-phone-nav] [data-place="progress"]').tap();
+  await page
+    .locator('[data-part="timer-layer"][data-hidden]')
+    .waitFor({ state: "attached" });
+  await arrived(page);
+  const lit = await page.evaluateHandle(() => {
+    const seen = new Set<string | undefined>();
+    const look = () => {
+      const on = document.querySelector<HTMLElement>(
+        '[data-part="bar"] [aria-current]',
+      );
+      if (on) seen.add(on.dataset.place);
+      requestAnimationFrame(look);
+    };
+    look();
+    return seen;
+  });
+  await page.goBack();
+  await onTimer(page);
+  expect(await lit.evaluate((seen) => [...seen])).toEqual(["progress"]);
+});
+
 async function openCase(page: Page, name = "Ga") {
   await page
     .locator(`[data-part="train-case-list"] li button[aria-label^="${name},"]`)

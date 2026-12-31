@@ -875,6 +875,20 @@ dialog[data-layout="grid"] [data-tile] > [data-action="switch-pick"]::before {
     background: transparent;
     animation: none;
   }
+  /* While it moves the sheet has a ground of its own: the veil fades over the timer, and
+     without one the digits are read through the tiles. */
+  dialog[data-part="switch"][data-layout="grid"][data-sheet-held] {
+    background: var(--ground);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    dialog[data-part="switch"][data-layout="grid"][open]:not(
+        [data-sheet-held]
+      ) {
+      animation:
+        sheet-rise var(--spring-sheet-ms) var(--spring-sheet) backwards,
+        sheet-ground var(--spring-sheet-ms);
+    }
+  }
   /* A single solid surface behind the tiles, including the spaces between them. */
   [data-part="sheet-scrim"][data-layout="grid"] {
     background: var(--ground);
@@ -1541,5 +1555,11 @@ dialog[data-part="switch"][data-anchored] [data-part="switch-menu"] {
     [data-view="move"]
     [data-part="switch-query"]::placeholder {
     font-size: 13px;
+  }
+}
+@keyframes sheet-ground {
+  from,
+  to {
+    background: var(--ground);
   }
 }

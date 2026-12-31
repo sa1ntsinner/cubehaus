@@ -3816,9 +3816,18 @@ for (const [width, height] of [
       const paste = page.locator('[data-action="train-paste"]');
       await expect(paste).toBeAttached();
       await standingAt(page, "#/train/oll/learn");
-      await paste.evaluate((el) =>
-        window.scrollBy(0, el.getBoundingClientRect().top - innerHeight + 60),
-      );
+      // The foot keeps its place over the row as the screen leaves (2026-12-31): the link
+      // goes under it there.
+      await paste.evaluate((el) => {
+        const foot = document.querySelector('[data-action="part-go"]');
+        if (!foot) throw Error("No foot");
+        const box = el.getBoundingClientRect();
+        const over = foot.getBoundingClientRect();
+        window.scrollBy(
+          0,
+          box.top + box.height / 2 - (over.top + over.height / 2),
+        );
+      });
       await holdBack(page, 45);
       const point = await page.evaluate(() => {
         const el = document.querySelector('[data-action="train-paste"]');
@@ -3843,6 +3852,76 @@ for (const [width, height] of [
       await page.goBack();
       await standingAt(page, "#/train/oll/learn");
     });
+
+    // Where a screen's own button stands at rest it takes a tap while it leaves; the names
+    // under it, on their way off with it, take none, and nor does what they cover.
+    for (const [route, button] of [
+      ["#/train/oll/learn", "part-go"],
+      ["#/trainers", "practice-go"],
+    ] as const)
+      test(`the button at the foot of ${route} takes its tap as the screen leaves, the names under it none`, async ({
+        page,
+      }) => {
+        const open = async () => {
+          await page.evaluate((hash) => {
+            location.hash = hash;
+          }, route);
+          await standingAt(page, route);
+        };
+        const spot = (selector: string) =>
+          page.locator(selector).evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            return {
+              x: (Math.max(0, box.left) + Math.min(innerWidth, box.right)) / 2,
+              y: box.top + box.height / 2,
+            };
+          });
+        /** Back begins, and the screen and its bar stand still 45 ms into it. */
+        const leaveHeld = async () => {
+          await holdBack(page, 45, route === "#/trainers");
+          await page.locator('[data-part="bar"]').evaluate((bar) => {
+            for (const move of bar.getAnimations())
+              if (!(move instanceof CSSTransition)) {
+                move.pause();
+                move.currentTime = 45;
+              }
+          });
+        };
+        await open();
+        const rest = await spot(`[data-action="${button}"]`);
+        await leaveHeld();
+        const moved = await spot(`[data-action="${button}"]`);
+        expect(moved.y).toBe(rest.y);
+        const href = await page
+          .locator(`[data-action="${button}"]`)
+          .getAttribute("href");
+        await touchInSlide(page, moved.x, moved.y);
+        await expect.poll(() => new URL(page.url()).hash).toBe(href);
+        await rested(page);
+        await page.goto("about:blank");
+        await page.goto(`/?${slideQuery}`);
+        await ready(page);
+        for (const place of ["practice", "progress"]) {
+          await open();
+          await leaveHeld();
+          const name = await spot(`[data-part="bar"] [data-place="${place}"]`);
+          expect(
+            await page.evaluate(
+              ({ x, y }) =>
+                document
+                  .elementFromPoint(x, y)
+                  ?.closest<HTMLElement>("[data-place]")?.dataset.place,
+              name,
+            ),
+          ).toBe(place);
+          // A click with no press before it, as a screen reader sends one, opens nothing too.
+          await page
+            .locator(`[data-part="bar"] [data-place="${place}"]`)
+            .dispatchEvent("click");
+          await touchInSlide(page, name.x, name.y);
+          await standingAt(page, "");
+        }
+      });
 
     test("tapping the arriving PLL list cannot put the lesson back in history", async ({
       page,

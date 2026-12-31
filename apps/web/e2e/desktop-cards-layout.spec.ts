@@ -1,0 +1,1271 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+import { keyboardSolve, setResultEntry, timerCardCapacity } from "./helpers";
+
+const file = (page: Page) => page.locator('main > [data-part="file"]');
+const cards = (page: Page) => file(page).locator("li[data-card]");
+const list = (page: Page) => file(page).locator('[data-part="solves"]');
+const history = (page: Page) =>
+  page.locator('dialog[data-part="solve-history"]');
+
+async function ready(page: Page, query: string) {
+  await page.goto(`/?${query}`);
+  await expect(page.locator('[data-part="scramble"]')).toHaveAttribute(
+    "data-ready",
+    "true",
+  );
+  await page.evaluate(() => document.fonts.ready);
+}
+
+for (const [width, height, touch] of [
+  [1440, 900, false],
+  [768, 1024, true],
+  [1024, 768, true],
+] as const) {
+  test.describe(`at ${width}×${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: touch });
+    test("only whole rows of cards, on the edge of the totals, even in a long session", async ({
+      page,
+    }) => {
+      await ready(page, `state=event-333&rows=40&bulk=2960`);
+      await expect(cards(page).first()).toHaveAttribute(
+        "aria-setsize",
+        "3000",
+        { timeout: 2000 },
+      );
+      await expect(
+        file(page).locator('[data-part="solve-no"]:visible'),
+      ).toHaveCount(0);
+      const box = await list(page).boundingBox();
+      if (!box) throw Error("missing cards");
+      expect(
+        await list(page).evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBe(0);
+      const positions = await cards(page).evaluateAll((all) =>
+        all.map((card) => {
+          const { x, y, width, height } = card.getBoundingClientRect();
+          return {
+            x,
+            y,
+            width,
+            height,
+            r: getComputedStyle(card).borderRadius,
+          };
+        }),
+      );
+      const columns = 3;
+      expect(positions.length).toBeLessThanOrEqual(
+        (Math.ceil(box.height / 48) + 2) * columns,
+      );
+      const first = positions[0];
+      const next = positions[columns];
+      if (!first || !next) throw Error("missing row");
+      expect(first.height).toBe(44);
+      expect(first.r).toBe("10px");
+      expect(next.y - first.y).toBe(48);
+      expect(next.x).toBe(first.x);
+      const total = await file(page)
+        .locator('[data-total="best"] [data-stat]')
+        .boundingBox();
+      if (!total) throw Error("missing total");
+      const right = positions[columns - 1];
+      if (!right) throw Error("missing column");
+      expect(right.x + right.width).toBeCloseTo(total.x + total.width, 0);
+      expect(right.y).toBe(first.y);
+      expect(right.x).toBeGreaterThan(first.x);
+      await list(page).evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+      await expect(cards(page).last()).toHaveAttribute("aria-posinset", "3000");
+      await expect(cards(page).last()).toBeInViewport({ ratio: 1 });
+      await cards(page).last().click();
+      await expect(
+        history(page).locator('li[data-index="2999"]'),
+      ).toBeInViewport({ ratio: 1 });
+    });
+  });
+}
+
+test(`keeps the first row in place and leaves an empty session empty`, async ({
+  page,
+}) => {
+  let origin: { x: number; y: number; width: number; height: number } | null =
+    null;
+  for (const count of [0, 1, 2, 3]) {
+    await ready(page, `state=event-333&rows=${count}`);
+    await expect(cards(page)).toHaveCount(count, { timeout: 2000 });
+    if (count === 0) {
+      await expect(file(page).locator("button")).toHaveCount(0);
+      continue;
+    }
+    const first = await cards(page).first().boundingBox();
+    origin ??= first;
+    expect(first).toEqual(origin);
+  }
+});
+
+test(`keeps the browsed card and its penalties together`, async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await ready(page, `state=event-333&rows=40`);
+  await page.locator("main").focus();
+  await page.keyboard.press("ArrowUp");
+  const past = file(page).locator("li[data-card][data-shown]");
+  await expect(past).toHaveAttribute("value", "39", { timeout: 2000 });
+  await expect(past).toHaveCSS("outline-style", "solid");
+  await page
+    .locator('[data-part="last-actions"] [data-action="penalty-plus2"]')
+    .click();
+  await expect(past.locator('[data-part="card-note"]')).toHaveText("+2");
+  const foot = page.locator('[data-part="last-actions"]');
+  const undo = await foot.locator('[data-action="undo"]').boundingBox();
+  const ok = await foot.locator('[data-action="penalty-ok"]').boundingBox();
+  if (!undo || !ok) throw Error("Missing penalty actions");
+  expect(undo.x + undo.width).toBeLessThanOrEqual(ok.x);
+  // Undo reaches into the footer's grid cell. Its centre must still take a press.
+  await foot.locator('[data-action="undo"]').click({ timeout: 3000 });
+  await expect(past).toHaveAttribute("data-penalty", "ok");
+  await foot.locator('[data-action="penalty-plus2"]').click();
+  await expect(past).toHaveAttribute("data-penalty", "plus2");
+  await page
+    .locator('[data-part="last-actions"] [data-action="penalty-dnf"]')
+    .click();
+  await expect(past.locator('[data-part="solve-time"]')).toHaveText("DNF");
+  await expect(past.locator('[data-part="card-note"]')).toHaveText(/\d+\.\d+/);
+  await page
+    .locator('[data-part="last-actions"] [data-action="solve-delete"]')
+    .click();
+  await expect(cards(page).first()).toHaveAttribute("aria-setsize", "39");
+});
+
+test("the grid fits even an hour", async ({ page }) => {
+  await ready(page, "state=long");
+  await expect(cards(page).first()).toBeVisible({ timeout: 2000 });
+  const widths = await cards(page)
+    .first()
+    .evaluate((el) => [
+      el.clientWidth,
+      el.querySelector('[data-part="solve-time"]')?.getBoundingClientRect()
+        .width ?? 0,
+    ]);
+  expect(widths[0]).toBeGreaterThan((widths[1] ?? 0) + 10);
+});
+
+test("ao5 and ao12 use their actual windows, including while browsing", async ({
+  page,
+}) => {
+  await ready(page, "state=event-333&rows=40");
+  const slot = (id: string) =>
+    page.locator(`[data-part="stats-now"] [data-slot="${id}"]`);
+  const dropped = file(page).locator("li[data-dropped]");
+  await expect(
+    file(page).locator("li[data-dropped], li[data-outside]"),
+  ).toHaveCount(0);
+  await slot("ao5").hover();
+  await expect(dropped).toHaveCount(2, { timeout: 2000 });
+  const items = await cards(page).evaluateAll((rows) =>
+    rows.slice(0, 5).map((el) => ({
+      value: Number(el.querySelector("[data-part=solve-time]")?.textContent),
+      dropped: el.getAttribute("data-dropped"),
+    })),
+  );
+  items.sort((a, b) => a.value - b.value);
+  expect(items.map((i) => i.dropped)).toEqual([
+    "best",
+    null,
+    null,
+    null,
+    "worst",
+  ]);
+  await expect(cards(page).nth(4)).toHaveCSS("opacity", "1");
+  await expect(cards(page).nth(5)).toHaveCSS("opacity", "0.4");
+  await page.mouse.move(10, 10);
+  await slot("ao12").focus();
+  await expect(cards(page).nth(11)).toHaveCSS("opacity", "1");
+  await expect(cards(page).nth(12)).toHaveCSS("opacity", "0.4");
+  await page.locator("main").focus();
+  await page.keyboard.press("ArrowUp");
+  await slot("ao5").hover();
+  await expect(cards(page).first()).toHaveCSS("opacity", "0.4");
+  await expect(cards(page).nth(5)).toHaveCSS("opacity", "1");
+  await expect(cards(page).nth(6)).toHaveCSS("opacity", "0.4");
+});
+
+test(`unfolds the same cards and returns them to their places`, async ({
+  page,
+}) => {
+  await ready(page, `state=event-333&rows=40`);
+  const source = await cards(page).evaluateAll((all) =>
+    all.slice(0, 5).map((card) => {
+      const { x, y, width, height } = card.getBoundingClientRect();
+      return { x, y, width, height, id: card.getAttribute("data-solve-id") };
+    }),
+  );
+  // Observe the first paint, even if the list loads in the same task as the press.
+  const first = await page.evaluate(
+    () =>
+      new Promise<number[][]>((resolve) => {
+        const sample = () => {
+          const dialog = document.querySelector(
+            'dialog[data-part="solve-history"][open]',
+          );
+          if (!dialog) return;
+          watcher.disconnect();
+          resolve(
+            [...dialog.querySelectorAll("li[data-card]")]
+              .slice(0, 5)
+              .map((card) => {
+                const { x, y, width, height } = card.getBoundingClientRect();
+                return [x, y, width, height];
+              }),
+          );
+        };
+        const watcher = new MutationObserver(sample);
+        watcher.observe(document.body, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+        });
+        document
+          .querySelector('[data-desk] [data-action="solve-show"]')
+          ?.dispatchEvent(
+            new MouseEvent("click", { detail: 1, bubbles: true }),
+          );
+      }),
+  );
+  expect(first).toHaveLength(5);
+  for (const [i, rect] of source.entries()) {
+    const dims = first[i];
+    if (!dims) throw Error("missing opening card");
+    for (const [k, value] of [
+      rect.x,
+      rect.y,
+      rect.width,
+      rect.height,
+    ].entries())
+      expect(dims[k]).toBeCloseTo(value, 0);
+  }
+  await expect(history(page)).not.toHaveAttribute("data-moving");
+  await expect(history(page).locator("li[data-card]").first()).toHaveAttribute(
+    "data-solve-id",
+    source[0]?.id ?? "",
+  );
+  await page.mouse.click(240, 350);
+  await expect(history(page)).toHaveCount(0);
+  for (const [i, { id, ...box }] of source.entries()) {
+    await expect(cards(page).nth(i)).toHaveAttribute("data-solve-id", id ?? "");
+    expect(await cards(page).nth(i).boundingBox()).toEqual(box);
+  }
+});
+
+test("a card that wraps fades in on its new row without a sideways jump", async ({
+  page,
+}) => {
+  await ready(page, "state=event-333&rows=40");
+  const card = file(page).locator('li[value="38"]');
+  const observed = card.evaluate(
+    (el) =>
+      new Promise((resolve) => {
+        const observer = new MutationObserver(() => {
+          if (el.getAttribute("aria-posinset") !== "4") return;
+          observer.disconnect();
+          const file = el.closest('[data-part="file"]');
+          if (!file) throw Error("missing file");
+          const style = getComputedStyle(el);
+          resolve({
+            opacity:
+              Number(getComputedStyle(file).opacity) * Number(style.opacity),
+            transform: style.transform,
+            translate: style.translate,
+          });
+        });
+        observer.observe(el, { attributes: true });
+      }),
+  );
+  await keyboardSolve(page);
+  await expect(cards(page).first()).toHaveAttribute("aria-setsize", "41");
+  const frame = await observed;
+  expect(frame).toMatchObject({
+    opacity: expect.any(Number),
+    transform: "none",
+    translate: "none",
+  });
+  expect((frame as { opacity: number }).opacity).toBeLessThan(0.1);
+  await expect(file(page)).toHaveCSS("opacity", "1");
+  await expect(card).toHaveCSS("opacity", "1");
+});
+
+test("the grid leaves the cards solid for a mean of three", async ({
+  page,
+}) => {
+  await ready(page, "state=event-777&rows=7");
+  await expect(page.locator('[data-slot="mo3"]')).toBeVisible();
+  await expect(
+    file(page).locator("li[data-dropped],li[data-outside]"),
+  ).toHaveCount(0, { timeout: 800 });
+});
+
+for (const count of [40, 3000]) {
+  test(`opens from H with whole rows above the totals at ${count} solves`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await ready(page, `state=event-333&rows=40&bulk=${count - 40}`);
+    await page.locator("main").focus();
+    await page.keyboard.press("KeyH");
+    await expect(history(page).locator("input")).toBeFocused();
+    await expect(history(page)).not.toHaveAttribute("data-moving");
+    const cut = await history(page)
+      .locator("[data-part=history-scroll]")
+      .evaluate((el) => {
+        const bottom = el.getBoundingClientRect().bottom;
+        return [...el.querySelectorAll("li[data-card]")]
+          .filter((card) => {
+            const box = card.getBoundingClientRect();
+            return box.y < bottom - 0.5 && box.bottom > bottom + 0.5;
+          })
+          .map((li) => li.getAttribute("data-index"));
+      });
+    expect(cut).toEqual([]);
+  });
+}
+test.describe("a portrait tablet", () => {
+  test.use({ viewport: { width: 768, height: 1024 }, hasTouch: true });
+  test("the first grid card clears the Russian averages and stays for the second", async ({
+    page,
+  }) => {
+    await ready(page, "state=event-333&rows=1&lang=ru");
+    const first = await cards(page).first().boundingBox();
+    const averages = await page
+      .locator("main [data-part=stats-now]")
+      .boundingBox();
+    if (!first || !averages) throw Error("Missing first solve");
+    expect(first.y + first.height).toBeLessThan(averages.y);
+    await ready(page, "state=event-333&rows=2&lang=ru");
+    expect(await cards(page).first().boundingBox()).toEqual(first);
+  });
+});
+
+test("the grid keeps figures apart when a new day breaks the rows", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await ready(page, "state=event-333&rows=40");
+  await keyboardSolve(page);
+  await expect(cards(page).first()).toHaveAttribute("aria-setsize", "41");
+  const frames = await page.evaluate(
+    () =>
+      new Promise<number[]>((done) => {
+        const intersections: number[] = [];
+        function frame() {
+          const sheet = document.querySelector(
+            "dialog[data-part=solve-history][open]",
+          );
+          if (sheet) {
+            for (const selector of [
+              "li[data-unfold] [data-part=history-time]",
+              "li[data-card]",
+            ]) {
+              const boxes = [...sheet.querySelectorAll(selector)]
+                .filter((el) => Number(getComputedStyle(el).opacity) > 0)
+                .map((el) => el.getBoundingClientRect());
+              for (const [i, r] of boxes.entries()) {
+                for (const other of boxes.slice(i + 1)) {
+                  const w =
+                    Math.min(r.right, other.right) -
+                    Math.max(r.left, other.left);
+                  const h =
+                    Math.min(r.bottom, other.bottom) -
+                    Math.max(r.top, other.top);
+                  if (w > 1 && h > 1) intersections.push(Math.round(w * h));
+                }
+              }
+            }
+            if (!sheet.hasAttribute("data-moving")) return done(intersections);
+          }
+          requestAnimationFrame(frame);
+        }
+        document
+          .querySelector<HTMLElement>(
+            "[data-desk] [data-action=solves-history]",
+          )
+          ?.click();
+        requestAnimationFrame(frame);
+      }),
+  );
+  expect(frames).toEqual([]);
+});
+
+test("on a narrow tablet the time and the list move on the same spring", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await ready(page, "state=event-333&rows=40");
+  const result = await page.evaluate(
+    () =>
+      new Promise<number[]>((resolve) => {
+        const time = document.querySelector("main > output[data-part=time]");
+        if (!time) throw Error("Missing time");
+        const start = time.getBoundingClientRect().x;
+        const steps: { p: number; x: number }[] = [];
+        const read = () => {
+          const dialog = document.querySelector<HTMLElement>(
+            "dialog[data-part=solve-history][open]",
+          );
+          if (dialog) {
+            const p = Number(dialog.style.getPropertyValue("--p"));
+            const x = time.getBoundingClientRect().x;
+            if (!dialog.hasAttribute("data-moving")) {
+              resolve(
+                steps.map((step) =>
+                  Math.abs(step.x - (start + (x - start) * step.p)),
+                ),
+              );
+              return;
+            }
+            steps.push({ p, x });
+          }
+          requestAnimationFrame(read);
+        };
+        document
+          .querySelector<HTMLElement>(
+            "[data-desk] [data-action=solves-history]",
+          )
+          ?.click();
+        requestAnimationFrame(read);
+      }),
+  );
+  expect(result.length).toBeGreaterThan(0);
+  expect(Math.max(...result)).toBeLessThan(1);
+});
+
+for (const direction of ["older", "newer"]) {
+  test(`Enter opens the card just across the ${direction} scroll boundary`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await ready(page, "state=event-333&rows=40&bulk=60");
+    const capacity = await timerCardCapacity(list(page));
+    const height = await list(page).evaluate((el) => el.clientHeight);
+    // The oldest card in view, and the first one past the edge.
+    const edge = 101 - capacity;
+    await file(page).locator("[data-action=solves-history]").focus();
+    await page.keyboard.press("Tab");
+    await expect(cards(page).first().locator("button")).toBeFocused();
+    for (let i = 1; i < capacity; i++) {
+      await page.keyboard.press("ArrowUp");
+      await expect(page.locator("main")).toHaveAttribute(
+        "data-shown-no",
+        String(100 - i),
+      );
+    }
+    // Put it on the last row again if browsing already revealed its five.
+    await list(page).evaluate((el) => {
+      el.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+      el.scrollTop = 0;
+    });
+    await expect(cards(page).last()).toHaveAttribute("value", String(edge));
+    await page.keyboard.press("ArrowUp");
+    if (direction === "newer") {
+      await expect(page.locator("main")).toHaveAttribute(
+        "data-shown-no",
+        String(edge - 1),
+      );
+      await list(page).evaluate((el, top) => {
+        el.scrollTop = top;
+      }, height);
+      await expect(cards(page).first()).toHaveAttribute(
+        "value",
+        String(edge - 1),
+      );
+      await page.keyboard.press("ArrowDown");
+    }
+    await page.keyboard.press("Enter");
+    await expect(page.locator("[data-part=solve-window-no]")).toHaveText(
+      String(direction === "older" ? edge - 1 : edge),
+    );
+    expect(await list(page).evaluate((el) => el.scrollTop % 48)).toBe(0);
+  });
+}
+
+const session = "state=event-333&rows=40&test-seed=42";
+const slot = (page: Page, name: string) =>
+  page.locator(`main [data-part=stats-now] [data-slot="${name}"]`);
+
+for (const [name, event, steps] of [
+  ["ao5", "333", 14],
+  ["ao12", "333", 208],
+  ["mo3", "777", 0],
+] as const) {
+  test(`${name} lights exactly the dialog's solves and drops after ${steps} steps`, async ({
+    page,
+  }) => {
+    test.setTimeout(60000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await ready(page, `state=event-${event}&rows=40&bulk=2960`);
+    await expect(cards(page).first()).toHaveAttribute("aria-setsize", "3000");
+    await page.locator("main").focus();
+    for (let i = 0; i < steps; i++) await page.keyboard.press("ArrowUp");
+    if (steps)
+      await expect(page.locator("main")).toHaveAttribute(
+        "data-shown-no",
+        String(3000 - steps),
+        { timeout: 30000 },
+      );
+    const button = slot(page, name);
+    if (name === "ao12") await button.focus();
+    else await button.hover();
+    const members = file(page).locator("li[data-card]:not([data-outside])");
+    const n = name === "mo3" ? 3 : name === "ao12" ? 12 : 5;
+    await expect(members).toHaveCount(n);
+    await expect(file(page).locator("li[data-dropped]")).toHaveCount(
+      n === 3 ? 0 : 2,
+    );
+    await expect(members.first()).toBeInViewport({ ratio: 1 });
+    await expect(members.last()).toBeInViewport({ ratio: 1 });
+    const read = (els: Element[]) =>
+      els.map((el) => [
+        el.getAttribute("data-solve-id"),
+        el.getAttribute("data-dropped"),
+      ]);
+    const lit = await members.evaluateAll(read);
+    await button.click();
+    const lines = page.locator(
+      "dialog[data-part=average-window] li[data-solve-id]",
+    );
+    await expect(lines).toHaveCount(n);
+    expect(lit.reverse()).toEqual(await lines.evaluateAll(read));
+  });
+}
+
+test("picked cards keep the list's inset on both drops and outside the five", async ({
+  page,
+}) => {
+  await ready(page, session);
+  const card = file(page).locator('li[value="37"]');
+  const shadow = await card.evaluate((el) => getComputedStyle(el).boxShadow);
+  for (const no of [37, 40, 33])
+    await file(page)
+      .locator(`li[value="${no}"] button`)
+      .click({ modifiers: ["ControlOrMeta"] });
+  await expect(file(page).locator("li[data-selected]")).toHaveCount(3);
+  await page.mouse.move(10, 10);
+  expect(await card.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe(
+    shadow,
+  );
+  await slot(page, "ao5").hover();
+  await expect(
+    file(page).locator("li[data-dropped][data-selected]"),
+  ).toHaveCount(2);
+  const picked = file(page).locator("li[data-selected]");
+  for (const el of await picked.all()) {
+    await expect(el).toHaveCSS("box-shadow", /inset/);
+    await expect(el).toHaveCSS("opacity", "1");
+  }
+});
+
+async function clearMiddle(page: Page) {
+  const failures = await page.evaluate(() => {
+    const protectedParts = [
+      ...document.querySelectorAll(
+        "main > output[data-part=time], main [data-part=entry-input],main [data-part=fm-clock],main [data-slot]",
+      ),
+    ];
+    const failed: string[] = [];
+    for (const card of document.querySelectorAll("main li[data-card]")) {
+      const c = card.getBoundingClientRect();
+      for (const part of protectedParts) {
+        const t = part.getBoundingClientRect();
+        if (
+          t.width &&
+          t.height &&
+          t.bottom > c.top &&
+          t.top < c.bottom &&
+          t.right > c.left &&
+          t.left < c.right
+        )
+          failed.push(`${part.className} / ${card.textContent}`);
+      }
+      for (const text of card.querySelectorAll(
+        "[data-part=solve-time],[data-part=card-note],[data-part=solve-marks]",
+      )) {
+        const r = text.getBoundingClientRect();
+        if (
+          parseFloat(getComputedStyle(text).fontSize) < 12 ||
+          r.left < c.left ||
+          r.right > c.right ||
+          r.top < c.top - 0.5 ||
+          r.bottom > c.bottom + 0.5
+        )
+          failed.push(text.textContent ?? "");
+      }
+    }
+    return failed;
+  });
+  expect(failures).toEqual([]);
+}
+
+for (const [width, height, touch] of [
+  [768, 1024, true],
+  [1440, 900, false],
+] as const) {
+  test.describe(`typing on ${width}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: touch });
+    test("manual entry clears the averages and scrolls to solve one and back", async ({
+      page,
+    }) => {
+      await ready(page, session);
+      await setResultEntry(page, "typing");
+      const input = page.locator("[data-part=entry-input]");
+      await input.fill("12.34");
+      await input.press("Enter");
+      await expect(cards(page).first()).toHaveAttribute("aria-setsize", "41");
+      await clearMiddle(page);
+      await list(page).evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+      await expect(cards(page).last()).toHaveAttribute("value", "1");
+      await expect(cards(page).last()).toBeInViewport({ ratio: 1 });
+      await list(page).evaluate((el) => {
+        el.scrollTop = 0;
+      });
+      await expect(cards(page).first()).toHaveAttribute("value", "41");
+      await expect(cards(page).first()).toBeInViewport({ ratio: 1 });
+    });
+  });
+}
+
+test("the grid clears minute figures, thousandths, hours and the plus sign", async ({
+  page,
+}) => {
+  for (const [width, height, query] of [
+    [1024, 768, "state=wide-time"],
+    [900, 600, `${session}&final=83451`],
+    [1024, 768, "state=event-777&rows=40&final=253441&test-seed=42"],
+    [900, 600, `${session}&final=745441`],
+    [1024, 768, "state=long"],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await ready(page, query);
+    await expect(cards(page).first()).toBeVisible();
+    await clearMiddle(page);
+    await page.locator("main").focus();
+    await page.keyboard.press("2");
+    await expect(page.locator("main output[data-part=time]")).toHaveAttribute(
+      "data-penalty",
+      "plus2",
+    );
+    await clearMiddle(page);
+  }
+});
+
+for (const [width, height, sizePercent] of [
+  [1440, 900, 100],
+  [900, 600, 130],
+] as const) {
+  test(`a comment stays clear and at least 12 px when its card opens at ${sizePercent}%`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    if (sizePercent === 130) await enlarge(page);
+    await ready(page, "state=wide-time");
+    await page.locator("main").focus();
+    await page.keyboard.press("d");
+    await page.keyboard.press("c");
+    await page.locator("[data-part=time-comment-input]").fill("PLL");
+    await page.keyboard.press("Enter");
+    await expect(
+      cards(page).first().locator("[data-part=solve-noted]"),
+    ).toBeVisible();
+    await clearMiddle(page);
+    await file(page).locator("[data-action=solves-history]").click();
+    const mark = history(page).locator("[data-part=card-comment]").first();
+    await expect(mark).toBeVisible();
+    await expect(history(page)).not.toHaveAttribute("data-moving");
+    const size = await mark.evaluate((el) => {
+      const note = el.parentElement?.querySelector("[data-part=card-note]");
+      const card = el.closest("li");
+      if (!note || !card) throw new Error("Missing time under DNF");
+      return {
+        bottom:
+          card.getBoundingClientRect().bottom -
+          el.getBoundingClientRect().bottom,
+        px: Number.parseFloat(getComputedStyle(el).fontSize),
+        gap:
+          el.getBoundingClientRect().top - note.getBoundingClientRect().bottom,
+      };
+    });
+    expect(size.px).toBeGreaterThanOrEqual(12);
+    expect(size.gap).toBeGreaterThan(0);
+    expect(size.bottom).toBeGreaterThan(0);
+  });
+}
+
+test.describe("landscape tablet", () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true });
+  test("the chevron takes a finger and a commented DNF keeps a separate line", async ({
+    page,
+  }) => {
+    await ready(page, "state=event-777&rows=40&final=253441&test-seed=42");
+    await expect(file(page).locator("[data-action=solves-history]")).toHaveCSS(
+      "width",
+      "44px",
+    );
+    expect(
+      await file(page)
+        .locator("[data-action=solves-history]")
+        .evaluate((button) => {
+          const { left, right, y, height } = button.getBoundingClientRect();
+          return [left + 1, right - 1].every((x) =>
+            button.contains(document.elementFromPoint(x, y + height / 2)),
+          );
+        }),
+    ).toBe(true);
+    await page.locator("main").focus();
+    await page.keyboard.press("d");
+    await page.keyboard.press("c");
+    await page.locator("[data-part=time-comment-input]").fill("PLL");
+    await page.keyboard.press("Enter");
+    const first = cards(page).first();
+    await expect(first.locator("[data-part=solve-noted]")).toBeVisible();
+    expect(
+      await first.evaluate(
+        (el) =>
+          (el.querySelector("[data-part=solve-noted]")?.getBoundingClientRect()
+            .top ?? 0) -
+          (el.querySelector("[data-part=card-note]")?.getBoundingClientRect()
+            .bottom ?? 0),
+      ),
+    ).toBeGreaterThan(0);
+    await clearMiddle(page);
+  });
+  test("a held pick on a tablet remains visible through the average fade", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await ready(page, session);
+    const target = file(page).locator('li[value="37"]');
+    const finger = { pointerId: 81, pointerType: "touch", isPrimary: true };
+    await target.locator("button").dispatchEvent("pointerdown", finger);
+    await expect(target).toHaveAttribute("data-selected", "true");
+    await target.locator("button").dispatchEvent("pointerup", finger);
+    await slot(page, "ao5").focus();
+    await expect(target).toHaveAttribute("data-dropped", "best");
+    await expect(target).toHaveCSS("box-shadow", /inset/);
+  });
+});
+
+async function enlarge(page: Page) {
+  // Enlarge absolute text like large-text-layout.spec, keeping the viewport fixed.
+  await page.route("**/*.css", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(
+      /font-size:([^;{}]+)/g,
+      (rule, value: string) =>
+        /inherit|unset|[\d.](?:r?em|%)/.test(value)
+          ? rule
+          : `font-size:calc((${value}) * 1.3)`,
+    );
+    await route.fulfill({ response, body });
+  });
+}
+
+test("130% fixed text leaves the whole clock and card figures clear", async ({
+  page,
+}) => {
+  await enlarge(page);
+  for (const [width, height, query] of [
+    [900, 600, session],
+    [1024, 768, "state=event-777&rows=40&final=253441"],
+    [1280, 800, `${session}&final=745441`],
+    [1440, 900, "state=wide-time"],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await ready(page, query);
+    await expect(page.locator("html")).toHaveCSS("font-size", "19.5px");
+    await page.locator("main").focus();
+    await page.keyboard.press("2");
+    await expect(page.locator("main output[data-part=time]")).toHaveAttribute(
+      "data-penalty",
+      "plus2",
+    );
+    await expect(cards(page).first()).toBeInViewport({ ratio: 1 });
+    await clearMiddle(page);
+  }
+});
+
+test("Fewest Moves keeps its solution field clear at both ends of the file", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await ready(page, "state=event-333fm&rows=40&test-seed=42");
+  await expect(page.locator("[data-part=fm-clock]")).toBeVisible();
+  await clearMiddle(page);
+  await list(page).evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await expect(cards(page).last()).toHaveAttribute("value", "1");
+  await expect(cards(page).last()).toBeInViewport({ ratio: 1 });
+  await clearMiddle(page);
+});
+for (const [width, height] of [
+  [1440, 900],
+  [3440, 1440],
+  [1024, 768],
+  [768, 1024],
+  [900, 600],
+] as const) {
+  test(`travelling cards at ${width} stay whole and clear in both directions`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    if (width === 900) await enlarge(page);
+    if (width <= 1024) {
+      await ready(page, "state=event-777&rows=40&final=253441&test-seed=42");
+      await page.locator("main").focus();
+      await page.keyboard.press("2");
+      await expect(page.locator("main output[data-part=time]")).toHaveAttribute(
+        "data-penalty",
+        "plus2",
+      );
+    } else await ready(page, session);
+    const sample = async (close: boolean) =>
+      page.evaluate(
+        (closing) =>
+          new Promise<{
+            frames: number;
+            overlaps: number;
+            clipped: number;
+            faded: number;
+            covered: number;
+          }>((done) => {
+            const result = {
+              frames: 0,
+              overlaps: 0,
+              clipped: 0,
+              faded: 0,
+              covered: 0,
+            };
+            const frame = () => {
+              const sheet = document.querySelector(
+                "dialog[data-part=solve-history][open]",
+              );
+              if (sheet?.hasAttribute("data-moving")) {
+                result.frames++;
+                const first = sheet.querySelector("li[data-index='0']");
+                if (!first || getComputedStyle(first).opacity !== "1")
+                  result.faded++;
+                const all = [...sheet.querySelectorAll("li[data-card]")].filter(
+                  (el) => Number(getComputedStyle(el).opacity) > 0,
+                );
+                const bounds = all.map((el) => el.getBoundingClientRect());
+                const middle = [
+                  ...document.querySelectorAll(
+                    "main output[data-part=time],main [data-slot]",
+                  ),
+                ].map((el) => el.getBoundingClientRect());
+                for (const [i, a] of bounds.entries()) {
+                  for (const b of bounds.slice(i + 1)) {
+                    if (
+                      Math.min(a.right, b.right) - Math.max(a.left, b.left) >
+                        1 &&
+                      Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
+                    )
+                      result.overlaps++;
+                  }
+                  if (!all[i]?.hasAttribute("data-unfold")) continue;
+                  for (const b of middle) {
+                    if (
+                      a.left < b.right &&
+                      a.right > b.left &&
+                      a.top < b.bottom &&
+                      a.bottom > b.top
+                    )
+                      result.covered++;
+                  }
+                  for (
+                    let parent = all[i]?.parentElement;
+                    parent && parent !== sheet;
+                    parent = parent.parentElement
+                  ) {
+                    if (getComputedStyle(parent).overflowX === "visible")
+                      continue;
+                    const clip = parent.getBoundingClientRect();
+                    if (a.x < clip.x - 1 || a.right > clip.right + 1)
+                      result.clipped++;
+                  }
+                }
+              } else if (closing ? !sheet : sheet) return done(result);
+              requestAnimationFrame(frame);
+            };
+            document
+              .querySelector<HTMLElement>(
+                closing
+                  ? "[data-part=history-veil]"
+                  : "[data-action=solves-history]",
+              )
+              ?.dispatchEvent(
+                new MouseEvent("click", { detail: 1, bubbles: true }),
+              );
+            requestAnimationFrame(frame);
+          }),
+        close,
+      );
+    for (const state of [await sample(false), await sample(true)]) {
+      expect(state.frames).toBeGreaterThan(0);
+      expect(state.overlaps).toBe(0);
+      expect(state.clipped).toBe(0);
+      expect(state.faded).toBe(0);
+      expect(state.covered).toBe(0);
+    }
+  });
+}
+
+test("the open sheet and the picture both clear a long time and its averages", async ({
+  page,
+}) => {
+  for (const [width, height] of [
+    [900, 600],
+    [768, 1024],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await ready(page, "state=event-777&rows=40&final=253441&test-seed=42");
+    await page.locator("main").focus();
+    await page.keyboard.press("2");
+    await expect(page.locator("main output[data-part=time]")).toHaveAttribute(
+      "data-penalty",
+      "plus2",
+    );
+    await page.keyboard.press("h");
+    await expect(history(page)).toBeVisible();
+    await expect(history(page)).not.toHaveAttribute("data-moving");
+    const collisions = await page.evaluate(() => {
+      const results = document.querySelectorAll(
+        "main output[data-part=time], main [data-slot]",
+      );
+      const obstacles = document.querySelectorAll(
+        "main [data-part=scramble-picture], [data-part=history-panel]",
+      );
+      const issues: string[] = [];
+      for (const result of results)
+        for (const obstacle of obstacles) {
+          const a = result.getBoundingClientRect(),
+            b = obstacle.getBoundingClientRect();
+          if (
+            a.right > b.left &&
+            a.left < b.right &&
+            a.bottom > b.top &&
+            a.top < b.bottom
+          )
+            issues.push(obstacle.getAttribute("data-part") ?? "");
+        }
+      return issues;
+    });
+    expect(collisions).toEqual([]);
+    await expect(history(page).locator('li[data-index="0"]')).toBeInViewport({
+      ratio: 1,
+    });
+    if (width === 768)
+      expect(
+        await page
+          .locator("main [data-part=scramble]")
+          .evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize)),
+      ).toBeGreaterThanOrEqual(12);
+  }
+});
+
+test("a picked record and DNF stay marked when the average drops both", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await ready(page, `${session}&final=8953`);
+  await page.locator("main").focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(page.locator("main")).toHaveAttribute("data-shown-no", "39");
+  await page.keyboard.press("d");
+  await expect(file(page).locator('li[value="39"]')).toHaveAttribute(
+    "data-penalty",
+    "dnf",
+  );
+  await page.keyboard.press("Escape");
+  const pair = file(page).locator(
+    'li[data-card][data-record], li[data-card][data-penalty="dnf"]',
+  );
+  await expect(pair).toHaveCount(2);
+  for (const row of await pair.all())
+    await row.locator("button").click({ modifiers: ["ControlOrMeta"] });
+  await slot(page, "ao5").hover();
+  const dropped = file(page).locator("li[data-selected][data-dropped]");
+  await expect(dropped).toHaveCount(2);
+  for (const row of await dropped.all()) {
+    await expect(row).toHaveCSS("box-shadow", /inset/);
+    await expect(row.locator("button")).toHaveAccessibleName(/picked/);
+    await expect(row.locator("button")).toHaveAttribute(
+      "aria-description",
+      /.+/,
+    );
+  }
+  const rest = file(page).locator("li[data-outside]").first();
+  await expect(rest).toHaveCSS("opacity", "0.4");
+  expect(await rest.evaluate((el) => el.getAnimations().length)).toBe(0);
+  await page.mouse.move(12, 12);
+  await expect(
+    file(page).locator("li[data-dropped],li[data-outside]"),
+  ).toHaveCount(0);
+  await expect(file(page).locator("li[data-selected]")).toHaveCount(2);
+});
+
+test("on a short window the pick actions and the scramble have room at 130%", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await enlarge(page);
+  await ready(page, `${session}&lang=ru`);
+  for (const no of [37, 39])
+    await file(page)
+      .locator(`li[value="${no}"] button`)
+      .click({ modifiers: ["ControlOrMeta"] });
+  await expect(file(page).locator("li[data-selected]")).toHaveCount(2);
+  const sessionButton = await page
+    .locator("[data-action=session-switch]")
+    .boundingBox();
+  const picked = await page
+    .locator("[data-selecting] > button:visible")
+    .first()
+    .boundingBox();
+  if (!sessionButton || !picked)
+    throw Error("Missing session or pick controls");
+  const space = picked.x - sessionButton.x - sessionButton.width;
+  expect.soft(space).toBeGreaterThanOrEqual(8);
+  await ready(
+    page,
+    "state=event-777&rows=40&final=253441&test-seed=42&lang=ru",
+  );
+  await page.locator("main").focus();
+  await page.keyboard.press("2");
+  await expect(page.locator("main output[data-part=time]")).toHaveAttribute(
+    "data-penalty",
+    "plus2",
+  );
+  await page.keyboard.press("h");
+  await expect(history(page)).toBeVisible();
+  await expect(history(page)).not.toHaveAttribute("data-moving");
+  const panel = await history(page)
+    .locator("[data-part=history-panel]")
+    .boundingBox();
+  const scramble = page.locator("main [data-part=scramble]");
+  const box = await scramble.boundingBox();
+  if (!panel) throw Error("Missing sheet");
+  if (box && box.y + box.height > panel.y && box.x + box.width > panel.x)
+    await expect(scramble).toHaveCSS("opacity", "0");
+});
+
+for (const [width, height] of [
+  [900, 600],
+  [1280, 800],
+  [1440, 900],
+  [1920, 1080],
+] as const) {
+  for (const layout of ["lift", "times"]) {
+    test(`the ${layout} grid fills its height at ${width}×${height} and no average moves it`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await ready(
+        page,
+        layout === "times"
+          ? "state=layout-times&bulk=120&test-seed=42"
+          : "state=event-333&rows=40&bulk=120&test-seed=42",
+      );
+      await expect(page.locator("main")).toHaveAttribute("data-layout", layout);
+      const capacity = await timerCardCapacity(list(page));
+      await expect(cards(page)).toHaveCount(capacity);
+      for (const card of await cards(page).all())
+        await expect(card).toBeInViewport({ ratio: 1 });
+      const place = () =>
+        list(page).evaluate((el) => {
+          const { x, y, width, height } = el.getBoundingClientRect();
+          return { x, y, width, height, scroll: el.scrollTop };
+        });
+      const at = await place();
+      const room = await file(page).boundingBox();
+      if (!room) throw Error("missing file");
+      // Not one more row would fit under the scramble.
+      expect(at.y - room.y).toBeGreaterThanOrEqual(0);
+      expect(at.y - room.y).toBeLessThan(48);
+      await clearMiddle(page);
+      const inside = file(page).locator("li[data-card]:not([data-outside])");
+      for (const [name, n] of [
+        ["ao12", 12],
+        ["ao5", 5],
+      ] as const) {
+        await slot(page, name).hover();
+        await expect(inside).toHaveCount(Math.min(n, capacity));
+        expect(await place()).toEqual(at);
+      }
+      await page.mouse.move(5, 5);
+      await expect(inside).toHaveCount(capacity);
+      // A list scrolled by hand stays where it was left as well.
+      await list(page).evaluate((el) => {
+        el.scrollTop = 48;
+      });
+      await expect(cards(page).first()).not.toHaveAttribute(
+        "aria-posinset",
+        "1",
+      );
+      await slot(page, "ao12").hover();
+      await expect(
+        file(page).locator("li[data-card][data-outside]").first(),
+      ).toBeAttached();
+      expect(await place()).toEqual({ ...at, scroll: 48 });
+    });
+  }
+}
+
+for (const [width, height, state, count] of [
+  [900, 600, "event-333&rows=40", 4],
+  [900, 600, "repeat", 4],
+  [1280, 800, "repeat", 4],
+  // Twelve solves have no best ao12 yet.
+  [1280, 800, "sizes-large", 3],
+] as const) {
+  test(`every session figure stands at ${width}×${height} in ${state}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await ready(page, `state=${state}&test-seed=42`);
+    const totals = file(page).locator("[data-total]:visible");
+    await expect(totals).toHaveCount(count);
+    for (const total of await totals.all())
+      await expect(total).toBeInViewport({ ratio: 1 });
+    await timerCardCapacity(list(page));
+    await clearMiddle(page);
+  });
+}
+
+test("the cards stay lit from one average to the next, by pointer and by key", async ({
+  page,
+  browserName,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await ready(page, session);
+  const from = await slot(page, "ao5").boundingBox();
+  const to = await slot(page, "ao12").boundingBox();
+  if (!from || !to) throw Error("missing averages");
+  const inside = file(page).locator("li[data-card]:not([data-outside])");
+  // Every number of lit cards the page draws, from here on.
+  const watch = () =>
+    page.evaluate(() => {
+      const seen: number[] = [];
+      const list = document.querySelector('main [data-part="solves"]');
+      if (!list) throw Error("missing cards");
+      const read = () => {
+        const n = list.querySelectorAll(
+          "li[data-card]:not([data-outside])",
+        ).length;
+        if (seen.at(-1) !== n) seen.push(n);
+      };
+      read();
+      new MutationObserver(read).observe(list, {
+        subtree: true,
+        attributeFilter: ["data-outside"],
+      });
+      Object.assign(window, { litCounts: seen });
+    });
+  const seen = () =>
+    page.evaluate(
+      () => (window as unknown as { litCounts: number[] }).litCounts,
+    );
+  // Through the middle of the gap and along the very foot of the two buttons.
+  for (const y of [from.y + from.height / 2, from.y + from.height - 2]) {
+    await page.mouse.move(from.x + 10, y);
+    await expect(inside).toHaveCount(5);
+    await watch();
+    for (let x = from.x + from.width - 4; x < to.x + 6; x += 2) {
+      await page.mouse.move(x, y);
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+    }
+    await expect(inside).toHaveCount(12);
+    expect(await seen()).toEqual([5, 12]);
+    await page.mouse.move(from.x + 10, from.y - 60);
+    await expect(file(page).locator("li[data-outside]")).toHaveCount(0);
+  }
+  await page.locator("main").focus();
+  await page.keyboard.press("Shift");
+  await slot(page, "ao5").focus();
+  await expect(inside).toHaveCount(5);
+  await watch();
+  await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+  await expect(slot(page, "ao12")).toBeFocused();
+  await expect(inside).toHaveCount(12);
+  expect(await seen()).toEqual([5, 12]);
+  await page.locator("main").focus();
+  await expect(file(page).locator("li[data-outside]")).toHaveCount(0);
+});
+
+for (const [width, height] of [
+  [900, 600],
+  [1440, 900],
+] as const) {
+  test(`the card pressed at ${width}×${height} is in the opened list, also from the last row`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await ready(page, "state=event-333&rows=40&bulk=120&test-seed=42");
+    for (const which of ["last", "first"] as const) {
+      const card = cards(page)[which]();
+      const id = await card.getAttribute("data-solve-id");
+      await card.locator("button").click();
+      await expect(history(page)).toBeVisible();
+      await expect(history(page)).not.toHaveAttribute("data-moving");
+      const opened = history(page).locator(`li[data-solve-id="${id}"]`);
+      await expect(opened).toBeInViewport({ ratio: 1 });
+      const panel = await history(page)
+        .locator("[data-part=history-panel]")
+        .boundingBox();
+      const box = await opened.boundingBox();
+      if (!panel || !box) throw Error("missing opened card");
+      expect(box.y + box.height).toBeLessThanOrEqual(panel.y + panel.height);
+      await page.keyboard.press("Escape");
+      await expect(history(page)).toHaveCount(0);
+    }
+  });
+}
+
+// Without a finger a window this narrow has the file under the averages, not beside them.
+for (const [width, height] of [
+  [390, 844],
+  [320, 568],
+] as const) {
+  test(`a window dragged to ${width}×${height} keeps whole rows, its picture and a still page`, async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.setViewportSize({ width, height });
+    await ready(page, "state=average-full");
+    await timerCardCapacity(list(page));
+    await clearMiddle(page);
+    const place = () =>
+      page.evaluate(() =>
+        [
+          'main [data-part="solves"]',
+          'main [data-slot="ao5"]',
+          'main > [data-part="scramble-picture"]',
+        ].map((name) => {
+          const box = document.querySelector(name)?.getBoundingClientRect();
+          return box && [box.y, box.height];
+        }),
+      );
+    const at = await place();
+    // As tall as it was before the cards came: 88 px, 64 on the short one.
+    expect(at[2]?.[1]).toBeGreaterThanOrEqual(height > 600 ? 86 : 62);
+    for (const name of ["ao5", "ao12"]) {
+      await slot(page, name).hover();
+      await expect(
+        file(page).locator("li[data-card][data-dropped]").first(),
+      ).toBeAttached();
+      expect(await place()).toEqual(at);
+    }
+    expect(errors).toEqual([]);
+  });
+}

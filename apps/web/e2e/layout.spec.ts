@@ -1,6 +1,6 @@
 import { expect, type Page, test, webkit } from "@playwright/test";
 import { test as stored } from "./fixtures";
-import { choose, sessionButton, still } from "./helpers";
+import { choose, sessionButton, still, timerCardCapacity } from "./helpers";
 
 // Keep a single fresh WebKit process for this file. After a long run the
 // shared process can take seconds per keyboard event or layout measurement.
@@ -210,40 +210,37 @@ stored.describe("sizes", () => {
         "100000",
         { timeout: 15_000 },
       );
-      const rowHeight = () =>
-        list
-          .locator("li[data-solve-id]")
+      // The plates stay 44px high. It is the figures on them that grow.
+      const cards = list.locator("li[data-solve-id]");
+      const figureSize = () =>
+        cards
           .first()
-          .evaluate((row) => row.getBoundingClientRect().height);
-      const small = await rowHeight();
+          .locator('[data-part="solve-time"]')
+          .evaluate((time) =>
+            Number.parseFloat(getComputedStyle(time).fontSize),
+          );
+      const small = await figureSize();
       await list.hover();
       for (let step = 0; step < 6; step++) await page.keyboard.press("Equal");
       await expect(page.locator('[data-part="file"]')).toHaveAttribute(
         "data-size",
         "150",
       );
-      await expect.poll(rowHeight).toBeGreaterThan(small * 1.3);
+      await expect.poll(figureSize).toBeGreaterThan(small * 1.3);
 
-      // Scroll to the oldest line: it shows, and only the lines near the view are built.
-      await expect
-        .poll(
-          async () => {
-            await list.evaluate((element) => {
-              element.scrollTop = -element.scrollHeight;
-            });
-            return list
-              .locator('[data-part="solve-no"]', { hasText: /^1$/ })
-              .count();
-          },
-          { timeout: 30_000 },
-        )
-        .toBe(1);
-      const built = await list.locator("li[data-solve-id]").count();
-      const lines = await list.evaluate(
-        (element, height) => Math.ceil(element.clientHeight / height),
-        await rowHeight(),
+      // Newest first, so the oldest card is at the bottom of the grid.
+      await list.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+      const oldest = list.locator('li[data-solve-id][value="1"]');
+      await expect(oldest).toBeInViewport({ ratio: 1, timeout: 30_000 });
+      await expect(oldest).toHaveAttribute("aria-posinset", "100000");
+      await expect(oldest.locator('[data-part="solve-time"]')).toBeInViewport({
+        ratio: 1,
+      });
+      expect(await cards.count()).toBeLessThanOrEqual(
+        await timerCardCapacity(list),
       );
-      expect(built).toBeLessThanOrEqual(lines + 24 + 2);
 
       // Nothing in the larger list is cut off at the window's edge.
       const width = page.viewportSize()?.width ?? 0;
@@ -255,6 +252,11 @@ stored.describe("sizes", () => {
         expect(box.x).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width).toBeLessThanOrEqual(width);
       }
+
+      await oldest.locator('[data-action="solve-show"]').press("Enter");
+      await expect(page.locator('[data-part="solve-window-no"]')).toHaveText(
+        "1",
+      );
     },
   );
 });

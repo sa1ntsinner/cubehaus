@@ -8,6 +8,96 @@ import {
 export const action = (page: Page, name: string) =>
   page.locator(`[data-action="${name}"]`);
 
+/** Both lines belong to one result, announced together by the card's button. */
+export async function expectCardResult(
+  button: Locator,
+  result: string,
+  note: string,
+  spoken = `${result} ${note}`,
+) {
+  const figure = button.locator('[data-part="solve-time"]');
+  const detail = button.locator('[data-part="card-note"]');
+  await expect(figure).toHaveText(result);
+  await expect(detail).toHaveText(note);
+  for (const line of [figure, detail]) {
+    await expect(line).toBeVisible();
+    await expect(line).toBeInViewport({ ratio: 1 });
+  }
+  await expect(button).toHaveAccessibleName(spoken);
+}
+
+/** Desktop rows take 44 px plus a 4 px gap and the list fits whole rows.
+ * A new layout is measured after its first frame. The grid has settled once its
+ * figures stay the same past the next measuring and every card that fits is built. */
+export async function timerCardCapacity(list: Locator) {
+  let capacity = 0;
+  await expect(async () => {
+    const [before, now] = await list.evaluate(async (el) => {
+      const read = () => ({
+        columns: getComputedStyle(el).gridTemplateColumns.split(" ").length,
+        width: el.clientWidth,
+        height: el.clientHeight,
+        built: el.querySelectorAll("li[data-solve-id]").length,
+        count: Number(
+          el.querySelector("li[data-solve-id]")?.getAttribute("aria-setsize"),
+        ),
+      });
+      const before = read();
+      // ResizeObserver answers in the first frame and React draws by the second.
+      await new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      );
+      return [before, read()] as const;
+    });
+    expect(now).toEqual(before);
+    capacity = now.columns * (now.height / 48);
+    expect(capacity).toBeGreaterThan(0);
+    expect(Number.isInteger(capacity)).toBe(true);
+    // The oldest row can be short.
+    expect(now.built).toBeGreaterThan(
+      Math.min(capacity, now.count) - now.columns,
+    );
+  }).toPass({ timeout: 5000 });
+  return capacity;
+}
+
+/** Read a short session in order, including the cards below the first screen. */
+export async function readTimerCards(page: Page, count: number) {
+  const list = page.locator('[data-part="solves"]');
+  const cards = list.locator("li[data-solve-id]");
+  await expect(cards.first()).toHaveAttribute("aria-setsize", String(count));
+  const capacity = await timerCardCapacity(list);
+  await expect(cards).toHaveCount(Math.min(capacity, count));
+
+  const results = [];
+  for (let i = 0; i < count; i++) {
+    if (i && i % capacity === 0)
+      await list.evaluate((el) => {
+        el.scrollTop += el.clientHeight;
+      });
+    const card =
+      i < capacity
+        ? cards.nth(i)
+        : list.locator(`li[data-solve-id][value="${count - i}"]`);
+    await expect(card).toHaveAttribute("aria-posinset", String(i + 1));
+    await expect(card).toBeInViewport({ ratio: 1 });
+    await expect(card).toHaveAttribute("value", String(count - i));
+    const time = card.locator('[data-part="solve-time"]');
+    await expect(time).toBeVisible();
+    const id = await card.getAttribute("data-solve-id");
+    if (!id) throw new Error("Missing solve ID");
+    results.push({ id, time: await time.textContent() });
+  }
+  expect(new Set(results.map(({ id }) => id)).size).toBe(count);
+  if (count > capacity) {
+    await list.evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    await expect(cards.first()).toHaveAttribute("aria-posinset", "1");
+  }
+  return results;
+}
+
 /**
  * A device that has had its first run: the tour does not open by itself (e2e/fixtures.ts
  * does this for every spec built on it).

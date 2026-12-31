@@ -1,7 +1,13 @@
 import type { Page } from "@playwright/test";
 import { ACTIONS } from "../src/keys/actions";
 import { expect, test } from "./fixtures";
-import { answerStorage, came, holdStorage, setResultEntry } from "./helpers";
+import {
+  answerStorage,
+  came,
+  holdStorage,
+  readTimerCards,
+  setResultEntry,
+} from "./helpers";
 
 // Release-candidate walk: every action the timer offers at rest, reached the way a person
 // would, with real key presses. Bound actions use their first default key; unbound ones are
@@ -213,7 +219,10 @@ async function run(page: Page, action: (typeof walked)[number]) {
     await expect(page.locator("dialog[open]")).toHaveCount(0);
   }
   await expect.poll(async () => (await solves(page)).length).toBeGreaterThan(1);
-  const before = await solves(page);
+  // Changing layout can change how many cards fit. Compare the whole session.
+  const before = id.startsWith("layout.")
+    ? (await readTimerCards(page, 12)).map((card) => card.id)
+    : await solves(page);
   await main.focus();
   if (typeof first === "function") await first(page);
   else for (const key of first) await page.keyboard.press(key);
@@ -252,9 +261,17 @@ async function whole(page: Page, id: string, before: (string | null)[]) {
     await page.keyboard.press("Alt+Digit1");
   // This layout shows no list: the solves are looked for in the one the walk began in.
   if (id === "layout.focus") await fromPalette(page, "layout.lift");
-  await expect
-    .poll(() => solves(page), { message: `the solves after ${id}` })
-    .toEqual(before);
+  if (id.startsWith("layout.")) {
+    const after = await readTimerCards(page, 12);
+    expect(
+      after.map((card) => card.id),
+      `the solves after ${id}`,
+    ).toEqual(before);
+  } else {
+    await expect
+      .poll(() => solves(page), { message: `the solves after ${id}` })
+      .toEqual(before);
+  }
   await stepsOff(page, id);
 }
 

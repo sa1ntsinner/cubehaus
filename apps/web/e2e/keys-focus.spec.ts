@@ -1,6 +1,12 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { action, createSession, sessionButton, switchSession } from "./helpers";
+import {
+  action,
+  createSession,
+  expectCardResult,
+  sessionButton,
+  switchSession,
+} from "./helpers";
 
 // Where the keys go, on a Russian layout too, and what a screen reader is told.
 const part = (page: Page, name: string) =>
@@ -57,7 +63,11 @@ test("a timed Multi-Blind let go with Escape comes back with Undo", async ({
   await expect(part(page, "entry-input")).toHaveValue(time);
   await part(page, "cubes-solved").fill("2");
   await action(page, "entry-save").click();
-  await expect(part(page, "solve-time").first()).toHaveText(/^2\/2 /);
+  await expectCardResult(
+    action(page, "solve-show").first(),
+    "2/2",
+    String(Math.floor(Number(time))),
+  );
 });
 
 test("cancelled and another count asked for, a timed Multi-Blind still comes back whole", async ({
@@ -105,10 +115,14 @@ test("two Multi-Blind sessions each keep their own time and count", async ({
   await part(page, "cubes-attempted").fill("4");
   await action(page, "entry-scrambles").click();
   await expect(part(page, "cube-scramble")).toHaveCount(4);
-  await time(page);
+  const second = await time(page);
   await part(page, "cubes-solved").fill("4");
   await action(page, "entry-save").click();
-  await expect(part(page, "solve-time").first()).toHaveText(/^4\/4 /);
+  await expectCardResult(
+    action(page, "solve-show").first(),
+    "4/4",
+    String(Math.floor(Number(second))),
+  );
   await switchSession(page, "first");
   await expect(part(page, "entry-input")).toHaveValue(first);
   await expect(part(page, "cube-scramble")).toHaveCount(3);
@@ -200,14 +214,18 @@ test("Other ways pressed with the mouse in F2L cases, Space goes on to the next 
   await expect(task("asking")).toBeVisible();
 });
 
-test("a control reached with Tab keeps its Space in F2L", async ({ page }) => {
+test("a control reached with Tab keeps its Space in F2L", async ({
+  page,
+  browserName,
+}) => {
   await page.goto("/?state=train-learn&lang=en#/trainers/f2l/practice/keyhole");
   await expect(
     page.locator('main[data-trainers] [data-phase="asking"]'),
   ).toBeVisible();
   const setup = action(page, "tr-setup");
   for (let i = 0; i < 30; i++) {
-    await page.keyboard.press("Tab");
+    // Safari includes buttons in the Tab order with Option held.
+    await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
     if (await setup.evaluate((it) => it === document.activeElement)) break;
   }
   await expect(setup).toBeFocused();

@@ -226,13 +226,15 @@ test.describe("a desktop", () => {
 
     // Scrolled back into the past, it opens on the same solves.
     await file.locator('[data-part="solves"]').evaluate((list) => {
-      list.scrollTop = -400;
+      // The same +4 solve (30th newest), now on a 44 px card with a 4 px gap.
+      list.scrollTop = 8 * 48;
     });
-    const seen = file.locator('li[data-solve-id]:has-text("18.19")');
+    const seen = file.locator('li[data-card]:has-text("18.19")');
+    await expect(seen.locator('[data-part="card-note"]')).toHaveText("+4");
     await seen.click();
     await opened(page);
     await expect(
-      sheet(page).locator('li[data-solve-id]:has-text("18.19")').first(),
+      sheet(page).locator('li[data-card]:has-text("18.19")').first(),
     ).toBeInViewport({ ratio: 1 });
     await page.mouse.click(200, 300);
     await expect(sheet(page)).toHaveCount(0);

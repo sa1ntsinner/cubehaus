@@ -22,6 +22,7 @@ import { focusControl } from "../input/focus-intent";
 import type { Text } from "../text";
 import { isSessionBest, solveTip, spokenResult } from "./file-result";
 import { HistoryMark } from "./HistoryMark";
+import { CardText } from "./SolveList";
 import { SolveWindow } from "./SolveWindow";
 import "../design/history.css";
 
@@ -31,6 +32,8 @@ import { dateFormat, plainYear } from "../intl";
 import { CARD_GAP, type CardPlan, columnsFor, planCards } from "../list/cards";
 import { deskFold, type HistoryFold, phoneFold } from "./history-fold";
 import { cardText, emsOf, paceOf, toneGround, toneOf } from "./solve-card";
+
+import { middleOf, pictureRoom } from "./timer-room";
 
 /** Rows built beyond the ones in view, either side. */
 const OVERSCAN = 5;
@@ -42,24 +45,16 @@ const DATE_HEIGHT = 34;
 /** The cards built before the list has been measured: a tall phone's screen and more. */
 const FIRST = 48;
 
-/** The narrowest the list stands beside the time. */
-const LEAST = 400;
-/** The time and what stands under it, out of the list's way (design/history.css). */
-const stepAside = (by: number) => {
-  const main = document.querySelector<HTMLElement>("main[data-timer-surface]");
-  if (!main) return;
-  if (by < 0) {
-    main.dataset.historyAside = "";
-    main.style.setProperty("--history-aside", `${by}px`);
-    return;
-  }
-  main.style.removeProperty("--history-aside");
-  // Back in its place (240 ms), it is the timer's own again.
-  setTimeout(() => {
-    if (!main.style.getPropertyValue("--history-aside"))
-      delete main.dataset.historyAside;
-  }, 300);
-};
+/** The usual width of the list beside the time. */
+const WIDTH = 400;
+
+// WebView zoom enlarges even fixed text. Keep room for the result, a
+// penalty and a comment together, including the first row above the clock.
+function textZoom() {
+  return (
+    Number(document.documentElement.style.getPropertyValue("--text-zoom")) || 1
+  );
+}
 
 /** With a pointer the list lies over the column of times, and clear of the time. */
 function dock(dialog: HTMLElement) {
@@ -69,15 +64,14 @@ function dock(dialog: HTMLElement) {
   const box = list?.getBoundingClientRect();
   const column = box && box.width > 0 && box.height > 0 ? box : null;
   const height = dialog.clientHeight;
+  const fileTop = list?.parentElement?.getBoundingClientRect().top;
   // The time and its averages stay whole beside it: where the window is too narrow for
   // both (a tablet) they step aside, as far as the list needs (2026-12-22: at 820 px it
   // covered half the time). Read from the layout, not from where they are seen: they may
   // be on their way already.
-  const beside = [
-    ...document.querySelectorAll<HTMLElement>(
-      'main > output[data-part="time"], main > [data-part="stats"]',
-    ),
-  ].filter((part) => part.offsetWidth > 0);
+  const main = document.querySelector<HTMLElement>("main");
+  if (!main) return;
+  const beside = middleOf(main).filter((part) => part.offsetWidth > 0);
   const left = Math.min(...beside.map((part) => part.offsetLeft));
   // The timer itself stands beside the rail.
   const from = beside[0]?.offsetParent?.getBoundingClientRect().left ?? 0;
@@ -86,16 +80,102 @@ function dock(dialog: HTMLElement) {
     ...beside.map((part) => from + part.offsetLeft + part.offsetWidth),
   );
   const room = innerWidth - 16 - right - 24;
-  const bottom = column ? column.bottom + 8 : height - 24;
+  const totals = list?.parentElement
+    ?.querySelector('[data-part="stats-totals"]')
+    ?.getBoundingClientRect();
+  // On a portrait tablet even a fully shifted minute result can leave
+  // too little space for the sheet. In that case open above the time.
+  const available = room + left - 16;
+  const high = available < 280;
+  dialog.toggleAttribute("data-above", high);
+  const bottom = high
+    ? Math.min(...beside.map((part) => part.offsetTop)) - 12
+    : totals?.height
+      ? totals.top - 8
+      : column
+        ? Math.max(column.bottom + 8, height - 100)
+        : height - 24;
   const set = (name: string, value: number) =>
     dialog.style.setProperty(name, `${Math.round(value * 100) / 100}px`);
   set("--dock-bottom", height - bottom);
   set(
     "--dock-top",
-    Math.round(Math.max(16, Math.min((column?.top ?? 96) - 12, bottom - 320))),
+    Math.round(
+      Math.max(
+        8,
+        Math.min(
+          (fileTop ?? column?.top ?? 96) - 12,
+          bottom - (high ? 180 + CARD_HEIGHT * (textZoom() - 1) : 320),
+        ),
+      ),
+    ),
   );
-  set("--dock-width", Math.min(520, Math.max(LEAST, room)));
-  stepAside(Math.max(room - LEAST, 16 - left));
+  const width = high
+    ? WIDTH
+    : Math.min(464, Math.max(room, Math.min(WIDTH, available)));
+  set("--dock-width", width);
+  // At the start of a session, end in the gap before the first row that
+  // cannot fit. The travelling cards have their own clearance below it.
+  const scroll = dialog.querySelector('[data-part="history-scroll"]');
+  if (scroll && scroll.scrollTop === 0) {
+    for (const part of scroll.querySelectorAll(
+      'li[data-card], [data-part="history-day"]',
+    )) {
+      const row = part.getBoundingClientRect();
+      // Headings precede all the cards in source order.
+      if (row.top >= bottom) continue;
+      if (row.bottom > bottom) {
+        set("--dock-bottom", height - row.top + CARD_GAP / 2);
+        break;
+      }
+    }
+  }
+  // A tablet slides the time only as far as the unfolding edge has come.
+  // Write to these figures alone, not an inherited property of the page.
+  const by = high ? 0 : Math.min(0, room - width);
+  set("--dock-shift", -by);
+  if (!by) {
+    // A long scramble may occupy the very top of a short window.
+    // Let it return whole instead of leaving half a line under the sheet.
+    const scramble = main.querySelector<HTMLElement>(
+      ':scope > [data-part="scramble"]',
+    );
+    const panel = dialog.querySelector<HTMLElement>(
+      '[data-part="history-panel"]',
+    );
+    if (
+      !high ||
+      !scramble ||
+      !panel ||
+      scramble.offsetTop + scramble.offsetHeight <= panel.offsetTop
+    )
+      return;
+    return (p: number | null) => {
+      scramble.style.opacity = p === null ? "" : String(Math.max(0, 1 - 4 * p));
+    };
+  }
+  const picture = main.querySelector<HTMLElement>(
+    ':scope > [data-part="scramble-picture"]',
+  );
+  const roomBelow = picture && pictureRoom(picture, beside, by);
+  const scale =
+    picture?.offsetHeight && roomBelow !== null && roomBelow !== undefined
+      ? Math.min(1, roomBelow / picture.offsetHeight)
+      : 1;
+  const under = main.querySelector<HTMLElement>(
+    ':scope > [data-part="time-under"]',
+  );
+  if (under) beside.push(under);
+  main.setAttribute("data-history-aside", "");
+  return (p: number | null) => {
+    if (p === null) main.removeAttribute("data-history-aside");
+    if (picture && scale < 1)
+      picture.style.scale = p === null ? "" : String(1 - p * (1 - scale));
+    for (const part of beside) {
+      if (p === null) part.style.removeProperty("--history-aside");
+      else part.style.setProperty("--history-aside", `${p * by}px`);
+    }
+  };
 }
 
 /** The newest solve in sight on the column of times, scrolled back into the past or not. */
@@ -103,9 +183,15 @@ function columnAt(): number {
   const list = document.querySelector<HTMLElement>(
     'main > [data-part="file"] > [data-part="solves"]',
   );
-  const line = list?.querySelector("li[data-solve-id]");
-  if (!list || !line || list.scrollTop > -2) return 0;
-  return Math.round(-list.scrollTop / line.getBoundingClientRect().height);
+  if (!list || Math.abs(list.scrollTop) < 2) return 0;
+  const edge = list.getBoundingClientRect();
+  // Both layouts keep newest-first source order. Skip any buffer row.
+  for (const row of list.querySelectorAll("li[data-solve-id]")) {
+    const { top, bottom } = row.getBoundingClientRect();
+    if ((top + bottom) / 2 >= edge.top && (top + bottom) / 2 <= edge.bottom)
+      return Number(row.getAttribute("aria-posinset")) - 1;
+  }
+  return 0;
 }
 
 /** Where a list was left: the card at its upper edge, and how far that was scrolled. */
@@ -134,6 +220,7 @@ export function SolveHistory({
   onSplit,
   phone = false,
   start = "key",
+  pressed,
   ...solving
 }: {
   app: AppState;
@@ -142,8 +229,10 @@ export function SolveHistory({
   onClose(): void;
   /** The card on a phone, else the file. */
   phone?: boolean;
-  /** `grab`: a finger holds it already; `key`: it is there at once. */
+  /** A grab follows a finger. Keys can take over immediately. */
   start?: Start;
+  /** The timer card under the press, counted from the newest: the list opens with it in view. */
+  pressed?: number | undefined;
   /** Solve again: the timer takes the solve on show's scramble (App.tsx). */
   onRepeat(): void;
   /** Everything before the solve into a new session; the list closes on it. */
@@ -228,12 +317,14 @@ export function SolveHistory({
   const fold = useRef<Unfold | null>(null);
   const closeLatest = useRef(close);
   closeLatest.current = close;
-  const opening = useRef({ phone, start });
+  const opening = useRef({ phone, start, pressed });
+  const unfoldedAt = useRef(0);
   useLayoutEffect(() => {
     const dialog = modal.current;
     if (!dialog) return;
     const { phone, start } = opening.current;
     let look: HistoryFold | null = null;
+    let stepAside: ReturnType<typeof dock>;
     if (!phone) {
       const at = columnAt();
       if (at > 0) scrolled.current = { index: at, top: 0, set: "" };
@@ -242,26 +333,53 @@ export function SolveHistory({
       start,
       axis: phone ? "y" : "x",
       measure: () => {
-        if (!phone) dock(dialog);
+        stepAside?.(null);
+        if (!phone) stepAside = dock(dialog);
         cards.current?.lay();
+        if (!phone && opening.current.pressed !== undefined)
+          cards.current?.reach(opening.current.pressed);
+        unfoldedAt.current = scroller.current?.scrollTop ?? 0;
         look = phone ? phoneFold(dialog) : deskFold(dialog);
         return look.way;
       },
-      paint: (p) => look?.paint(p),
+      paint: (p) => {
+        stepAside?.(p);
+        look?.paint(p);
+      },
       scroller: () => scroller.current,
       onShut: () => closeLatest.current(),
     });
     fold.current = controller;
+    // From the first touch on, the list is where a hand leaves it.
+    const taken = () => {
+      opening.current.pressed = undefined;
+    };
+    for (const type of ["wheel", "pointerdown", "keydown"])
+      dialog.addEventListener(type, taken, { passive: true });
     return () => {
       controller.destroy();
       fold.current = null;
-      stepAside(0);
+      stepAside?.(null);
     };
   }, []);
+  // A solve arriving in another tab can change both the cards and the
+  // day breaks mid-flight. Match the newly mounted nodes at the same progress.
+  const newest = view.newest?.solve.id;
+  const previous = useRef({ count, newest });
+  useLayoutEffect(() => {
+    const before = previous.current;
+    previous.current = { count, newest };
+    if (
+      !phone &&
+      (before.count !== count || before.newest !== newest) &&
+      modal.current?.hasAttribute("data-moving")
+    )
+      fold.current?.refit();
+  }, [phone, count, newest]);
+
   const leave = useCallback(
     (byPointer: boolean) => {
       // It folds onto the newest times, so the whole session is back under it, at its start.
-      stepAside(0);
       flushSync(() => {
         setQuery("");
         // Caught on its way and pulled up again, it reads them anew.
@@ -278,6 +396,17 @@ export function SolveHistory({
         list.scrollTop = 0;
         flushSync(() => cards.current?.lay());
         modal.current?.toggleAttribute("data-far", true);
+        fold.current?.refit();
+      }
+      if (
+        byPointer &&
+        !opening.current.phone &&
+        list &&
+        !modal.current?.hasAttribute("data-moving")
+      ) {
+        // After a search, edit or long scroll, fold onto the same visible solves.
+        list.scrollTop = unfoldedAt.current;
+        flushSync(() => cards.current?.lay());
         fold.current?.refit();
       }
       fold.current?.shut(byPointer);
@@ -397,6 +526,7 @@ export function SolveHistory({
             <Cards
               key={found ? `found:${query}` : "all"}
               ref={cards}
+              phone={phone}
               app={app}
               view={view}
               words={words}
@@ -524,7 +654,7 @@ const Card = memo(
     onWalk(key: KeyboardEvent<HTMLElement>): void;
     onStop(id: string): void;
   }) {
-    const { main, note } = cardText(solve, precision);
+    const { main } = cardText(solve, precision);
     const mark = solve.mark ? words.mark.names[solve.mark] : null;
     const summary = [
       spokenResult(solve, precision),
@@ -567,10 +697,7 @@ const Card = memo(
           onKeyDown={onWalk}
           onClick={(click) => onOpen(solve.id, click.currentTarget)}
         >
-          <span data-part="card-text">
-            <span data-part="history-time">{main}</span>
-            {note && <span data-part="card-note">{note}</span>}
-          </span>
+          <CardText solve={solve} precision={precision} surface="history" />
           {(solve.comment || mark) && (
             <span data-part="card-comment">{words.commentPrefix.trim()}</span>
           )}
@@ -592,10 +719,13 @@ const Card = memo(
 interface CardsHandle {
   /** Sets the list where it was left, and builds the cards in view there. */
   lay(): void;
+  /** Scrolls down no further than it takes to see that card whole. */
+  reach(index: number): void;
 }
 
 function Cards({
   ref,
+  phone,
   app,
   view,
   words,
@@ -608,6 +738,7 @@ function Cards({
   onLaid,
 }: {
   ref: Ref<CardsHandle>;
+  phone: boolean;
   app: AppState;
   view: AppView;
   words: Text;
@@ -631,7 +762,7 @@ function Cards({
   const [columns, setColumns] = useState(() =>
     columnsFor(typeof innerWidth === "number" ? innerWidth - 32 : 358),
   );
-  const height = Math.ceil(CARD_HEIGHT * scale);
+  const height = Math.ceil(CARD_HEIGHT * scale * (phone ? 1 : textZoom()));
   // The matches stand in one run: a date over each of a few scattered solves says more than
   // they do.
   const plan: CardPlan = useMemo(
@@ -730,7 +861,28 @@ function Cards({
     }
     measure();
   }, [columns, measure, memory, plan, scroller, searched, set]);
-  useImperativeHandle(ref, () => ({ lay }), [lay]);
+  const reach = useCallback(
+    (index: number) => {
+      const element = scroller.current;
+      const panel = element?.parentElement;
+      if (!element || !panel || !list.current) return;
+      // The scroller itself reaches past the sheet while the cards travel.
+      const top =
+        list.current.offsetTop +
+        plan.spot(index).top +
+        height +
+        CARD_GAP / 2 -
+        panel.clientHeight;
+      if (top <= element.scrollTop) return;
+      // On to a whole row, so none stands half under the field.
+      let first = plan.between(top, top).first;
+      if (plan.spot(first).top < top) first = plan.beside(first, 1);
+      element.scrollTop = Math.max(top, plan.spot(first).top);
+      measure();
+    },
+    [scroller, plan, height, measure],
+  );
+  useImperativeHandle(ref, () => ({ lay, reach }), [lay, reach]);
   useLayoutEffect(lay, [lay]);
   // Another list takes its place (a query): where it stands is kept, even when its last
   // scroll was not told of yet.

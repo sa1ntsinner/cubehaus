@@ -124,7 +124,11 @@ const controls = (page: Page, within: string) =>
 
 async function fresh(page: Page, url: string) {
   await page.goto("about:blank");
-  await page.goto(url);
+  await page.goto(url).catch((error) => {
+    // A Back that was still on its way lands here in Chromium. Ask for the page again.
+    if (!/interrupted by another navigation/.test(String(error))) throw error;
+    return page.goto(url);
+  });
   await expect(page.locator('[data-part="scramble"]')).toHaveAttribute(
     "data-ready",
     "true",

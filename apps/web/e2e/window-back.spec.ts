@@ -1,11 +1,16 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { action, keyboardSolve } from "./helpers";
+import { action, expectCardResult, keyboardSolve } from "./helpers";
 
 const timer = (page: Page) => page.locator("main[data-timer-surface]");
 /** The timer takes no key for 700 ms after a stop: a hand still coming down is no edit. */
 const handsOff = (page: Page) => page.waitForTimeout(800);
-const rows = (page: Page) => page.locator('[data-part="solve-time"]');
+const rows = (page: Page) => action(page, "solve-show");
+
+async function expectPlusTwo(page: Page, original: string) {
+  const sum = (Number(original) + 2).toFixed(2);
+  await expectCardResult(rows(page).last(), sum, "+2", `${sum}, +2`);
+}
 
 // One level up, whatever the way (DESIGN.md section 17c): the browser's Back closes what
 // lies over the timer before it leaves the page.
@@ -243,9 +248,9 @@ test("undo brings back a solve let go by Escape, and leaves the one before it al
   await page.goto("/");
   await keyboardSolve(page);
   await handsOff(page);
+  const original = (await rows(page).textContent()) ?? "";
   await page.keyboard.press("Digit2");
-  await expect(rows(page).last()).toContainText("+");
-  const before = await rows(page).last().textContent();
+  await expectPlusTwo(page, original);
   await page.keyboard.press("Space");
   await page.keyboard.down("Space");
   await expect(timer(page)).toHaveAttribute("data-phase", "ready");
@@ -259,10 +264,11 @@ test("undo brings back a solve let go by Escape, and leaves the one before it al
   await expect(action(page, "undo-discard")).toHaveCount(0, { timeout: 9000 });
   await page.keyboard.press("ControlOrMeta+KeyZ");
   await expect(rows(page)).toHaveCount(2);
-  await expect(rows(page).last()).toHaveText(before ?? "");
+  await expectPlusTwo(page, original);
   // The next undo is the edit before it.
   await page.keyboard.press("ControlOrMeta+KeyZ");
-  await expect(rows(page).last()).not.toContainText("+");
+  await expect(rows(page).last()).toHaveText(original);
+  await expect(rows(page).last()).toHaveAccessibleName(original);
   await expect(rows(page)).toHaveCount(2);
 });
 
@@ -272,8 +278,9 @@ test("an edit made after a solve was let go is undone first, and the solve still
   await page.goto("/");
   await keyboardSolve(page);
   await handsOff(page);
+  const original = (await rows(page).textContent()) ?? "";
   await page.keyboard.press("Digit2");
-  await expect(rows(page)).toContainText("+");
+  await expectPlusTwo(page, original);
   await page.keyboard.press("Space");
   await page.keyboard.down("Space");
   await expect(timer(page)).toHaveAttribute("data-phase", "ready");
@@ -291,18 +298,19 @@ test("an edit made after a solve was let go is undone first, and the solve still
   await expect(rows(page)).toHaveCount(1);
   await page.keyboard.press("ControlOrMeta+KeyZ");
   await expect(rows(page)).toHaveCount(2);
-  await expect(rows(page).last()).toContainText("+");
+  await expectPlusTwo(page, original);
 });
 
 test("+2 on a DNF makes it a +2, for all to see", async ({ page }) => {
   await page.goto("/");
   await keyboardSolve(page);
   await handsOff(page);
+  const original = (await rows(page).textContent()) ?? "";
   await page.keyboard.press("KeyD");
   await expect(rows(page)).toContainText("DNF");
   await page.keyboard.press("Digit2");
   await expect(rows(page)).not.toContainText("DNF");
-  await expect(rows(page)).toContainText("+");
+  await expectPlusTwo(page, original);
 });
 
 test("with typed times, undo works from the empty field, and the key list has no key the field takes", async ({

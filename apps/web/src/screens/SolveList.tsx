@@ -14,7 +14,6 @@ import { parseStat, type StatId } from "@cubehaus/stats";
 import {
   type CSSProperties,
   memo,
-  type KeyboardEvent as ReactKeyboardEvent,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -22,9 +21,10 @@ import {
   useState,
 } from "react";
 import type { AppState, AppView, Records, SolveRow } from "../app-state";
+import { describeStatWindow } from "../average-copy";
 import { haptic } from "../feel/haptics";
+import { reducedMotion } from "../feel/spring";
 import type { GestureId } from "../gesture-hints";
-import { isTouchPhone } from "../input/touch-screen";
 import { DEFAULT_SWIPE, useSwipe } from "../input/use-swipe";
 import { actionKey, type Keymap, keysFor } from "../keys/keymap";
 import { isMacPlatform, keyLabel } from "../keys/label";
@@ -53,16 +53,13 @@ import type { Start } from "../feel/unfold";
 import { attemptOn, onAttempt, settled } from "../input/attempt";
 import { windowOf } from "../list/window";
 import type { SessionStats } from "../session-stats";
-import {
-  formatFileResult,
-  isSessionBest,
-  solveTip,
-  spokenResult,
-} from "./file-result";
+import { isSessionBest, solveTip, spokenResult } from "./file-result";
 import { HistoryMark } from "./HistoryMark";
 import { NavIcon } from "./NavIcon";
 import { Segmented } from "./Segmented";
 import { cardText, emsOf, paceOf, toneGround, toneOf } from "./solve-card";
+
+import { middleOf, pictureRoom } from "./timer-room";
 
 type InspectAverage = (
   name: StatId,
@@ -75,6 +72,10 @@ type OpenBest = (opener: HTMLElement, byPointer: boolean) => void;
 
 /** The last solves on a phone's timer, as cards in a row. */
 const CARDS = 3;
+
+// The compact plate and the space after it (solve-cards.css).
+const PITCH = 44 + 4;
+type WindowSize = 3 | 5 | 12;
 
 /** A press held this long on a slot opens the list of statistics (iOS's long press). */
 const HOLD_MS = 450;
@@ -136,7 +137,8 @@ export const SolveList = memo(function SolveList({
   peek?: boolean;
 }) {
   const { layout, precision, recordCue } = view.settings;
-  const pace = phone ? paceOf(view.rows, precision) : null;
+  const [columns, setColumns] = useState(CARDS);
+  const pace = paceOf(view.rows, precision);
   const filesVisible = layout !== "focus";
   const extendedFile = layout === "lift";
   const newest = view.newest?.solve;
@@ -172,36 +174,16 @@ export const SolveList = memo(function SolveList({
     filesVisible,
   );
   const file = useRef<HTMLElement>(null);
-  const paging = useRef(false);
-  const cached = view.rows.length;
-  const requestMore = useCallback(() => {
-    if (paging.current || cached >= count) return;
-    paging.current = true;
-    void app.more().finally(() => {
-      paging.current = false;
-    });
-  }, [app, cached, count]);
-
-  const observeOlder = useCallback(
-    (target: HTMLLIElement | null) => {
-      const root = target?.parentElement;
-      if (!target || !root) return;
-      const observer = new IntersectionObserver(
-        ([entry]) => {
-          if (entry?.isIntersecting) requestMore();
-        },
-        { root, rootMargin: "240px 0px 0px" },
-      );
-      observer.observe(target);
-      return () => observer.disconnect();
-    },
-    [requestMore],
+  const [range, setRange] = useState({ top: 0, height: CARDS * PITCH });
+  const visible = windowOf(
+    range.top,
+    range.height,
+    PITCH,
+    Math.ceil(count / columns),
+    0,
   );
-
-  const rowHeight = useRef(0);
-  const [range, setRange] = useState<ReturnType<typeof windowOf>>();
-  const first = range?.first ?? 0;
-  const last = Math.min(range?.last ?? 24, count);
+  const first = visible.first * columns;
+  const last = Math.min(visible.last * columns, count);
   const [loaded, setLoaded] = useState<{
     first: number;
     rows: readonly SolveRow[];
@@ -230,58 +212,64 @@ export const SolveList = memo(function SolveList({
         : { first: 0, rows: view.rows.slice(0, CARDS) }
       : last <= view.rows.length
         ? { first, rows: view.rows.slice(first, last) }
-        : (loaded ?? { first: 0, rows: view.rows.slice(0, 24) });
+        : (loaded ?? { first: 0, rows: view.rows.slice(0, last - first) });
 
-  const updateRange = useCallback(
-    (element: HTMLOListElement) => {
-      if (element.clientHeight === 0 || rowHeight.current === 0) return;
-      element.toggleAttribute(
-        "data-file-start",
-        element.scrollTop < -1 &&
-          element.scrollHeight - element.clientHeight + element.scrollTop <= 1,
-      );
-      const next = windowOf(
-        -element.scrollTop,
-        element.clientHeight,
-        rowHeight.current,
-        count,
-      );
-      setRange((previous) =>
-        previous?.first === next.first &&
-        previous.last === next.last &&
-        previous.offset === next.offset
-          ? previous
-          : next,
-      );
-    },
-    [count],
-  );
+  const [hover, setHover] = useState<WindowSize>();
+  const [focus, setFocus] = useState<WindowSize>();
+  const lit = hover ?? focus;
+  const start = !peek && view.shown ? count - view.shown.no : 0;
+  // A wide result can be the second line of a DNF. Budget for the whole
+  // page so scrolling over a long time doesn't change its own row.
+  const longest = phone
+    ? 0
+    : lineWidth(loaded?.rows ?? [], view.rows, precision);
+  const hasRows = count > 0;
+  const reserveTotals =
+    extendedFile &&
+    view.stats.finiteCount < 2 &&
+    view.current?.event !== "333mbf";
 
+  const updateRange = useCallback((element: HTMLOListElement) => {
+    const height = element.clientHeight;
+    if (!height) return;
+    // Snap the bounds outwards. A wheel can leave one partial row at either end.
+    const scroll = Math.max(0, element.scrollTop);
+    const top = Math.floor(scroll / PITCH) * PITCH;
+    const span = Math.ceil((scroll + height) / PITCH) * PITCH - top;
+    setRange((previous) =>
+      previous.top === top && previous.height === span
+        ? previous
+        : { top, height: span },
+    );
+  }, []);
+
+  // A penalty can change the width before the resize notification. Fit
+  // in the same commit as that edit, including a change of entry mode.
+  const clock = view.shown?.solve ?? newest;
+  const shape = clock && formatTime(clock.timeMs, { precision }).length;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: these change the measured elements or their contents.
   useLayoutEffect(() => {
     const element = list.current;
     // A phone's cards have a size of their own (design/solve-cards.css).
-    if (phone || !filesVisible || !element || count === 0) return;
-    function sampleRow() {
-      return element?.querySelector("li[data-solve-id]");
-    }
+    const aside = file.current;
+    const main = aside?.closest("main");
+    if (phone || !filesVisible || !element || !main || !aside || !hasRows)
+      return;
+    const middle = middleOf(main);
+    let picture = main.querySelector<HTMLElement>(
+      ':scope > [data-part="scramble-picture"]',
+    );
+
     function measure() {
       if (!element) return;
-      const sample = sampleRow();
-      const height = sample?.getBoundingClientRect().height;
-      if (height) {
-        rowHeight.current = height;
-        // The top fade ends where the newest line starts (DESIGN §8).
-        element.style.setProperty("--row", `${height}px`);
-      }
-      updateRange(element);
       fit();
+      updateRange(element);
     }
     // The file takes what the screen leaves it (a phone at large sizes): the totals give
     // way from the last, then the whole file, so nothing in it is cut or runs into the
     // averages or the actions.
     function fit() {
-      const aside = file.current;
-      if (!aside || !element) return;
+      if (!aside || !element || !main) return;
       const parts = [...aside.children] as HTMLElement[];
       for (const part of parts) part.removeAttribute("data-fit-hidden");
       const totals = aside.querySelector<HTMLElement>(
@@ -304,58 +292,182 @@ export const SolveList = memo(function SolveList({
       const rows = totals
         ? ([...totals.children] as HTMLElement[]).filter(shown)
         : [];
+      // Keep the places of best and mean before either exists, even if one
+      // of the first two solves is a DNF. Neither card moves for the third.
+      const reserve =
+        reserveTotals && !totals
+          ? Math.min(
+              Math.max(0, aside.clientHeight - PITCH),
+              gap +
+                2 *
+                  Math.max(
+                    matchMedia("(pointer: coarse)").matches ? 44 : 28,
+                    Math.round((28 * view.settings.sizes.times) / 100),
+                  ),
+            )
+          : 0;
+
+      // On a short window with large type a long average can reach
+      // the totals as well. Only keep the rows that fit below it.
+      let totalRoom = Infinity;
+      if (totals) {
+        for (const part of middle) {
+          // The totals are as wide as the file, and measure from its edge.
+          if (part.offsetLeft + part.offsetWidth + 8 > aside.offsetLeft)
+            totalRoom = Math.min(
+              totalRoom,
+              aside.offsetTop +
+                aside.offsetHeight -
+                part.offsetTop -
+                part.offsetHeight -
+                8,
+            );
+        }
+      }
+      const heights = rows.map((row) => row.offsetHeight);
       const result = fitFile({
-        room: aside.clientHeight,
+        room: aside.clientHeight - reserve,
         gap,
-        row: rowHeight.current,
+        row: PITCH,
         fixed,
         totalsChrome:
           totals && rows.length > 0
             ? totals.offsetHeight -
-              rows.reduce((sum, row) => sum + row.offsetHeight, 0)
+              heights.reduce((sum, height) => sum + height, 0)
             : 0,
-        totals: rows.map((row) => row.offsetHeight),
+        totals: heights.filter((height) => {
+          totalRoom -= height;
+          return totalRoom >= 0;
+        }),
       });
-      element.style.setProperty("--room", `${result.list}px`);
-      if (rowHeight.current > 0) {
-        const wholeRoom = Math.floor(result.list / rowHeight.current);
-        element.style.setProperty(
-          "--whole-room",
-          `${wholeRoom * rowHeight.current}px`,
-        );
+      // Use layout coordinates. During the unfold the time can be
+      // translated away from the place it needs when the list returns.
+      const right = aside.offsetLeft + aside.offsetWidth - 8;
+      let free = aside.offsetWidth - 16;
+      let above = result.list;
+      // In a narrow window the file stands under the averages, not beside them.
+      let beside = false;
+      for (const part of middle) {
+        if (
+          !part.offsetWidth ||
+          part.offsetTop + part.offsetHeight <= aside.offsetTop ||
+          part.offsetTop >= aside.offsetTop + result.list
+        )
+          continue;
+        free = Math.min(free, right - part.offsetLeft - part.offsetWidth - 12);
+        above = Math.min(above, part.offsetTop - aside.offsetTop - 8);
+        beside = true;
       }
+      const scale = Math.max(
+        1,
+        Number.parseFloat(getComputedStyle(document.documentElement).fontSize) /
+          15,
+      );
+      const least = Math.max(56, Math.ceil(12 * scale * longest) + 11);
+      const high =
+        beside &&
+        (free < least || (innerWidth <= 900 && innerHeight > innerWidth));
+      const width = high ? aside.offsetWidth - 16 : free;
+      const n = Math.min(
+        CARDS,
+        Math.max(1, Math.floor((width + 4) / (least + 4))),
+      );
+      const room = high
+        ? Math.min(result.list, Math.max(PITCH, above))
+        : result.list;
+      const height = Math.floor(room / PITCH) * PITCH;
+      const top = high ? 0 : result.list - height;
+      const available = aside.clientHeight;
+      if (picture) {
+        const size = pictureRoom(picture, middle);
+        picture.style.maxHeight = size === undefined ? "" : `${size}px`;
+      }
+      element.style.setProperty("--reserve", `${reserve}px`);
+      element.style.setProperty("--room", `${height}px`);
+      element.style.setProperty("--whole-room", `${height}px`);
+      element.style.setProperty("--file-width", `${width}px`);
+      element.style.setProperty("--file-scale", String(scale));
+      aside.style.setProperty("--opens-foot", `${available - top - 44}px`);
+      aside.toggleAttribute("data-above", high);
+      setColumns(n);
       for (const row of rows.slice(result.totals))
         row.setAttribute("data-fit-hidden", "");
       if (totals && result.totals === 0)
         totals.setAttribute("data-fit-hidden", "");
-      // The way into the whole list lies under the lines there are, all of them its target
-      // (design/timer.css).
-      const box = aside.getBoundingClientRect();
-      const lines = element.getBoundingClientRect();
-      aside.style.setProperty(
-        "--opens-foot",
-        `${Math.round(box.bottom - lines.bottom)}px`,
-      );
-      aside.style.setProperty(
-        "--opens-height",
-        `${Math.round(Math.min(lines.height, count * rowHeight.current))}px`,
-      );
       if (!result.lines)
         for (const part of parts) part.setAttribute("data-fit-hidden", "");
     }
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    if (file.current) observer.observe(file.current);
-    // A row changes height with the list's size (+ and −): observed, it is measured again.
-    const sample = sampleRow();
-    if (sample) observer.observe(sample);
+    observer.observe(aside);
+    // The drawing can mount after the clock and the file.
+    const drawing = new MutationObserver(() => {
+      if (!main) return;
+      picture = main.querySelector<HTMLElement>(
+        ':scope > [data-part="scramble-picture"]',
+      );
+      if (!picture) return;
+      drawing.disconnect();
+      observer.observe(picture);
+    });
+    if (picture) observer.observe(picture);
+    else drawing.observe(main, { childList: true });
+    for (const part of middle) observer.observe(part);
+    const totals = aside.querySelector('[data-part="stats-totals"]');
+    if (totals) observer.observe(totals);
     document.fonts.addEventListener("loadingdone", measure);
     return () => {
       observer.disconnect();
+      drawing.disconnect();
+      if (picture) picture.style.maxHeight = "";
       document.fonts.removeEventListener("loadingdone", measure);
     };
-  }, [count, filesVisible, phone, updateRange]);
+  }, [
+    shape,
+    clock?.dnf,
+    clock?.plus2,
+    view.settings.entry,
+    view.current?.event,
+    hasRows,
+    filesVisible,
+    phone,
+    updateRange,
+    reserveTotals,
+    longest,
+    layout,
+    view.settings.sizes.times,
+  ]);
+
+  // The file is already fading back after a stop. Let every result,
+  // including one that wraps, appear in its final place on that fade.
+  // A typed time arrives without a stop, so give the grid its own fade.
+  const previous = useRef({ count, id: newest?.id });
+  const scrolled = useRef(false);
+  useLayoutEffect(() => {
+    const was = previous.current;
+    previous.current = { count, id: newest?.id };
+    const element = list.current;
+    if (
+      phone ||
+      !element ||
+      !newest ||
+      was.id === newest.id ||
+      count !== was.count + 1
+    )
+      return;
+    if (scrolled.current) element.scrollTop = 0;
+    if (element.closest('main[data-phase="stopped"]') || reducedMotion())
+      return;
+    const fade = element.animate(
+      { opacity: [0, 1] },
+      { duration: 140, easing: "ease" },
+    );
+    const off = onAttempt(() => fade.cancel());
+    return () => {
+      off();
+      fade.cancel();
+    };
+  }, [phone, count, newest]);
 
   // A past solve picked by the arrows stays in view, through every page that loads around
   // it, until a hand scrolls the file; back to now, the newest shows again.
@@ -369,8 +481,8 @@ export const SolveList = memo(function SolveList({
   }
   useLayoutEffect(() => {
     const element = list.current;
-    const height = rowHeight.current;
-    if (!element || !height) return;
+    const height = PITCH;
+    if (phone || !element) return;
     if (shownNo === undefined) {
       if (followed.current) element.scrollTop = 0;
       followed.current = false;
@@ -378,54 +490,23 @@ export const SolveList = memo(function SolveList({
     }
     if (follow.current !== shownNo) return;
     followed.current = true;
-    const row = element.querySelector<HTMLElement>("li[data-shown]");
-    if (row) {
-      // On screen already: whole, clear of the fade at the file's top edge. A row taller
-      // than the room (a comment on a phone's short file) keeps its number and time.
-      const box = element.getBoundingClientRect();
-      const at = row.getBoundingClientRect();
-      if (row.hasAttribute("data-selected") && isTouchPhone()) {
-        // Keep a range together when it fits. For a longer range, follow its active line.
-        const selection = element.querySelectorAll("li[data-selected]");
-        const first = selection[selection.length - 1]?.getBoundingClientRect();
-        const last = selection[0]?.getBoundingClientRect();
-        const fits =
-          first && last && last.bottom - first.top <= box.height + 0.5;
-        const top = fits ? first.top : at.top;
-        const bottom = fits ? last.bottom : at.bottom;
-        const shift =
-          top < box.top ? top - box.top : Math.max(0, bottom - box.bottom);
-        if (Math.abs(shift) >= 0.5) element.scrollTop += shift;
-        return;
-      }
-      // A phone's list holds whole lines only (its max-height is set to them): there the
-      // line stands one whole line below the top, or at it when the list holds one.
-      const whole = getComputedStyle(element).maxHeight !== "none";
-      const top =
-        box.top +
-        (whole
-          ? Math.max(0, Math.min(height, box.height - at.height))
-          : Math.min(32, box.height / 3));
-      const shift =
-        at.top < top || at.height > box.bottom - top
-          ? at.top - top
-          : Math.max(0, at.bottom - box.bottom);
-      // Runs on every render while it follows: settle, never swing between two edges.
-      if (Math.abs(shift) >= 1) element.scrollTop += shift;
-      return;
+    const index = count - shownNo;
+    const first = Math.floor(index / columns);
+    const room = Math.max(1, Math.floor(element.clientHeight / height));
+    // Keep its averages in view too: pointing at one never moves the cards.
+    const last = Math.floor(Math.min(count - 1, index + 11) / columns);
+    const at = Math.round(element.scrollTop / height);
+    const top = Math.min(first, Math.max(at, last - room + 1)) * height;
+    if (element.scrollTop !== top) {
+      element.scrollTop = top;
+      updateRange(element);
     }
-    // Not drawn yet: jump near it (the list is reversed, the newest at its foot); the row
-    // is set right once its page is drawn.
-    const offset = count - shownNo;
-    element.scrollTop = -Math.max(
-      0,
-      offset * height - element.clientHeight / 2,
-    );
-    updateRange(element);
   });
 
   const handsOn = () => {
     follow.current = null;
+    walk.current = null;
+    pendingFocus.current = undefined;
   };
 
   // Picking several lines: Shift+click a range, Mod+click one more; on a touch screen a
@@ -463,40 +544,47 @@ export const SolveList = memo(function SolveList({
   const tabId = shown.rows.some(({ solve }) => solve.id === focusId)
     ? focusId
     : shown.rows[0]?.solve.id;
+  // Browsing is queued. Enter can arrive before the new number, or before
+  // the virtual list has mounted the button for that number.
+  const walk = useRef<{ no: number; open: boolean } | null>(null);
   const keyFollows = useRef(focusId);
+  const pendingFocus = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     const element = list.current;
-    const was = keyFollows.current;
-    keyFollows.current = focusId;
     if (!element) return;
-    const row = (id: string, action: string) =>
-      element.querySelector<HTMLElement>(
-        `li[data-solve-id="${CSS.escape(id)}"] [data-action="${action}"]`,
-      );
     const active = document.activeElement;
-    if (was === focusId || !focusId || !active || !element.contains(active))
+    if (keyFollows.current !== focusId) {
+      keyFollows.current = focusId;
+      pendingFocus.current = element.contains(active) ? focusId : undefined;
+    }
+    const id = pendingFocus.current;
+    if (!id) return;
+    // The requested row can mount on the next render or after a page read.
+    // A control outside the file may have taken the keyboard meanwhile.
+    if (active !== document.body && !element.contains(active)) {
+      pendingFocus.current = undefined;
       return;
-    row(focusId, "solve-show")?.focus({ preventScroll: true });
+    }
+    const button = element.querySelector<HTMLElement>(
+      `li[data-solve-id="${CSS.escape(id)}"] [data-action="solve-show"]`,
+    );
+    if (!button) return;
+    button.focus({ preventScroll: true });
+    pendingFocus.current = undefined;
+    if (walk.current?.no === (shownNo ?? count)) {
+      const { open } = walk.current;
+      walk.current = null;
+      if (open) button.click();
+    }
   });
-  const height = rowHeight.current;
+  const height = PITCH;
   const newer = shown.first;
   const end = newer + shown.rows.length;
-  const marker =
-    cached < count ? (
-      <li
-        key="older-solves"
-        ref={observeOlder}
-        data-part="solves-sentinel"
-        aria-hidden="true"
-      />
-    ) : null;
-
   // The actions and the slots answer for the solve on show, else the newest.
   const target = enabled
     ? (view.repeat?.shown ?? (peek ? undefined : view.shown?.solve) ?? newest)
     : undefined;
   const event = view.current?.event ?? "333";
-  const timed = eventInfo(event).kind === "time";
   // The three-way choice (OK, +2, DNF; no +2 where a penalty is no time) and each
   // control's tip with its key where one is bound.
   const penaltyChoices: readonly Penalty[] = hasTimePenalty(event)
@@ -528,12 +616,44 @@ export const SolveList = memo(function SolveList({
     slots: selectedSlots(event, view.settings.statSlots, layout),
     words: text,
   } as const;
+  const anchor = past?.solve ?? newest;
+  const name = lit === 3 ? "mo3" : lit === 5 ? "ao5" : "ao12";
+  const complete =
+    !phone && lit && stats.slots.includes(name) && count - start >= lit;
+  // Use the dialog's exact IDs, including either side of a page boundary
+  // and any drops outside a short tablet's visible rows.
+  const [group, setGroup] =
+    useState<Map<string, "best" | "worst" | undefined>>();
+  useEffect(() => {
+    if (!complete || !anchor || !lit) {
+      setGroup(undefined);
+      return;
+    }
+    let stale = false;
+    void app.averageWindow(anchor, name, false).then(({ solves }) => {
+      if (stale) return;
+      const detail = describeStatWindow(
+        solves,
+        { kind: lit === 3 ? "mo" : "ao", n: lit },
+        precision,
+      );
+      setGroup(
+        detail
+          ? new Map(solves.map((solve, i) => [solve.id, detail.dropped[i]]))
+          : undefined,
+      );
+    });
+    return () => {
+      stale = true;
+    };
+  }, [app, complete, anchor, lit, name, precision]);
   return (
     <>
       {filesVisible && (
         <aside
           ref={file}
           data-part="file"
+          data-desk={phone ? undefined : ""}
           data-size-part="times"
           data-size={view.settings.sizes.times}
           style={
@@ -563,7 +683,7 @@ export const SolveList = memo(function SolveList({
               data-no-timer
               aria-haspopup="dialog"
               aria-label={text.sessionMenu.history}
-              title={text.sessionMenu.history}
+              title={phone ? text.sessionMenu.history : undefined}
               onPointerEnter={() => void onHistoryNear?.()}
               onClick={(click) =>
                 onHistory(click.currentTarget, click.detail > 0 ? "tap" : "key")
@@ -581,181 +701,192 @@ export const SolveList = memo(function SolveList({
             onScroll={(event) => {
               if (phone) return;
               const element = event.currentTarget;
+              scrolled.current = element.scrollTop !== 0;
               updateRange(element);
-              // A fast scroll can jump past the sentinel between observer samples.
-              if (-element.scrollTop >= cached * rowHeight.current)
-                requestMore();
-            }}
-            onFocus={(event) => {
-              if (
-                event.target
-                  .closest("li[data-solve-id]")
-                  ?.getAttribute("aria-posinset") === String(cached)
-              )
-                requestMore();
             }}
             onPointerEnter={() => void onHistoryNear?.()}
+            onKeyDown={(event) => {
+              if (phone || view.repeat || !enabled) return;
+              const step = actionKey(view.keymap, "solve.earlier", event)
+                ? -1
+                : actionKey(view.keymap, "solve.later", event)
+                  ? 1
+                  : 0;
+              if (step) {
+                const no = (walk.current?.no ?? shownNo ?? count) + step;
+                if (no >= 1 && no <= count) walk.current = { no, open: false };
+              } else if (event.key === "Enter" && walk.current) {
+                event.preventDefault();
+                walk.current.open = true;
+              } else walk.current = null;
+            }}
+            onBlur={(event) => {
+              if (
+                event.relatedTarget &&
+                !event.currentTarget.contains(event.relatedTarget)
+              )
+                walk.current = null;
+            }}
             onWheel={handsOn}
             onTouchStart={handsOn}
             onPointerDown={handsOn}
-            style={{ overflowAnchor: "none" }}
+            style={
+              {
+                overflowAnchor: "none",
+                ...(!phone && { "--file-columns": columns }),
+              } as CSSProperties
+            }
           >
-            {!phone && (
-              <>
-                <Spacer count={Math.min(newer, cached)} height={height} />
-                {cached < newer && marker}
-                <Spacer count={Math.max(0, newer - cached)} height={height} />
-              </>
-            )}
-            {shown.rows.flatMap(({ solve, no, ao5, ao12 }, index) => [
-              !phone && index + newer === cached && marker,
-              <li
-                key={solve.id}
-                data-card={phone ? "" : undefined}
-                data-solve-id={solve.id}
-                data-penalty={penaltyOf(solve)}
-                data-plus2={solve.plus2}
-                data-record={isSessionBest(solve, view) || undefined}
-                data-shown={solve.id === shownId || undefined}
-                data-newest={solve.id === newest?.id || undefined}
-                data-selected={picked.has(solve.id) || undefined}
-                aria-posinset={count - no + 1}
-                aria-setsize={count}
-                value={no}
-                style={
-                  phone
-                    ? cardStyle(solve, pace, precision)
-                    : newer || end < count
-                      ? { flexShrink: 0 }
-                      : undefined
-                }
-              >
-                {/* Its number in the session: out of sight until the line is pointed at,
-                    walked to or on show (design/timer.css). */}
-                <span data-part="solve-no" aria-hidden="true">
-                  {no}
-                </span>{" "}
-                {/* The time opens the solve in its window. */}
-                <button
-                  type="button"
-                  data-action="solve-show"
-                  tabIndex={solve.id === tabId ? 0 : -1}
-                  aria-haspopup="dialog"
-                  // What a `+` or a bracket stands for, said and as the tip: the line
-                  // itself keeps the file's notation (DESIGN.md section 8).
-                  aria-label={
-                    picked.has(solve.id)
-                      ? `${spokenResult(solve, precision)}, ${text.spokenPicked}`
-                      : spokenResult(solve, precision)
+            {!phone && <Spacer count={newer / columns} height={height} />}
+            {shown.rows.map(({ solve, no }) => {
+              const drop = group?.get(solve.id);
+              return (
+                <li
+                  key={solve.id}
+                  data-card=""
+                  data-row-end={
+                    (!phone && (count - no + 1) % columns === 0) || undefined
                   }
-                  aria-current={solve.id === focusId || undefined}
-                  title={solveTip(solve, text, precision)}
-                  onPointerDown={(down) => {
-                    pressedBy.current = down.pointerType;
-                    endPress();
-                    swallow.current = false;
-                    if (down.pointerType === "mouse" || !enabled || !settled())
-                      return;
-                    const id = solve.id;
-                    press.current = {
-                      id,
-                      x: down.clientX,
-                      y: down.clientY,
-                      timer: setTimeout(() => {
-                        press.current = null;
-                        swallow.current = true;
-                        void app.toggleSelected(id);
-                      }, 450),
-                    };
-                  }}
-                  onPointerMove={(move) => {
-                    const start = press.current;
-                    if (
-                      start &&
-                      Math.hypot(
-                        move.clientX - start.x,
-                        move.clientY - start.y,
-                      ) > 8
-                    )
-                      endPress();
-                  }}
-                  onPointerUp={endPress}
-                  onPointerCancel={endPress}
-                  onContextMenu={(menu) => {
-                    // The long press is the pick; no system menu over it.
-                    if (pressedBy.current !== "mouse") menu.preventDefault();
-                  }}
-                  onClick={(click) => {
-                    if (swallow.current) {
-                      swallow.current = false;
-                      return;
-                    }
-                    if (!enabled) return;
-                    if (click.shiftKey) void app.selectRange(solve.id);
-                    else if (
-                      click.metaKey ||
-                      click.ctrlKey ||
-                      (picked.size > 0 && pressedBy.current !== "mouse")
-                    )
-                      void app.toggleSelected(solve.id);
-                    // The times are one thing: a press anywhere on them opens the list.
-                    // Enter on a line walked to opens that solve.
-                    else if (onHistory && click.detail > 0)
-                      onHistory(click.currentTarget, "tap");
-                    else
-                      onOpen?.(solve.id, click.currentTarget, click.detail > 0);
-                  }}
+                  data-marked={
+                    (!phone && (solve.comment !== null || !!solve.repeats)) ||
+                    undefined
+                  }
+                  data-dropped={drop}
+                  data-outside={group && !group.has(solve.id) ? "" : undefined}
+                  data-solve-id={solve.id}
+                  data-penalty={penaltyOf(solve)}
+                  data-plus2={solve.plus2}
+                  data-record={isSessionBest(solve, view) || undefined}
+                  data-shown={solve.id === shownId || undefined}
+                  data-newest={solve.id === newest?.id || undefined}
+                  data-selected={picked.has(solve.id) || undefined}
+                  aria-posinset={count - no + 1}
+                  aria-setsize={count}
+                  value={no}
+                  style={cardStyle(solve, pace, precision)}
                 >
-                  {phone ? (
-                    <CardText solve={solve} precision={precision} />
-                  ) : (
-                    <span data-part="solve-time">
-                      {formatFileResult(solve, precision)}
+                  {/* Keep the ordinal for the file's existing hooks, never drawn on a card. */}
+                  <span data-part="solve-no" aria-hidden="true">
+                    {no}
+                  </span>{" "}
+                  {/* The time opens the solve in its window. */}
+                  <button
+                    type="button"
+                    data-action="solve-show"
+                    tabIndex={solve.id === tabId ? 0 : -1}
+                    aria-haspopup="dialog"
+                    // What a `+` or a bracket stands for, said and as the tip: the line
+                    // itself keeps the file's notation (DESIGN.md section 8).
+                    aria-label={
+                      picked.has(solve.id)
+                        ? `${spokenResult(solve, precision)}, ${text.spokenPicked}`
+                        : spokenResult(solve, precision)
+                    }
+                    aria-description={drop && text.averageWindow.dropped[drop]}
+                    aria-current={solve.id === focusId || undefined}
+                    title={phone ? solveTip(solve, text, precision) : undefined}
+                    onPointerDown={(down) => {
+                      pressedBy.current = down.pointerType;
+                      endPress();
+                      swallow.current = false;
+                      if (
+                        down.pointerType === "mouse" ||
+                        !enabled ||
+                        !settled()
+                      )
+                        return;
+                      const id = solve.id;
+                      press.current = {
+                        id,
+                        x: down.clientX,
+                        y: down.clientY,
+                        timer: setTimeout(() => {
+                          press.current = null;
+                          swallow.current = true;
+                          void app.toggleSelected(id);
+                        }, 450),
+                      };
+                    }}
+                    onPointerMove={(move) => {
+                      const start = press.current;
+                      if (
+                        start &&
+                        Math.hypot(
+                          move.clientX - start.x,
+                          move.clientY - start.y,
+                        ) > 8
+                      )
+                        endPress();
+                    }}
+                    onPointerUp={endPress}
+                    onPointerCancel={endPress}
+                    onContextMenu={(menu) => {
+                      // The long press is the pick; no system menu over it.
+                      if (pressedBy.current !== "mouse") menu.preventDefault();
+                    }}
+                    onClick={(click) => {
+                      if (swallow.current) {
+                        swallow.current = false;
+                        return;
+                      }
+                      if (!enabled) return;
+                      if (click.shiftKey) void app.selectRange(solve.id);
+                      else if (
+                        click.metaKey ||
+                        click.ctrlKey ||
+                        (picked.size > 0 && pressedBy.current !== "mouse")
+                      )
+                        void app.toggleSelected(solve.id);
+                      // The times are one thing: a press anywhere on them opens the list.
+                      // Enter on a line walked to opens that solve.
+                      else if (onHistory && click.detail > 0)
+                        onHistory(click.currentTarget, "tap");
+                      else
+                        onOpen?.(
+                          solve.id,
+                          click.currentTarget,
+                          click.detail > 0,
+                        );
+                    }}
+                  >
+                    <CardText
+                      solve={solve}
+                      precision={precision}
+                      surface={phone ? "phone" : "desktop"}
+                    />
+                  </button>{" "}
+                  {(solve.comment !== null || solve.repeats) && (
+                    <span data-part="solve-marks">
+                      {solve.comment !== null && (
+                        // The least mark that a line has a comment: the file's own `//`.
+                        <span
+                          data-part="solve-noted"
+                          role="img"
+                          aria-label={`${text.comment}: ${solve.comment}`}
+                          title={`${text.commentPrefix}${solve.comment}`}
+                        >
+                          {text.commentPrefix.trim()}
+                        </span>
+                      )}
+                      {solve.repeats ? (
+                        // How many attempts its scramble had.
+                        <span
+                          data-part="solve-repeats"
+                          title={text.repeat.count(solve.repeats + 1)}
+                        >
+                          ×{solve.repeats + 1}
+                        </span>
+                      ) : null}
                     </span>
-                  )}
-                </button>{" "}
-                {(solve.comment !== null || solve.repeats) && (
-                  <span data-part="solve-marks">
-                    {solve.comment !== null && (
-                      // The least mark that a line has a comment: the file's own `//`.
-                      <span
-                        data-part="solve-noted"
-                        role="img"
-                        aria-label={`${text.comment}: ${solve.comment}`}
-                        title={`${text.commentPrefix}${solve.comment}`}
-                      >
-                        {text.commentPrefix.trim()}
-                      </span>
-                    )}
-                    {solve.repeats ? (
-                      // How many attempts its scramble had.
-                      <span
-                        data-part="solve-repeats"
-                        title={text.repeat.count(solve.repeats + 1)}
-                      >
-                        ×{solve.repeats + 1}
-                      </span>
-                    ) : null}
-                  </span>
-                )}{" "}
-                {extendedFile && timed && (
-                  <>
-                    <span data-part="solve-ao5">
-                      {formatAverage(ao5, { precision })}
-                    </span>{" "}
-                    <span data-part="solve-ao12">
-                      {formatAverage(ao12, { precision })}
-                    </span>{" "}
-                  </>
-                )}
-              </li>,
-            ])}
+                  )}{" "}
+                </li>
+              );
+            })}
             {!phone && (
-              <>
-                <Spacer count={Math.max(0, cached - end)} height={height} />
-                {cached >= end && marker}
-                <Spacer count={count - Math.max(end, cached)} height={height} />
-              </>
+              <Spacer
+                count={Math.ceil((count - end) / columns)}
+                height={height}
+              />
             )}
           </ol>
           {enabled && count === 0 && emptyHint && (
@@ -781,6 +912,7 @@ export const SolveList = memo(function SolveList({
       <Stats
         {...stats}
         part="slots"
+        highlight={!phone ? { hover: setHover, focus: setFocus } : undefined}
         size={view.settings.sizes.averages}
         onAverage={onAverage}
         onBest={enabled ? onBest : undefined}
@@ -889,6 +1021,23 @@ export const SolveList = memo(function SolveList({
   );
 });
 
+function lineWidth(
+  older: readonly SolveRow[],
+  recent: readonly SolveRow[],
+  precision: 2 | 3,
+) {
+  let width = precision === 3 ? 3.4 : 2.77;
+  for (const page of [older, recent]) {
+    for (const { solve } of page) {
+      if (solve.timeMs + 2000 * solve.plus2 < 60000 && solve.event !== "333mbf")
+        continue;
+      const { main, note } = cardText(solve, precision);
+      width = Math.max(width, emsOf(main), note ? emsOf(note) : 0);
+    }
+  }
+  return width;
+}
+
 function cardStyle(
   solve: SolveRow["solve"],
   pace: ReturnType<typeof paceOf>,
@@ -900,18 +1049,30 @@ function cardStyle(
   } as CSSProperties;
 }
 
-function CardText({
+export function CardText({
   solve,
   precision,
+  surface,
 }: {
   solve: SolveRow["solve"];
   precision: 2 | 3;
+  surface: "history" | "phone" | "desktop";
 }) {
   const { main, note } = cardText(solve, precision);
   return (
-    <span data-part="card-text">
-      <span data-part="solve-time">{main}</span>
-      {note && <span data-part="card-note">{note}</span>}
+    // A distinct hook keeps the sheet's :has(comment) rules from restyling
+    // every figure in the column when just one solve comes in.
+    <span data-part={surface === "desktop" ? "file-figures" : "card-text"}>
+      <span data-part={surface === "history" ? "history-time" : "solve-time"}>
+        {main}
+      </span>
+      {/* Said with a space between, as the label has it. */}
+      {note && (
+        <>
+          {" "}
+          <span data-part="card-note">{note}</span>
+        </>
+      )}
     </span>
   );
 }
@@ -922,7 +1083,8 @@ function Spacer({ count, height }: { count: number; height: number }) {
     <li
       aria-hidden="true"
       style={{
-        flex: `0 0 ${count * height}px`,
+        gridColumn: "1/-1",
+        height: count * height,
         padding: 0,
         pointerEvents: "none",
       }}
@@ -950,6 +1112,38 @@ function statLabel(name: StatId, words: Text): string {
   return name === "best" || name === "mean" ? words[name] : name;
 }
 
+type Highlight = {
+  hover(size?: WindowSize): void;
+  focus(size?: WindowSize): void;
+};
+
+/** The averages that light their solves among the cards. */
+const WINDOWS: Partial<Record<StatId, WindowSize>> = {
+  mo3: 3,
+  ao5: 5,
+  ao12: 12,
+};
+
+/** On an average, or in the gap between two that stand next to each other. */
+function onAverages(row: Element, x: number, y: number) {
+  const boxes = [...row.children].map(
+    (slot) =>
+      (slot.getAttribute("data-slot") as StatId) in WINDOWS &&
+      slot.getBoundingClientRect(),
+  );
+  return boxes.some((a, i) => {
+    const b = boxes[i + 1] || a;
+    return (
+      a &&
+      b &&
+      x >= Math.min(a.left, b.left) &&
+      x < Math.max(a.right, b.right) &&
+      y >= Math.min(a.top, b.top) &&
+      y < Math.max(a.bottom, b.bottom)
+    );
+  });
+}
+
 function StatSlots({
   stats,
   event,
@@ -962,9 +1156,11 @@ function StatSlots({
   onAverage,
   onBest,
   today,
+  highlight,
   size,
 }: {
   today?: number | undefined;
+  highlight?: Highlight | undefined;
   size: number;
   stats: SessionStats;
   event: EventId;
@@ -1188,7 +1384,19 @@ function StatSlots({
       }}
     >
       {(slots.length > 0 || today !== undefined) && (
-        <p data-part="stats-now">
+        <p
+          data-part="stats-now"
+          onPointerMove={(event) => {
+            const { currentTarget, target, clientX, clientY } = event;
+            if (
+              highlight &&
+              target === currentTarget &&
+              !onAverages(currentTarget, clientX, clientY)
+            )
+              highlight.hover();
+          }}
+          onPointerLeave={() => highlight?.hover()}
+        >
           {slots.map((name, index) => {
             if (name === "best" && newestIsBest) return null;
             const slot = ["first", "second", "third", "fourth"][index];
@@ -1209,6 +1417,7 @@ function StatSlots({
                 </span>
               </>
             );
+            const length = WINDOWS[name];
             return picker ? (
               <button
                 type="button"
@@ -1217,6 +1426,35 @@ function StatSlots({
                 aria-haspopup="dialog"
                 aria-expanded={choosing?.index === index}
                 aria-keyshortcuts="Shift+Enter"
+                onPointerEnter={(e) => {
+                  if (e.pointerType === "mouse") highlight?.hover(length);
+                }}
+                onPointerLeave={(e) => {
+                  // The cards stay lit across the gap to the next average.
+                  const row = e.currentTarget.parentElement;
+                  if (
+                    highlight &&
+                    row &&
+                    !onAverages(row, e.clientX, e.clientY)
+                  )
+                    highlight.hover();
+                }}
+                onFocus={(event) => {
+                  highlight?.focus(
+                    event.currentTarget.matches(":focus-visible")
+                      ? length
+                      : undefined,
+                  );
+                }}
+                onBlur={(event) => {
+                  // The next slot sets its own, so the cards don't blink.
+                  const next = event.relatedTarget?.closest("[data-slot]");
+                  if (
+                    !next ||
+                    !event.currentTarget.parentElement?.contains(next)
+                  )
+                    highlight?.focus();
+                }}
                 onPointerDown={(event) => {
                   if (!event.isPrimary || event.button !== 0) return;
                   letGo();
@@ -1425,9 +1663,11 @@ function Stats({
   onAverage,
   onBest,
   today,
+  highlight,
   size = 100,
 }: {
   today?: number | undefined;
+  highlight?: Highlight | undefined;
   size?: number;
   stats: SessionStats;
   event: EventId;
@@ -1453,6 +1693,7 @@ function Stats({
     return (
       <StatSlots
         size={size}
+        highlight={highlight}
         stats={stats}
         event={event}
         newestIsBest={newestIsBest}

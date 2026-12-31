@@ -612,7 +612,8 @@ li[data-penalty="dnf"] [data-part="average-time"] {
   :has([data-part^="average-line-"])
 ) {
   grid-template-columns: minmax(0, 1fr);
-  & > li {
+  /* Named by its hook: a bare li here restyled every card on the timer. */
+  & > li[data-full] {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "head";
     grid-template-rows: auto;

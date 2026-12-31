@@ -122,8 +122,8 @@ test("↑ walks past the newest page; C, 2, D and Backspace edit the solve on sh
   const scrolled = () => file.evaluate((list) => list.scrollTop);
   const before = await scrolled();
   await file.hover();
-  await page.mouse.wheel(0, 1500);
-  await expect.poll(scrolled).toBeGreaterThan(before + 1000);
+  await page.mouse.wheel(0, -1500);
+  await expect.poll(scrolled).toBeLessThan(before - 1000);
   // A smooth scroll may still be settling.
   await page.waitForTimeout(400);
   const after = await scrolled();
@@ -268,7 +268,7 @@ test("a session picked while a deep page of the file loads stays picked", async 
     await page.evaluate(async (wait) => {
       const list = document.querySelector<HTMLElement>('[data-part="solves"]');
       if (!list) throw new Error("no file");
-      list.scrollTop = -list.scrollHeight;
+      list.scrollTop = list.scrollHeight;
       list.dispatchEvent(new Event("scroll"));
       if (wait) await new Promise(requestAnimationFrame);
       window.dispatchEvent(
@@ -457,16 +457,10 @@ test("scrolling the file brings older solves into view without a button", async 
     page.getByRole("button", { name: "Load more solves" }),
   ).toHaveCount(0);
   await file.hover();
-  const marker = part(page, "solves-sentinel");
-  const nearPage = await marker.evaluate(
-    (element) =>
-      element.getBoundingClientRect().top -
-      (element.parentElement?.getBoundingClientRect().top ?? 0) +
-      80,
-  );
-  await page.mouse.wheel(0, nearPage);
-  await expect(marker).toHaveCount(0);
-  await page.mouse.wheel(0, -50_000);
+  // Past the first 200 solves, a page read supplies the visible rows.
+  await page.mouse.wheel(0, 67 * 48);
+  await expect(file.locator('li[aria-posinset="202"]')).toBeInViewport();
+  await page.mouse.wheel(0, 50_000);
   await expect(oldest).toBeInViewport();
   await expect(page.getByText("Load more solves", { exact: true })).toHaveCount(
     0,
@@ -574,7 +568,7 @@ const linePoints = (box: {
     .flatMap((x) => [0.5, box.height / 2, box.height - 0.5].map((y) => [x, y]))
     .map(([x, y]) => ({ x: box.x + (x ?? 0), y: box.y + (y ?? 0) }));
 
-test("every point of the times is one target: edges, number, gap and time", async ({
+test("a card opens from its edges, its figure and the gap without a hover plate", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -606,11 +600,26 @@ test("every point of the times is one target: edges, number, gap and time", asyn
     const out: string[] = [];
     lines.forEach((li, at) => {
       const box = li.getBoundingClientRect();
-      const above = lines[at + 1]?.getBoundingClientRect();
-      if (above && Math.abs(above.bottom - box.top) > 0.01)
+      const above = lines[at - 3]?.getBoundingClientRect();
+      const left = at % 3 ? lines[at - 1]?.getBoundingClientRect() : undefined;
+      if (left && Math.abs(box.left - left.right - 4) > 0.01)
+        out.push(`gap before card ${at}`);
+      if (above && Math.abs(box.top - above.bottom - 4) > 0.01)
         out.push(`gap over line ${at}: ${box.top - above.bottom}`);
-      for (const x of [0.5, 8, box.width / 4, box.width / 2, box.width - 0.5])
-        for (const y of [0.5, box.height / 2, box.height - 0.5]) {
+      for (const x of [
+        ...(left ? [-1] : []),
+        0.5,
+        8,
+        box.width / 4,
+        box.width / 2,
+        box.width - 0.5,
+      ])
+        for (const y of [
+          ...(above ? [-1] : []),
+          0.5,
+          box.height / 2,
+          box.height - 0.5,
+        ]) {
           const hit = document.elementFromPoint(box.left + x, box.top + y);
           if (
             hit?.closest("li") !== li ||
@@ -626,22 +635,25 @@ test("every point of the times is one target: edges, number, gap and time", asyn
 
   const box = await line.boundingBox();
   if (!box) throw new Error("no line");
-  const column = page.locator('[data-action="solves-history"]');
   const list = page.locator('dialog[data-part="solve-history"]');
   const fill = () =>
-    column.evaluate((plate) => getComputedStyle(plate).backgroundColor);
-  // The column at rest has no fill.
+    line.evaluate((card) => [
+      getComputedStyle(card).backgroundColor,
+      getComputedStyle(
+        document.querySelector('[data-action="solves-history"]') as Element,
+      ).backgroundColor,
+    ]);
+  // The pointer must not replace the result colour or add a plate behind it.
   const ground = await fill();
   for (const point of linePoints(box)) {
     await page.mouse.move(point.x, point.y);
-    // The whole column answers, as one plate, from each of the line's points.
-    await expect.poll(fill).not.toBe(ground);
+    expect(await fill()).toEqual(ground);
     await page.mouse.click(point.x, point.y);
     await expect(list, `${point.x - box.x}, ${point.y - box.y}`).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(list).toHaveCount(0);
     await page.mouse.move(700, 300);
-    await expect.poll(fill).toBe(ground);
+    await expect.poll(fill).toEqual(ground);
   }
 });
 

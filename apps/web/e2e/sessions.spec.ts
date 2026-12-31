@@ -602,12 +602,22 @@ test("Z5: deleting the archive's last session goes back to the list with its und
 
 test("a sheet opened in the archive before the sessions load stays there", async ({
   page,
+  browserName,
 }) => {
-  // The fixture opens the grid in the archive at once, while the history still loads;
-  // a slower machine (the CPU throttled) gives the sheet time to see it empty first.
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
-  await page.goto("/?state=switch-archive&lang=en&theme=dark");
+  // Let the sheet see the empty history before the archive arrives. WebKit
+  // has no CPU throttle, so delay the database worker's answer there.
+  if (browserName === "chromium") {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+  }
+  const delay = browserName === "chromium" ? "" : "&dbDelay=1500";
+  await page.goto(`/?state=switch-archive&lang=en&theme=dark${delay}`);
+  if (delay) {
+    await expect(part(page, "switch")).toHaveAttribute("data-view", "archive");
+    await expect(
+      part(page, "switch-grid").locator('li[data-tile="session"]'),
+    ).toHaveCount(0);
+  }
   await expect(
     part(page, "switch-grid").locator('li[data-tile="session"]').first(),
   ).toBeVisible();
@@ -1564,6 +1574,7 @@ test("timer layouts keep solve identity, display precision and quiet records", a
 
 test("A3 N6: Tab reaches New session and comes round to Timer, never out of the sheet", async ({
   page,
+  browserName,
 }) => {
   await page.goto("/");
   await ready(page, "333");
@@ -1571,7 +1582,8 @@ test("A3 N6: Tab reaches New session and comes round to Timer, never out of the 
   await openSwitch(page);
   const seen: string[] = [];
   for (let i = 0; i < 12; i++) {
-    await page.keyboard.press("Tab");
+    // Safari includes buttons in the Tab order with Option held.
+    await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
     const where = await page.evaluate(() => {
       const at = document.activeElement;
       if (!at || at === document.body) return "body";
@@ -1584,7 +1596,18 @@ test("A3 N6: Tab reaches New session and comes round to Timer, never out of the 
     });
     seen.push(where);
   }
-  expect(seen).not.toContain("body");
+  // Past the last control of a modal dialog Safari gives one stop to its own toolbar, and
+  // the next press comes round to the first control. The page never has that stop.
+  const lap = seen.filter(
+    (where, i) =>
+      !(
+        browserName === "webkit" &&
+        where === "body" &&
+        seen[i - 1] === "switch-new" &&
+        (i + 1 === seen.length || seen[i + 1] === "dialog-close")
+      ),
+  );
+  expect(lap).not.toContain("body");
   expect(seen).not.toContain("outside");
   expect(seen).toContain("switch-new");
   // Round and round: Timer comes again after the last control.

@@ -195,7 +195,7 @@ async function scrollList(page: Page) {
   const list = page.locator(listSelector);
   const firstNumber = page.locator(numberSelector).first();
   await list.evaluate((element) => {
-    element.scrollTop = -element.scrollHeight / 2;
+    element.scrollTop = element.scrollHeight / 2;
   });
   const first = async () => Number(await firstNumber.textContent());
   // The waits on the rows drawn after a jump or a scroll are not budgets (the frames
@@ -216,7 +216,7 @@ async function scrollList(page: Page) {
           function frame(now: number) {
             frames.push(now - previous);
             previous = now;
-            element.scrollTop = from - (now - start) * 1.5;
+            element.scrollTop = from + (now - start) * 1.5;
             if (now - start >= 5000) resolve(frames);
             else requestAnimationFrame(frame);
           }
@@ -227,7 +227,7 @@ async function scrollList(page: Page) {
   await expect.poll(first, caughtUp).toBeLessThan(before - 100);
   expect(await page.locator(rowSelector).count()).toBeLessThan(200);
   await list.evaluate((element) => {
-    element.scrollTop = -element.scrollHeight;
+    element.scrollTop = element.scrollHeight;
   });
   await expect(page.locator(numberSelector).last()).toHaveText("1");
   await list.evaluate((element) => {

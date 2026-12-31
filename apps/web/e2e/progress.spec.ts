@@ -3,6 +3,7 @@ import { expect, test } from "./fixtures";
 import {
   choose,
   chooseDataFile,
+  readTimerCards,
   sessionButton,
   setResultEntry,
   switchSession,
@@ -58,8 +59,10 @@ test("progress compares stored solves and shows DNF-only days", {
   ).toHaveText(/^Added 17 solves/);
   await page.goto("/#/");
   await switchSession(page, "Practice");
-  const solves = page.locator('[data-part="solves"] [data-solve-id]');
-  await expect(solves).toHaveCount(16);
+  const cards = await readTimerCards(page, 16);
+  expect(cards.map(({ time }) => time)).toEqual(
+    Array.from({ length: 16 }, (_, i) => (i < 4 ? "6.00" : "12.00")),
+  );
   await page.locator('[data-action="progress"]').click();
 
   const part = (name: string) => page.locator(`[data-part="progress-${name}"]`);

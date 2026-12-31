@@ -2423,6 +2423,7 @@ function TimerPage({
   // How the whole session opens: out of the times under a finger or a press, or at once
   // for a key (feel/unfold.ts).
   const [historyStart, setHistoryStart] = useState<Start>("key");
+  const [historyPressed, setHistoryPressed] = useState<number>();
   // An average opened from a solve in the list: the list stands under it, as it was.
   const [historyUnder, setHistoryUnder] = useState(false);
   const [modal, setModalNow] = useState<
@@ -4245,6 +4246,7 @@ function TimerPage({
     "session.history": () => {
       if (!editable) return;
       setHistoryStart("key");
+      setHistoryPressed(undefined);
       openDialog("history");
     },
     "recon.own": () => {
@@ -5489,6 +5491,7 @@ function TimerPage({
               words={words}
               phone={phone}
               start={historyStart}
+              pressed={historyPressed}
               practice={practice}
               onAverage={averageOf(false)}
               onCase={
@@ -5593,6 +5596,8 @@ function TimerPage({
           editable
             ? (opener, start) => {
                 setHistoryStart(start);
+                const place = opener.closest("li")?.ariaPosInSet;
+                setHistoryPressed(place ? Number(place) - 1 : undefined);
                 // Opened by a press, the keys go back to the timer: Space starts it.
                 openDialog(
                   "history",
@@ -5674,6 +5679,7 @@ function TimerPage({
               ? {
                   history: (opener) => {
                     setHistoryStart("tap");
+                    setHistoryPressed(undefined);
                     openDialog("history", opener);
                   },
                   own: (opener) => openDialog("own", opener),

@@ -205,7 +205,7 @@ export function unfold(
       grab.onEnd = (cancelled, at) =>
         release(grab.history, cancelled, at, "shut");
     }
-  } else if (start === "key") {
+  } else if (start === "key" && (axis === "y" || reducedMotion())) {
     place(1);
     settle(1);
   } else {
@@ -318,6 +318,17 @@ export function unfold(
     if (!pull && p !== goal) settle(goal, 0);
   }
 
+  // H opens along the same path as a click. A key pressed straight
+  // afterwards operates the open grid, never its moving coordinates.
+  function takeKeys() {
+    if (goal === 1 && p !== 1) settleImmediately();
+  }
+  function settleImmediately() {
+    cancelAnimationFrame(frame);
+    speedNow = 0;
+    place(1);
+  }
+  if (axis === "x") dialog.addEventListener("keydown", takeKeys, true);
   if (axis === "y") {
     dialog.addEventListener("touchstart", onTouchStart, { passive: true });
     dialog.addEventListener("touchmove", onTouchMove, { passive: false });
@@ -344,6 +355,7 @@ export function unfold(
         grab.onMove = undefined;
         grab.onEnd = undefined;
       }
+      dialog.removeEventListener("keydown", takeKeys, true);
       dialog.removeEventListener("touchstart", onTouchStart);
       dialog.removeEventListener("touchmove", onTouchMove);
       dialog.removeEventListener("touchend", onTouchEnd);

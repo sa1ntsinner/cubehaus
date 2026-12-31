@@ -6,22 +6,24 @@
 [data-card] {
   box-sizing: border-box;
   border-radius: 14px;
-  background: var(--card-tone, var(--card));
-  color: var(--ink);
+  --result-ground: var(--card-tone, var(--card));
+  background: var(--result-ground);
+  --result-ink: var(--ink);
+  color: var(--result-ink);
 }
 [data-card][data-penalty="plus2"] {
-  background: var(--card-plus);
-  color: #151200;
+  --result-ground: var(--card-plus);
+  --result-ink: #151200;
 }
 [data-card][data-penalty="dnf"] {
-  background: var(--card-dnf);
+  --result-ground: var(--card-dnf);
 }
 /* The session's best is the scale's green itself, the only card in full colour. */
 [data-card][data-record] {
-  background: var(--pb);
-  color: var(--ground);
+  --result-ground: var(--pb);
+  --result-ink: var(--ground);
 }
-[data-part="card-text"] {
+:is([data-part="card-text"], [data-part="file-figures"]) {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -31,7 +33,9 @@
   line-height: 1.12;
   white-space: nowrap;
 }
-[data-card] [data-part="card-text"] > :first-child {
+[data-card]
+  :is([data-part="card-text"], [data-part="file-figures"])
+  > :first-child {
   color: inherit;
   font-weight: 500;
   letter-spacing: -0.01em;
@@ -106,7 +110,8 @@ main[data-touch-phone] > [data-part="file"][data-opens] > [data-part="solves"] {
   pointer-events: none;
   touch-action: none;
 }
-main[data-touch-phone] [data-part="solves"] > li[data-card] {
+/* The timer's compact version of the card, on every screen. */
+main [data-part="solves"] > li[data-card] {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   place-items: center;
@@ -114,8 +119,10 @@ main[data-touch-phone] [data-part="solves"] > li[data-card] {
   padding: 0;
   border-radius: 10px;
 }
-main[data-touch-phone] [data-card] > [data-action="solve-show"] {
-  grid-column: 1;
+main [data-card] > [data-action="solve-show"] {
+  grid-area: 1 / 1;
+  border-radius: 3px;
+  color: inherit;
   justify-self: center;
   pointer-events: auto;
 }
@@ -130,10 +137,10 @@ main[data-touch-phone]
   [data-part="card-note"] {
   font-size: var(--text-floor);
 }
-main[data-touch-phone] [data-card] > [data-part="solve-no"] {
+main [data-card] > [data-part="solve-no"] {
   display: none;
 }
-main[data-touch-phone] [data-card] > [data-part="solve-marks"] {
+main [data-card] > [data-part="solve-marks"] {
   display: flex;
   right: 5px;
   bottom: 4px;
@@ -154,11 +161,226 @@ main[data-touch-phone] [data-card]:has([data-part="solve-noted"]) {
   }
 }
 /* Picking a card leaves its result colour in view. */
-main[data-touch-phone] [data-part="solves"] > li[data-card][data-selected] {
+main [data-part="solves"] > li[data-card][data-selected] {
   box-shadow: inset 0 0 0 2px var(--accent);
 }
 main[data-touch-phone]
   > [data-part="file"]:has(li[data-selected])
   > [data-action="solves-history"] {
   visibility: hidden;
+}
+
+/* The same right edge as the totals' figures. A row is 44 + 4 px, including
+   the gap at its older edge, so deep scrolls always land on whole rows. */
+main:not([data-touch-phone])
+  > [data-part="file"][data-desk]
+  > [data-part="solves"] {
+  align-self: end;
+  margin-right: var(--s2);
+  margin-bottom: var(--reserve, 0px);
+  [data-part="solve-time"] {
+    font-size: clamp(
+      12px,
+      ((var(--file-width) + 4px) / var(--file-columns) - 15px) /
+      var(--ems) /
+      var(--file-scale, 1),
+      var(--figure)
+    );
+  }
+  [data-part="card-note"] {
+    font-size: max(12px, var(--text-floor), min(13px, var(--figure) * 0.75));
+  }
+  [data-part="solve-marks"] {
+    position: static;
+    grid-area: 2 / 1;
+    pointer-events: none;
+    margin-right: 5px;
+    font-size: 12px;
+  }
+  [data-card][data-marked] {
+    align-content: center;
+    row-gap: 2px;
+    &:is([data-penalty="plus2"], [data-penalty="dnf"])
+      :is(
+        [data-part="solve-time"],
+        [data-part="card-note"],
+        [data-part="solve-marks"]
+      ) {
+      font-size: clamp(12px, 0.8rem, 13px);
+    }
+    [data-part="file-figures"] {
+      line-height: 1;
+    }
+  }
+  [data-card][data-shown],
+  [data-action="solve-show"]:focus-visible::before {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+  [data-action="solve-show"]:focus-visible {
+    outline: none;
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 10px;
+      pointer-events: none;
+    }
+  }
+  [data-action="solve-show"]::after {
+    inset: -2px;
+  }
+  [data-row-end] > [data-action="solve-show"]::after {
+    right: 0;
+  }
+  display: grid;
+  grid-template-columns: repeat(var(--file-columns, 3), minmax(0, 1fr));
+  align-content: start;
+  column-gap: 4px;
+  height: var(--whole-room);
+  width: var(--file-width, calc(100% - 16px));
+  contain: layout style;
+  /* A narrow window cuts its list to whole rows of this (timer.css), and the rows
+     must not push the time up. */
+  --row: 48px;
+  @media (max-width: 699px) {
+    contain: size layout style;
+  }
+  --figure: max(var(--text-floor), 16px * var(--size-times, 1));
+  > li[data-card] {
+    margin: 0 0 4px;
+  }
+  [data-outside]:not([data-selected]) {
+    opacity: 0.4;
+  }
+  /* Fade a picked result without fading the inset that marks the pick. */
+  [data-outside][data-selected] {
+    background: color-mix(in srgb, var(--result-ground) 40%, transparent);
+    > :is([data-action="solve-show"], [data-part="solve-marks"]) {
+      opacity: 0.4;
+    }
+  }
+  [data-dropped] {
+    background: color-mix(in oklab, var(--result-ground) 17%, var(--ground));
+    color: var(--dim);
+  }
+  [data-card][data-selected] {
+    box-shadow: inset 0 0 0 1.5px
+      color-mix(in srgb, currentColor 60%, transparent);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    > li[data-card]
+      > :is([data-action="solve-show"], [data-part="solve-marks"]) {
+      transition: opacity 120ms ease;
+    }
+    > li[data-card] {
+      transition:
+        opacity 120ms ease,
+        background-color 120ms ease,
+        color 120ms ease;
+    }
+  }
+}
+
+dialog[data-part="solve-history"]:not([data-phone]) [data-part="card-comment"] {
+  font-size: max(12px, var(--text-floor));
+}
+
+/* Above the time when even one column would sit on its last digit. */
+main > [data-part="file"][data-desk][data-above] > [data-part="solves"] {
+  margin-block-end: auto;
+}
+main:has(> [data-desk][data-above]) {
+  --phone-time-room: minmax(44px, 1fr);
+  &:has(> [data-part="entry"] [data-part="fm-clock"]) {
+    --phone-time-room: minmax(48px, 1fr);
+  }
+}
+@media (pointer: coarse) {
+  main > [data-desk] {
+    margin-right: 4px;
+  }
+}
+
+body:has(dialog[data-part="solve-history"][open]:not([data-fade]))
+  main
+  > [data-desk]
+  > :is([data-part="solves"], [data-action="solves-history"]) {
+  visibility: hidden;
+}
+main[data-history-aside] > [data-part="scramble-picture"] {
+  transform-origin: left bottom;
+}
+main[data-history-aside] > [data-part="entry"] {
+  translate: var(--history-aside, 0) 0;
+}
+/* The fold supplies each frame of the shift on tablets. */
+main[data-phase][data-history-aside]:not([data-touch-phone])
+  > :is(
+    [data-part="entry"],
+    output[data-part="time"],
+    [data-part="time-under"],
+    [data-part="stats"]
+  ) {
+  transition: none;
+}
+dialog[data-part="solve-history"]:not([data-phone])[data-moving] {
+  > [data-part="history-panel"] {
+    background: transparent;
+    overflow: visible;
+    /* Only the ground follows the edge. On a portrait tablet the cards
+       above the time already have room to travel the full width. */
+    &::before {
+      content: "";
+      position: absolute;
+      /* Move the painted edge without laying out a new width on every frame. */
+      inset: 0;
+      clip-path: inset(
+        0 0 0 calc(var(--dock-shift, 0px) * (1 - var(--p))) round
+          var(--r-surface)
+      );
+      background: var(--ground);
+      opacity: min(1, var(--p) * 4);
+    }
+    > [data-part="history-scroll"] {
+      /* WebKit would follow a travelling card and scroll the list with it. */
+      overflow-anchor: none;
+      left: calc(-1 * var(--travel-left, 0px));
+      padding-left: calc(var(--edge) + var(--travel-left, 0px));
+      bottom: calc(-1 * var(--travel-under, 0px));
+      padding-bottom: calc(var(--edge) + var(--travel-under, 0px));
+      opacity: 1;
+    }
+  }
+  :is(
+      [data-part="history-ring"],
+      [data-part="history-head"],
+      [data-part="history-day"],
+      li[data-card]:not([data-unfold])
+    ) {
+    opacity: var(--rest);
+  }
+  [data-unfold] {
+    transform-origin: 0 0;
+    pointer-events: none;
+  }
+  [data-unfold] > [data-action="history-show"] {
+    /* Ink follows the card's ground on this frame, without the button's
+       separate 120 ms colour transition. */
+    transition: none;
+  }
+  [data-unfold="dropped"] {
+    background: color-mix(
+      in oklab,
+      var(--result-ground) calc(17% + var(--p) * 83%),
+      var(--ground)
+    );
+    /* Ink on a record changes polarity. Do not pass through the same
+       luminance as the ground on the way. */
+    color: color-mix(
+      in oklab,
+      var(--dim),
+      var(--result-ink) calc(round(var(--p), 1) * 100%)
+    );
+  }
 }

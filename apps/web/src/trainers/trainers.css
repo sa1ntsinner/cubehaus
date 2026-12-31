@@ -591,7 +591,10 @@ main[data-part="train"] > [data-part="trainers-head"] > h1 {
   /* The second instruction takes another line in Russian. Keep the
      controls below it rather than letting their sticky backing cover it. */
   :root[data-large-text]
-    [data-trainer="cross"][data-part="tr-task"]:not([data-phase="revealed"]) {
+    :is(
+      [data-trainer="cross"],
+      [data-trainer="xcross"]
+    )[data-part="tr-task"]:not([data-phase="revealed"]) {
     --cube: clamp(
       80px,
       100dvh -

@@ -1997,8 +1997,11 @@ main:is([data-part="practice"], [data-part="train"]) li > a[href] {
     }
   }
 }
-/* The top row slides away on scroll. The fixed status strip stays. */
-main[data-part="practice"][data-look="page"]::before {
+/* The top row slides away on scroll. The fixed status strip stays, and thins out over what
+   scrolls under it only while the row is away: over the row it would take the title's top. */
+main[data-part="practice"][data-look="page"]:has(
+  > [data-look="top-row"][data-off]
+)::before {
   height: calc(env(safe-area-inset-top) + var(--s4));
   background: linear-gradient(
     to bottom,

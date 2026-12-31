@@ -904,14 +904,17 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
 [data-part="progress-target"] {
   display: contents;
 }
-[data-part="progress-target"] > label {
-  color: var(--dim);
-  margin-inline-start: var(--s2);
-}
-[data-part="progress-foot"]
-  > [data-part="progress-target"]:first-child
+/* The word and its field are one: where the line ends they go to the next together. */
+[data-part="progress-target-field"] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s3);
   > label {
-  margin-inline-start: 0;
+    color: var(--dim);
+  }
+}
+[data-part="progress-foot"] > [data-part="progress-range"] {
+  margin-inline-end: var(--s2);
 }
 [data-part="progress-target-says"] {
   display: flex;

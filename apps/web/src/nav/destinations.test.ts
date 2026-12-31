@@ -48,6 +48,10 @@ test("a place is come back to at its own last screen, never in the middle of a d
   expect(keptLevels(["#/"])).toEqual([]);
   expect(isActivity(`#/rooms/${"a".repeat(32)}`)).toBe(true);
   expect(isActivity("#/rooms")).toBe(false);
+  for (const exercise of ["cross", "xcross", "pair", "slow"])
+    expect(isActivity(`#/trainers/${exercise}`)).toBe(true);
+  for (const section of ["learn", "exercises", "all"])
+    expect(isActivity(`#/trainers/${section}`)).toBe(false);
 });
 
 test("a section of the first screen is still the first screen", () => {

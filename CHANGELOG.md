@@ -10,6 +10,13 @@
 - On a tablet sessions are cards with their count of solves and a … for their options, as on a phone and a computer.
 - Timer, Practice, Progress, Compete and Settings are one press from each other on every screen: in a rail at the left on a tablet and a computer, in a row under the thumb on a phone. Each opens where you left it. Nothing of them shows while you hold, inspect or solve.
 - ` goes to the timer from any screen. On the timer W opens Compete and , opens Settings.
+- Practice's button goes on with the part you have just looked at, however short the look. Back within a second it still named the part before.
+- On a phone a name tapped at the bottom while the screen is still sliding in opens its place. The tap used to be lost.
+- On a phone Progress and the gear guide slide in whole. They used to come in empty and fade in on the way.
+- The title of Practice is no longer faded at its top in the row that stays as you scroll.
+- With the system's text enlarged on a phone on its side the X-cross shows its whole instruction and its choice of Cross + 1.
+- With the system's text enlarged on a phone on its side Target stays beside its field in Progress.
+- On a phone the row at the bottom no longer covers the main button of the metronome and of Follow a pair when they are opened by their address.
 - ` and Timer in the rail go to the timer also while another place is still opening. They used to lead back to the screen before it.
 - With the system's text enlarged on a phone a long scramble keeps to its own lines. Megaminx and 6×6 ran over the time.
 - On an upright tablet the past solves run down the whole height beside the time, three in a row.

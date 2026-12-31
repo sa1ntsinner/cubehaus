@@ -455,6 +455,34 @@ test.describe("on a phone", () => {
   });
 });
 
+test.describe("with a mouse", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  // Its code here already, Practice reads for itself before what the press reads ahead has
+  // begun. That read, left over, must not stand in for the visit. Chromium alone can be
+  // slowed down.
+  for (const slower of [1, 4])
+    test(`a look at F2L however short counts on the way back, ${slower}x slower`, async ({
+      page,
+      browserName,
+    }) => {
+      test.skip(slower > 1 && browserName !== "chromium", "CDP is Chromium's");
+      await page.goto(at("empty"));
+      // At rest the timer has fetched Practice, so the press finds its code here.
+      await page.waitForLoadState("networkidle");
+      if (slower > 1) {
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send("Emulation.setCPUThrottlingRate", { rate: slower });
+      }
+      await action(page, "trainers").first().click();
+      await expect(go(page)).toHaveText("Learn the cross");
+      await page.locator('[data-solve-part="f2l"]').click();
+      await expect(part(page, "part-title")).toBeInViewport();
+      await page.goBack();
+      await expect(go(page)).toHaveText("Learn F2L");
+    });
+});
+
 test.describe("from the keys", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 

@@ -1,5 +1,6 @@
 import type { TrainSet } from "../train-state";
 import { isPart, type PartId } from "./parts";
+import { forgetAhead } from "./read";
 
 /**
  * The part a person went to (DESIGN.md section 14c). What was tried or marked says where
@@ -33,6 +34,7 @@ export function readOpened(): Opened | null {
 /** A page looked at does not take the place of a lesson begun. */
 export function noteOpened(part: PartId, begun: boolean, at = Date.now()) {
   if (!begun && readOpened()?.begun) return;
+  forgetAhead();
   try {
     localStorage.setItem(KEY, JSON.stringify({ part, at, begun }));
   } catch {

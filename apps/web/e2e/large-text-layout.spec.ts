@@ -2074,3 +2074,75 @@ test.describe("a phone on its side", () => {
     await page.unrouteAll({ behavior: "wait" });
   });
 });
+
+test("the target's word and its field share a line on a phone on its side", async ({
+  page,
+}) => {
+  await enlarge(page, 130);
+  await page.setViewportSize({ width: 844, height: 390 });
+  for (const lang of ["ru", "en"]) {
+    await page.goto("about:blank");
+    await page.goto(
+      `/?state=event-333&rows=40&bulk=2960&lang=${lang}#/progress`,
+    );
+    const field = page.locator('[data-action="progress-target"]');
+    await ready(page, '[data-action="progress-target"]');
+    const word = await page
+      .locator(`${part("progress-target")} label`)
+      .boundingBox();
+    const box = await field.boundingBox();
+    if (!word || !box) throw Error("No target");
+    expect(word.y + word.height / 2).toBeCloseTo(box.y + box.height / 2, 0);
+    expect(box.x).toBeGreaterThan(word.x + word.width);
+  }
+});
+
+test("the X-cross chooser and its instruction stay whole on a phone on its side", async ({
+  page,
+}) => {
+  await enlarge(page, 130);
+  await page.setViewportSize({ width: 844, height: 390 });
+  for (const lang of ["ru", "en"]) {
+    await page.goto("about:blank");
+    await page.goto(
+      `/?state=train-learn&lang=${lang}&test-seed=7#/trainers/xcross/practice`,
+    );
+    await ready(page, '[data-action="tr-primary"]');
+    const box = (selector: string) =>
+      page
+        .locator(`main ${selector}`)
+        .first()
+        .evaluate((el) => {
+          const { top, bottom } = el.getBoundingClientRect();
+          return { top, bottom };
+        });
+    const action = await box('[data-action="tr-primary"]');
+    const said = await box(part("tr-line"));
+    const chooser = await box(`${part("tr-options")} ${part("choice")}`);
+    expect(chooser.bottom).toBeLessThanOrEqual(390);
+    expect(said.bottom).toBeLessThanOrEqual(action.top);
+  }
+});
+
+test("Practice's title is whole in the row that stays as the page scrolls", async ({
+  page,
+}) => {
+  await enlarge(page, 130);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?state=session&algorithms=1&lang=en#/trainers/exercises");
+  const title = page.locator('main[data-part="practice"] h1');
+  await ready(page, 'main[data-part="practice"] h1');
+  await ready(page, '[data-part="practice-room"] a');
+  // Put there by no hand, the row stands (screens/TopRow.tsx).
+  await page.evaluate(() => scrollTo(0, 300));
+  await expect(
+    page.locator('[data-look="top-row"]:not([data-off])'),
+  ).toBeVisible();
+  const { top, strip } = await title.evaluate((h1) => ({
+    top: h1.getBoundingClientRect().top,
+    strip: parseFloat(
+      getComputedStyle(h1.closest("main") as Element, "::before").height,
+    ),
+  }));
+  expect(strip).toBeLessThanOrEqual(Math.max(0, top));
+});

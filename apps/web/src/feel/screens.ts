@@ -665,7 +665,11 @@ export function changeScreen(
   toTimer: boolean,
   doc: Document = document,
 ) {
-  if (slide && (slide.leaving || trailHere().here.at >= slide.step.at)) {
+  const { here } = trailHere();
+  // Turned round, a screen uncovers what it came in over: that has to be where it goes.
+  const uncovers =
+    toTimer || (mounted !== null && pictures.get(here.at) === mounted);
+  if (slide && (slide.leaving || here.at >= slide.step.at || !uncovers)) {
     slide.wanted = draw;
     return;
   }
@@ -1041,7 +1045,27 @@ const navigationControls =
 
 const fixedPlace = ':is([data-part="bar"], [data-part="rail"]) a[data-place]';
 
+/**
+ * The name of the bar that stands at this point once its screen is in. The timer's row has
+ * the same one there (nav.css), so a finger quick to follow the first press aims at that
+ * place and not at the names still on their way to it.
+ */
+function arrivingName(doc: Document, x: number, y: number) {
+  const bar = doc.querySelector<HTMLElement>(BAR);
+  if (!bar?.checkVisibility({ visibilityProperty: true })) return null;
+  const off = standing(bar);
+  const names = bar.querySelectorAll<HTMLElement>("a[data-place]");
+  return (
+    [...names].find((name) => {
+      const { left, right, top, bottom } = name.getBoundingClientRect();
+      return x >= left - off && x < right - off && y >= top && y < bottom;
+    }) ?? null
+  );
+}
+
 function navigationAt(doc: Document, x: number, y: number) {
+  if (doc.documentElement.dataset.nav === "forward")
+    return arrivingName(doc, x, y);
   if (doc.documentElement.dataset.nav !== "back") return null;
   const parts = layers(doc);
   if (!parts) return null;
@@ -1198,6 +1222,8 @@ export function heedPresses(
           finish(slide, true);
           rest(doc);
         }
+        // Over a screen still coming in the place waits for it to stand (`changeScreen`),
+        // and the timer turns it round where it is.
         control.click();
         return;
       }

@@ -295,8 +295,10 @@ dialog[open][data-sheet-held]::backdrop {
   background: var(--ground);
   box-shadow: -8px 0 0 var(--ground);
 }
+/* Under a finger the slide is the whole entrance. By the root as well: the styles of
+   Progress and of the gear guide load after these, and brought their fade back. */
 @media (pointer: coarse) and (prefers-reduced-motion: no-preference) {
-  [data-part="screen-layer"] > main {
+  :root [data-part="screen-layer"] > main {
     animation: none;
   }
 }

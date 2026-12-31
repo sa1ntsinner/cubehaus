@@ -39,6 +39,8 @@ export function destinationOf(route: string): Destination {
 export function isActivity(route: string): boolean {
   return (
     /^#\/trainers\/[^/]+\/practice(\/|$)/.test(route) ||
+    // The same exercises by the address without its mode, as an old link has it.
+    /^#\/trainers\/(?:cross|xcross|pair|slow)$/.test(route) ||
     route === "#/trainers/worst" ||
     /^#\/train\/[^/]+\/drill(\/|$)/.test(route) ||
     /^#\/train\/[^/]+\/learn\/i\//.test(route) ||

@@ -142,32 +142,34 @@ export function ProgressTarget({
       : 0;
   return (
     <div data-part="progress-target">
-      <label htmlFor={id}>{labels.title}</label>{" "}
-      <input
-        id={id}
-        data-action="progress-target"
-        type="text"
-        inputMode="decimal"
-        autoComplete="off"
-        spellCheck={false}
-        placeholder="0.00"
-        aria-invalid={invalid || undefined}
-        value={draft}
-        onChange={(input) => setDraft(input.currentTarget.value)}
-        onBlur={(input) => commit(input.currentTarget.value)}
-        onKeyDown={(input) => {
-          // The view's keys (T, Esc) stay out of the field.
-          input.stopPropagation();
-          if (input.key === "Enter") commit(input.currentTarget.value);
-          if (input.key === "Escape") {
-            // Esc leaves the field as it was: what was typed is not kept.
-            input.currentTarget.value = kept;
-            setDraft(kept);
-            setInvalid(false);
-            input.currentTarget.blur();
-          }
-        }}
-      />
+      <span data-part="progress-target-field">
+        <label htmlFor={id}>{labels.title}</label>{" "}
+        <input
+          id={id}
+          data-action="progress-target"
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="0.00"
+          aria-invalid={invalid || undefined}
+          value={draft}
+          onChange={(input) => setDraft(input.currentTarget.value)}
+          onBlur={(input) => commit(input.currentTarget.value)}
+          onKeyDown={(input) => {
+            // The view's keys (T, Esc) stay out of the field.
+            input.stopPropagation();
+            if (input.key === "Enter") commit(input.currentTarget.value);
+            if (input.key === "Escape") {
+              // Esc leaves the field as it was: what was typed is not kept.
+              input.currentTarget.value = kept;
+              setDraft(kept);
+              setInvalid(false);
+              input.currentTarget.blur();
+            }
+          }}
+        />
+      </span>
       {result && (
         <p data-part="progress-target-says">
           {left > 0 && (

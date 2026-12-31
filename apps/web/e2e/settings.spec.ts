@@ -181,6 +181,7 @@ test("the activity switch keeps the keyboard while it saves", async ({
 for (const section of ["timer", "look", "keys", "data"])
   test(`the ${section} section: Tab walks its controls in the order they stand`, async ({
     page,
+    browserName,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/#/settings/${section}`);
@@ -193,7 +194,8 @@ for (const section of ["timer", "look", "keys", "data"])
     await expect(tab(page, section)).toBeFocused();
     const boxes: { x: number; y: number; w: number }[] = [];
     for (let i = 0; i < 80; i++) {
-      await page.keyboard.press("Tab");
+      // On a Mac WebKit's Tab passes links and buttons by; with Option held it takes them.
+      await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
       const box = await page.evaluate(() => {
         const at = document.activeElement;
         if (!at?.closest('[data-part="settings-section"]')) return null;
@@ -353,6 +355,10 @@ test("hidden 3×3 sets stay hidden after reload and remain available by link", a
   // Practice opens where it was left, on the set; pressed again, on its first screen.
   await action(page, "trainers").click();
   await expect(page).toHaveURL(/#\/train\/pll\/learn$/);
+  // Until the set is in view the name stays pressed, and pressed again it asks for the same.
+  await expect(page.locator('[data-place="practice"][data-held]')).toHaveCount(
+    0,
+  );
   await action(page, "trainers").click();
   const parts = page.locator("[data-solve-part]");
   await expect(parts).toHaveCount(2);

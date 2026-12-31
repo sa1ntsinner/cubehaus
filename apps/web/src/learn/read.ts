@@ -196,6 +196,12 @@ function keepFor(store: Store | null) {
 /** Reads begun by a finger going down on the way in, for the screen it is opening. */
 let early = new Map<string, { at: number; of: Promise<unknown> }>();
 const EARLY_MS = 1000;
+/** The reads of the screens in view: one begun now would only be left over for later. */
+const open = new Map<string, number>();
+/** Something they tell of has changed: what was begun before that is not handed out. */
+export function forgetAhead(): void {
+  early.clear();
+}
 /** Begins a screen's read before the screen is there, so it comes in with its content. */
 export function readAhead<T>(
   view: AppView,
@@ -205,6 +211,8 @@ export function readAhead<T>(
   const store = storeOf(view);
   if (!store) return;
   keepFor(store);
+  // The code can come after the press it was asked for by: the screen has read by itself.
+  if (open.has(key)) return;
   if (Date.now() - (early.get(key)?.at ?? 0) < EARLY_MS) return;
   const of = read().then((value) => {
     if (keptOf === store) kept.set(key, value);
@@ -235,6 +243,14 @@ export function useRead<T>(
   );
   const [again, setAgain] = useState(0);
   const refused = useRefusal();
+  useEffect(() => {
+    open.set(key, (open.get(key) ?? 0) + 1);
+    return () => {
+      const left = (open.get(key) ?? 1) - 1;
+      if (left > 0) open.set(key, left);
+      else open.delete(key);
+    };
+  }, [key]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` names what `read` reads.
   useEffect(() => {
     if (opening) return;

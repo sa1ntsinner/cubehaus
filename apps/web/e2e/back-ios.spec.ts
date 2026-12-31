@@ -256,6 +256,177 @@ for (const [name, leave] of Object.entries(LEAVES))
     }
   });
 
+// A second tap comes while the first place is still on its way in. Its name lies where the
+// timer's own row has the same glyph, so the thumb goes there and not after the moving one.
+for (const [name, place, main] of [
+  ["Progress", "progress", "progress"],
+  ["Settings", "settings", "settings"],
+  ["Timer", "timer", null],
+] as const)
+  for (const ms of [40, 200])
+    test(`${name} tapped in the bar ${ms} ms into Practice's way in is opened`, async ({
+      browser,
+    }) => {
+      const page = await phone(browser, true);
+      // Where each name stands once the bar is at rest.
+      await page.locator('[data-phone-nav] [data-place="practice"]').tap();
+      await page
+        .locator('[data-part="timer-layer"][data-hidden]')
+        .waitFor({ state: "attached" });
+      await arrived(page);
+      const spot = await page
+        .locator(`[data-part="bar"] [data-place="${place}"]`)
+        .evaluate((el) => {
+          const { x, y, width, height } = el.getBoundingClientRect();
+          return { x: x + width / 2, y: y + height / 2 };
+        });
+      await wayBack(page).tap();
+      await onTimer(page);
+      await page.waitForTimeout(400);
+
+      const seen = await watchBar(page);
+      // Whether that move runs to its own end is asked of the move, not of the frames drawn.
+      const whole = page.evaluateHandle(
+        (ms) =>
+          new Promise<{ whole?: boolean }>((done) => {
+            const look = () => {
+              const move = document
+                .querySelector('[data-part="screen-layer"]')
+                ?.getAnimations()
+                .find((each) => !(each instanceof CSSTransition));
+              if (
+                move &&
+                document.documentElement.dataset.nav === "forward" &&
+                Number(move.currentTime) >= ms
+              ) {
+                const way: { whole?: boolean } = {};
+                move.finished.then(
+                  () => {
+                    way.whole = true;
+                  },
+                  () => {
+                    way.whole = false;
+                  },
+                );
+                done(way);
+              } else requestAnimationFrame(look);
+            };
+            look();
+          }),
+        ms,
+      );
+      await page.locator('[data-phone-nav] [data-place="practice"]').tap();
+      const way = await whole;
+      await page.touchscreen.tap(spot.x, spot.y);
+      if (main) {
+        await expect(
+          page.locator(`[data-part="screen-layer"] main[data-part="${main}"]`),
+        ).toBeVisible();
+        await arrived(page);
+      } else await onTimer(page);
+      await page.waitForTimeout(150);
+      const frames = await seen.jsonValue();
+
+      // The bar is drawn where its screen is, on every frame and never without it.
+      expect(
+        frames.filter(
+          ({ screen, bar }) =>
+            bar !== null && (screen === null || Math.abs(bar - screen) > 1),
+        ),
+      ).toEqual([]);
+      const moving = frames.flatMap(({ nav, screen }) =>
+        nav && screen !== null ? [screen] : [],
+      );
+      if (main) {
+        // The way in is one move: never back, and to its end before the next place stands.
+        expect((await way.jsonValue()).whole).toBe(true);
+        for (const [i, x] of moving.entries())
+          expect(x).toBeLessThanOrEqual((moving[i - 1] ?? Infinity) + 1);
+        expect(frames.at(-1)).toEqual({ nav: "", screen: 0, bar: 0 });
+      } else expect(frames.at(-1)?.bar).toBeNull();
+    });
+
+test("Practice tapped again as the set it was left on slides in opens its first screen", async ({
+  browser,
+}) => {
+  const page = await phone(browser, true);
+  const practice = page.locator('[data-phone-nav] [data-place="practice"]');
+  await go(page, "#/train/pll/learn");
+  await page
+    .locator('[data-part="timer-layer"][data-hidden]')
+    .waitFor({ state: "attached" });
+  await arrived(page);
+  const box = await page
+    .locator('[data-part="bar"] [data-place="practice"]')
+    .boundingBox();
+  if (!box) throw new Error("No bar");
+  await page.locator('[data-part="bar"] [data-place="timer"]').tap();
+  await onTimer(page);
+  await arrived(page);
+
+  const slides = await page.evaluateHandle(() => {
+    const seen: string[] = [];
+    new MutationObserver(() => {
+      const { nav } = document.documentElement.dataset;
+      if (nav && nav !== seen.at(-1)) seen.push(nav);
+    }).observe(document.documentElement, { attributeFilter: ["data-nav"] });
+    return seen;
+  });
+  await practice.tap();
+  await page.waitForFunction(
+    () => document.documentElement.dataset.nav === "forward",
+  );
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  await onPractice(page);
+  await arrived(page);
+  // The set comes in and gives its place to the first screen: nothing slides off for it.
+  expect(await slides.jsonValue()).toEqual(["forward"]);
+});
+
+test("a place tapped in the bar while a set slides in over Practice is opened", async ({
+  browser,
+}) => {
+  const page = await phone(browser, true);
+  await go(page, "#/trainers");
+  await onPractice(page);
+  await page
+    .locator('[data-part="timer-layer"][data-hidden]')
+    .waitFor({ state: "attached" });
+  await arrived(page);
+  await page.evaluate(() => {
+    const look = () => {
+      const move = document
+        .querySelector('[data-part="screen-layer"]')
+        ?.getAnimations()[0];
+      if (document.documentElement.dataset.nav === "forward" && move) {
+        move.pause();
+        move.currentTime = 120;
+      } else requestAnimationFrame(look);
+    };
+    look();
+    location.hash = "#/train/oll/learn";
+  });
+  await page.waitForFunction(
+    () => document.documentElement.dataset.nav === "forward",
+  );
+  const box = await page
+    .locator('[data-part="bar"] [data-place="progress"]')
+    .boundingBox();
+  if (!box) throw new Error("No bar");
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  await page.evaluate(() => {
+    for (const move of document
+      .querySelector('[data-part="screen-layer"]')
+      ?.getAnimations() ?? [])
+      move.play();
+  });
+  await expect(
+    page.locator('[data-part="screen-layer"] main[data-part="progress"]'),
+  ).toBeVisible();
+  await page.goBack();
+  await onTimer(page);
+});
+
 test("the bar keeps its place lit while the browser's Back slides it off", async ({
   browser,
 }) => {
@@ -531,3 +702,39 @@ test("a swipe from the left edge goes where the way back goes", async ({
   await expect(page).toHaveURL(/#\/settings$/);
   await expect(page.locator('main[data-part="settings"]')).toBeVisible();
 });
+
+for (const [name, hash] of [
+  ["Progress", "#/progress"],
+  ["the gear guide", "#/gear"],
+  ["Settings", "#/settings"],
+] as const)
+  test(`${name} slides in whole from its first frame`, async ({ browser }) => {
+    const page = await phone(browser);
+    // Its styles have come by then, in the order they load in.
+    await go(page, hash);
+    await arrived(page);
+    await go(page, "#/");
+    await onTimer(page);
+    const faintest = await page.evaluate(
+      (to) =>
+        new Promise<number>((done) => {
+          let least = 1;
+          let slid = false;
+          const look = () => {
+            const layer = document.querySelector('[data-part="screen-layer"]');
+            const main = layer?.querySelector("main");
+            const slides = layer?.hasAttribute("data-moving") === true;
+            if (slid && !slides) return done(least);
+            if (slides && main) {
+              slid = true;
+              least = Math.min(least, Number(getComputedStyle(main).opacity));
+            }
+            requestAnimationFrame(look);
+          };
+          requestAnimationFrame(look);
+          location.hash = to;
+        }),
+      hash,
+    );
+    expect(faintest).toBe(1);
+  });

@@ -28,7 +28,7 @@ import type { GestureId } from "../gesture-hints";
 import { DEFAULT_SWIPE, useSwipe } from "../input/use-swipe";
 import { actionKey, type Keymap, keysFor } from "../keys/keymap";
 import { isMacPlatform, keyLabel } from "../keys/label";
-import { fitFile } from "../list/fit";
+import { fitFile, fromGaps, narrowFile } from "../list/fit";
 import {
   selectedSlots,
   solvesToGo,
@@ -74,7 +74,22 @@ type OpenBest = (opener: HTMLElement, byPointer: boolean) => void;
 const CARDS = 3;
 
 // The compact plate and the space after it (solve-cards.css).
-const PITCH = 44 + 4;
+const PLATE = 44;
+const PITCH = PLATE + 4;
+/** A card beside an upright tablet's time, and on the smallest one: a finger still takes it. */
+const SLIM = 48;
+const SLIMMEST = 45;
+/** The height a line of times took: in a narrow window it says how many totals stand. */
+const LINE = 29;
+/** Two averages of a minute, name and figure: what stands under the time at its widest. */
+const AVERAGES = 304;
+/** Upright, a window this wide holds cards of the usual size beside the time. */
+const ROOMY = 850;
+/** How far a time or an average too wide for the room beside the cards steps to the left. */
+const ASIDE = "--clear-of-cards";
+/** The least height of the file, and what the gaps between the rows give to it. */
+const LEAST = "--file-least";
+const GIVE = "--gaps-give";
 type WindowSize = 3 | 5 | 12;
 
 /** A press held this long on a slot opens the list of statistics (iOS's long press). */
@@ -224,14 +239,35 @@ export const SolveList = memo(function SolveList({
     ? 0
     : lineWidth(loaded?.rows ?? [], view.rows, precision);
   const hasRows = count > 0;
+  // As many rows as any upright tablet shows: from there on more solves change nothing.
+  const drawn = Math.min(40, Math.ceil(count / CARDS));
   const reserveTotals =
     extendedFile &&
     view.stats.finiteCount < 2 &&
     view.current?.event !== "333mbf";
 
+  /** How many totals the session comes to have; a stat in a slot is no total (Stats). */
+  const kind = eventInfo(view.current?.event ?? "333").kind;
+  const slots = selectedSlots(
+    view.current?.event ?? "333",
+    view.settings.statSlots,
+    layout,
+  );
+  const totalsToCome =
+    !extendedFile || kind === "multi"
+      ? 0
+      : (kind === "time" ? 4 : 2) -
+        Number(slots.includes("best")) -
+        Number(slots.includes("mean"));
+
+  /** Whether the list stood at the first solve when it was last scrolled or fitted. */
+  const atEnd = useRef(false);
   const updateRange = useCallback((element: HTMLOListElement) => {
     const height = element.clientHeight;
     if (!height) return;
+    atEnd.current =
+      element.scrollTop > 0 &&
+      element.scrollTop + height >= element.scrollHeight - 1;
     // Snap the bounds outwards. A wheel can leave one partial row at either end.
     const scroll = Math.max(0, element.scrollTop);
     const top = Math.floor(scroll / PITCH) * PITCH;
@@ -253,30 +289,88 @@ export const SolveList = memo(function SolveList({
     // A phone's cards have a size of their own (design/solve-cards.css).
     const aside = file.current;
     const main = aside?.closest("main");
-    if (phone || !filesVisible || !element || !main || !aside || !hasRows)
-      return;
-    const middle = middleOf(main);
+    if (phone || !filesVisible || !element || !main || !aside) return;
+    let middle = middleOf(main);
     let picture = main.querySelector<HTMLElement>(
       ':scope > [data-part="scramble-picture"]',
     );
 
-    function measure() {
+    let later = 0;
+    // With the clock on the screen the scramble's picture is gone and the empty room is
+    // larger than the result will find it. What stood before the solve is kept for the
+    // stop, unless the window itself has changed.
+    const resting = () => /^(idle|stopped)$/.test(main.dataset.phase ?? "idle");
+    let room = "";
+    /** `told`: from inside the observer's report, where the file must keep its height. */
+    function measure(told = false) {
       if (!element) return;
-      fit();
+      const window = `${innerWidth}x${innerHeight}`;
+      if (!resting() && room === window) return;
+      room = window;
+      lift();
+      if (!hasRows) return;
+      fit(told);
+      // Scrolled to the first solve, it stays there as a notice takes a row away.
+      if (atEnd.current) element.scrollTop = element.scrollHeight;
       updateRange(element);
+    }
+    // One total's height, in whichever session: the places of best and mean are kept
+    // before either exists, even if one of the first two solves is a DNF.
+    const total = Math.max(
+      matchMedia("(pointer: coarse)").matches ? 44 : 28,
+      Math.round((28 * view.settings.sizes.times) / 100),
+    );
+    // Beside the file the averages can reach over the foot of it, where the figures stand.
+    // The time and they go up by what is missing, as far as there is free room above.
+    // Counted for the widest averages and all the figures to come, from the empty session
+    // on, so no solve moves them.
+    function lift() {
+      if (!main || !aside || innerWidth < 700) return;
+      main.style.removeProperty(LEAST);
+      const under = middle.findLast((part) => part.offsetWidth > 0);
+      if (!under || totalsToCome === 0) return;
+      const reach =
+        under.offsetLeft +
+        (under.offsetWidth + Math.max(under.offsetWidth, AVERAGES)) / 2;
+      if (reach <= aside.offsetLeft) return;
+      const short =
+        under.offsetTop +
+        under.offsetHeight +
+        2 -
+        (aside.offsetTop + aside.clientHeight - totalsToCome * total);
+      const rows = getComputedStyle(main).gridTemplateRows.split(" ");
+      const above = Number.parseFloat(rows[1] ?? "") || 0;
+      const below = Number.parseFloat(rows[5] ?? "") || 0;
+      const by = Math.min(above, Math.ceil(short));
+      if (by > 0) main.style.setProperty(LEAST, `${below + by}px`);
+    }
+    function toMiddle() {
+      for (const part of main?.children ?? [])
+        if (part instanceof HTMLElement) part.style.removeProperty(ASIDE);
     }
     // The file takes what the screen leaves it (a phone at large sizes): the totals give
     // way from the last, then the whole file, so nothing in it is cut or runs into the
     // averages or the actions.
-    function fit() {
+    function fit(told: boolean) {
       if (!aside || !element || !main) return;
       const parts = [...aside.children] as HTMLElement[];
+      const under = main.querySelector<HTMLElement>(
+        ':scope > [data-part="time-under"]',
+      );
+      toMiddle();
       for (const part of parts) part.removeAttribute("data-fit-hidden");
       const totals = aside.querySelector<HTMLElement>(
         '[data-part="stats-totals"]',
       );
       for (const total of totals?.children ?? [])
         total.removeAttribute("data-fit-hidden");
+      totals?.removeAttribute("data-slim");
+      const stacked = innerWidth < 700 && aside.getClientRects().length > 0;
+      const had = [LEAST, GIVE].map((name) =>
+        main.style.getPropertyValue(name),
+      );
+      if (stacked)
+        for (const name of [LEAST, GIVE]) main.style.removeProperty(name);
       const shown = (part: Element) => part.getClientRects().length > 0;
       const gap = Number.parseFloat(getComputedStyle(aside).rowGap) || 0;
       // The shortcut floats over the list and takes no room of its own.
@@ -292,18 +386,54 @@ export const SolveList = memo(function SolveList({
       const rows = totals
         ? ([...totals.children] as HTMLElement[]).filter(shown)
         : [];
-      // Keep the places of best and mean before either exists, even if one
-      // of the first two solves is a DNF. Neither card moves for the third.
+      // A narrow window has the file under the averages, short: its totals stay before a
+      // row of cards does, and the row takes what it lacks from above the time.
+      let keep = 0;
+      // The space after its one row may lie in the gap over it.
+      const oneRow = stacked ? PLATE : PITCH;
+      if (stacked) {
+        const style = getComputedStyle(main);
+        const tracks = style.gridTemplateRows.split(" ");
+        const file = {
+          room: aside.clientHeight,
+          spare: Number.parseFloat(tracks[2] ?? "") || 0,
+          gap,
+          fixed,
+          line: LINE,
+          row: oneRow,
+          total,
+          most: totalsToCome,
+        };
+        const narrow = narrowFile(file);
+        keep = narrow.totals;
+        const needs = fixed + (keep > 0 ? gap + keep * total : 0) + oneRow;
+        const give = fromGaps({
+          lack: needs - file.room - file.spare,
+          gap: Number.parseFloat(style.rowGap) || 0,
+          gaps: tracks.length - 1,
+        });
+        const least = give > 0 ? needs : narrow.least;
+        const wants = [least, give].map((px) => (px > 0 ? `${px}px` : ""));
+        if (told && wants.join() !== had.join()) {
+          cancelAnimationFrame(later);
+          later = requestAnimationFrame(() => measure());
+        }
+        const [height = "", gaps = ""] = told ? had : wants;
+        main.style.setProperty(LEAST, height);
+        main.style.setProperty(GIVE, gaps);
+      }
+      // The best averages come later still, and would push the whole grid along.
+      const due = stacked
+        ? reserveTotals && !totals
+          ? 2
+          : 0
+        : Math.max(0, totalsToCome - rows.length);
+      const taken = fixed + (totals ? totals.offsetHeight + gap : 0);
       const reserve =
-        reserveTotals && !totals
+        due > 0
           ? Math.min(
-              Math.max(0, aside.clientHeight - PITCH),
-              gap +
-                2 *
-                  Math.max(
-                    matchMedia("(pointer: coarse)").matches ? 44 : 28,
-                    Math.round((28 * view.settings.sizes.times) / 100),
-                  ),
+              Math.max(0, aside.clientHeight - taken - PITCH),
+              (totals ? 0 : gap) + due * total,
             )
           : 0;
 
@@ -311,24 +441,38 @@ export const SolveList = memo(function SolveList({
       // the totals as well. Only keep the rows that fit below it.
       let totalRoom = Infinity;
       if (totals) {
-        for (const part of middle) {
-          // The totals are as wide as the file, and measure from its edge.
-          if (part.offsetLeft + part.offsetWidth + 8 > aside.offsetLeft)
-            totalRoom = Math.min(
-              totalRoom,
-              aside.offsetTop +
-                aside.offsetHeight -
-                part.offsetTop -
-                part.offsetHeight -
-                8,
-            );
+        const foot = aside.offsetTop + aside.offsetHeight;
+        const roomBeside = () => {
+          // Their words stand 8 px in from their edge.
+          const edge =
+            totals.offsetLeft +
+            (totals.offsetParent === aside ? aside.offsetLeft : 0);
+          let room = Infinity;
+          for (const part of middle)
+            if (part.offsetLeft + part.offsetWidth > edge)
+              room = Math.min(
+                room,
+                foot - part.offsetTop - part.offsetHeight - 2,
+              );
+          return room;
+        };
+        totalRoom = roomBeside();
+        for (const slim of stacked ? [] : ["", "small"]) {
+          if (totalRoom >= totals.offsetHeight) break;
+          totals.setAttribute("data-slim", slim);
+          totalRoom = roomBeside();
+        }
+        // Not even so: the last ones go, and those that stay are as large as ever.
+        if (totalRoom < totals.offsetHeight) {
+          totals.removeAttribute("data-slim");
+          totalRoom = roomBeside();
         }
       }
       const heights = rows.map((row) => row.offsetHeight);
       const result = fitFile({
         room: aside.clientHeight - reserve,
         gap,
-        row: PITCH,
+        row: oneRow,
         fixed,
         totalsChrome:
           totals && rows.length > 0
@@ -339,11 +483,13 @@ export const SolveList = memo(function SolveList({
           totalRoom -= height;
           return totalRoom >= 0;
         }),
+        keep,
       });
       // Use layout coordinates. During the unfold the time can be
       // translated away from the place it needs when the list returns.
       const right = aside.offsetLeft + aside.offsetWidth - 8;
-      let free = aside.offsetWidth - 16;
+      const inner = aside.offsetWidth - 16;
+      let clear = Infinity;
       let above = result.list;
       // In a narrow window the file stands under the averages, not beside them.
       let beside = false;
@@ -354,7 +500,10 @@ export const SolveList = memo(function SolveList({
           part.offsetTop >= aside.offsetTop + result.list
         )
           continue;
-        free = Math.min(free, right - part.offsetLeft - part.offsetWidth - 12);
+        clear = Math.min(
+          clear,
+          right - part.offsetLeft - part.offsetWidth - 12,
+        );
         above = Math.min(above, part.offsetTop - aside.offsetTop - 8);
         beside = true;
       }
@@ -363,11 +512,45 @@ export const SolveList = memo(function SolveList({
         Number.parseFloat(getComputedStyle(document.documentElement).fontSize) /
           15,
       );
-      const least = Math.max(56, Math.ceil(12 * scale * longest) + 11);
-      const high =
-        beside &&
-        (free < least || (innerWidth <= 900 && innerHeight > innerWidth));
-      const width = high ? aside.offsetWidth - 16 : free;
+      const slimmest = innerWidth < 768 ? SLIMMEST : SLIM;
+      // A time over a minute is 44 px at the least size there is: every card takes it, so
+      // the first one doesn't widen them all.
+      const card = Math.ceil(12 * scale * longest) + Math.min(4, slimmest - 44);
+      // An upright tablet has a strip beside the time too narrow for three cards of the
+      // usual width. Slimmer ones fit, down the whole file. Their width follows the
+      // window, not the time on show, so they stay put from one solve to the next.
+      const upright = beside && innerWidth <= 900 && innerHeight > innerWidth;
+      const least = Math.max(upright ? slimmest : 56, card);
+      const slim = CARDS * least + 4 * (CARDS - 1);
+      const row = innerWidth < ROOMY ? slim : Math.max(inner, slim);
+      // Upright the cards stand beside every result alike: a longer time or average steps
+      // to the left of them, as large as ever, and no card moves for it.
+      const edge = right - row - 10;
+      const start = Number.parseFloat(getComputedStyle(main).paddingLeft) || 0;
+      const steps = (part: HTMLElement) =>
+        Math.min(0, edge - part.offsetLeft - part.offsetWidth);
+      const fits = (part: HTMLElement) =>
+        steps(part) === 0 ||
+        (part.dataset.part !== "entry" &&
+          part.offsetWidth + widening(part) <= edge - start);
+      const high = beside && (upright ? !middle.every(fits) : clear < least);
+      if (upright && !high)
+        for (const part of middle) {
+          const by = steps(part);
+          // A short session's cards end above it: it keeps to the middle.
+          if (by === 0 || aside.offsetTop + drawn * PITCH <= part.offsetTop)
+            continue;
+          part.style.setProperty(ASIDE, `${by}px`);
+          if (part.dataset.part === "time")
+            under?.style.setProperty(ASIDE, `${by}px`);
+        }
+      const width = !upright
+        ? high
+          ? inner
+          : Math.min(inner, clear)
+        : high
+          ? Math.min(row, Math.max(inner, CARDS * slimmest + 4 * (CARDS - 1)))
+          : row;
       const n = Math.min(
         CARDS,
         Math.max(1, Math.floor((width + 4) / (least + 4))),
@@ -375,8 +558,13 @@ export const SolveList = memo(function SolveList({
       const room = high
         ? Math.min(result.list, Math.max(PITCH, above))
         : result.list;
-      const height = Math.floor(room / PITCH) * PITCH;
-      const top = high ? 0 : result.list - height;
+      const height = Math.max(
+        result.lines ? PITCH : 0,
+        Math.floor(room / PITCH) * PITCH,
+      );
+      // Above the time or beside it, an upright tablet's newest row is at the top.
+      const first = high || upright;
+      const top = first ? 0 : result.list - height;
       const available = aside.clientHeight;
       if (picture) {
         const size = pictureRoom(picture, middle);
@@ -388,39 +576,63 @@ export const SolveList = memo(function SolveList({
       element.style.setProperty("--file-width", `${width}px`);
       element.style.setProperty("--file-scale", String(scale));
       aside.style.setProperty("--opens-foot", `${available - top - 44}px`);
-      aside.toggleAttribute("data-above", high);
+      aside.toggleAttribute("data-above", first);
       setColumns(n);
       for (const row of rows.slice(result.totals))
         row.setAttribute("data-fit-hidden", "");
       if (totals && result.totals === 0)
         totals.setAttribute("data-fit-hidden", "");
-      if (!result.lines)
-        for (const part of parts) part.setAttribute("data-fit-hidden", "");
+      if (!result.lines) {
+        // The way to the list stays without a card beside it.
+        const alone = (part: HTMLElement) =>
+          stacked && part.dataset.action === "solves-history";
+        for (const part of parts)
+          if (!alone(part) && (part !== totals || result.totals === 0))
+            part.setAttribute("data-fit-hidden", "");
+        if (stacked)
+          aside.style.setProperty("--opens-foot", `${(available - 44) / 2}px`);
+      }
     }
     measure();
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver(() => measure(true));
     observer.observe(aside);
-    // The drawing can mount after the clock and the file.
-    const drawing = new MutationObserver(() => {
-      if (!main) return;
-      picture = main.querySelector<HTMLElement>(
+    // The drawing can mount after the clock and the file, and does after every solve. A
+    // stop is answered here too, before its first frame is painted.
+    const drawing = new MutationObserver((changes) => {
+      const now = main.querySelector<HTMLElement>(
         ':scope > [data-part="scramble-picture"]',
       );
-      if (!picture) return;
-      drawing.disconnect();
-      observer.observe(picture);
+      let fresh = now !== picture;
+      if (fresh) {
+        if (picture) observer.unobserve(picture);
+        picture = now;
+        if (picture) observer.observe(picture);
+      }
+      // The time is a new element after a press it could not take.
+      if (middle.some((part) => !part.isConnected)) {
+        for (const part of middle) observer.unobserve(part);
+        middle = middleOf(main);
+        for (const part of middle) observer.observe(part);
+        fresh = true;
+      }
+      if (fresh || changes.some(({ type }) => type === "attributes")) measure();
     });
     if (picture) observer.observe(picture);
-    else drawing.observe(main, { childList: true });
+    drawing.observe(main, { childList: true, attributeFilter: ["data-phase"] });
     for (const part of middle) observer.observe(part);
     const totals = aside.querySelector('[data-part="stats-totals"]');
     if (totals) observer.observe(totals);
-    document.fonts.addEventListener("loadingdone", measure);
+    const lettered = () => measure();
+    document.fonts.addEventListener("loadingdone", lettered);
     return () => {
+      cancelAnimationFrame(later);
       observer.disconnect();
       drawing.disconnect();
+      toMiddle();
       if (picture) picture.style.maxHeight = "";
-      document.fonts.removeEventListener("loadingdone", measure);
+      main.style.removeProperty(LEAST);
+      main.style.removeProperty(GIVE);
+      document.fonts.removeEventListener("loadingdone", lettered);
     };
   }, [
     shape,
@@ -429,10 +641,12 @@ export const SolveList = memo(function SolveList({
     view.settings.entry,
     view.current?.event,
     hasRows,
+    drawn,
     filesVisible,
     phone,
     updateRange,
     reserveTotals,
+    totalsToCome,
     longest,
     layout,
     view.settings.sizes.times,
@@ -547,15 +761,19 @@ export const SolveList = memo(function SolveList({
   // Browsing is queued. Enter can arrive before the new number, or before
   // the virtual list has mounted the button for that number.
   const walk = useRef<{ no: number; open: boolean } | null>(null);
-  const keyFollows = useRef(focusId);
+  // A solve open only in its window is not on the timer's show. Its going, late behind a
+  // write, never takes the keyboard off the line it came back to.
+  const onShow = peek ? undefined : shownNo;
+  const follows = peek ? newest?.id : focusId;
+  const keyFollows = useRef(follows);
   const pendingFocus = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     const element = list.current;
     if (!element) return;
     const active = document.activeElement;
-    if (keyFollows.current !== focusId) {
-      keyFollows.current = focusId;
-      pendingFocus.current = element.contains(active) ? focusId : undefined;
+    if (keyFollows.current !== follows) {
+      keyFollows.current = follows;
+      pendingFocus.current = element.contains(active) ? follows : undefined;
     }
     const id = pendingFocus.current;
     if (!id) return;
@@ -571,7 +789,7 @@ export const SolveList = memo(function SolveList({
     if (!button) return;
     button.focus({ preventScroll: true });
     pendingFocus.current = undefined;
-    if (walk.current?.no === (shownNo ?? count)) {
+    if (walk.current?.no === (onShow ?? count)) {
       const { open } = walk.current;
       walk.current = null;
       if (open) button.click();
@@ -713,7 +931,7 @@ export const SolveList = memo(function SolveList({
                   ? 1
                   : 0;
               if (step) {
-                const no = (walk.current?.no ?? shownNo ?? count) + step;
+                const no = (walk.current?.no ?? onShow ?? count) + step;
                 if (no >= 1 && no <= count) walk.current = { no, open: false };
               } else if (event.key === "Enter" && walk.current) {
                 event.preventDefault();
@@ -1021,12 +1239,26 @@ export const SolveList = memo(function SolveList({
   );
 });
 
+/** What two averages grow by as they pass a minute: the room is counted with it from the
+ * start, so the cards don't leave it for the first such average. */
+function widening(part: HTMLElement) {
+  let em = 0;
+  for (const value of [
+    ...part.querySelectorAll<HTMLElement>("[data-stat]"),
+  ].slice(0, 2))
+    if (!value.textContent?.includes(":"))
+      em += 0.9 * Number.parseFloat(getComputedStyle(value).fontSize);
+  return em;
+}
+
 function lineWidth(
   older: readonly SolveRow[],
   recent: readonly SolveRow[],
   precision: 2 | 3,
 ) {
-  let width = precision === 3 ? 3.4 : 2.77;
+  // Thousandths over a minute don't fit the slimmest card: with them every card is as
+  // wide as that takes from the first solve on.
+  let width = precision === 3 ? emsOf("1:00.000") : 2.77;
   for (const page of [older, recent]) {
     for (const { solve } of page) {
       if (solve.timeMs + 2000 * solve.plus2 < 60000 && solve.event !== "333mbf")
@@ -1398,8 +1630,14 @@ function StatSlots({
           onPointerLeave={() => highlight?.hover()}
         >
           {slots.map((name, index) => {
-            if (name === "best" && newestIsBest) return null;
             const slot = ["first", "second", "third", "fourth"][index];
+            if (name === "best" && newestIsBest)
+              // Its line stays empty on a phone, so the cards over it stay put.
+              return (
+                <span key={slot} data-slot-kept="" aria-hidden="true">
+                  <span data-part="slot-name">{statLabel(name, words)}</span> 0
+                </span>
+              );
             const value = (
               <>
                 <span data-part="slot-name">{statLabel(name, words)}</span>{" "}

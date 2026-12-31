@@ -8,6 +8,7 @@ import {
 } from "react";
 import {
   barLeaves,
+  comingOverScreen,
   forgetPictures,
   uncoveredPlace,
   wayBackTo,
@@ -62,7 +63,8 @@ export function openPlace(place: Destination, touched = false): void {
   if (place === "timer") {
     // A change of place already has a step to the timer in flight. Cancel
     // its destination without making a spare entry for that step to skip.
-    if (isPlacing() || uncovered) {
+    // Nor is the screen still in view behind an opening where this leads.
+    if (isPlacing() || uncovered || comingOverScreen()) {
       goTo(null);
       return;
     }

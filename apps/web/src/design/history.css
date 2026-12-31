@@ -270,7 +270,8 @@ dialog[data-far] [data-part="history-lines"] {
     22px *
     var(--type, 1),
     ((100cqi + var(--gap)) / var(--columns) - var(--gap) - 16px) /
-    var(--ems, 3)
+    var(--ems, 3) /
+    var(--text-zoom, 1)
   );
 }
 [data-part="history-lines"] [data-part="card-note"] {

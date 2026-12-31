@@ -576,6 +576,12 @@ export function useTimer(options: {
       phase,
       {
         buttonMode,
+        // The card with the ring opens its own solve, also when a window that closed
+        // gave the ring back; Space on it stays the timer's.
+        enterOnControl: (control) =>
+          control.matches(
+            '[data-part="solves"] [data-action="solve-show"]:focus-visible',
+          ),
         startMode,
         startCode,
         handCodes: [leftCode, rightCode],

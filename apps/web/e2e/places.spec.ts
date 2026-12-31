@@ -198,6 +198,62 @@ test.describe("on a computer", () => {
     await expect.poll(() => here(page)).toBe("#/");
   });
 
+  test("the timer key and the rail's Timer lead to the timer while another place is on its way", async ({
+    page,
+  }) => {
+    for (const [from, name, hash] of [
+      ["#/progress", "practice", "#/trainers"],
+      ["#/settings", "progress", "#/progress"],
+    ] as const)
+      for (const by of ["key", "link"]) {
+        await page.goto("about:blank");
+        await page.goto(at(from));
+        await come(page);
+        // In the very turn the address changes: nothing of the place is in view yet.
+        const asked = await page.evaluate(
+          ([name, by]) =>
+            new Promise<string>((done) => {
+              const link = (place: string) =>
+                document.querySelector<HTMLElement>(
+                  `[data-part="rail"] [data-place="${place}"]`,
+                );
+              window.addEventListener(
+                "hashchange",
+                () => {
+                  const { hash } = location;
+                  if (by === "link") link("timer")?.click();
+                  else
+                    document.body.dispatchEvent(
+                      new KeyboardEvent("keydown", {
+                        code: "Backquote",
+                        key: "`",
+                        bubbles: true,
+                        cancelable: true,
+                      }),
+                    );
+                  done(hash);
+                },
+                { once: true },
+              );
+              link(name)?.click();
+            }),
+          [name, by] as const,
+        );
+        expect(asked).toBe(hash);
+        await expect
+          .poll(() => here(page), `${from}, ${name}, ${by}`)
+          .toBe("#/");
+        await expect(page.locator('[data-part="screen-layer"]')).toHaveCount(0);
+        await expect(place(page, "timer")).toHaveAttribute(
+          "aria-current",
+          "page",
+        );
+        // The place given up stays given up, and one Back does not find it.
+        await steady(page);
+        expect(await here(page)).toBe("#/");
+      }
+  });
+
   test("two presses at once open the last of them, and never leave the app", async ({
     page,
   }) => {

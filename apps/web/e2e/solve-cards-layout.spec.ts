@@ -256,6 +256,98 @@ for (const [way, width, height] of [
       );
   });
 
+for (const [width, height] of [
+  [320, 568],
+  [390, 844],
+  [844, 390],
+] as const)
+  test(`opening at ${width}×${height}, a solve with a comment keeps its time and its mark where the timer had them`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, [
+      [10_690, 0, "Cross"],
+      [15_020, 2000, "Inspection"],
+      [11_060],
+      [12_340],
+    ]);
+    await still(page);
+    // Its frames are drawn here one at a time, so that none is missed.
+    const seen = await page.evaluate(async () => {
+      const file = 'main > [data-part="file"]';
+      const wide =
+        document.querySelector(`${file} li[data-card]`)?.getBoundingClientRect()
+          .width ?? Number.NaN;
+      const read = (cards: Iterable<Element>) =>
+        [...cards].slice(0, 3).flatMap((card) => {
+          const plate = card.getBoundingClientRect();
+          return [
+            ...card.querySelectorAll(
+              '[data-part="card-text"] > :first-child, [data-part="solve-noted"], [data-part="card-comment"]',
+            ),
+          ].map((part) => {
+            const box = part.getBoundingClientRect();
+            return {
+              // As on a card of the timer's own width: the plate grows on the way.
+              x: ((box.x + box.width / 2 - plate.x) / plate.width - 0.5) * wide,
+              y: box.y + box.height / 2 - plate.y - plate.height / 2,
+              height: box.height,
+            };
+          });
+        });
+      const timer = read(document.querySelectorAll(`${file} li[data-card]`));
+      let waiting: FrameRequestCallback[] = [];
+      let now = performance.now();
+      performance.now = () => now;
+      window.requestAnimationFrame = (call) => waiting.push(call);
+      window.cancelAnimationFrame = () => {
+        waiting = [];
+      };
+      document
+        .querySelector(`${file} li[data-solve-id] button`)
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      const frames: { p: number; parts: ReturnType<typeof read> }[] = [];
+      for (let turn = 0; turn < 400 && frames.at(-1)?.p !== 1; turn++) {
+        await new Promise((next) => setTimeout(next));
+        const dialog = document.querySelector<HTMLElement>(
+          'dialog[data-part="solve-history"]',
+        );
+        if (dialog)
+          frames.push({
+            p: Number(dialog.style.getPropertyValue("--p")),
+            parts: read(dialog.querySelectorAll("li[data-index]")),
+          });
+        now += 4;
+        const calls = waiting;
+        waiting = [];
+        for (const call of calls) call(now);
+      }
+      return { timer, frames };
+    });
+    const [first] = seen.frames;
+    const last = seen.frames.at(-1);
+    expect(first?.p).toBe(0);
+    expect(last?.p).toBe(1);
+    expect(seen.timer).toHaveLength(5);
+    const same = (
+      one: typeof seen.timer | undefined,
+      other: typeof seen.timer | undefined,
+      said: string,
+    ) => {
+      expect(one).toHaveLength(5);
+      for (const [index, part] of (one ?? []).entries())
+        for (const side of ["x", "y", "height"] as const)
+          expect(
+            Math.abs(part[side] - (other?.[index]?.[side] ?? Number.NaN)),
+            `${side} of ${index}, ${said}`,
+          ).toBeLessThan(1.5);
+    };
+    same(first?.parts, seen.timer, "as it leaves the timer");
+    for (const [index, frame] of seen.frames.entries())
+      if (index > 0)
+        same(frame.parts, seen.frames[index - 1]?.parts, `at ${frame.p}`);
+  });
+
 test("thousands of solves scroll with only the cards round the view built", async ({
   page,
 }) => {

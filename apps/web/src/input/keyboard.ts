@@ -25,8 +25,9 @@ export function bindKeyboard(
     modal?(): boolean;
     enabled?(): boolean;
     buttonMode?: boolean;
-    /** Between attempts Enter activates even a control given focus back by Escape. */
-    enterOnControl?: boolean;
+    /** Between attempts Enter activates even a control given focus back by Escape, or
+     * one that this names whatever gave it the focus. */
+    enterOnControl?: boolean | ((control: Element) => boolean);
     /** Another screen is over the timer: every key is that screen's. */
     asleep?(): boolean;
     inspecting?(): boolean;
@@ -97,7 +98,9 @@ export function bindKeyboard(
       key.key === "Enter" &&
       (phase === "idle" || phase === "stopped") &&
       key.target instanceof Element &&
-      returnedByEscape(key.target) &&
+      (typeof options.enterOnControl === "function"
+        ? options.enterOnControl(key.target)
+        : returnedByEscape(key.target)) &&
       key.target.closest("button, a[href]")
     )
       return;

@@ -2,6 +2,18 @@ import { type RefObject, useLayoutEffect } from "react";
 
 /** The smallest readable percentage, including the last try. */
 const LEAST = 75;
+/** The smallest letters there are at the usual text size (`--text-floor`), px. */
+const FLOOR = 11;
+
+/**
+ * With the system's text enlarged the smallest letters start larger, and may come back to
+ * where they start without it: a Megaminx kept too large for its lines ran over the time.
+ */
+function leastOf(line: HTMLElement): number {
+  if (!document.documentElement.hasAttribute("data-large-text")) return LEAST;
+  const size = Number.parseFloat(getComputedStyle(line).fontSize);
+  return size > 0 ? Math.min(LEAST, Math.ceil((100 * FLOOR) / size)) : LEAST;
+}
 
 /**
  * The scramble's box reserves the lines its puzzle takes (`--lines`, `--plines` in
@@ -44,10 +56,12 @@ function fitLines(line: HTMLElement, moves: HTMLElement, size: string): void {
   const kept = Number.parseFloat(getComputedStyle(line).minHeight);
   if (!(kept > 0)) return;
   const over = () => moves.getBoundingClientRect().height > kept + 1;
+  if (!over()) return;
+  const least = leastOf(line);
   for (let fit = 99; over(); fit--) {
     // Past that it is not a long scramble but a box too small for the puzzle (a tiny
     // window): letters a person can read, and the box grows.
-    if (fit < LEAST) {
+    if (fit < least) {
       line.style.removeProperty(size);
       return;
     }

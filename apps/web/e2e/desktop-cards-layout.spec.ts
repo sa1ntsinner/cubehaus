@@ -1,6 +1,11 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { keyboardSolve, setResultEntry, timerCardCapacity } from "./helpers";
+import {
+  choose,
+  keyboardSolve,
+  setResultEntry,
+  timerCardCapacity,
+} from "./helpers";
 
 const file = (page: Page) => page.locator('main > [data-part="file"]');
 const cards = (page: Page) => file(page).locator("li[data-card]");
@@ -103,6 +108,50 @@ test(`keeps the first row in place and leaves an empty session empty`, async ({
     expect(first).toEqual(origin);
   }
 });
+
+for (const [width, height] of [
+  [1024, 768],
+  [1280, 800],
+  [1440, 900],
+  [1920, 1080],
+] as const)
+  test(`the first card stays put at ${width}×${height} as the session's figures come`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    let origin: unknown;
+    // The best and the mean come with the second solve, the best ao5 with the sixth and
+    // the best ao12 with the thirteenth.
+    for (const count of [1, 2, 5, 6, 12, 13]) {
+      await ready(page, `state=event-333&rows=${count}`);
+      await expect(cards(page).first()).toHaveAttribute(
+        "aria-setsize",
+        String(count),
+      );
+      await timerCardCapacity(list(page));
+      const first = await cards(page).first().boundingBox();
+      origin ??= first;
+      expect(first, `${count} solves`).toEqual(origin);
+    }
+  });
+
+for (const width of [700, 768, 834, 1024])
+  test(`Undo stands clear of the session at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    for (const lang of ["en", "ru"]) {
+      await ready(page, `state=event-minx&rows=40&lang=${lang}`);
+      const plate = page.locator('main [data-action="session-switch"]');
+      const before = await plate.boundingBox();
+      await page.keyboard.press("Digit2");
+      const undo = page.locator('main [data-action="undo"]');
+      await expect(undo).toBeVisible();
+      const at = await undo.boundingBox();
+      if (!before || !at) throw Error("missing foot");
+      expect(before.x + before.width).toBeLessThanOrEqual(at.x);
+      // Its place is kept: the session does not move for it.
+      expect(await plate.boundingBox()).toEqual(before);
+    }
+  });
 
 test(`keeps the browsed card and its penalties together`, async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -344,6 +393,113 @@ test.describe("a portrait tablet", () => {
     expect(await cards(page).first().boundingBox()).toEqual(first);
   });
 });
+
+// Upright the grid stood above the time alone, with fewer solves than the old column had.
+for (const [width, height] of [
+  [744, 1133],
+  [768, 1024],
+  [820, 1180],
+  [834, 1194],
+] as const)
+  test.describe(`an upright tablet ${width}×${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true });
+    test("the cards stand three in a row down the whole file, beside the time", async ({
+      page,
+    }) => {
+      for (const [state, least] of [
+        ["event-333&rows=40", 30],
+        ["layout-times", 40],
+      ] as const) {
+        await ready(page, `state=${state}&bulk=120&test-seed=42`);
+        // A notice can still take a line of the foot, and a row of the cards with it.
+        await expect(async () => {
+          await timerCardCapacity(list(page));
+          const { all, foot, end } = await file(page).evaluate((aside) => {
+            const list = aside.querySelector('[data-part="solves"]');
+            const totals = aside.querySelector('[data-part="stats-totals"]');
+            if (!list) throw Error("missing cards");
+            const at = list.getBoundingClientRect();
+            const under = totals?.getBoundingClientRect();
+            return {
+              end: at.bottom,
+              foot: under?.height
+                ? under.top
+                : aside.getBoundingClientRect().bottom,
+              all: [...list.querySelectorAll("li[data-card]")].map((card) => {
+                const time = card.querySelector('[data-part="solve-time"]');
+                const box = card.getBoundingClientRect();
+                const text = time?.getBoundingClientRect();
+                return {
+                  x: box.x,
+                  width: box.width,
+                  height: box.height,
+                  inside: box.top >= at.top && box.bottom <= at.bottom,
+                  whole:
+                    !!text && text.left >= box.left && text.right <= box.right,
+                  font: time
+                    ? Number.parseFloat(getComputedStyle(time).fontSize)
+                    : 0,
+                  result: time?.textContent ?? "",
+                };
+              }),
+            };
+          });
+          expect(all.length).toBeGreaterThanOrEqual(least);
+          expect(new Set(all.map(({ x }) => x)).size).toBe(3);
+          // No room for one more row over the totals, or the actions.
+          expect(foot - end).toBeLessThan(48 + 24);
+          for (const card of all) {
+            expect(card.inside && card.whole).toBe(true);
+            expect(card.width).toBeGreaterThanOrEqual(44);
+            expect(card.height).toBe(44);
+            expect(card.font).toBeGreaterThanOrEqual(12);
+          }
+          // Times of either length are set alike.
+          const plain = all.filter(({ result }) => /^\d+\.\d\d$/.test(result));
+          expect(new Set(plain.map(({ font }) => font)).size).toBe(1);
+          await clearMiddle(page);
+        }).toPass({ timeout: 8000 });
+      }
+    });
+    test("a longer time cuts the grid short and leaves its first row in place", async ({
+      page,
+    }) => {
+      const first = async (final: number) => {
+        await ready(page, `state=event-333&rows=40&final=${final}`);
+        await timerCardCapacity(list(page));
+        await clearMiddle(page);
+        return cards(page).nth(1).boundingBox();
+      };
+      const usual = await first(12340);
+      const under = await first(9870);
+      const minute = await first(75430);
+      expect(under).toEqual(usual);
+      expect(minute?.y).toBe(usual?.y);
+    });
+    test("the first time over a minute changes no card's size or place", async ({
+      page,
+    }) => {
+      const places = async (final: number) => {
+        await ready(page, `state=event-333&rows=40&final=${final}`);
+        const capacity = await timerCardCapacity(list(page));
+        await clearMiddle(page);
+        return cards(page).evaluateAll(
+          (all, capacity) =>
+            all.slice(0, capacity).map((card) => {
+              const { x, y, width } = card.getBoundingClientRect();
+              return [x, y, width];
+            }),
+          capacity,
+        );
+      };
+      const usual = await places(12340);
+      const minute = await places(65430);
+      // The large time cuts the rows short, no more.
+      expect(minute.length).toBeGreaterThanOrEqual(15);
+      expect(minute).toEqual(usual.slice(0, minute.length));
+      await expect(cards(page).first()).toContainText("1:05.43");
+    });
+  });
 
 test("the grid keeps figures apart when a new day breaks the rows", async ({
   page,
@@ -1142,6 +1298,123 @@ for (const [width, height, state, count] of [
   });
 }
 
+// A row of cards is taller than the line of times it took the place of, and pushed a
+// figure out; where nothing was left for the row, it lay over the averages.
+for (const [width, height, count] of [
+  [390, 844, 4],
+  [500, 700, 3],
+  [600, 800, 1],
+  [640, 480, 0],
+  [690, 900, 3],
+] as const) {
+  test(`a window dragged to ${width}×${height} keeps its session figures before its cards`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    for (const [state, figures] of [
+      ["event-333&rows=40", count],
+      ["layout-times", 0],
+    ] as const) {
+      await ready(page, `state=${state}&test-seed=42`);
+      await expect(file(page).locator("[data-total]:visible")).toHaveCount(
+        figures,
+      );
+      await clearMiddle(page);
+      const parts = await page.evaluate(() =>
+        [
+          '[data-part="scramble-picture"]',
+          'output[data-part="time"]',
+          '[data-part="stats"]',
+          '[data-part="file"] > [data-part="solves"]',
+          '[data-part="file"] > [data-part="stats-totals"]',
+          '[data-part="last-actions"]',
+        ].flatMap((name) => {
+          const box = document
+            .querySelector(`main > ${name}`)
+            ?.getBoundingClientRect();
+          return box?.height
+            ? [{ name, top: box.top, bottom: box.bottom }]
+            : [];
+        }),
+      );
+      // One under the other, none over its neighbour.
+      for (const [i, part] of parts.entries())
+        if (i > 0)
+          expect(part.top, `${part.name}, ${state}`).toBeGreaterThanOrEqual(
+            (parts[i - 1]?.bottom ?? 0) - 1,
+          );
+    }
+  });
+}
+
+// From 700 px the figures stand beside the averages, which reach over them in a low window.
+for (const [width, height] of [
+  [700, 480],
+  [700, 520],
+  [768, 520],
+  [820, 580],
+] as const) {
+  test(`every session figure stands clear of the averages at ${width}×${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    for (const [state, count] of [
+      ["event-333&rows=40", 4],
+      ["event-minx&rows=40&lang=ru", 4],
+      ["sizes-large", 3],
+    ] as const) {
+      await ready(page, `state=${state}&test-seed=42`);
+      const totals = file(page).locator("[data-total]:visible");
+      await expect(totals, state).toHaveCount(count);
+      await expect(async () => {
+        const { over, cut } = await page.evaluate(() => {
+          const boxes = (name: string) =>
+            [...document.querySelectorAll(`main > ${name}`)].map((part) => {
+              const words = document.createRange();
+              words.selectNodeContents(part);
+              return words.getBoundingClientRect();
+            });
+          const middle = [
+            ...boxes('output[data-part="time"]'),
+            ...boxes('[data-part="stats"] [data-slot]'),
+          ];
+          const cards = boxes('[data-part="file"] li[data-card]');
+          const list = document
+            .querySelector('main > [data-part="file"] > [data-part="solves"]')
+            ?.getBoundingClientRect();
+          return {
+            over: [...boxes('[data-part="file"] [data-total]'), ...cards]
+              .filter((part) =>
+                middle.some(
+                  (box) =>
+                    part.left < box.right &&
+                    box.left < part.right &&
+                    part.top < box.bottom &&
+                    box.top < part.bottom,
+                ),
+              )
+              .map(({ x, y }) => [x, y]),
+            // Whole rows only.
+            cut: list ? Math.round(list.height) % 48 : 0,
+          };
+        });
+        expect(over, state).toEqual([]);
+        expect(cut, state).toBe(0);
+      }).toPass({ timeout: 4000 });
+    }
+    // The room is kept from the start: no solve moves the time.
+    const places = new Set<number>();
+    for (const rows of [0, 1, 2, 6, 13]) {
+      await ready(page, `state=event-333&rows=${rows}&test-seed=42`);
+      const time = await page
+        .locator('main > output[data-part="time"]')
+        .boundingBox();
+      places.add(Math.round(time?.y ?? 0));
+    }
+    expect([...places]).toHaveLength(1);
+  });
+}
+
 test("the cards stay lit from one average to the next, by pointer and by key", async ({
   page,
   browserName,
@@ -1269,3 +1542,220 @@ for (const [width, height] of [
     expect(errors).toEqual([]);
   });
 }
+
+// The scramble's picture is gone while the clock runs, and the room counted without it
+// put the time out of its place for the first frames of every result.
+for (const [width, height] of [
+  [460, 600],
+  [600, 800],
+  [690, 900],
+] as const)
+  test(`the time stands in its place from the first frame after a stop at ${width}×${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await ready(page, session);
+    await page.locator("main").focus();
+    for (let solve = 1; solve <= 4; solve++) {
+      await page.evaluate(() => {
+        const main = document.querySelector("main");
+        const time = main?.querySelector(':scope > output[data-part="time"]');
+        if (!main || !time) throw Error("missing time");
+        let ran = false;
+        const tops: number[] = [];
+        const painted = new MessageChannel();
+        const film = new Promise<number[]>((done) => {
+          const read = () => {
+            if (main.dataset.phase === "running") ran = true;
+            else if (ran) {
+              const box = time.isConnected
+                ? time
+                : main.querySelector(':scope > output[data-part="time"]');
+              tops.push(box?.getBoundingClientRect().top ?? Number.NaN);
+            }
+          };
+          painted.port1.onmessage = read;
+          const frame = () => {
+            // Once before the frame is laid out and once after it is painted.
+            read();
+            painted.port2.postMessage(0);
+            if (tops.length < 40) requestAnimationFrame(frame);
+            else done(tops);
+          };
+          requestAnimationFrame(frame);
+        });
+        Object.assign(window, { film });
+      });
+      await keyboardSolve(page);
+      const tops = await page.evaluate(
+        () => (window as unknown as { film: Promise<number[]> }).film,
+      );
+      const rest = tops.at(-1) ?? Number.NaN;
+      expect(
+        tops.slice(0, 20).filter((top) => !(Math.abs(top - rest) <= 1)),
+        `solve ${solve}, at rest ${rest}`,
+      ).toEqual([]);
+      await expect(cards(page).first()).toHaveAttribute(
+        "aria-setsize",
+        String(40 + solve),
+      );
+    }
+  });
+
+/** Every whole card in view, once the grid has settled. */
+async function cardPlaces(page: Page) {
+  const capacity = await timerCardCapacity(list(page));
+  return cards(page).evaluateAll(
+    (all, capacity) =>
+      all.slice(0, capacity).map((card) => {
+        const { x, y, width, height } = card.getBoundingClientRect();
+        return [x, y, width, height];
+      }),
+    capacity,
+  );
+}
+
+for (const [width, height] of [
+  [768, 1024],
+  [820, 1180],
+] as const)
+  test.describe(`results on an upright tablet ${width}×${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true });
+    for (const [name, query] of [
+      ["Detailed", "state=event-333&rows=40"],
+      ["Times in Russian", "state=layout-times&lang=ru"],
+    ] as const)
+      test(`+2 and DNF move no card in ${name}`, async ({ page }) => {
+        await ready(page, `${query}&bulk=120&test-seed=42`);
+        const usual = await cardPlaces(page);
+        await page.locator("main").focus();
+        for (const [key, penalty] of [
+          ["2", "plus2"],
+          ["d", "dnf"],
+        ] as const) {
+          await page.keyboard.press(key);
+          await expect(
+            page.locator("main output[data-part=time]"),
+          ).toHaveAttribute("data-penalty", penalty);
+          expect(await cardPlaces(page)).toEqual(usual);
+          await clearMiddle(page);
+        }
+      });
+    test("a time over a minute, with +2 or over an hour leaves every card in place", async ({
+      page,
+    }) => {
+      const places = async (final: number, plus2 = false) => {
+        await ready(page, `state=event-333&rows=40&bulk=120&final=${final}`);
+        if (plus2) {
+          await page.locator("main").focus();
+          await page.keyboard.press("2");
+          await expect(
+            page.locator("main output[data-part=time]"),
+          ).toHaveAttribute("data-penalty", "plus2");
+        }
+        const found = await cardPlaces(page);
+        await clearMiddle(page);
+        return found;
+      };
+      const usual = await places(12340);
+      expect(await places(59980)).toEqual(usual);
+      expect(await places(65430)).toEqual(usual);
+      expect(await places(75430, true)).toEqual(usual);
+      expect(await places(3725430, true)).toEqual(usual);
+    });
+    test("Times holds as many cards in Russian as in English", async ({
+      page,
+    }) => {
+      const places = async (language: string) => {
+        await ready(page, `state=layout-times&bulk=120&lang=${language}`);
+        const found = await cardPlaces(page);
+        await clearMiddle(page);
+        return found;
+      };
+      expect(await places("ru")).toEqual(await places("en"));
+    });
+  });
+
+test("a wide time keeps to the middle where the session's cards end above it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  const middle = async (rows: number, final: number) => {
+    await ready(page, `state=event-333&rows=${rows}&final=${final}`);
+    await cardPlaces(page);
+    const box = await page
+      .locator("main > output[data-part=time]")
+      .boundingBox();
+    if (!box) throw Error("missing time");
+    return box.x + box.width / 2;
+  };
+  const usual = await middle(40, 12340);
+  expect(Math.abs((await middle(2, 75430)) - usual)).toBeLessThan(1);
+  expect(await middle(40, 75430)).toBeLessThan(usual - 10);
+});
+
+test("a wide time stays clear of the cards when it is drawn again, and comes back for Focus", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await ready(page, "state=event-333&rows=40&final=75430");
+  await cardPlaces(page);
+  const time = page.locator("main > output[data-part=time]");
+  const place = async () => {
+    const box = await time.boundingBox();
+    if (!box) throw Error("missing time");
+    return box.x + box.width / 2;
+  };
+  const stepped = await place();
+  await clearMiddle(page);
+  // Nothing newer to show: the time says so, as a new element.
+  await page.locator("main").focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(time).toHaveAttribute("data-feedback", "unavailable");
+  await expect
+    .poll(async () => Math.abs((await place()) - stepped))
+    .toBeLessThan(1);
+  await clearMiddle(page);
+  await page.locator("[data-action=settings]:visible").first().click();
+  await page
+    .locator('[data-part="settings-sections"] [data-section="look"]')
+    .click();
+  await choose(page.locator("#setting-layout"), "focus");
+  await page.locator('[data-place="timer"]').click();
+  await expect(page.locator("main")).toHaveAttribute("data-layout", "focus");
+  await expect
+    .poll(async () => {
+      const main = await page.locator("main").boundingBox();
+      return main && Math.abs((await place()) - main.x - main.width / 2);
+    })
+    .toBeLessThan(2);
+});
+
+for (const [width, height, row] of [
+  [400, 560, true],
+  [500, 600, true],
+  [560, 800, true],
+  [600, 800, true],
+  // No room for a card: the chevron alone, whole on the narrowest one too.
+  [640, 480, false],
+  [320, 480, false],
+] as const)
+  test(`Times keeps a way to the list at ${width}×${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    for (const language of ["en", "ru"]) {
+      await ready(page, `state=layout-times&lang=${language}`);
+      const chevron = file(page).locator("[data-action=solves-history]");
+      await expect(chevron).toBeInViewport({ ratio: 1 });
+      if (row) {
+        await expect(cards(page).nth(2)).toBeInViewport({ ratio: 1 });
+        await clearMiddle(page);
+      }
+      await chevron.click();
+      await expect(history(page)).toBeVisible();
+      await expect(
+        history(page).locator("li[data-card]").first(),
+      ).toBeInViewport();
+    }
+  });

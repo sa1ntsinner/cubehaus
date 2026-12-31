@@ -1707,12 +1707,17 @@ for (const percent of [100, 115, 130, 140]) {
   }
 }
 
-for (const percent of [130, 140])
-  test(`a short phone keeps the 7x7 foot in Times and Focus at ${percent}%`, async ({
+for (const [percent, rows, best] of [
+  [130, 60, ""],
+  [140, 60, ""],
+  // One solve fewer and the newest is not the best, so the best has its own line.
+  [140, 59, " with all four averages"],
+] as const)
+  test(`a short phone keeps the 7x7 foot in Times and Focus at ${percent}%${best}`, async ({
     page,
   }) => {
     await enlarge(page, percent);
-    await page.goto("/?state=event-777&rows=60&lang=ru&test-seed=7");
+    await page.goto(`/?state=event-777&rows=${rows}&lang=ru&test-seed=7`);
     await ready(page, part("scramble-moves"));
     for (const layout of ["times", "focus"] as const) {
       await chooseLayout(page, layout);
@@ -1737,6 +1742,47 @@ for (const percent of [130, 140])
         expect(gap).toBeGreaterThan(0);
       }
     }
+  });
+
+for (const percent of [130, 140, 150])
+  test(`a long scramble stands on its own lines above the clock at ${percent}%`, async ({
+    page,
+  }) => {
+    await enlarge(page, percent);
+    const phones = [...shortPhones, [390, 844], [430, 932]] as const;
+    for (const [event, layout] of [
+      ["minx", "lift"],
+      ["minx", "focus"],
+      ["666", "focus"],
+    ] as const) {
+      await page.goto(`/?state=event-${event}&rows=60&test-seed=7`);
+      await ready(page, part("scramble-moves"));
+      if (layout === "focus") await chooseLayout(page, layout);
+      for (const [width, height] of phones) {
+        await page.setViewportSize({ width, height });
+        await ready(page, part("stats-now"));
+        const { gap, size } = await page
+          .locator("main > output")
+          .evaluate((clock) => {
+            const moves = [...document.querySelectorAll("main [data-move]")];
+            return {
+              gap:
+                clock.getBoundingClientRect().top -
+                Math.max(...moves.map((m) => m.getBoundingClientRect().bottom)),
+              size: Math.min(
+                ...moves.map((m) =>
+                  Number.parseFloat(getComputedStyle(m).fontSize),
+                ),
+              ),
+            };
+          });
+        const label = `${event} ${layout} at ${width}`;
+        expect.soft(gap, label).toBeGreaterThan(0);
+        // No smaller than without the larger text.
+        expect.soft(size, label).toBeGreaterThanOrEqual(11);
+      }
+    }
+    await page.unrouteAll({ behavior: "wait" });
   });
 
 for (const percent of [100, 130, 140]) {
@@ -1981,3 +2027,50 @@ for (const percent of [100, 130, 140])
     }
     await page.unrouteAll({ behavior: "wait" });
   });
+
+test("a time over a minute keeps to its card in the opened list", async ({
+  page,
+}) => {
+  await enlarge(page, 130);
+  await page.goto("/?state=event-minx&rows=40&final=95430&test-seed=42");
+  await ready(page, "main li[data-card]");
+  await page
+    .locator('[data-action="solves-history"]')
+    .evaluate((button: HTMLElement) => button.click());
+  const list = page.locator('dialog[data-part="solve-history"]');
+  await expect(list).not.toHaveAttribute("data-moving");
+  const card = list.locator("li[data-card]").first();
+  await expect(card).toContainText("1:35.43");
+  const [outer, inner] = [
+    await card.boundingBox(),
+    await card.locator('[data-part="history-time"]').boundingBox(),
+  ];
+  if (!outer || !inner) throw Error("missing card");
+  expect(inner.x).toBeGreaterThanOrEqual(outer.x + 4);
+  expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width - 4);
+  await page.unrouteAll({ behavior: "wait" });
+});
+
+test.describe("a phone on its side", () => {
+  test.use({ viewport: { width: 844, height: 390 } });
+  test("the Megaminx picture ends before a time over a minute", async ({
+    page,
+  }) => {
+    await enlarge(page, 130);
+    await page.goto("/?state=event-minx&rows=40&final=95430&test-seed=42");
+    await ready(page, "main li[data-card]");
+    const picture = await page
+      .locator('main > [data-part="scramble-picture"]')
+      .boundingBox();
+    const left = await page
+      .locator('main > output[data-part="time"]')
+      .evaluate((time) => {
+        const words = document.createRange();
+        words.selectNodeContents(time);
+        return words.getBoundingClientRect().left;
+      });
+    if (!picture) throw Error("missing picture");
+    expect(picture.x + picture.width).toBeLessThanOrEqual(left);
+    await page.unrouteAll({ behavior: "wait" });
+  });
+});

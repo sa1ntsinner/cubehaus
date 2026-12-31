@@ -182,7 +182,7 @@ main:not([data-touch-phone])
     font-size: clamp(
       12px,
       ((var(--file-width) + 4px) / var(--file-columns) - 15px) /
-      var(--ems) /
+      max(var(--ems), var(--file-ems, 0)) /
       var(--file-scale, 1),
       var(--figure)
     );
@@ -234,6 +234,10 @@ main:not([data-touch-phone])
     right: 0;
   }
   display: grid;
+  /* No room for one whole row (SolveList's fit). */
+  &[data-fit-hidden] {
+    display: none;
+  }
   grid-template-columns: repeat(var(--file-columns, 3), minmax(0, 1fr));
   align-content: start;
   column-gap: 4px;
@@ -286,9 +290,23 @@ dialog[data-part="solve-history"]:not([data-phone]) [data-part="card-comment"] {
   font-size: max(12px, var(--text-floor));
 }
 
-/* Above the time when even one column would sit on its last digit. */
+/* From the top: above the time, when not even one column clears its last digit, and on an
+   upright tablet, so the newest row stays put when a longer time cuts the grid short. */
 main > [data-part="file"][data-desk][data-above] > [data-part="solves"] {
   margin-block-end: auto;
+  /* On a slim card "9.78" is no larger than "15.05" beside it. */
+  --file-ems: 2.77;
+}
+/* An upright tablet's cards stay for every result: one too wide for the room beside them
+   steps to the left (SolveList's fit). The running clock keeps to the middle. */
+main:not([data-touch-phone]):is([data-phase="idle"], [data-phase="stopped"])
+  > :is(
+    output[data-part="time"],
+    [data-part="time-under"],
+    [data-part="stats"]
+  ) {
+  position: relative;
+  left: var(--clear-of-cards, 0px);
 }
 main:has(> [data-desk][data-above]) {
   --phone-time-room: minmax(44px, 1fr);

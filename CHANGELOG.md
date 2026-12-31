@@ -10,6 +10,22 @@
 - On a tablet sessions are cards with their count of solves and a … for their options, as on a phone and a computer.
 - Timer, Practice, Progress, Compete and Settings are one press from each other on every screen: in a rail at the left on a tablet and a computer, in a row under the thumb on a phone. Each opens where you left it. Nothing of them shows while you hold, inspect or solve.
 - ` goes to the timer from any screen. On the timer W opens Compete and , opens Settings.
+- ` and Timer in the rail go to the timer also while another place is still opening. They used to lead back to the screen before it.
+- With the system's text enlarged on a phone a long scramble keeps to its own lines. Megaminx and 6×6 ran over the time.
+- On an upright tablet the past solves run down the whole height beside the time, three in a row.
+- On an upright tablet the first time over a minute no longer makes every past solve's card wider.
+- On an upright tablet +2, a time over a minute or a wide average no longer hides half of the past solves. The time steps to the left instead. In Russian the Compact layout shows as many of them as in English.
+- On a phone the scramble picture, the averages and the past solves keep their size and place as the first solves of a session come, also when the newest is the best.
+- As the list of solves opens and closes on a phone, a time with a comment moves smoothly between its two places. It used to jump.
+- With the system's text enlarged on a short phone the bottom row stays on the screen under a 7×7 scramble in the Times layout.
+- With the system's text enlarged on a phone a time over a minute stays inside its card in the list, and clear of the Megaminx picture on a phone on its side.
+- A narrow window on a computer keeps the session's figures and leaves the averages clear of the cards.
+- The Compact layout keeps a row of past solves, or at least the arrow to all of them, in a narrow window on a computer. Some sizes showed neither.
+- In a narrow window on a computer the time stands still from the moment the clock stops. It used to appear a little too low and then jump.
+- A low window on a computer shows every figure of the session, clear of the averages, and only whole rows of cards.
+- The past solves on a computer and a tablet stay in place as the first best ao5 and best ao12 come.
+- Undo no longer lies over the session's button in a computer window about 800 px wide.
+- After a solve's window closes, Enter opens the card that has the ring. It used to open the newest solve.
 - Compete holds a round, a room for solving together, the results and the people you follow, each one press from the others. Results left Progress, Competition left the sessions, and People left your profile.
 - A session's own menu sets its scrambles and how its times are taken, for that session alone. Moving solves opens the same sessions, with New session under them.
 - The smart cube has one name everywhere, Smart cube. Press the name of a 3×3 session on the timer and it stands beside New session, where there is Bluetooth or a cube has been connected. It is also in the name's own menu and in Settings, Timer.

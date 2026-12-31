@@ -546,6 +546,36 @@ test("two taps on the timer picture leave the selection and scale alone", async 
   ).toEqual(["", 1]);
 });
 
+/**
+ * Whether this browser answers a long press by itself, with a menu and a selection. The
+ * builds for a phone and a Mac do; headless Chromium on Linux does neither, on any page.
+ */
+async function answersLongPress(page: Page) {
+  const plain = await page.context().newPage();
+  await plain.setContent('<p style="font-size: 40px">Copy</p>');
+  await plain.evaluate(() =>
+    window.addEventListener("contextmenu", () => {
+      document.body.dataset.menu = "";
+    }),
+  );
+  const cdp = await mobileTouch(plain);
+  await cdp.send("Input.synthesizeTapGesture", {
+    gestureSourceType: "touch",
+    duration: 900,
+    x: 40,
+    y: 60,
+  });
+  const answers = await plain
+    .locator("body[data-menu]")
+    .waitFor({ state: "attached", timeout: 1000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  await plain.close();
+  return answers;
+}
+
 test("a long press leaves the algorithm to system Copy", async ({
   page,
   browserName,
@@ -572,13 +602,57 @@ test("a long press leaves the algorithm to system Copy", async ({
         : "allowed";
     });
   });
-  // Let Chromium recognise the long press and issue the system menu itself.
-  await cdp.send("Input.synthesizeTapGesture", {
-    gestureSourceType: "touch",
-    duration: 900,
-    x: box.x + box.width / 4,
-    y: box.y + box.height / 2,
-  });
+  const x = box.x + box.width / 4;
+  const y = box.y + box.height / 2;
+  if (await answersLongPress(page)) {
+    // Let Chromium recognise the long press and issue the system menu itself.
+    await page.bringToFront();
+    await cdp.send("Input.synthesizeTapGesture", {
+      gestureSourceType: "touch",
+      duration: 900,
+      x,
+      y,
+    });
+  } else {
+    // A real finger, and what the system does under it half a second in: it asks for the
+    // word, then for its menu, each of which the page can refuse, and takes the touch.
+    await page.bringToFront();
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x, y }],
+    });
+    await page.waitForTimeout(600);
+    await page.evaluate(
+      ([x, y]) => {
+        const under = document.elementFromPoint(x, y);
+        const word = under?.firstChild ?? under;
+        if (!under || !word) return;
+        const ask = { bubbles: true, cancelable: true };
+        if (
+          getComputedStyle(under).userSelect !== "none" &&
+          word.dispatchEvent(new Event("selectstart", ask))
+        ) {
+          const range = document.createRange();
+          range.selectNodeContents(under);
+          getSelection()?.removeAllRanges();
+          getSelection()?.addRange(range);
+        }
+        under.dispatchEvent(
+          new PointerEvent("contextmenu", {
+            ...ask,
+            pointerType: "touch",
+            clientX: x,
+            clientY: y,
+          }),
+        );
+      },
+      [x, y] as const,
+    );
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchCancel",
+      touchPoints: [],
+    });
+  }
   await expect(page.locator("body")).toHaveAttribute("data-callout", "allowed");
   await expect
     .poll(() =>

@@ -34,6 +34,9 @@ test("a case's name under its picture stands on one line", async ({ page }) => {
     "four-parity",
     "five-l2e",
   ]) {
+    // A page of its own for each set. Opened from the last one, that one's cases stay in
+    // view until these are here, and were the ones measured, or were gone by then.
+    await page.goto("about:blank");
     await open(page, `train/${set}/learn`);
     await expect(part(page, "tile-name").first()).toBeVisible();
     const broken = (await lines(page, "tile-name")).filter(

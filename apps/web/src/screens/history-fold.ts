@@ -37,12 +37,63 @@ const share = (value: number) => Math.min(1, Math.max(0, value));
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const round = (value: number) => Math.round(value * 1000) / 1000;
 
+/** Where something stands on its card: from the card's middle to its own, px. */
+interface Spot {
+  x: number;
+  y: number;
+}
+
+/** A comment moves the result off the middle of its card, by as much as that card leaves. */
+interface Noted {
+  mark: HTMLElement;
+  size: readonly [number, number];
+  /** Of the mark, and of the result without the space kept under it. */
+  at: readonly [Spot, Spot];
+  figures: readonly [Spot, Spot];
+  /** From the middle of the text's box, which it is scaled about, to the result's. */
+  off: number;
+}
+
 const boxOf = (element: Element | null | undefined): Box | null => {
   const box = element?.getBoundingClientRect();
   return box && box.width > 0 && box.height > 0 ? box : null;
 };
 const textSize = (element: Element | null) =>
   element ? Number.parseFloat(getComputedStyle(element).fontSize) : 0;
+
+const spot = (card: Box, first: Box, last: Box = first): Spot => ({
+  x: first.x + first.width / 2 - card.x - card.width / 2,
+  y: (first.y + last.y + last.height) / 2 - card.y - card.height / 2,
+});
+
+function noted(source: Element | undefined, card: Element): Noted | null {
+  const mark = card.querySelector<HTMLElement>('[data-part="card-comment"]');
+  const before = source?.querySelector('[data-part="solve-noted"]');
+  const plates = [boxOf(source), boxOf(card)] as const;
+  const marks = [boxOf(before), boxOf(mark)] as const;
+  const texts = [source, card].map((on) =>
+    on?.querySelector('[data-part="card-text"]'),
+  );
+  const [from, to] = texts.map((text) => {
+    const first = boxOf(text?.firstElementChild);
+    const last = boxOf(text?.lastElementChild);
+    return first && last ? { first, last } : null;
+  });
+  const whole = boxOf(texts[1]);
+  if (!mark || !before || !plates[0] || !plates[1] || !whole) return null;
+  if (!marks[0] || !marks[1] || !from || !to) return null;
+  const figures = [
+    spot(plates[0], from.first, from.last),
+    spot(plates[1], to.first, to.last),
+  ] as const;
+  return {
+    mark,
+    size: [textSize(before), textSize(mark)],
+    at: [spot(plates[0], marks[0]), spot(plates[1], marks[1])],
+    figures,
+    off: figures[1].y - spot(plates[1], whole).y,
+  };
+}
 
 /** Read with the list open and nothing written to it since. */
 export function phoneFold(dialog: HTMLElement): HistoryFold {
@@ -55,7 +106,7 @@ export function phoneFold(dialog: HTMLElement): HistoryFold {
   const last = document.querySelectorAll<HTMLElement>(
     'main > [data-part="file"] li[data-solve-id]',
   );
-  const leads: Lead[] = [];
+  const leads: (Lead & { note: Noted | null })[] = [];
   for (let index = 0; index < LEADS; index++) {
     const card = dialog.querySelector<HTMLElement>(`li[data-index="${index}"]`);
     const from = boxOf(last[index]);
@@ -72,6 +123,7 @@ export function phoneFold(dialog: HTMLElement): HistoryFold {
         ),
         textSize(card.querySelector('[data-part="history-time"]')),
       ],
+      note: noted(last[index], card),
     });
   }
   const [lead] = leads;
@@ -113,7 +165,12 @@ export function phoneFold(dialog: HTMLElement): HistoryFold {
       panel.style.transform = "";
       panel.style.bottom = "";
       lines.style.removeProperty("--under");
-      for (const { card, text } of leads) {
+      for (const { card, text, note } of leads) {
+        if (text) text.style.translate = "";
+        if (note) {
+          note.mark.style.translate = "";
+          note.mark.style.scale = "";
+        }
         card.style.translate = "";
         card.style.height = "";
         card.style.borderRadius = "";
@@ -148,7 +205,7 @@ export function phoneFold(dialog: HTMLElement): HistoryFold {
       "--under",
       `${apart ? 0 : round(height - lead.to.height)}px`,
     );
-    for (const { card, text, from, to, size } of leads) {
+    for (const { card, text, from, to, size, note } of leads) {
       // Beside each other as on the sheet, from the first one on.
       const beside = to.x - lead.to.x;
       const left = apart
@@ -163,10 +220,21 @@ export function phoneFold(dialog: HTMLElement): HistoryFold {
       card.style.height = `${round(height)}px`;
       card.style.zIndex = "1";
       card.style.borderRadius = `${round(toward(radius, open, open * scale) / scale)}px`;
-      if (text && size[1] > 0)
-        text.style.scale = String(
-          round(toward(size[0], size[1], size[1] * scale) / scale / size[1]),
-        );
+      const grow = (size: readonly [number, number]) =>
+        round(toward(size[0], size[1], size[1] * scale) / scale / size[1]);
+      if (text && size[1] > 0) text.style.scale = String(grow(size));
+      // The sheet's card keeps a result with a comment, and the comment's mark, at its foot,
+      // and its foot is lower while it is as tall as the timer's.
+      if (!text || !note || !(size[1] > 0) || !(note.size[1] > 0)) continue;
+      const sunk = (height - to.height) / 2;
+      const onto = ([from, to]: readonly [Spot, Spot], still: number) =>
+        `${round(toward(from.x, to.x, to.x * scale) / scale - to.x)}px ${round(toward(from.y, to.y, to.y * scale) / scale - still - sunk)}px`;
+      text.style.translate = onto(
+        note.figures,
+        note.figures[1].y + note.off * (grow(size) - 1),
+      );
+      note.mark.style.translate = onto(note.at, note.at[1].y);
+      note.mark.style.scale = String(grow(note.size));
     }
   }
 

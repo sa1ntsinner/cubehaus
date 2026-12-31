@@ -3116,7 +3116,7 @@ function TimerPage({
     if (last && shows === null) putBack(last);
     const ask = {
       shows,
-      back: last?.shows ? last.back : (view.shown?.solve.id ?? null),
+      back: last?.shows ? last.back : (stageSolve?.id ?? null),
       answered: false,
     };
     asked.current = ask;
@@ -3321,7 +3321,11 @@ function TimerPage({
   const stageSolve = peeking ? undefined : shownSolve;
   // R: the attempt on show takes the edits, and the timer its root's scramble.
   const repeat = view.repeat;
-  const target = repeat?.shown ?? shownSolve ?? newestSolve;
+  // Its window has gone and the timer is live to the eye, but the way back waits behind a
+  // write: the keys answer the newest already.
+  const returning = passing.current > 0 && modal === null && coming === null;
+  const target =
+    repeat?.shown ?? (returning ? undefined : shownSolve) ?? newestSolve;
   // After a solve, each colour in play's shortest cross on its scramble: always with an
   // assigned colour, else while X has asked for it. Counted in a worker, so the result
   // never waits for it.
@@ -3399,7 +3403,7 @@ function TimerPage({
     if (asked.current) solveScroll.current = undefined;
     solveKeepOpener.current = keepOpener;
     const from =
-      view.browsing && !(asked.current?.shows && asked.current.back === null)
+      stageSolve && !(asked.current?.shows && asked.current.back === null)
         ? "browsing"
         : "live";
     solveOpener.current = opener ?? null;
@@ -3543,7 +3547,7 @@ function TimerPage({
     // A window is open, or its answer is there and it is being drawn.
     if (modal !== null || asked.current?.answered) return;
     const solve = target;
-    const live = !view.browsing;
+    const live = !stageSolve;
     // The window opens once its solves are read. A press on the page before then met no
     // window and is the person's no to it: the window does not come up over that press
     // after all, which would leave it doing nothing (monkey seed 1001 step 291).

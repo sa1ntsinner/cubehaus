@@ -151,6 +151,98 @@ test("a comment still being written goes with a step, and with the window", asyn
   await expect(comment(page)).toHaveValue("closed over it");
 });
 
+// The comment is still on its way to the disk as the window goes, and the timer goes back
+// to live only behind it (screens/SolveList.tsx).
+for (const way of ["at once", "after the timer is live again"] as const)
+  test(`Enter ${way} as the window closes opens the card that has the ring`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const send = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (
+        this: Worker,
+        ...args: Parameters<Worker["postMessage"]>
+      ) {
+        const wait = Number(document.documentElement.dataset.slowDisk ?? 0);
+        if (wait) setTimeout(() => send.apply(this, args), wait);
+        else send.apply(this, args);
+      } as Worker["postMessage"];
+    });
+    await page.goto(at("recon"));
+    const no = win(page).locator('[data-part="solve-window-no"]');
+    const main = page.locator("main[data-phase]");
+    await comment(page).fill("on its way");
+    const pressed = await page.evaluate(
+      (now) =>
+        new Promise<number | undefined>((resolve) => {
+          document.documentElement.dataset.slowDisk = "600";
+          const ringed = () =>
+            document.activeElement?.closest<HTMLLIElement>("li[data-solve-id]")
+              ?.value;
+          new MutationObserver((_, watch) => {
+            if (document.querySelector('dialog[data-part="solve-window"]'))
+              return;
+            watch.disconnect();
+            // What was sent already still comes late.
+            document.documentElement.dataset.slowDisk = "0";
+            const card = ringed();
+            if (now) (document.activeElement as HTMLElement).click();
+            resolve(card);
+          }).observe(document.body, { subtree: true, childList: true });
+          document
+            .querySelector<HTMLElement>(
+              'dialog[data-part="solve-window"] [data-action="dialog-close"]',
+            )
+            ?.click();
+        }),
+      way === "at once",
+    );
+    expect(pressed).toBe(56);
+    if (way !== "at once") {
+      await expect(page.locator("main li[data-shown]")).toHaveCount(0);
+      await expect(
+        page.locator('main li[value="56"] [data-action="solve-show"]'),
+      ).toBeFocused();
+      await page.keyboard.press("Enter");
+    }
+    await expect(no).toHaveText("56");
+    // The timer behind it was live, and is live again after.
+    await expect(main).not.toHaveAttribute("data-shown-no");
+    await page.keyboard.press("Escape");
+    await expect(win(page)).toHaveCount(0);
+    await expect(main).not.toHaveAttribute("data-shown-no");
+    await expect(page.locator("main li[data-shown]")).toHaveCount(0);
+  });
+
+for (const pause of [0, 800])
+  test(`Enter ${pause} ms after Escape opens the solve the window ended on again`, async ({
+    page,
+  }) => {
+    await page.goto(at("event-333", "&rows=60"));
+    const no = win(page).locator('[data-part="solve-window-no"]');
+    const card = (value: number) =>
+      page.locator(`main li[value="${value}"] [data-action="solve-show"]`);
+    await card(56).press("Enter");
+    await expect(no).toHaveText("56");
+    await page.keyboard.press("ArrowLeft");
+    await expect(no).toHaveText("55");
+    await page.keyboard.press("Escape");
+    await expect(win(page)).toHaveCount(0);
+    if (pause) await page.waitForTimeout(pause);
+    await expect(card(55)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(no).toHaveText("55");
+    // Space is the timer's all the same.
+    await page.keyboard.press("Escape");
+    await expect(win(page)).toHaveCount(0);
+    await page.keyboard.press("Space");
+    await expect(page.locator("main[data-phase]")).toHaveAttribute(
+      "data-phase",
+      "inspecting",
+    );
+    await expect(win(page)).toHaveCount(0);
+  });
+
 test("an average asked for from a window that has gone opens nothing", async ({
   page,
 }) => {

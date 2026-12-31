@@ -22,8 +22,10 @@ main:has(> [data-part="scramble"]) {
   overflow-y: auto;
   display: grid;
   grid-template-columns: var(--side) minmax(0, 1fr) var(--side);
+  /* `--file-least` lifts the averages clear of the session's figures beside them, out of
+     the free room above the time (SolveList's fit). */
   grid-template-rows: auto var(--phone-time-room, minmax(0, 1fr)) auto auto auto minmax(
-      0,
+      var(--file-least, 0px),
       1fr
     ) auto;
   grid-template-areas:
@@ -1001,6 +1003,11 @@ main:not([data-phase="idle"], [data-phase="stopped"])
   border: 0;
   list-style: none;
 }
+/* Beside averages that reach into the file: as wide as its words, on the same right
+   edge, then in smaller type (SolveList's fit). */
+[data-part="stats-totals"][data-slim] {
+  min-width: 0;
+}
 [data-part="stats-totals"] > li {
   display: flex;
   min-width: 0;
@@ -1073,6 +1080,18 @@ main:not([data-phase="idle"], [data-phase="stopped"])
 @media (prefers-reduced-motion: reduce) {
   [data-part="stats-totals"] [data-action="total-open"] {
     transition: none;
+  }
+}
+[data-part="stats-totals"][data-slim="small"] {
+  [data-part="total-name"],
+  [data-stat] {
+    font-size: max(12px, var(--text-floor));
+  }
+  [data-stat] {
+    font-size: 15px;
+  }
+  > li > * {
+    gap: var(--s2);
   }
 }
 /* What the file has no room for (SolveList's fit). */
@@ -1469,10 +1488,12 @@ main[data-inspecting]:is([data-phase="holding"], [data-phase="ready"])
     grid-template-columns: minmax(0, 1fr);
     /* The file takes three parts of the free height to the one above the time, and only
        what is free: at large sizes it gives way (its totals, then itself, SolveList's fit)
-       so the actions and the status line always stay on the screen. */
+       so the actions and the status line always stay on the screen. `--file-least` is a
+       row of cards with the totals that stand there (SolveList's fit), out of the room
+       above the time. */
     grid-template-rows:
       auto auto var(--phone-time-room, minmax(0, 1fr)) auto auto auto minmax(
-        0,
+        var(--file-least, 0px),
         3fr
       )
       auto auto;
@@ -1490,7 +1511,8 @@ main[data-inspecting]:is([data-phase="holding"], [data-phase="ready"])
       max(var(--s4), env(safe-area-inset-right))
       max(var(--s3), calc(env(safe-area-inset-bottom) - var(--s3)))
       max(var(--s4), env(safe-area-inset-left));
-    row-gap: var(--s3);
+    /* What a row of cards still lacks comes from the gaps (SolveList's fit). */
+    row-gap: calc(var(--s3) - var(--gaps-give, 0px));
   }
   /* Moves per line on a phone (DESIGN.md section 4); the size follows, up to 40 px. The box
      keeps --plines lines, the most the event's scrambles take here (measured). */
@@ -1646,7 +1668,7 @@ main[data-inspecting]:is([data-phase="holding"], [data-phase="ready"])
   main[data-timer-surface],
   main:has(> [data-part="scramble"]) {
     padding-top: calc(var(--s4) + env(safe-area-inset-top));
-    row-gap: var(--s2);
+    row-gap: calc(var(--s2) - var(--gaps-give, 0px));
   }
   main > [data-part="scramble"] {
     --per: 7;
@@ -2881,6 +2903,15 @@ main[data-touch-phone] > [data-part="time-under"]:not([data-repeat]) {
       "status status";
     column-gap: var(--s4);
   }
+  /* The width of three cards from the start: a wide picture beside them would shrink
+     as each of the first three comes. */
+  main[data-touch-phone][data-layout][data-arrangement]:has(
+    > [data-part="file"]
+  ) {
+    grid-template-columns:
+      minmax(0, 1fr)
+      minmax(var(--cards-room, clamp(150px, 100vw - 248px, 182px)), auto);
+  }
   /* Before the first solve there is no penalty or comment. Let the
      temporary storage warning use that room before lifting the time. */
   main[data-touch-phone][data-no-solves]:has(
@@ -3479,6 +3510,11 @@ main > [data-desk][data-opens] {
       width: 44px;
       right: -36px;
     }
+    /* No more than the window's margin stands beside the cards there. */
+    @media (max-width: 339px) {
+      width: 24px;
+      right: calc(-1 * var(--s4));
+    }
     background: none;
   }
 }
@@ -3506,9 +3542,12 @@ main[data-touch-phone] [data-part="stats-now"] {
     min(18px * var(--size-averages, 1), 5.2vw, 6dvh)
   );
 }
+[data-slot-kept] {
+  display: none;
+}
 main[data-touch-phone]
   [data-part="stats-now"]
-  > :is(button[data-slot], span[data-slot]) {
+  > :is(button[data-slot], span[data-slot], [data-slot-kept]) {
   /* One line, its name and figure on one baseline; the lines stand 28 px apart, each
      its own target. */
   display: flex;
@@ -3523,6 +3562,15 @@ main[data-touch-phone]
   /* The figures end on the outer edge of the cards above. */
   padding-inline: 12px 0;
   box-sizing: border-box;
+}
+main[data-touch-phone] [data-part="stats-now"] > [data-slot-kept] {
+  visibility: hidden;
+}
+/* Without cards over it nothing needs the line, and a comment may need its room. */
+main[data-touch-phone]:not(:has(> [data-part="file"]))
+  [data-part="stats-now"]
+  > [data-slot-kept] {
+  display: none;
 }
 /* The free ground over the first line and under the last is theirs to the finger. */
 main[data-touch-phone] [data-part="stats-now"] > button[data-slot] {
@@ -3659,11 +3707,11 @@ main[data-touch-phone] > [data-part="cue"] {
    window since 2026-12-21; SolveList's fit sets --whole-room): the lower half of a time at
    its top read as a line cut in half. The room left over stands above them, and the top
    row is always drawn whole. */
-@media (min-width: 700px) and (min-height: 501px) {
-  main > [data-part="file"] {
+@media (min-width: 700px) {
+  main > [data-desk] {
     justify-content: flex-end;
   }
-  main > [data-part="file"] > [data-part="solves"] {
+  main > [data-desk] > [data-part="solves"] {
     flex: 0 1 auto;
     max-height: var(--whole-room, none);
   }
@@ -3831,5 +3879,12 @@ main
     > footer[data-part="status-line"]
     > :is([data-part="notice"], [data-part="db-state"], [data-part="update"]) {
     left: 0;
+  }
+}
+/* Undo reaches into the foot from the actions: the session's button keeps clear of it,
+   whether there is something to undo or not. */
+@media (hover: hover) and (min-width: 700px) and (max-width: 899px) {
+  main:not([data-touch-phone]) > footer[data-part="status-line"] {
+    padding-inline-end: var(--s6);
   }
 }

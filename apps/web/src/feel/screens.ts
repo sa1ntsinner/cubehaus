@@ -130,6 +130,9 @@ export const uncoveredPlace = () =>
     ? destinationOf(mounted.route)
     : null;
 
+/** A screen is on its way over another than the timer: given up, it leads back to that one. */
+export const comingOverScreen = () => coming && openedFrom.route !== TIMER;
+
 /** It is being given up: the address goes back at once, and nothing moves (App.tsx). */
 let undoing = false;
 export const openingUndone = (): boolean => undoing;

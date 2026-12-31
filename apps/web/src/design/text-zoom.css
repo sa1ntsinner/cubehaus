@@ -5,6 +5,7 @@
   --phone-foot: max(12px, env(safe-area-inset-bottom) + 2px);
   --zoom: var(--text-zoom, 1);
   --note-room: calc(46px * var(--zoom) - 2px);
+  --cards-room: min(46vw * var(--zoom), 180px);
 
   [data-part="time-comment"] {
     line-height: 1.375;
@@ -27,7 +28,7 @@
     }
   }
   > [data-part="file"][data-opens] {
-    --cards: min(46vw * var(--zoom), 180px);
+    --cards: var(--cards-room);
     [data-card] {
       height: max(44px, 39px * var(--zoom));
     }
@@ -96,6 +97,17 @@
     }
     @media (min-width: 360px) {
       --phone-row-gap: var(--s1);
+      /* Three cards and four averages beside a 7x7 scramble need the spacing of a
+         smaller phone, or the navigation ends under the screen. */
+      &[data-layout="times"] {
+        --phone-row-gap: 2px;
+        > [data-part="file"][data-opens] {
+          padding-top: 12px;
+          [data-action="solves-history"] {
+            padding-top: 0;
+          }
+        }
+      }
     }
   }
 }
@@ -150,6 +162,19 @@
     }
     > output[data-part="time"] {
       font-size: min(22dvh, max(10vw, (100cqi - 336px) / 3.23) / var(--zoom));
+    }
+    /* Half of an enlarged time over a minute, "1:14.34", and a gap. */
+    > [data-part="scramble-picture"][data-event="minx"] {
+      max-width: min(
+        240px,
+        50cqi -
+        150px,
+        50cqi -
+        1.91 *
+        min(9vw, 19dvh) *
+        var(--zoom) -
+        10px
+      );
     }
     > [data-part="message-place"]:has([data-kind="hint"]) {
       align-content: end;

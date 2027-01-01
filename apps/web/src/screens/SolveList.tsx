@@ -134,10 +134,7 @@ export const SolveList = memo(function SolveList({
   gesturesReady?(): boolean;
   onLearned?(id: GestureId): void;
   /** A click, a tap or Enter on a line opens that solve (screens/SolveWindow.tsx). */
-  /** `byPointer`: a press, not a key on the focused line. */
-  onOpen?:
-    | ((id: string, opener: HTMLElement, byPointer: boolean) => void)
-    | undefined;
+  onOpen?: ((id: string, opener: HTMLElement) => void) | undefined;
   /**
    * The whole session (screens/SolveHistory.tsx), opened out of the times: by a tap, a
    * key, or a finger pulling a phone's card up (`grab`).
@@ -702,6 +699,8 @@ export const SolveList = memo(function SolveList({
   const followed = useRef(false);
   const follow = useRef<number | null>(null);
   const lastShown = useRef<number | undefined>(undefined);
+  // Where the cards stood before a solve opened in its window over the live timer.
+  const heldAt = useRef(0);
   if (lastShown.current !== shownNo) {
     lastShown.current = shownNo;
     follow.current = shownNo ?? null;
@@ -711,17 +710,25 @@ export const SolveList = memo(function SolveList({
     const height = PITCH;
     if (phone || !element) return;
     if (shownNo === undefined) {
-      if (followed.current) element.scrollTop = 0;
+      if (followed.current) element.scrollTop = heldAt.current;
       followed.current = false;
+      heldAt.current = 0;
       return;
     }
     if (follow.current !== shownNo) return;
+    if (peek && !followed.current) heldAt.current = element.scrollTop;
     followed.current = true;
     const index = count - shownNo;
     const first = Math.floor(index / columns);
+    // Its window grows from the card where it stands, between two rows as well.
+    const above = first * height - element.scrollTop;
+    if (peek && above > -PLATE && above < element.clientHeight) return;
     const room = Math.max(1, Math.floor(element.clientHeight / height));
-    // Keep its averages in view too: pointing at one never moves the cards.
-    const last = Math.floor(Math.min(count - 1, index + 11) / columns);
+    // Keep its averages in view too: pointing at one never moves the cards. In its window
+    // over the live timer it has none out here.
+    const last = Math.floor(
+      Math.min(count - 1, index + (peek ? 0 : 11)) / columns,
+    );
     const at = Math.round(element.scrollTop / height);
     const top = Math.min(first, Math.max(at, last - room + 1)) * height;
     if (element.scrollTop !== top) {
@@ -1068,16 +1075,20 @@ export const SolveList = memo(function SolveList({
                         (picked.size > 0 && pressedBy.current !== "mouse")
                       )
                         void app.toggleSelected(solve.id);
-                      // The times are one thing: a press anywhere on them opens the list.
-                      // Enter on a line walked to opens that solve.
-                      else if (onHistory && click.detail > 0)
-                        onHistory(click.currentTarget, "tap");
-                      else
-                        onOpen?.(
-                          solve.id,
+                      // A phone's three are one control: a tap on any of them opens the
+                      // list. So does a card while a scramble is solved again: a solve
+                      // put on show in its window would end that. Elsewhere a card opens
+                      // its own solve, by a press or Enter, and has the focus back; Space
+                      // there is still the timer's.
+                      else if (
+                        onHistory &&
+                        (view.repeat || (phone && click.detail > 0))
+                      )
+                        onHistory(
                           click.currentTarget,
-                          click.detail > 0,
+                          click.detail > 0 ? "tap" : "key",
                         );
+                      else onOpen?.(solve.id, click.currentTarget);
                     }}
                   >
                     <CardText

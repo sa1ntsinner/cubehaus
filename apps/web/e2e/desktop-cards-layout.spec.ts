@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import {
   choose,
@@ -12,6 +12,10 @@ const cards = (page: Page) => file(page).locator("li[data-card]");
 const list = (page: Page) => file(page).locator('[data-part="solves"]');
 const history = (page: Page) =>
   page.locator('dialog[data-part="solve-history"]');
+const chevron = (page: Page) =>
+  file(page).locator("[data-action=solves-history]");
+const solveWindow = (page: Page) =>
+  page.locator('dialog[data-part="solve-window"]');
 
 async function ready(page: Page, query: string) {
   await page.goto(`/?${query}`);
@@ -83,9 +87,12 @@ for (const [width, height, touch] of [
       });
       await expect(cards(page).last()).toHaveAttribute("aria-posinset", "3000");
       await expect(cards(page).last()).toBeInViewport({ ratio: 1 });
-      await cards(page).last().click();
+      // The list opens at these same solves: the first one in view is in it too.
+      const [oldest = 0] = await wholeCards(page);
+      expect(oldest).toBeGreaterThan(2900);
+      await chevron(page).click();
       await expect(
-        history(page).locator('li[data-index="2999"]'),
+        history(page).locator(`li[data-index="${oldest - 1}"]`),
       ).toBeInViewport({ ratio: 1 });
     });
   });
@@ -275,7 +282,7 @@ test(`unfolds the same cards and returns them to their places`, async ({
           attributes: true,
         });
         document
-          .querySelector('[data-desk] [data-action="solve-show"]')
+          .querySelector('[data-desk] [data-action="solves-history"]')
           ?.dispatchEvent(
             new MouseEvent("click", { detail: 1, bubbles: true }),
           );
@@ -1478,15 +1485,21 @@ for (const [width, height] of [
   [900, 600],
   [1440, 900],
 ] as const) {
-  test(`the card pressed at ${width}×${height} is in the opened list, also from the last row`, async ({
+  test(`the cards in view at ${width}×${height} are in the list the chevron opens, also far back`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
     await ready(page, "state=event-333&rows=40&bulk=120&test-seed=42");
-    for (const which of ["last", "first"] as const) {
-      const card = cards(page)[which]();
+    for (const row of [0, 20]) {
+      await list(page).evaluate((el, top) => {
+        el.scrollTop = top;
+      }, row * 48);
+      const card = file(page).locator(
+        `li[data-card][aria-posinset="${row * 3 + 1}"]`,
+      );
+      await expect(card).toBeInViewport({ ratio: 1 });
       const id = await card.getAttribute("data-solve-id");
-      await card.locator("button").click();
+      await chevron(page).click();
       await expect(history(page)).toBeVisible();
       await expect(history(page)).not.toHaveAttribute("data-moving");
       const opened = history(page).locator(`li[data-solve-id="${id}"]`);
@@ -1878,16 +1891,607 @@ for (const [width, height, row] of [
     await page.setViewportSize({ width, height });
     for (const language of ["en", "ru"]) {
       await ready(page, `state=layout-times&lang=${language}`);
-      const chevron = file(page).locator("[data-action=solves-history]");
-      await expect(chevron).toBeInViewport({ ratio: 1 });
+      await expect(chevron(page)).toBeInViewport({ ratio: 1 });
       if (row) {
         await expect(cards(page).nth(2)).toBeInViewport({ ratio: 1 });
         await clearMiddle(page);
       }
-      await chevron.click();
+      await chevron(page).click();
       await expect(history(page)).toBeVisible();
       await expect(
         history(page).locator("li[data-card]").first(),
       ).toBeInViewport();
     }
   });
+
+// A card is pressed for itself (owner, 2027-01-01: on a desktop a card should open at
+// once, without opening the list first). The chevron is the way to the list.
+const inWindow = async (page: Page) => {
+  await expect(solveWindow(page)).toBeVisible();
+  return {
+    time: await solveWindow(page)
+      .locator('[data-part="solve-window-time"]')
+      .textContent(),
+    scramble: await solveWindow(page)
+      .locator('[data-part="solve-window-scramble"]')
+      .textContent(),
+  };
+};
+/** The cards whole in the grid, by the place of each in the session. */
+const wholeCards = (page: Page) =>
+  list(page).evaluate((el) => {
+    const room = el.getBoundingClientRect();
+    return [...el.querySelectorAll("li[data-card]")]
+      .filter((card) => {
+        const box = card.getBoundingClientRect();
+        return box.top >= room.top - 1 && box.bottom <= room.bottom + 1;
+      })
+      .map((card) => Number(card.getAttribute("aria-posinset")));
+  });
+const cardAt = (page: Page, place: number) =>
+  file(page).locator(`li[data-card][aria-posinset="${place}"]`);
+
+for (const [width, height, touch] of [
+  [1280, 800, false],
+  [1024, 768, false],
+  [1024, 768, true],
+  [768, 1024, true],
+] as const)
+  test.describe(`a card on the timer at ${width}×${height}${touch ? " under a finger" : ""}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: touch });
+    const press = (target: Locator) => (touch ? target.tap() : target.click());
+
+    test("opens its own solve at once, and the chevron the list", async ({
+      page,
+    }) => {
+      await ready(page, "state=average-full");
+      const places = await wholeCards(page);
+      const wanted = [1, 5, places.at(-1) ?? 0];
+      expect(wanted[2]).toBeGreaterThan(5);
+      // What the list opens for each of them.
+      const told = [];
+      for (const place of wanted) {
+        await press(chevron(page));
+        await expect(history(page)).toBeVisible();
+        await expect(history(page)).not.toHaveAttribute("data-moving");
+        await press(
+          history(page).locator(`li[data-index="${place - 1}"] > button`),
+        );
+        told.push(await inWindow(page));
+        await page.keyboard.press("Escape");
+        await expect(solveWindow(page)).toHaveCount(0);
+        await page.keyboard.press("Escape");
+        await expect(history(page)).toHaveCount(0);
+      }
+      expect(new Set(told.map(({ scramble }) => scramble)).size).toBe(3);
+      const main = page.locator("main");
+      const time = page.locator("main > output[data-part=time]");
+      const stood = await time.textContent();
+      for (const [i, place] of wanted.entries()) {
+        await press(cardAt(page, place).locator("button"));
+        expect(await inWindow(page)).toEqual(told[i]);
+        await expect(history(page)).toHaveCount(0);
+        await page.keyboard.press("Escape");
+        await expect(solveWindow(page)).toHaveCount(0);
+        // The focus is back on the card, and the timer as it was.
+        await expect(cardAt(page, place).locator("button")).toBeFocused();
+        await expect(main).not.toHaveAttribute("data-shown-no");
+        await expect(time).toHaveText(stood ?? "");
+        expect(await wholeCards(page)).toEqual(places);
+      }
+    });
+
+    test("scrolled back, the cards stand where they did once its window has gone", async ({
+      page,
+    }) => {
+      await ready(page, "state=event-333&rows=40&bulk=120&test-seed=42");
+      await list(page).evaluate((el) => {
+        el.scrollTop = 20 * 48;
+      });
+      await expect(cardAt(page, 61)).toBeInViewport({ ratio: 1 });
+      const places = await wholeCards(page);
+      for (const place of [places[0] ?? 0, places.at(-1) ?? 0]) {
+        await press(cardAt(page, place).locator("button"));
+        await expect(solveWindow(page)).toBeVisible();
+        expect(await wholeCards(page)).toEqual(places);
+        await page.keyboard.press("Escape");
+        await expect(solveWindow(page)).toHaveCount(0);
+        await expect(page.locator("main")).not.toHaveAttribute("data-shown-no");
+        expect(await wholeCards(page)).toEqual(places);
+        await expect(cardAt(page, place).locator("button")).toBeFocused();
+      }
+    });
+  });
+
+test("a card under the mouse has the open list's own inset", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await ready(page, "state=event-333&rows=40&test-seed=42");
+  const shadow = (target: Locator) =>
+    target.evaluate((el) => getComputedStyle(el).boxShadow);
+  await cardAt(page, 5).hover();
+  const here = await shadow(cardAt(page, 5));
+  expect(here).toContain("inset");
+  expect(await shadow(cardAt(page, 6))).toBe("none");
+  await chevron(page).click();
+  await expect(history(page)).not.toHaveAttribute("data-moving");
+  const same = history(page).locator('li[data-index="4"] > button');
+  await same.hover();
+  expect(await shadow(same)).toBe(here);
+});
+
+test("Shift and a click pick a run of cards and open nothing", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await ready(page, "state=event-333&rows=40&test-seed=42");
+  await cardAt(page, 2)
+    .locator("button")
+    .click({ modifiers: ["ControlOrMeta"] });
+  await cardAt(page, 5)
+    .locator("button")
+    .click({ modifiers: ["Shift"] });
+  await expect(file(page).locator("li[data-selected]")).toHaveCount(4);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  // A plain click opens its solve and drops the pick, as everywhere a click shows one.
+  await cardAt(page, 7).locator("button").click();
+  await expect(solveWindow(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(solveWindow(page)).toHaveCount(0);
+  await expect(file(page).locator("li[data-selected]")).toHaveCount(0);
+});
+
+for (const way of ["Escape", "the cross"])
+  test(`Space right after a card's window closed by ${way} is the timer's`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await ready(page, "state=event-333&rows=40&test-seed=42");
+    await cardAt(page, 5).locator("button").click();
+    await expect(solveWindow(page)).toBeVisible();
+    if (way === "Escape") await page.keyboard.press("Escape");
+    else
+      await solveWindow(page).locator('[data-action="dialog-close"]').click();
+    await expect(solveWindow(page)).toHaveCount(0);
+    await expect(cardAt(page, 5).locator("button")).toBeFocused();
+    // Long after, too: it is the window that gave the focus back, not the keyboard.
+    await page.waitForTimeout(900);
+    await page.keyboard.press("Space");
+    await expect(page.locator("main")).toHaveAttribute(
+      "data-phase",
+      "inspecting",
+    );
+    await expect(solveWindow(page)).toHaveCount(0);
+  });
+
+test("a double click on a card leaves its window open, and a press beside it closes it without a ring", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await ready(page, "state=event-333&rows=40&test-seed=42");
+  const card = cardAt(page, 5).locator("button");
+  await card.dblclick();
+  await expect(solveWindow(page)).toBeVisible();
+  await page.waitForTimeout(600);
+  await expect(solveWindow(page)).toBeVisible();
+  await page.mouse.click(20, 780);
+  await expect(solveWindow(page)).toHaveCount(0);
+  await expect(card).toBeFocused();
+  expect(
+    await card.evaluate((el) => getComputedStyle(el, "::before").outlineStyle),
+  ).toBe("none");
+});
+
+/** The moments of the last two presses as the page's own events tell them, in ms. */
+const gapOfPresses = async (page: Page) => {
+  const all = await page.evaluate(
+    () => (window as unknown as { presses: number[] }).presses,
+  );
+  return (all.at(-1) ?? Number.NaN) - (all.at(-2) ?? Number.NaN);
+};
+const tellPresses = (page: Page) =>
+  page.addInitScript(() => {
+    const presses: number[] = [];
+    Object.assign(window, { presses });
+    window.addEventListener(
+      "pointerdown",
+      (down) => presses.push(down.timeStamp),
+      true,
+    );
+  });
+
+for (const [width, height, touch] of [
+  [1280, 800, false],
+  [1200, 800, false],
+  [700, 800, false],
+  [768, 1024, false],
+  [820, 1180, false],
+  [768, 1024, true],
+  [820, 1180, true],
+  [834, 1194, true],
+  [1024, 768, true],
+  [1180, 820, true],
+] as const)
+  test.describe(`two quick presses at ${width}×${height}${touch ? " with a finger" : ""}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: touch });
+    test("on any card leave its window open on that solve", async ({
+      page,
+    }) => {
+      test.setTimeout(240_000);
+      await tellPresses(page);
+      await ready(page, "state=event-333&rows=40&test-seed=42");
+      const places = await wholeCards(page);
+      expect(places.length).toBeGreaterThan(2);
+      for (const place of places) {
+        const box = await cardAt(page, place).boundingBox();
+        if (!box) throw Error("missing card");
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        for (let tries = 1; ; tries++) {
+          if (touch) {
+            await page.touchscreen.tap(x, y);
+            await page.waitForTimeout(150);
+            await page.touchscreen.tap(x, y);
+          } else {
+            await page.mouse.move(x, y);
+            await page.mouse.down({ clickCount: 1 });
+            await page.mouse.up({ clickCount: 1 });
+            await page.waitForTimeout(180);
+            await page.mouse.down({ clickCount: 2 });
+            await page.mouse.up({ clickCount: 2 });
+          }
+          // A busy machine can send the second so late that the two are no double press.
+          if ((await gapOfPresses(page)) < 450) break;
+          expect(
+            tries,
+            "the machine is too slow for two quick presses",
+          ).toBeLessThan(5);
+          await page.waitForTimeout(1000);
+          if (await solveWindow(page).count())
+            await page.keyboard.press("Escape");
+          await expect(solveWindow(page)).toHaveCount(0);
+        }
+        // A sheet sent down by a finger is gone only half a second after the tap.
+        await page.waitForTimeout(900);
+        await expect(solveWindow(page), `card ${place}`).toHaveAccessibleName(
+          new RegExp(`^Solve ${41 - place},`),
+        );
+        await expect(page.locator("dialog[open]")).toHaveCount(1);
+        await expect(solveWindow(page).locator("textarea")).not.toBeFocused();
+        await page.keyboard.press("Escape");
+        await expect(solveWindow(page)).toHaveCount(0);
+      }
+    });
+  });
+
+test("two quick presses on the window's arrow step twice, and one on its cross closes it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await ready(page, "state=event-333&rows=40&test-seed=42");
+  await cardAt(page, 5).locator("button").click();
+  await expect(solveWindow(page)).toHaveAccessibleName(/^Solve 36,/);
+  await solveWindow(page).locator('[data-action="solve-later"]').dblclick({
+    delay: 60,
+  });
+  await expect(solveWindow(page)).toHaveAccessibleName(/^Solve 38,/);
+  await solveWindow(page).locator('[data-action="dialog-close"]').click();
+  await expect(solveWindow(page)).toHaveCount(0);
+});
+
+test("a second card pressed as the first one's window comes up leaves a window open", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await ready(page, "state=event-333&rows=40&test-seed=42");
+  const middle = async (place: number) => {
+    const box = await cardAt(page, place).boundingBox();
+    if (!box) throw Error("missing card");
+    return [box.x + box.width / 2, box.y + box.height / 2] as const;
+  };
+  // Two cards the window leaves in view beside it.
+  const one = await middle(6);
+  const two = await middle(12);
+  for (const pause of [0, 40, 100, 200, 300]) {
+    await page.mouse.click(...one);
+    await page.waitForTimeout(pause);
+    await page.mouse.click(...two);
+    // Longer than the window minds a press on the cards, counted from when it came.
+    await expect(solveWindow(page), `after ${pause} ms`).toBeVisible();
+    await page.waitForTimeout(1000);
+    await expect(solveWindow(page), `after ${pause} ms`).toBeVisible();
+    // Later a press beside it closes it as ever.
+    await page.mouse.click(...two);
+    await expect(solveWindow(page)).toHaveCount(0);
+  }
+  // Beside the window and the cards a press closes it at once, as it came up or not.
+  await page.mouse.click(...one);
+  await expect(solveWindow(page)).toBeVisible();
+  await page.mouse.click(20, 790);
+  await expect(solveWindow(page)).toHaveCount(0);
+});
+
+test("while a scramble is solved again a card opens the list, by a press and by Enter", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  for (const way of ["press", "Enter"]) {
+    await ready(page, "state=event-333&rows=40&test-seed=42");
+    await page.locator("main").focus();
+    await page.keyboard.press("r");
+    await expect(page.locator('main [data-part="attempts"]')).toBeVisible();
+    const card = cardAt(page, 5).locator("button");
+    if (way === "press") await card.click();
+    else await card.press("Enter");
+    await expect(history(page)).toBeVisible();
+    await expect(history(page)).not.toHaveAttribute("data-moving");
+    await expect(page.locator('main [data-part="attempts"]')).toBeVisible();
+    await history(page).locator('li[data-index="4"] > button').click();
+    await expect(solveWindow(page)).toHaveAccessibleName(/^Solve 36,/);
+  }
+});
+
+for (const way of ["a solve", "the list of a scramble solved again"])
+  test(`a second press on the cards before the code of ${way} has come does not call it off`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/Solve(Window|History)-.*\.js/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await ready(page, "state=event-333&rows=40&test-seed=42");
+    const again = way !== "a solve";
+    if (again) {
+      await page.locator("main").focus();
+      await page.keyboard.press("r");
+      await expect(page.locator('main [data-part="attempts"]')).toBeVisible();
+    }
+    const box = await cardAt(page, 5).boundingBox();
+    if (!box) throw Error("missing card");
+    const at = [box.x + box.width / 2, box.y + box.height / 2] as const;
+    await page.mouse.click(...at);
+    await page.waitForTimeout(700);
+    await page.mouse.click(...at);
+    await page.waitForTimeout(300);
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    release();
+    await expect(again ? history(page) : solveWindow(page)).toBeVisible();
+    await page.waitForTimeout(900);
+    await expect(again ? history(page) : solveWindow(page)).toBeVisible();
+  });
+
+test("a press on the ground before a solve's code has come calls it off", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/SolveWindow-.*\.js/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await ready(page, "state=event-333&rows=40&test-seed=42");
+  await cardAt(page, 5).locator("button").click();
+  await page.waitForTimeout(300);
+  await page.mouse.click(300, 400);
+  release();
+  await page.waitForTimeout(1000);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+});
+
+for (const place of [5, 20])
+  test(`a slow double click on card ${place} while a scramble is solved again stays in the list`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await ready(page, "state=event-333&rows=40&test-seed=42");
+    await page.locator("main").focus();
+    await page.keyboard.press("r");
+    await expect(page.locator('main [data-part="attempts"]')).toBeVisible();
+    const box = await cardAt(page, place).boundingBox();
+    if (!box) throw Error("missing card");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down({ clickCount: 1 });
+    await page.mouse.up({ clickCount: 1 });
+    await page.waitForTimeout(400);
+    await page.mouse.down({ clickCount: 2 });
+    await page.mouse.up({ clickCount: 2 });
+    await page.waitForTimeout(900);
+    await expect(history(page)).toBeVisible();
+    await expect(solveWindow(page)).toHaveCount(0);
+    await expect(page.locator('main [data-part="attempts"]')).toBeVisible();
+    // A press of its own opens a solve there.
+    await history(page).locator('li[data-index="4"] > button').click();
+    await expect(solveWindow(page)).toHaveAccessibleName(/^Solve 36,/);
+  });
+
+test.describe("a second tap that slips", () => {
+  test.use({ viewport: { width: 768, height: 1024 }, hasTouch: true });
+  test("neither pulls the window down nor steps to another solve", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "only Chromium takes a real drag");
+    await tellPresses(page);
+    await ready(page, "state=event-333&rows=40&test-seed=42");
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (
+      type: "touchStart" | "touchMove" | "touchEnd",
+      at?: object,
+    ) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: at ? [at as { x: number; y: number }] : [],
+      });
+    const box = await cardAt(page, 20).boundingBox();
+    if (!box) throw Error("missing card");
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    for (const [dx, dy] of [
+      [0, 60],
+      [-90, 0],
+    ] as const) {
+      for (let tries = 1; ; tries++) {
+        await page.touchscreen.tap(x, y);
+        await page.waitForTimeout(200);
+        await touch("touchStart", { x, y });
+        for (let i = 1; i <= 3; i++)
+          await touch("touchMove", {
+            x: x + (dx * i) / 3,
+            y: y + (dy * i) / 3,
+          });
+        await touch("touchEnd");
+        if ((await gapOfPresses(page)) < 450) break;
+        expect(tries, "the machine is too slow for a double tap").toBeLessThan(
+          5,
+        );
+        await page.waitForTimeout(1000);
+        if (await solveWindow(page).count())
+          await page.keyboard.press("Escape");
+        await expect(solveWindow(page)).toHaveCount(0);
+      }
+      await page.waitForTimeout(900);
+      await expect(solveWindow(page), `${dx}, ${dy}`).toHaveAccessibleName(
+        /^Solve 21,/,
+      );
+      await page.keyboard.press("Escape");
+      await expect(solveWindow(page)).toHaveCount(0);
+    }
+  });
+});
+
+test("no card lights under the mouse during an attempt", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await ready(page, "state=event-333&rows=40&test-seed=42");
+  const box = await cardAt(page, 5).boundingBox();
+  if (!box) throw Error("missing card");
+  const look = async () => {
+    await page.mouse.move(box.x + 21, box.y + 21);
+    await page.mouse.move(box.x + 20, box.y + 20);
+    return cardAt(page, 5).evaluate((el) => [
+      getComputedStyle(el).boxShadow,
+      getComputedStyle(el.querySelector("button") as Element).cursor,
+    ]);
+  };
+  const [shadow, cursor] = await look();
+  expect(shadow).toContain("inset");
+  expect(cursor).toBe("pointer");
+  const main = page.locator("main");
+  await main.focus();
+  await page.keyboard.press("Space");
+  await expect(main).toHaveAttribute("data-phase", "inspecting");
+  expect(await look()).toEqual(["none", "default"]);
+  await page.keyboard.down("Space");
+  await expect(main).toHaveAttribute("data-phase", "ready");
+  expect(await look()).toEqual(["none", "default"]);
+  await page.keyboard.up("Space");
+  await expect(main).toHaveAttribute("data-phase", "running");
+  expect(await look()).toEqual(["none", "default"]);
+});
+
+test("cards standing between two rows stay there behind the window", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await ready(page, "state=event-333&rows=40&bulk=120&test-seed=42");
+  await list(page).evaluate((el) => {
+    el.scrollTop = 600;
+  });
+  const box = await list(page).boundingBox();
+  if (!box) throw Error("missing cards");
+  const top = () => list(page).evaluate((el) => el.scrollTop);
+  // The row cut by the upper edge, one in the middle, the row cut by the lower edge.
+  for (const y of [box.y + 8, box.y + box.height / 2, box.y + box.height - 8]) {
+    const under = () =>
+      page.evaluate(
+        ([x = 0, y = 0]) =>
+          Number(
+            document
+              .elementFromPoint(x, y)
+              ?.closest("li[data-card]")
+              ?.getAttribute("aria-posinset"),
+          ),
+        [box.x + 20, y],
+      );
+    // The rows scrolled to are drawn a moment after the scroll.
+    await expect.poll(under).toBeGreaterThan(30);
+    const id = await under();
+    await page.mouse.click(box.x + 20, y);
+    await expect(solveWindow(page)).toHaveAccessibleName(
+      new RegExp(`^Solve ${161 - id},`),
+    );
+    expect(await top()).toBe(600);
+    await page.keyboard.press("Escape");
+    await expect(solveWindow(page)).toHaveCount(0);
+    await expect(page.locator("main")).not.toHaveAttribute("data-shown-no");
+    expect(await top()).toBe(600);
+  }
+});
+
+test("a click on the newest card right after a stop opens it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await ready(page, "state=event-333&rows=40&test-seed=42");
+  await keyboardSolve(page);
+  await expect(cards(page).first()).toHaveAttribute("aria-setsize", "41");
+  const time = await cards(page)
+    .first()
+    .locator('[data-part="solve-time"]')
+    .textContent();
+  await cards(page).first().locator("button").click();
+  expect((await inWindow(page)).time).toBe(time);
+});
+
+test.describe("a finger that scrolls the cards", () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true });
+  test("opens nothing, whichever way it goes", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "only Chromium takes a real drag");
+    await ready(page, "state=event-333&rows=40&bulk=120&test-seed=42");
+    const cdp = await page.context().newCDPSession(page);
+    const box = await cardAt(page, 8).boundingBox();
+    if (!box) throw Error("missing card");
+    const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    for (const [dx, dy] of [
+      [0, -120],
+      [0, 60],
+      [-80, 0],
+      [30, 0],
+      [0, 20],
+    ] as const) {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [from],
+      });
+      for (let i = 1; i <= 8; i++) {
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: [{ x: from.x + (dx * i) / 8, y: from.y + (dy * i) / 8 }],
+        });
+        await page.waitForTimeout(16);
+      }
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+      await page.waitForTimeout(400);
+      await expect(page.locator("dialog[open]"), `${dx}, ${dy}`).toHaveCount(0);
+    }
+    // The finger did scroll them.
+    expect(await list(page).evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    const chevronBox = await chevron(page).boundingBox();
+    expect(chevronBox?.width).toBeGreaterThanOrEqual(44);
+    expect(chevronBox?.height).toBeGreaterThanOrEqual(44);
+  });
+});

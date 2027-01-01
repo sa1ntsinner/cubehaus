@@ -15,12 +15,18 @@ import {
   veilPassed,
 } from "../feel/sheet";
 import { reducedMotion, SPRINGS, springCurve } from "../feel/spring";
+import { lastPress, onListOf } from "../input/focus-intent";
 import { keepPressOnMovingControl } from "../input/moving-press";
 
 /** At this width and under a window is a sheet at the foot (design/solve-window.css). */
 export const SHEET = "(max-width: 699px)";
 /** The share of its size a window starts from and leaves to, at the line it came from. */
 const FROM_SCALE = 0.62;
+/** A press this soon after the one before it, and this near, is its double. */
+const DOUBLE_MS = 500;
+const DOUBLE_PX = 24;
+/** So soon after it came, a press on the list it was opened from was meant for the list. */
+const OPENING_MS = 400;
 
 type Box = { left: number; top: number; width: number; height: number };
 
@@ -68,6 +74,56 @@ function fade(
 }
 
 /**
+ * The rest of a double press whose first press opened the window: it came for the page and
+ * acts on nothing here, whatever control has come to stand under it. A mouse's double is
+ * told by the system's own count as well, which may be slower. Presses that begin in the
+ * window all count, however quick.
+ *
+ * Heard on the window object on the way down, before anything on the page: the sheets hear a
+ * finger's tap on a cross at the document, and press the cross themselves once the sheet has
+ * gone down (feel/sheet.ts); a slip of the same tap would pull the sheet or step the solve.
+ */
+export function dropDouble(leaving: () => boolean = () => false): () => void {
+  let before = lastPress();
+  let again = false;
+  const down = (press: globalThis.PointerEvent) => {
+    again =
+      !leaving() &&
+      before !== null &&
+      press.timeStamp - before.stamp < DOUBLE_MS &&
+      Math.hypot(press.clientX - before.x, press.clientY - before.y) <
+        DOUBLE_PX;
+    if (!again || !before) return;
+    before = { ...before, stamp: press.timeStamp };
+    press.stopImmediatePropagation();
+  };
+  // After its pointerdown: neither a pull nor a swipe begins with it.
+  const touch = (event: globalThis.TouchEvent) => {
+    if (again && !leaving()) event.stopImmediatePropagation();
+  };
+  const act = (event: globalThis.MouseEvent) => {
+    // A key's click, or one made by the page.
+    if (event.detail === 0 || leaving()) return;
+    if (!again && event.detail === 1) before = null;
+    if (!before) return;
+    // On the way down too: no field takes the focus and no word is selected.
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  const passive = { capture: true, passive: true } as const;
+  window.addEventListener("pointerdown", down, true);
+  window.addEventListener("touchstart", touch, passive);
+  window.addEventListener("mousedown", act, true);
+  window.addEventListener("click", act, true);
+  return () => {
+    window.removeEventListener("pointerdown", down, true);
+    window.removeEventListener("touchstart", touch, passive);
+    window.removeEventListener("mousedown", act, true);
+    window.removeEventListener("click", act, true);
+  };
+}
+
+/**
  * The shell the solve window and the average window share (DESIGN.md section 8): a modal
  * dialog over the timer, which stays behind it out of focus under a veil; on a narrow
  * screen a sheet at the foot. It grows from what was pressed and goes back to `home()`;
@@ -111,6 +167,7 @@ export function useWindowShell({
   /** Ends a leave under way at once. */
   const endNow = useRef<(() => void) | null>(null);
   const outside = useRef(false);
+  const openedAt = useRef(0);
   const closed = useRef(onClose);
   closed.current = onClose;
   const left = useRef(onLeave);
@@ -254,6 +311,8 @@ export function useWindowShell({
     const dialog = modal.current;
     if (!dialog) return;
     dialog.showModal();
+    openedAt.current = performance.now();
+    const counting = dropDouble(() => leaving.current);
     dialog
       .querySelector<HTMLElement>("[data-window-box]")
       ?.focus({ preventScroll: true });
@@ -295,6 +354,7 @@ export function useWindowShell({
       // Taken away before its fade ended (a window opened again in its place): the owner
       // has moved on, and is not told it closed.
       ended.current = true;
+      counting();
       unveil();
       if (dialog.open) dialog.close();
     };
@@ -348,7 +408,16 @@ export function useWindowShell({
       onClick: (click: MouseEvent<HTMLDialogElement>) => {
         // The page behind it: a press and release there closes the window. A selection
         // dragged out of the window ends there too, and closes nothing.
-        if (click.target === click.currentTarget && outside.current) leave();
+        // So does a press meant for the page, for another card, as the window came up.
+        if (
+          click.target === click.currentTarget &&
+          outside.current &&
+          !(
+            click.timeStamp - openedAt.current < OPENING_MS &&
+            onListOf(click, opener)
+          )
+        )
+          leave();
         outside.current = false;
       },
     },

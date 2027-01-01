@@ -580,7 +580,7 @@ export function useTimer(options: {
         // gave the ring back; Space on it stays the timer's.
         enterOnControl: (control) =>
           control.matches(
-            '[data-part="solves"] [data-action="solve-show"]:focus-visible',
+            '[data-part="solves"] [data-action="solve-show"]:focus-visible:not([data-pointer-return])',
           ),
         startMode,
         startCode,

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- On a computer and a tablet a press on a past solve beside the time opens that solve at once. The arrow beside the cards or H opens the whole list. On a phone the last three still open the list.
 - Open My cube in Settings above Smart cube to compare cubes, follow a set-up step by step or see published set-ups from top solvers. The guide remembers your cube and its settings across devices when you sign in.
 
 - The comment field fits above the phone keyboard and grows to ten lines when space allows. Hiding the page or starting the next solve with a smart cube saves the words on the original solve. A long comment takes two lines under the time. Open the solve to read it all.

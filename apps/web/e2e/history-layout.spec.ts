@@ -200,7 +200,7 @@ for (const viewport of [
 test.describe("a desktop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("the list comes out over the times, clear of the time, by a press on the times, H or the session's menu", async ({
+  test("the list comes out over the times, clear of the time, by the arrow beside the times, H or the session's menu", async ({
     page,
   }) => {
     await ready(page);
@@ -208,7 +208,8 @@ test.describe("a desktop", () => {
     const figure = page.locator('main > [data-part="time"]');
     const large = await figure.boundingBox();
     if (!large) throw new Error("no box");
-    await file.locator("li[data-solve-id]").nth(4).click();
+    const arrow = file.locator('[data-action="solves-history"]');
+    await arrow.click();
     await opened(page);
     // Cards of the same size as on a phone, the newest first, and the time in the clear.
     const first = await sheet(page).locator('li[data-index="0"]').boundingBox();
@@ -231,7 +232,8 @@ test.describe("a desktop", () => {
     });
     const seen = file.locator('li[data-card]:has-text("18.19")');
     await expect(seen.locator('[data-part="card-note"]')).toHaveText("+4");
-    await seen.click();
+    await expect(seen).toBeInViewport({ ratio: 1 });
+    await arrow.click();
     await opened(page);
     await expect(
       sheet(page).locator('li[data-card]:has-text("18.19")').first(),

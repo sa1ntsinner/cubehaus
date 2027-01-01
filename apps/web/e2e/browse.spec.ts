@@ -523,29 +523,36 @@ test("an older solve opened from its line takes the comment, +2, DNF and delete;
   await expect(part(page, "solve-time").first()).toHaveText("10.00");
 });
 
-test("the list opened with the pointer and closed with Esc leaves Space to the timer", async ({
-  page,
-}) => {
-  await openHistory(page, 5);
-  const win = page.locator('dialog[data-part="solve-history"]');
-  await solves(page).nth(2).locator('[data-action="solve-show"]').click();
-  await expect(win).toBeVisible();
-  // Space comes at once: the hold is the timer's, no line is picked and nothing opens
-  // again (owner, 2026-12-02).
-  await page.keyboard.press("Escape");
-  await page.keyboard.down("Space");
-  await expect(stage(page)).toHaveAttribute("data-phase", "ready");
-  await page.keyboard.up("Space");
-  await expect(stage(page)).toHaveAttribute("data-phase", "running");
-  await page.waitForTimeout(100);
-  await page.keyboard.down("Space");
-  await page.keyboard.up("Space");
-  await expect(part(page, "solve-no").first()).toHaveText("6");
-  await expect(win).toHaveCount(0);
-  await expect(page.locator("main")).toBeFocused();
-});
+for (const [name, dialog] of [
+  ["the list", "solve-history"],
+  ["a solve", "solve-window"],
+] as const)
+  test(`${name} opened with the pointer and closed with Esc leaves Space to the timer`, async ({
+    page,
+  }) => {
+    await openHistory(page, 5);
+    const win = page.locator(`dialog[data-part="${dialog}"]`);
+    if (dialog === "solve-history")
+      await page.locator('[data-action="solves-history"]').click();
+    else
+      await solves(page).nth(2).locator('[data-action="solve-show"]').click();
+    await expect(win).toBeVisible();
+    // Space comes at once: the hold is the timer's, no line is picked and nothing opens
+    // again (owner, 2026-12-02).
+    await page.keyboard.press("Escape");
+    await page.keyboard.down("Space");
+    await expect(stage(page)).toHaveAttribute("data-phase", "ready");
+    await page.keyboard.up("Space");
+    await expect(stage(page)).toHaveAttribute("data-phase", "running");
+    await page.waitForTimeout(100);
+    await page.keyboard.down("Space");
+    await page.keyboard.up("Space");
+    await expect(part(page, "solve-no").first()).toHaveText("6");
+    await expect(win).toHaveCount(0);
+    await expect(page.locator("main")).toBeFocused();
+  });
 
-test("a press anywhere on the times opens the list, not only on the figures", async ({
+test("a press anywhere on a card opens its solve, not only on the figures", async ({
   page,
 }) => {
   await openHistory(page, 5);
@@ -554,7 +561,8 @@ test("a press anywhere on the times opens the list, not only on the figures", as
   if (!box) throw new Error("no line");
   // The line's start, far from the time: pressed, the target must not shrink to the time.
   await page.mouse.click(box.x + box.width * 0.2, box.y + box.height / 2);
-  await expect(page.locator('dialog[data-part="solve-history"]')).toBeVisible();
+  await expect(solveWindow(page)).toBeVisible();
+  await expect(solveWindow(page)).toHaveAccessibleName(/^Solve 3,/);
 });
 
 /** Every point of a line the pointer may press: its edges, the number, the gap, the time. */
@@ -635,7 +643,6 @@ test("a card opens from its edges, its figure and the gap without a hover plate"
 
   const box = await line.boundingBox();
   if (!box) throw new Error("no line");
-  const list = page.locator('dialog[data-part="solve-history"]');
   const fill = () =>
     line.evaluate((card) => [
       getComputedStyle(card).backgroundColor,
@@ -649,9 +656,14 @@ test("a card opens from its edges, its figure and the gap without a hover plate"
     await page.mouse.move(point.x, point.y);
     expect(await fill()).toEqual(ground);
     await page.mouse.click(point.x, point.y);
-    await expect(list, `${point.x - box.x}, ${point.y - box.y}`).toBeVisible();
+    const at = `${point.x - box.x}, ${point.y - box.y}`;
+    await expect(solveWindow(page), at).toBeVisible();
+    await expect(
+      solveWindow(page).locator('[data-part="solve-window-comment"]'),
+      at,
+    ).toContainText("Lost the cross");
     await page.keyboard.press("Escape");
-    await expect(list).toHaveCount(0);
+    await expect(solveWindow(page)).toHaveCount(0);
     await page.mouse.move(700, 300);
     await expect.poll(fill).toEqual(ground);
   }

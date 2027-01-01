@@ -46,7 +46,32 @@ export const returnedByEscape = (target: Element) =>
   stray.get(target) === "escape";
 
 let walkedAt = Number.NEGATIVE_INFINITY;
-let pressed: { at: number; target: Element } | null = null;
+/** `stamp` is the moment of the press itself, which a busy page hears of later (`at`). */
+let pressed: {
+  at: number;
+  stamp: number;
+  target: Element;
+  x: number;
+  y: number;
+} | null = null;
+
+/** A press on the list a window was opened from, on the same line or another. */
+export function onListOf(
+  press: { clientX: number; clientY: number },
+  opener: Element | null,
+): boolean {
+  const list = opener?.closest("li")?.parentElement?.getBoundingClientRect();
+  return (
+    list !== undefined &&
+    press.clientX >= list.left &&
+    press.clientX <= list.right &&
+    press.clientY >= list.top &&
+    press.clientY <= list.bottom
+  );
+}
+
+/** The person's last press, wherever it fell: what a window just opened came of. */
+export const lastPress = () => pressed;
 let handedAt = Number.NEGATIVE_INFINITY;
 
 const related = (a: Element, b: Element) => a.contains(b) || b.contains(a);
@@ -72,7 +97,13 @@ export function installFocusIntent(doc: Document): () => void {
     doc.documentElement.removeAttribute("data-focus-keys");
     escaping = false;
     if (event.target instanceof Element) {
-      pressed = { at: performance.now(), target: event.target };
+      pressed = {
+        at: performance.now(),
+        stamp: event.timeStamp,
+        target: event.target,
+        x: event.clientX,
+        y: event.clientY,
+      };
       // Clicking a round control that already has focus fires no focusin.
       const active = doc.activeElement;
       if (

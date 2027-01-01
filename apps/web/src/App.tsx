@@ -113,7 +113,7 @@ import {
   settled,
 } from "./input/attempt";
 import { dropDigits, holdDigits } from "./input/early-key";
-import { handBack } from "./input/focus-intent";
+import { focusControl, handBack, onListOf } from "./input/focus-intent";
 import { keysShown } from "./input/hardware-keys";
 import { learnGesture, nudge, takeHint } from "./input/hint-store";
 import {
@@ -2424,7 +2424,6 @@ function TimerPage({
   // How the whole session opens: out of the times under a finger or a press, or at once
   // for a key (feel/unfold.ts).
   const [historyStart, setHistoryStart] = useState<Start>("key");
-  const [historyPressed, setHistoryPressed] = useState<number>();
   // An average opened from a solve in the list: the list stands under it, as it was.
   const [historyUnder, setHistoryUnder] = useState(false);
   const [modal, setModalNow] = useState<
@@ -2496,6 +2495,8 @@ function TimerPage({
   const [solveFrom, setSolveFrom] = useState<"live" | "browsing">("live");
   const solveOpener = useRef<HTMLElement | null>(null);
   const solveByPointer = useRef(false);
+  /** The card the whole session was opened from, not on a phone. */
+  const historyCard = useRef<HTMLElement | null>(null);
   // Opened from the totals' `best` with a key: focus goes back to that row.
   const solveKeepOpener = useRef(false);
   const [solveLeaving, setSolveLeaving] = useState(false);
@@ -2624,10 +2625,8 @@ function TimerPage({
     if (modal !== null) return;
     const back = focusBack.current;
     focusBack.current = null;
-    if (!back) return;
-    (back.isConnected ? back : timerPage.current)?.focus({
-      preventScroll: true,
-    });
+    const to = back?.isConnected ? back : timerPage.current;
+    if (back && to) focusControl(to);
   }, [modal]);
   // A press on the page while a window is on its way: the person has said no, as with
   // Escape before its code has loaded (the timer's Escape below). An average opened from a
@@ -2650,8 +2649,18 @@ function TimerPage({
         (dialog) => dialog.getClientRects().length > 0,
       );
       if (shown) return;
-      averageBack.current = false;
-      closeNow.current();
+      // One more press on the cards is no word against the window a card is opening: the
+      // second of a double click, or a hand that has seen nothing come yet.
+      const card =
+        modal === "solve"
+          ? solveOpener.current
+          : modal === "history"
+            ? historyCard.current
+            : null;
+      if (!onListOf(down, card)) {
+        averageBack.current = false;
+        closeNow.current();
+      }
       if (swallow) document.removeEventListener("click", swallow, true);
       swallow = (click: MouseEvent) => {
         click.preventDefault();
@@ -3519,18 +3528,19 @@ function TimerPage({
       setSolveOut(false);
       return;
     }
-    // Focus goes back to the line of the solve the window ended on, when it is drawn and
-    // the window was opened with a key. Opened with a press, the keys go back to the timer:
-    // Space after Esc starts the next attempt, it does not pick a line (owner, 2026-12-02).
+    // Focus goes back to the card of the solve the window ended on, when it is drawn.
+    // Space there is still the timer's: after Esc it starts the next attempt and picks
+    // nothing (owner, 2026-12-02). From a press on a figure, the keys go to the timer.
     const line =
       id && !solveByPointer.current && !solveKeepOpener.current
         ? timerPage.current?.querySelector<HTMLElement>(
             `[data-part="solves"] > li[data-solve-id="${CSS.escape(id)}"] [data-action="solve-show"]`,
           )
         : null;
-    if (repeating.current) dialogOpener.current = null;
-    else {
-      if (line) dialogOpener.current = line;
+    // An attempt begun as the window went has the focus on the timer already.
+    if (repeating.current || !settledPhase) dialogOpener.current = null;
+    if (!repeating.current) {
+      if (line && settledPhase) dialogOpener.current = line;
       if (solveFrom === "live") pass(app.live());
     }
     repeating.current = false;
@@ -4255,7 +4265,7 @@ function TimerPage({
     "session.history": () => {
       if (!editable) return;
       setHistoryStart("key");
-      setHistoryPressed(undefined);
+      historyCard.current = null;
       openDialog("history");
     },
     "recon.own": () => {
@@ -5500,7 +5510,6 @@ function TimerPage({
               words={words}
               phone={phone}
               start={historyStart}
-              pressed={historyPressed}
               practice={practice}
               onAverage={averageOf(false)}
               onCase={
@@ -5605,8 +5614,7 @@ function TimerPage({
           editable
             ? (opener, start) => {
                 setHistoryStart(start);
-                const place = opener.closest("li")?.ariaPosInSet;
-                setHistoryPressed(place ? Number(place) - 1 : undefined);
+                historyCard.current = phone ? null : opener;
                 // Opened by a press, the keys go back to the timer: Space starts it.
                 openDialog(
                   "history",
@@ -5688,7 +5696,7 @@ function TimerPage({
               ? {
                   history: (opener) => {
                     setHistoryStart("tap");
-                    setHistoryPressed(undefined);
+                    historyCard.current = null;
                     openDialog("history", opener);
                   },
                   own: (opener) => openDialog("own", opener),

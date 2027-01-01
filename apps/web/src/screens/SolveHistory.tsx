@@ -24,6 +24,7 @@ import { isSessionBest, solveTip, spokenResult } from "./file-result";
 import { HistoryMark } from "./HistoryMark";
 import { CardText } from "./SolveList";
 import { SolveWindow } from "./SolveWindow";
+import { dropDouble } from "./window-shell";
 import "../design/history.css";
 
 import { flushSync } from "react-dom";
@@ -220,7 +221,6 @@ export function SolveHistory({
   onSplit,
   phone = false,
   start = "key",
-  pressed,
   ...solving
 }: {
   app: AppState;
@@ -231,8 +231,6 @@ export function SolveHistory({
   phone?: boolean;
   /** A grab follows a finger. Keys can take over immediately. */
   start?: Start;
-  /** The timer card under the press, counted from the newest: the list opens with it in view. */
-  pressed?: number | undefined;
   /** Solve again: the timer takes the solve on show's scramble (App.tsx). */
   onRepeat(): void;
   /** Everything before the solve into a new session; the list closes on it. */
@@ -309,6 +307,13 @@ export function SolveHistory({
     return () => dialog?.close();
   }, []);
 
+  // Opened from a card while a scramble is solved again, the second press of a double click
+  // may land on a card of the list: it opens no solve, which would end the repeat.
+  const fromRepeat = useRef(!phone && view.repeat !== null);
+  useLayoutEffect(() => {
+    if (fromRepeat.current) return dropDouble();
+  }, []);
+
   // Away from the sheet, the timer is on now again.
   const close = useCallback(() => {
     void app.live();
@@ -317,7 +322,7 @@ export function SolveHistory({
   const fold = useRef<Unfold | null>(null);
   const closeLatest = useRef(close);
   closeLatest.current = close;
-  const opening = useRef({ phone, start, pressed });
+  const opening = useRef({ phone, start });
   const unfoldedAt = useRef(0);
   useLayoutEffect(() => {
     const dialog = modal.current;
@@ -336,8 +341,6 @@ export function SolveHistory({
         stepAside?.(null);
         if (!phone) stepAside = dock(dialog);
         cards.current?.lay();
-        if (!phone && opening.current.pressed !== undefined)
-          cards.current?.reach(opening.current.pressed);
         unfoldedAt.current = scroller.current?.scrollTop ?? 0;
         look = phone ? phoneFold(dialog) : deskFold(dialog);
         return look.way;
@@ -350,12 +353,6 @@ export function SolveHistory({
       onShut: () => closeLatest.current(),
     });
     fold.current = controller;
-    // From the first touch on, the list is where a hand leaves it.
-    const taken = () => {
-      opening.current.pressed = undefined;
-    };
-    for (const type of ["wheel", "pointerdown", "keydown"])
-      dialog.addEventListener(type, taken, { passive: true });
     return () => {
       controller.destroy();
       fold.current = null;
@@ -719,8 +716,6 @@ const Card = memo(
 interface CardsHandle {
   /** Sets the list where it was left, and builds the cards in view there. */
   lay(): void;
-  /** Scrolls down no further than it takes to see that card whole. */
-  reach(index: number): void;
 }
 
 function Cards({
@@ -861,28 +856,7 @@ function Cards({
     }
     measure();
   }, [columns, measure, memory, plan, scroller, searched, set]);
-  const reach = useCallback(
-    (index: number) => {
-      const element = scroller.current;
-      const panel = element?.parentElement;
-      if (!element || !panel || !list.current) return;
-      // The scroller itself reaches past the sheet while the cards travel.
-      const top =
-        list.current.offsetTop +
-        plan.spot(index).top +
-        height +
-        CARD_GAP / 2 -
-        panel.clientHeight;
-      if (top <= element.scrollTop) return;
-      // On to a whole row, so none stands half under the field.
-      let first = plan.between(top, top).first;
-      if (plan.spot(first).top < top) first = plan.beside(first, 1);
-      element.scrollTop = Math.max(top, plan.spot(first).top);
-      measure();
-    },
-    [scroller, plan, height, measure],
-  );
-  useImperativeHandle(ref, () => ({ lay, reach }), [lay, reach]);
+  useImperativeHandle(ref, () => ({ lay }), [lay]);
   useLayoutEffect(lay, [lay]);
   // Another list takes its place (a query): where it stands is kept, even when its last
   // scroll was not told of yet.

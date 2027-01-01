@@ -1,5 +1,5 @@
 import type { TrainerAttempt } from "@cubehaus/storage";
-import { formatRate, MAX_RATE, stepRate } from "./metronome";
+import { formatRate, MAX_RATE, stepRate } from "./rate";
 
 /**
  * The slow turning coach (DESIGN.md section 14c). A run's score is the ticks it took: one

@@ -1,6 +1,6 @@
 import { newId } from "@cubehaus/core";
 import type { TrainerAttempt } from "@cubehaus/storage";
-import { formatRate } from "./metronome";
+import { formatRate } from "./rate";
 import { type Beat, ticksIn, verdictOf, writeBeat } from "./slow-coach";
 
 /**

@@ -1,4 +1,6 @@
+import { isLearns } from "../learn/routes";
 import { samePlace } from "../places";
+import { parseTrainersRoute } from "../trainers/route";
 
 /** The app's five places, always in this order (DESIGN.md section 17h). */
 export const DESTINATIONS = [
@@ -32,15 +34,19 @@ export function destinationOf(route: string): Destination {
   return "timer";
 }
 
+/** An exercise, by whatever address its trainer is opened: all of them but their guides. */
+const isExercise = (route: string) =>
+  route.startsWith("#/trainers/") &&
+  !isLearns(route) &&
+  parseTrainersRoute(route).mode === "practice";
+
 /**
  * A screen where something is under way: a drill, a run of cases, a room, the smart cube's
  * room. A phone's foot is that screen's own there, and it is no place to be brought back to.
  */
 export function isActivity(route: string): boolean {
   return (
-    /^#\/trainers\/[^/]+\/practice(\/|$)/.test(route) ||
-    // The same exercises by the address without its mode, as an old link has it.
-    /^#\/trainers\/(?:cross|xcross|pair|slow)$/.test(route) ||
+    isExercise(route) ||
     route === "#/trainers/worst" ||
     /^#\/train\/[^/]+\/drill(\/|$)/.test(route) ||
     /^#\/train\/[^/]+\/learn\/i\//.test(route) ||

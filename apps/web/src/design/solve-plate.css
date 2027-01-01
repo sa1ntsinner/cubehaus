@@ -52,6 +52,11 @@
 [data-mode="solve"] [data-part="solve-window-scramble"] [data-move] {
   white-space: nowrap;
 }
+/* A megaminx line is ten turns and its U, 23.4 times its type: one line in half the window
+   too, on an upright tablet. */
+[data-mode="solve"] [data-part="solve-window-scramble"][data-event="minx"] {
+  font-size: max(var(--text-floor), min(15px, (100vw - 144px) / 47.5));
+}
 /* An open list of marks stands over everything in the window. */
 [data-mode="solve"]
   > [data-part="solve-window-body"]:has([data-part="pop-menu"]) {
@@ -737,6 +742,21 @@ button:is([data-part="solve-advice"], [data-part="solve-recon"])[data-cell] {
   [data-part="solve-mark-place"]
     > [data-part="pop-menu"]
     > :is(hr, [role="menuitem"]) {
+    grid-column: 1 / -1;
+  }
+}
+/* The window's own list too, on a phone on its side: two columns read across, Delete still
+   under its hairline over the whole width. */
+@media (orientation: landscape) and (max-height: 500px) {
+  [data-part="solve-more-place"] > [data-part="pop-menu"] {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: max-content;
+    max-width: calc(100vw - 2 * var(--s2));
+  }
+  [data-part="solve-more-place"]
+    > [data-part="pop-menu"]
+    > :is([data-part="pop-menu-heading"], hr, [data-tone="danger"]) {
     grid-column: 1 / -1;
   }
 }

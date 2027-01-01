@@ -188,6 +188,7 @@ import {
 import { type CrossLengths, createCrossClient } from "./scramble/cross-client";
 import { fitNewScrambles } from "./scramble/fit-scramble";
 import { createScrambleHistory } from "./scramble/history";
+import { createOwedSteps } from "./scramble/owed-steps";
 import { reducedMotion, type ZoomState } from "./scramble/PictureZoom";
 import { pictureSupport } from "./scramble/picture";
 import {
@@ -2088,18 +2089,25 @@ function TimerPage({
   const underWay = useRef((): boolean => false);
   /** What came for the last step while an attempt was under way. */
   const heldBack = useRef<{ id: number; next: typeof prepared } | null>(null);
+  /** Presses on the next scramble's arrow made while the one before is on its way. */
+  const [owed] = useState(createOwedSteps);
+  const stepAgain = useRef<() => void>(() => {});
   const failNext = useRef(seed?.state === "scramble-failed");
   const awaitingSeed = seed && dbKind === undefined;
   /**
    * Shows the scramble before or after this one; false when there is none before. A step
    * the person asked for (`keepShown`) leaves the scramble on screen until the next one
    * is made, instead of the waiting line; a solve takes the scramble shown when it starts,
-   * and that one stays on screen under it: what comes meanwhile waits for its end.
+   * and that one stays on screen under it: what comes meanwhile waits for its end. A press
+   * made while the scramble of an earlier one is on its way is taken when it has come.
    */
   const stepScramble = useCallback(
-    (direction: -1 | 1, keepShown = false): boolean => {
+    (direction: -1 | 1, keepShown = false, paid = false): boolean => {
       history.reset(historyKey);
       if (direction === -1 && !history.canStepBack()) return false;
+      if (direction === 1 && keepShown && owed.waits(request.current))
+        return true;
+      if (!paid) owed.forget();
       const came = heldBack.current;
       heldBack.current = null;
       // The step after a solve is to the scramble that came during it.
@@ -2161,6 +2169,7 @@ function TimerPage({
             : { key: historyKey, event, group, value: null, pending: true },
         );
       traceScramble("step", id, direction);
+      if (direction === 1 && keepShown) owed.asked(id);
       void history.step(direction).then(
         (value) => {
           traceScramble(
@@ -2172,17 +2181,24 @@ function TimerPage({
                 ? "shown"
                 : `dropped for ${request.current}`,
           );
-          if (id === request.current && value !== null) show(value);
+          if (id !== request.current || value === null) return;
+          show(value);
+          owed.came();
+          // One at a time: a step that has to wait pays the rest when it has come.
+          if (underWay.current()) owed.forget();
+          while (!owed.waiting() && owed.next()) stepAgain.current();
         },
         () => {
           traceScramble("failed", id);
+          owed.forget();
           if (id === request.current) show(null);
         },
       );
       return true;
     },
-    [history, historyKey, event, group],
+    [history, historyKey, event, group, owed],
   );
+  stepAgain.current = () => stepScramble(1, true, true);
   const nextScramble = useCallback(() => {
     stepScramble(1);
   }, [stepScramble]);
@@ -4727,6 +4743,12 @@ function TimerPage({
     !discardShown &&
     !noticeShown &&
     !hintShown;
+  // Said once it is on the screen: in a small window it may wait for room out of sight.
+  const adviceSeen = adviceShown && (!apart || footStanding === "advice");
+  const sayAdvice = dayAdvice.seen;
+  useEffect(() => {
+    if (adviceSeen) sayAdvice();
+  }, [adviceSeen, sayAdvice]);
   const messageShown =
     discardShown || noticeShown || hintShown || endFoot || adviceShown;
   const statusQuiet =

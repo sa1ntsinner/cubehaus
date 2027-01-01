@@ -243,3 +243,28 @@ test("an existing long comment stays whole in both editors", async ({
     page.locator('dialog[open] textarea[name="solve-comment"]'),
   ).toHaveValue(long);
 });
+
+// Upright, the row is hidden for a moment as the field lets go of the keys, and a field
+// that is not drawn does not scroll: the comment stayed at its end, a line of it cut.
+test("a long comment is read from its start once it is written", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?state=solve-window&lang=en");
+  const comment = page.locator('textarea[name="solve-comment"]');
+  for (const leave of ["Enter", "a tap"]) {
+    await comment.tap();
+    await comment.fill("Lost the second pair and looked for it. ".repeat(8));
+    if (leave === "Enter") await comment.press("Enter");
+    else await page.locator('[data-part="solve-window-time"]').tap();
+    await expect(comment, leave).not.toBeFocused();
+    await expect
+      .poll(() => comment.evaluate((area) => area.scrollTop), leave)
+      .toBe(0);
+    // It is longer than its field, and says so.
+    await expect(
+      page.locator('[data-part="solve-window-comment"]'),
+      leave,
+    ).toHaveAttribute("data-more");
+  }
+});

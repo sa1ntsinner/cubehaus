@@ -125,6 +125,13 @@
 [data-part="solve-window-box"][data-mode="recon"] {
   grid-template-rows: minmax(0, 1fr);
 }
+/* Beside the cube a step and its name need some 800 px of window: on an upright tablet the
+   editor takes what the screen has of them. */
+@media (min-width: 700px) and (min-height: 561px) {
+  dialog[data-part="solve-window"]:has([data-mode="recon"]) {
+    width: min(max(70vw, 800px), 1040px, calc(100vw - 2 * var(--s4)));
+  }
+}
 [data-part="recon"] {
   display: grid;
   grid-template-columns: minmax(256px, 38%) minmax(0, 1fr);
@@ -172,6 +179,22 @@
   [data-part="recon"] [data-part="choice"]:not([data-look="menu"]):hover,
   [data-action="recon-metric"]:hover {
     color: var(--ink);
+  }
+}
+
+/* The narrowest tablet, upright: the gaps give the last letters a step and its name need. */
+@media (min-width: 700px) and (max-width: 767px) and (min-height: 561px) {
+  dialog[data-part="solve-window"]:has([data-mode="recon"]) {
+    --window-pad: var(--s5);
+  }
+  [data-part="recon"] {
+    column-gap: var(--s5);
+  }
+  [data-part="recon"] [data-part="recon-sheet"]:not([data-timed]) {
+    --nums: 3ch;
+    [data-part="recon-line"] {
+      grid-template-columns: minmax(0, 1fr) var(--nums);
+    }
   }
 }
 
@@ -305,7 +328,12 @@
   letter-spacing: 0;
   word-spacing: 0;
   tab-size: 2;
+  --hold: 0ch;
   --nums: 4ch;
+}
+/* What the text gives up so that `//` is not left without its name (Reconstruction.tsx). */
+[data-part="recon-sheet"] [data-part="recon-text"] {
+  padding-inline-end: var(--hold);
 }
 [data-part="recon-sheet"][data-timed] {
   --nums: 11ch;
@@ -349,7 +377,7 @@
   position: absolute;
   inset: 0 auto 0 0;
   box-sizing: border-box;
-  width: calc(100% - var(--nums));
+  width: calc(100% - var(--nums) - var(--hold));
   height: 100%;
   margin: 0;
   padding: 0;

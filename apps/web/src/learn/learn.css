@@ -909,6 +909,12 @@ main[data-part="train"] [data-part="train-case-list"] [data-part="tile-name"] {
   font-variant-numeric: tabular-nums;
   color: var(--dim);
 }
+/* A group's name is a word: the longest ("Антисуне", 4.4 em) keeps to its picture. */
+main[data-part="train"]
+  [data-part="train-case-list"][data-level]
+  [data-part="tile-name"] {
+  font-size: min(14px * var(--tt), 72px / 4.45 / var(--text-zoom, 1));
+}
 /* Why a case is among the slow or the missed: two short lines, no wider than its picture. */
 [data-part="tile-reason"] {
   display: block;
@@ -1055,7 +1061,14 @@ main[data-part="train"]
     width: 72px;
   }
   span {
-    font-size: calc(15px * var(--tt));
+    /* With enlarged text the longest word ("Соединить", 5.3 em) keeps to its third. */
+    font-size: min(
+      15px *
+      var(--tt),
+      (100vw - 4 * var(--s4)) /
+      15.9 /
+      var(--text-zoom, 1)
+    );
     font-weight: 500;
     line-height: 1.2;
   }

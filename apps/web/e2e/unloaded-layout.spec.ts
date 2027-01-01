@@ -340,6 +340,34 @@ test("the app broken in a second tab saves the solves that the first one holds",
   expect(JSON.parse(await readFile(file, "utf8")).tables.solve).toHaveLength(1);
 });
 
+// The file is read ahead as the pointer comes to a place's name. Refused then, the opening
+// was replaced by another without end: a thousand requests a second, and the button held.
+test("a place whose file was read ahead in vain asks for it once as it opens, not without end", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const { lost } = await lose(page, /\/assets\/Settings-[^/]+\.js$/);
+  await page.goto(url);
+  await expect(sessionButton(page)).toBeEnabled();
+  // What the page reads ahead by itself once it is at rest has been refused too.
+  await page.waitForTimeout(1500);
+  for (let round = 1; round <= 3; round++) {
+    const ahead = lost.length;
+    await page.locator('nav a[href="#/settings"]:visible').first().hover();
+    await expect.poll(() => lost.length).toBeGreaterThan(ahead);
+    await page.waitForTimeout(100);
+    const before = lost.length;
+    await go(page, "#/settings");
+    await expect(again(page)).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(lost.length, `round ${round}`).toBeGreaterThan(before);
+    expect(lost.length - before, `round ${round}`).toBeLessThanOrEqual(2);
+    await page.mouse.move(640, 400);
+    await action(page, "unloaded-close").click();
+    await expect(body(page)).toHaveCount(0);
+  }
+});
+
 test("tried again in vain the page is loaded anew, but not over a solve that is not saved", async ({
   page,
 }) => {

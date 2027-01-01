@@ -118,6 +118,10 @@ main > [data-part="scramble"] > [data-action^="scramble-"]::before {
   width: 100%;
   height: 100%;
 }
+/* Where the arrow was pressed, still the arrow though the line has moved it (input/step-hold.ts). */
+[data-part="step-hold"] {
+  position: absolute;
+}
 main
   > [data-part="scramble"]
   > [data-action^="scramble-"][aria-disabled="true"] {
@@ -1678,6 +1682,24 @@ main[data-inspecting]:is([data-phase="holding"], [data-phase="ready"])
   /* A narrow window: the row on the axis, under the time. */
   main > [data-part="last-actions"] {
     justify-content: center;
+  }
+}
+
+/* Compact in a narrow window of a computer: its averages take four lines, so a 3×3's time has
+   what the other rows leave, a row of cards among them (628 px, the gaps giving 4 px each,
+   SolveList's fit). A lower window has its own rule below. */
+@media (max-width: 699px) and (min-height: 741px) {
+  main[data-layout="times"]:not([data-touch-phone]):has(
+      > :is([data-event="333"], [data-event="333oh"], [data-event="333bf"])
+    )
+    > output[data-part="time"] {
+    --usual: min(
+      28vw *
+      var(--size-time, 1),
+      (100cqi - 8px) /
+      2.62,
+      max(98px, (100dvh - 628px) / 0.92)
+    );
   }
 }
 

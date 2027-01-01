@@ -24,6 +24,17 @@
 - On an upright tablet the way back from a case stands where its set has it. It lay against the row of places.
 - On a tablet one session alone stands in the middle, over New session.
 - The keyboard's ring is whole round the arrow to all past solves, the themes, Remove in Keys and the cases of a set.
+- In a small window the offer to save a backup stands over the time in most sizes. It used to wait unseen in many of them.
+- In the smallest windows an outside timer that is not connected, a history held by another tab and solves cleared by the browser are always said.
+- The day's advice counts as said only once it has been on the screen.
+- On a phone every exercise opened by a short or old address keeps its main button clear of the row of places.
+- On a phone Timer pressed while a set slides in over Practice leads straight to the timer. Practice used to flash whole on the way.
+- A page opened by its address, or loaded again, no longer shows the timer first. Its own empty ground stands there until the page is ready.
+- Quick taps on the arrow to the next scramble all count, also while a 4×4 scramble is still being made. On a computer the pointer can stay where it is: the arrow moved along with each scramble, and about every other click missed it.
+- On a poor network a screen that did not open is asked for once, and Try again answers every press. It could be asked for hundreds of times a second, with the button held.
+- On a phone a long comment is read from its start once it is written. In Chrome it stayed at its end with a line cut in half.
+- With the list of solves open, a penalty or a comment given to the last solve stands under its time. It used to stand apart from it, on an upright tablet under the list.
+- On an upright tablet a megaminx scramble keeps its seven lines in the window of a solve. Every line broke in two.
 - The title of Practice is no longer faded at its top in the row that stays as you scroll.
 - With the system's text enlarged on a phone on its side the X-cross shows its whole instruction and its choice of Cross + 1.
 - With the system's text enlarged on a phone on its side Target stays beside its field in Progress.
@@ -479,6 +490,13 @@
 - After Remove from browser the removed solves are off the screen at once, also when the connection fails.
 - Signing in through Google, Apple or another service with a second tab open starts the sync at once.
 - The page asks for less code before it starts.
+- On a phone on its side the menu of a solve is whole: two columns, with Delete in view under them.
+- On an upright tablet the editor of a reconstruction is wider. A step keeps its name on its own line.
+- In a small window the Compact layout ends inside the window and keeps its row of times.
+- On a phone a set tapped while Practice slides away to the timer always opens. On a busy phone the tap could fall behind the moving tile and be lost.
+- With the system's text enlarged the names of F2L's three ideas and of ZBLL's groups keep to their own cells. In Russian two of them ran past.
+- On a phone on its side the word "or" on the sign-in screen stands on the line of the first button and the first field. It hung low between them.
+- With the system's text enlarged the time in the small pictures of the themes keeps clear of the lines beside it.
 
 ### Known limits
 

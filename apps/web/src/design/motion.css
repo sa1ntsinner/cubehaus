@@ -263,6 +263,13 @@ dialog[open][data-sheet-held]::backdrop {
   opacity: 0;
   pointer-events: none;
 }
+/* Under a screen opened by its address there was no timer to stay in view: until the screen
+   is ready there is its ground, over all the timer draws. */
+[data-part="under-dim"][data-ground] {
+  z-index: 10;
+  background: var(--ground);
+  opacity: 1 !important;
+}
 /* A screen over the sleeping timer stands on the theme's ground and clips sideways: the
    timer under it never shows, and nothing on it can scroll the page sideways (2026-11-26:
    Algorithms at 393 px was reported 484 px wide with the timer's digits at the edge). */
@@ -273,7 +280,7 @@ dialog[open][data-sheet-held]::backdrop {
   overflow-x: clip;
   background: var(--ground);
 }
-/* Its code still on the way, there is no screen yet: the timer stays in sight. */
+/* Its code still on the way, there is no screen yet: what is under it stays in sight. */
 [data-part="screen-layer"]:not(:has(main)) {
   background: none;
   pointer-events: none;

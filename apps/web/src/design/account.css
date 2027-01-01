@@ -677,8 +677,11 @@ li[data-row="item"] > [data-part="account-actions"] {
   [data-choices] > :is(h1, [data-part="account-about"]) {
     grid-column: 1 / -1;
   }
+  /* On the line its two neighbours begin with: the columns are not of one height. */
   [data-choices] > [data-part="account-or"] {
-    align-self: center;
+    display: grid;
+    align-items: center;
+    height: 40px;
   }
 }
 

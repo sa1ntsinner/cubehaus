@@ -524,7 +524,7 @@ function Content({
     if (dialog) {
       const height = dialog.getBoundingClientRect().height;
       moved.current = { height };
-      // On a wide screen the window keeps its size: only what it holds changes.
+      // On a wide screen the window keeps its height: only what it holds changes.
       dialog.style.height = to && !isSheet() ? `${height}px` : "";
     }
     setEditing(to ? solve.id : null);
@@ -1706,6 +1706,12 @@ function Comment({
       area.removeEventListener("scroll", more);
     };
   }, [value, withAdvice]);
+  // Read from its start again, where it is longer than its field. Not as the focus goes: on
+  // a phone the row is hidden at that moment (design/solve-plate.css), and nothing scrolls.
+  const written = draft === null;
+  useLayoutEffect(() => {
+    if (written && field.current) field.current.scrollTop = 0;
+  }, [written]);
   return (
     <label data-part="solve-window-comment" data-cell>
       <span aria-hidden="true">{words.commentPrefix.trim()}</span>
@@ -1734,8 +1740,6 @@ function Comment({
           setDraft(null);
           unsaved.current = null;
           onTyping(false);
-          // Read from its start again, where it is longer than its field.
-          blur.currentTarget.scrollTop = 0;
           // Kept as written, its lines too; only the empty room round it goes.
           if (blur.currentTarget.value === before.current) return;
           const next = keptComment(blur.currentTarget.value);

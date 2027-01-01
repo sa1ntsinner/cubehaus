@@ -163,18 +163,52 @@ function dock(dialog: HTMLElement) {
     picture?.offsetHeight && roomBelow !== null && roomBelow !== undefined
       ? Math.min(1, roomBelow / picture.offsetHeight)
       : 1;
-  const under = main.querySelector<HTMLElement>(
-    ':scope > [data-part="time-under"]',
-  );
-  if (under) beside.push(under);
+  const underSelector = ':scope > [data-part="time-under"]';
+  // The lines under the time may be wider than it: they keep to the room beside the list.
+  const edge = innerWidth - 16 - width - 12;
+  const fit = (part: HTMLElement) => {
+    if (!part.matches('[data-part="time-under"]')) return;
+    const axis = from + part.offsetLeft + part.offsetWidth / 2 + by;
+    if (axis + part.offsetWidth / 2 > edge)
+      part.style.maxWidth = `${Math.floor(2 * (edge - axis))}px`;
+  };
+  const under = main.querySelector<HTMLElement>(underSelector);
+  if (under) {
+    beside.push(under);
+    fit(under);
+  }
   main.setAttribute("data-history-aside", "");
+  let at: number | null = 0;
+  // A solve marked or commented on from the open list gets its line under the time only
+  // then: it steps aside with the time, before it is painted.
+  const late = new MutationObserver(() => {
+    if (at === null) return;
+    for (const part of [
+      ...middleOf(main),
+      ...main.querySelectorAll<HTMLElement>(underSelector),
+    ]) {
+      if (!beside.includes(part)) {
+        beside.push(part);
+        part.style.setProperty("--history-aside", `${at * by}px`);
+      }
+      fit(part);
+    }
+  });
+  late.observe(main, { childList: true });
+  if (under) late.observe(under, { childList: true });
   return (p: number | null) => {
-    if (p === null) main.removeAttribute("data-history-aside");
+    at = p;
+    if (p === null) {
+      late.disconnect();
+      main.removeAttribute("data-history-aside");
+    }
     if (picture && scale < 1)
       picture.style.scale = p === null ? "" : String(1 - p * (1 - scale));
     for (const part of beside) {
-      if (p === null) part.style.removeProperty("--history-aside");
-      else part.style.setProperty("--history-aside", `${p * by}px`);
+      if (p === null) {
+        part.style.removeProperty("--history-aside");
+        part.style.removeProperty("max-width");
+      } else part.style.setProperty("--history-aside", `${p * by}px`);
     }
   };
 }

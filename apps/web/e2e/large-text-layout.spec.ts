@@ -1076,6 +1076,130 @@ test("the iPhone beta value stays on one line", async ({ page }) => {
   ).toBe(1);
 });
 
+for (const [width, height] of [
+  [844, 390],
+  [667, 375],
+] as const) {
+  test(`"or" shares the line of the first fields of sign-in at ${width}×${height}`, async ({
+    page,
+    browserName,
+  }) => {
+    // WebKit on Linux refuses this project's page the device storage that sign-in asks
+    // for, and shows the form disabled with no other ways in: a Mac's WebKit runs this.
+    test.skip(browserName === "webkit" && process.platform === "linux");
+    await page.setViewportSize({ width, height });
+    for (const percent of [100, 130]) {
+      if (percent > 100) await enlarge(page, percent);
+      await page.route("**/api/auth/providers", (route) =>
+        route.fulfill({ json: { google: true, apple: true, wca: true } }),
+      );
+      for (const lang of ["ru", "en"]) {
+        await page.goto("about:blank");
+        await page.goto(`/?state=session&lang=${lang}#/settings/account`);
+        await ready(page, part("account-or"));
+        await expect
+          .poll(
+            () =>
+              page.evaluate(() => {
+                const box = (name: string) => {
+                  const e = document.querySelector(`[data-part="${name}"]`);
+                  if (!e) throw Error(`No ${name}`);
+                  return e.getBoundingClientRect();
+                };
+                const word = box("account-or");
+                const field = box("account-field");
+                return (
+                  box("account-providers").right <= word.left &&
+                  word.right <= field.left &&
+                  Math.round(
+                    Math.abs(
+                      word.top + word.bottom - field.top - field.bottom,
+                    ) / 2,
+                  )
+                );
+              }),
+            { message: `${lang} at ${percent}%` },
+          )
+          .toBe(0);
+      }
+    }
+  });
+}
+
+test("the time in a theme's picture stays clear of the lines beside it", async ({
+  page,
+}) => {
+  await enlarge(page, 130);
+  for (const [width, height] of [
+    [320, 568],
+    [375, 667],
+    [390, 844],
+    [844, 390],
+    [768, 1024],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/?state=settings-look&lang=ru#/settings/look");
+    await ready(page, part("theme-picture"));
+    const gaps = await page
+      .locator(part("theme-picture"))
+      .evaluateAll((pictures) =>
+        pictures.map((picture) => {
+          const time = picture.querySelector('[data-part="pv-time"]');
+          const lines = picture.querySelectorAll('[data-part="pv-file"] > i');
+          if (!time || !lines.length) throw Error("No picture of the timer");
+          const ink = document.createRange();
+          ink.selectNodeContents(time);
+          return (
+            Math.min(
+              ...[...lines].map((line) => line.getBoundingClientRect().left),
+            ) - ink.getBoundingClientRect().right
+          );
+        }),
+      );
+    expect(Math.min(...gaps), `${width}×${height}`).toBeGreaterThanOrEqual(4);
+  }
+});
+
+test("the name of an idea and of a group stays inside its cell", async ({
+  page,
+}) => {
+  for (const percent of [100, 115, 130]) {
+    if (percent > 100) await enlarge(page, percent);
+    for (const lang of ["ru", "en"]) {
+      for (const [width, height] of [
+        [320, 568],
+        [375, 667],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        for (const [set, cell] of [
+          ["f2l", `${part("ideas")} > *`],
+          ["zbll", `${part("train-case-list")}[data-level="groups"] > li`],
+        ] as const) {
+          await page.goto("about:blank");
+          await page.goto(
+            `/?state=train-learn&algorithms=1&lang=${lang}#/train/${set}/learn`,
+          );
+          await ready(page, cell);
+          const over = await page.locator(cell).evaluateAll((cells) =>
+            cells.flatMap((cell) => {
+              const words = document.createRange();
+              words.selectNodeContents(
+                cell.querySelector('[data-part="tile-name"], span') ?? cell,
+              );
+              const room = cell.getBoundingClientRect();
+              const ink = words.getBoundingClientRect();
+              return ink.left < room.left - 0.5 || ink.right > room.right + 0.5
+                ? [`${cell.textContent} by ${ink.width - room.width}`]
+                : [];
+            }),
+          );
+          expect(over, `${set} ${lang} ${width} at ${percent}%`).toEqual([]);
+        }
+      }
+    }
+  }
+});
+
 for (const strips of [false, "landscape"] as const)
   test(`the enlarged welcome clears the digits and dots ${strips ? "with insets" : "without insets"}`, async ({
     page,
@@ -2146,3 +2270,79 @@ test("Practice's title is whole in the row that stays as the page scrolls", asyn
   }));
   expect(strip).toBeLessThanOrEqual(Math.max(0, top));
 });
+
+for (const percent of [100, 130])
+  for (const shares of [true, false])
+    test(`a solve's menu is whole on a phone on its side at ${percent}%, ${shares ? "with" : "without"} Share`, async ({
+      page,
+    }) => {
+      await enlarge(page, percent);
+      await page.addInitScript((shares) => {
+        Object.defineProperty(Navigator.prototype, "share", {
+          configurable: true,
+          value: shares ? async () => {} : undefined,
+        });
+      }, shares);
+      for (const lang of ["en", "ru"]) {
+        await page.setViewportSize({ width: 844, height: 390 });
+        await page.goto(`/?state=solve-window&lang=${lang}`);
+        await ready(page, part("solve-window-time"));
+        for (const [width, height] of [
+          [844, 390],
+          [667, 375],
+          [568, 320],
+        ] as const) {
+          await page.setViewportSize({ width, height });
+          await page.locator('[data-action="solve-more"]').tap();
+          await ready(page, part("pop-menu"));
+          const seen = await page.locator(part("pop-menu")).evaluate((menu) => {
+            const { bottom, right } = menu.getBoundingClientRect();
+            const items = [...menu.querySelectorAll("button")].map((each) => {
+              const box = each.getBoundingClientRect();
+              return {
+                name: each.dataset.action,
+                place: Math.round(box.top) * 10_000 + Math.round(box.left),
+                top: Math.round(box.top),
+                whole:
+                  each.scrollWidth <= each.clientWidth &&
+                  box.bottom <= bottom &&
+                  box.right <= right,
+              };
+            });
+            return {
+              hidden: menu.scrollHeight - menu.clientHeight,
+              inside: bottom <= innerHeight && right <= innerWidth,
+              items,
+            };
+          });
+          const where = `${lang} at ${width}`;
+          expect.soft(seen.hidden, where).toBeLessThanOrEqual(0);
+          expect.soft(seen.inside, where).toBe(true);
+          expect.soft(seen.items.every(({ whole }) => whole)).toBe(true);
+          expect
+            .soft(seen.items.some(({ name }) => name === "share"))
+            .toBe(shares);
+          // Read across, then down: the order the arrows walk.
+          const places = seen.items.map(({ place }) => place);
+          expect.soft(places, where).toEqual(places.toSorted((a, b) => a - b));
+          // Delete last, alone in its row.
+          const last = seen.items.at(-1);
+          expect.soft(last?.name).toBe("solve-delete");
+          expect
+            .soft(seen.items.filter(({ top }) => top === last?.top))
+            .toHaveLength(1);
+          for (const { name } of [
+            ...seen.items.slice(1),
+            ...seen.items.slice(0, 1),
+          ]) {
+            await page.keyboard.press("ArrowDown");
+            await expect
+              .soft(page.locator(`${part("pop-menu")} button:focus`))
+              .toHaveAttribute("data-action", name ?? "");
+          }
+          await page.keyboard.press("Escape");
+          await expect(page.locator(part("pop-menu"))).toHaveCount(0);
+        }
+      }
+      await page.unrouteAll({ behavior: "wait" });
+    });

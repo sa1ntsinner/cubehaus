@@ -27,6 +27,7 @@ import {
 import type { RepeatView } from "../app-state";
 import { haptic } from "../feel/haptics";
 import { type MoveBox, moveAt, moveLines } from "../input/scrub";
+import { useStepHold } from "../input/step-hold";
 import { isTouchPhone } from "../input/touch-screen";
 import { useScrub } from "../input/use-scrub";
 import { dateFormat, dayAndTime } from "../intl";
@@ -543,6 +544,7 @@ export function Timer({
     />
   );
   const line = useRef<HTMLParagraphElement>(null);
+  const stepHold = useStepHold(line);
   useFittedScramble(line, scramble, sizes.scramble);
   // A scramble on five lines or more is offered part by part.
   const long = useLongScramble(line, scramble);
@@ -760,7 +762,10 @@ export function Timer({
             aria-disabled={canStepBack ? undefined : true}
             title={stepTips?.[0]}
             onClick={() => stepScramble(-1)}
-          />
+            {...stepHold}
+          >
+            <span data-part="step-hold" hidden aria-hidden="true" />
+          </button>
         )}
         {scramble !== null ? (
           // Drawn move by move for the eye; heard once, whole, from the copy before it.
@@ -816,7 +821,10 @@ export function Timer({
             aria-label={words.nextScramble}
             title={stepTips?.[1]}
             onClick={() => stepScramble(1)}
-          />
+            {...stepHold}
+          >
+            <span data-part="step-hold" hidden aria-hidden="true" />
+          </button>
         )}
       </p>
       {pictureVisible && (

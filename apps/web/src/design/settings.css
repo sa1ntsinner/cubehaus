@@ -680,7 +680,8 @@
   justify-self: center;
   padding-left: 22%;
   color: var(--pv-ink);
-  font: 700 22cqh / 1 var(--font-solid);
+  /* A picture: its figures do not grow with the words of the page. */
+  font: 700 calc(22cqh / var(--text-zoom, 1)) / 1 var(--font-solid);
   letter-spacing: -0.03em;
 }
 [data-part="pv-file"] {

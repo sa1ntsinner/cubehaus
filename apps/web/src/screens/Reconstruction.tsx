@@ -148,6 +148,56 @@ function lineText(
   return out;
 }
 
+/** How many names stand under the line their `//` ends, and how many are broken inside. */
+function broken(sheet: HTMLElement) {
+  const range = document.createRange();
+  const top = (text: Node, at: number) => {
+    range.setStart(text, at);
+    range.setEnd(text, at + 1);
+    return range.getBoundingClientRect().top;
+  };
+  let parted = 0;
+  let split = 0;
+  for (const comment of sheet.querySelectorAll('[data-token="comment"]')) {
+    const text = comment.firstChild;
+    const all = text?.nodeValue?.trimEnd() ?? "";
+    const name = all.slice(2).search(/\S/) + 2;
+    if (!text || name < 2) continue;
+    const from = top(text, 0);
+    if (top(text, name) - from > 2) parted += 1;
+    else if (top(text, all.length - 1) - from > 2) split += 1;
+  }
+  return { parted, split };
+}
+
+/**
+ * A step's `//` stays with its name. The field breaks its lines as any field does, and the
+ * text under it has to break them in the same places: so both give up as many letters of
+ * their width as it takes for `//` to go down too. Nothing in the text is changed.
+ */
+function keepNames(sheet: HTMLElement) {
+  sheet.style.removeProperty("--hold");
+  if (broken(sheet).parted === 0) return;
+  const lines = sheet.querySelector('[data-part="recon-lines"]');
+  let best: number[] | undefined;
+  let chosen = 0;
+  for (let hold = 0; hold <= 12; hold++) {
+    sheet.style.setProperty("--hold", `${hold}ch`);
+    const { parted, split } = broken(sheet);
+    // No name parted, then the fewest lines, then whole names, then the least given up.
+    const now = [parted, lines?.clientHeight ?? 0, split];
+    const differs = now.findIndex((each, index) => each !== best?.[index]);
+    if (
+      !best ||
+      (differs >= 0 && Number(now[differs]) < Number(best[differs]))
+    ) {
+      best = now;
+      chosen = hold;
+    }
+  }
+  sheet.style.setProperty("--hold", `${chosen}ch`);
+}
+
 function firstSteps(recon: Reconstruction): Map<number, number> {
   const first = new Map<number, number>();
   for (const [index, step] of recon.steps.entries())
@@ -400,6 +450,7 @@ export function ReconEditor({
   const [copied, setCopied] = useState<"done" | "failed" | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
 
   const recon = useMemo(() => parseReconstruction(text, size), [text, size]);
   // The method chosen here; else the one the steps' names say; else the last one used.
@@ -458,6 +509,22 @@ export function ReconEditor({
       setText(stored.current);
     }
   }
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each change of the text is a reason to look.
+  useLayoutEffect(() => {
+    if (sheet.current) keepNames(sheet.current);
+  }, [recon]);
+  useEffect(() => {
+    const room = scroller.current;
+    if (!room) return;
+    const look = () => {
+      if (sheet.current) keepNames(sheet.current);
+    };
+    const watch = new ResizeObserver(look);
+    watch.observe(room);
+    void document.fonts.ready.then(look);
+    return () => watch.disconnect();
+  }, []);
 
   // ---- edits: one place, with the editor's own undo ----
   const past = useRef<{ edit: Edit; at: number }[]>([]);
@@ -952,6 +1019,7 @@ export function ReconEditor({
         </p>
         <div data-part="recon-scroll" ref={scroller}>
           <div
+            ref={sheet}
             data-part="recon-sheet"
             data-timed={numbers.timed || undefined}
             onPointerMove={(move) => {

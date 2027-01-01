@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { F2L_SETS, MORE_SETS } from "../trainers/cube-sets";
 import { destinationOf, isActivity, isFirst, keptLevels } from "./destinations";
 
 test("every address belongs to one of the five places", () => {
@@ -52,6 +53,24 @@ test("a place is come back to at its own last screen, never in the middle of a d
     expect(isActivity(`#/trainers/${exercise}`)).toBe(true);
   for (const section of ["learn", "exercises", "all"])
     expect(isActivity(`#/trainers/${section}`)).toBe(false);
+});
+
+test("every exercise has its foot to itself, by its bare address too", () => {
+  for (const id of [
+    ...["cross", "xcross", "pair", "slow", "pll", "oll", "more"],
+    ...["oh-pll", "oh-pll-right", "oh-oll", "oh-oll-right"],
+    ...F2L_SETS,
+    ...MORE_SETS,
+  ]) {
+    expect(isActivity(`#/trainers/${id}`), id).toBe(true);
+    expect(isActivity(`#/trainers/${id}/practice`), id).toBe(true);
+    expect(isActivity(`#/trainers/${id}/guide`), id).toBe(false);
+  }
+  for (const page of ["learn", "exercises", "all", "all/pll", "sets"])
+    expect(isActivity(`#/trainers/${page}`), page).toBe(false);
+  for (const set of ["pll", "oll"])
+    expect(isActivity(`#/trainers/review/${set}`), set).toBe(false);
+  expect(isActivity("#/trainers")).toBe(false);
 });
 
 test("a section of the first screen is still the first screen", () => {

@@ -71,6 +71,34 @@ test("the ceiling's advice comes once, Space still starts while it stands, one p
   await expect(advice(page)).toHaveCount(0);
 });
 
+test("advice a small window has no room for is not counted as said", async ({
+  page,
+}) => {
+  await page.goto("/?now=2026-12-10T15:00");
+  await inspectionOff(page);
+  await addCeiling(page, "2");
+  await keyboardSolve(page);
+  await page.setViewportSize({ width: 320, height: 480 });
+  await keyboardSolve(page);
+  const line = advice(page, "ceiling");
+  await expect(line).toBeAttached({ timeout: 5000 });
+  await expect(line).toBeHidden();
+  await page.waitForTimeout(500);
+  await expect(line).toBeHidden();
+  // Another visit, with room: it is said now, and only now for the day.
+  await page.reload();
+  await expect(sessionButton(page)).toBeEnabled();
+  await page.setViewportSize({ width: 600, height: 900 });
+  await keyboardSolve(page);
+  await expect(line).toBeVisible({ timeout: 5000 });
+  await page.waitForTimeout(500);
+  await page.reload();
+  await expect(sessionButton(page)).toBeEnabled();
+  await keyboardSolve(page);
+  await page.waitForTimeout(2000);
+  await expect(advice(page)).toHaveCount(0);
+});
+
 test("after midnight the night's advice comes, and its plate opens the trainers", async ({
   page,
 }) => {

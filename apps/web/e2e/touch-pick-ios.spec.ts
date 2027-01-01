@@ -413,11 +413,30 @@ test("rapid taps reach the timer, arrows, penalties, answer plates, tabs and row
     await page.goto(url);
     await page.waitForTimeout(950);
   };
+  // Where it comes to rest: on a busy machine a sheet is still sliding in after that wait,
+  // and the three taps would all fall beside the button.
+  const atRest = async (selector: string) => {
+    const target = page.locator(selector).first();
+    let last = "";
+    await expect
+      .poll(async () => {
+        const now = JSON.stringify(await target.boundingBox());
+        const still = now !== "null" && now === last;
+        last = now;
+        return still;
+      })
+      .toBe(true);
+    return target.boundingBox();
+  };
+  const ready = () =>
+    expect(
+      page.locator('[data-part="scramble"][data-ready="true"]'),
+    ).toBeVisible({ timeout: 15_000 });
   const triple = async (
     selector: string,
     check: (i: number) => Promise<void>,
   ) => {
-    const box = await page.locator(selector).first().boundingBox();
+    const box = await atRest(selector);
     if (!box) throw Error(selector);
     await page.evaluate(() => {
       document.body.dataset.starts = "";
@@ -466,18 +485,26 @@ test("rapid taps reach the timer, arrows, penalties, answer plates, tabs and row
   };
   await visit("/?state=stopped");
   const moves = page.locator('[data-part="scramble-heard"]');
+  await ready();
   let previous = await moves.textContent();
   for (const direction of ["next", "previous"]) {
     await triple(`[data-action="scramble-${direction}"]`, async () => {
+      // A busy page draws it later than the 90 ms; a tap that was lost never does.
+      await expect.poll(() => moves.textContent()).not.toBe(previous);
       const now = await moves.textContent();
       expect(now).not.toBe(previous);
       previous = now;
     });
     await page.reload();
     await page.waitForTimeout(900);
+    await ready();
     if (direction === "next") {
-      for (let i = 0; i < 4; i++)
+      // Each step is there before the next: read one early, the way back leads to it.
+      for (let i = 0; i < 4; i++) {
+        previous = await moves.textContent();
         await page.locator('[data-action="scramble-next"]').tap();
+        await expect.poll(() => moves.textContent()).not.toBe(previous);
+      }
       previous = await moves.textContent();
     }
   }
@@ -486,6 +513,10 @@ test("rapid taps reach the timer, arrows, penalties, answer plates, tabs and row
     const button = `dialog[open] [data-action="penalty-${penalty}"][aria-pressed]`;
     let before = await page.locator(button).getAttribute("aria-pressed");
     await triple(button, async () => {
+      await expect(page.locator(button)).not.toHaveAttribute(
+        "aria-pressed",
+        before ?? "",
+      );
       const now = await page.locator(button).getAttribute("aria-pressed");
       expect(now).not.toBe(before);
       before = now;
@@ -808,3 +839,95 @@ for (const puzzle of ["333", "333 after stop", "333 hidden", "sq1"])
     await expect(timer).toHaveAttribute("data-phase", "idle");
     await empty();
   });
+
+// Presses that came while a scramble was still being made were one step together: of three
+// quick taps on 4×4 one or two were lost.
+test("every one of three quick taps on the next scramble's arrow is a step", async ({
+  page,
+}) => {
+  // On a busy machine a scramble of 4×4 takes a second or two.
+  test.setTimeout(120_000);
+  await page.goto("/?state=event-444&rows=5");
+  await expect(
+    page.locator('[data-part="scramble"][data-ready="true"]'),
+  ).toBeVisible({ timeout: 15_000 });
+  const heard = page.locator('[data-part="scramble-heard"]');
+  const box = await page.locator('[data-action="scramble-next"]').boundingBox();
+  if (!box) throw new Error("No arrow");
+  // Every scramble shown, in turn.
+  await page.evaluate(() => {
+    const shown: string[] = [];
+    Object.assign(window, { shown });
+    const look = () => {
+      const now = document.querySelector(
+        '[data-part="scramble-heard"]',
+      )?.textContent;
+      if (now && now !== shown.at(-1)) shown.push(now);
+    };
+    look();
+    const main = document.querySelector("main");
+    if (main)
+      new MutationObserver(look).observe(main, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      });
+  });
+  const steps = () =>
+    page.evaluate(
+      () => (window as unknown as { shown: string[] }).shown.length - 1,
+    );
+  // Those made ahead are used up first.
+  for (let burst = 1; burst <= 4; burst++) {
+    for (let i = 0; i < 3; i++) {
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+      await page.waitForTimeout(30);
+    }
+    await expect
+      .poll(steps, { message: `burst ${burst}`, timeout: 15_000 })
+      .toBe(3 * burst);
+    // And no more than them.
+    await page.waitForTimeout(700);
+    expect(await steps(), `burst ${burst}`).toBe(3 * burst);
+  }
+  // The way back leads through each of them to the first.
+  const shown = await page.evaluate(() =>
+    (window as unknown as { shown: string[] }).shown.slice(),
+  );
+  expect(new Set(shown).size).toBe(13);
+  for (const each of shown.slice(0, -1).reverse()) {
+    await page.locator('[data-action="scramble-previous"]').tap();
+    await expect(heard).toHaveText(each);
+  }
+});
+
+// At the end of a wide window's line the arrow moves with every scramble: a pointer that
+// stayed where it was missed it about every other time.
+test("the arrow of the next scramble answers a pointer that stays where it pressed", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?state=event-333&rows=5&test-seed=7");
+  await expect(
+    page.locator('[data-part="scramble"][data-ready="true"]'),
+  ).toBeVisible();
+  const arrow = page.locator('[data-action="scramble-next"]');
+  const heard = page.locator('[data-part="scramble-heard"]');
+  await page.waitForTimeout(600);
+  const box = await arrow.boundingBox();
+  if (!box) throw new Error("No arrow");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const places = new Set<number>();
+  for (let i = 0; i < 20; i++) {
+    const before = (await heard.textContent()) ?? "";
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(heard, `press ${i + 1}`).not.toHaveText(before);
+    places.add(await arrow.evaluate((el) => el.getBoundingClientRect().left));
+  }
+  // It did move, and is drawn at the end of its line.
+  expect(places.size).toBeGreaterThan(3);
+  // Once the pointer has left, that place is the line's again.
+  await page.mouse.move(box.x + box.width / 2, box.y + 300);
+  await expect(arrow.locator('[data-part="step-hold"]')).toBeHidden();
+});

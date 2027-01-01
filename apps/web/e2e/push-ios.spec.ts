@@ -456,3 +456,123 @@ for (const mobile of [true, false])
         opened = undefined;
       }
     });
+
+/** Every colour that part of the page is painted in. */
+async function coloursAt(
+  page: Page,
+  clip: { x: number; y: number; width: number; height: number },
+): Promise<string[]> {
+  const picture = await page.screenshot({ clip });
+  return page.evaluate(
+    async (bytes) => {
+      const image = await createImageBitmap(new Blob([new Uint8Array(bytes)]));
+      const canvas = new OffscreenCanvas(image.width, image.height);
+      const drawing = canvas.getContext("2d");
+      if (!drawing) throw new Error("No canvas");
+      drawing.drawImage(image, 0, 0);
+      const { data } = drawing.getImageData(0, 0, image.width, image.height);
+      const colours = new Set<string>();
+      for (let i = 0; i < data.length; i += 4)
+        colours.add(data.slice(i, i + 3).join());
+      return [...colours];
+    },
+    [...picture],
+  );
+}
+
+// A page opened by its address showed the timer for a tenth of a second to a second first.
+for (const [name, viewport, touch] of [
+  ["a phone", { width: 390, height: 844 }, true],
+  ["a computer", { width: 1440, height: 900 }, false],
+] as const)
+  for (const slow of [false, true])
+    test(`a page opened by its address on ${name} stands on its own ground until it is ready${slow ? ", on a slow processor too" : ""}`, async ({
+      browser,
+      browserName,
+    }) => {
+      test.skip(slow && browserName !== "chromium", "Only Chromium is slowed");
+      test.setTimeout(90_000);
+      for (const [hash, file] of [
+        ["#/trainers", "learn"],
+        ["#/train/pll/learn", "learn"],
+        ["#/trainers/pll/practice/cube", "Trainers"],
+        ["#/progress", "Progress"],
+        ["#/settings", "Settings"],
+      ] as const)
+        await test.step(hash, async () => {
+          const context = await browser.newContext({
+            viewport,
+            hasTouch: touch,
+            serviceWorkers: "block",
+            colorScheme: "dark",
+          });
+          opened = context;
+          await tourSeen(context);
+          let release = () => {};
+          const held = new Promise<void>((done) => {
+            release = done;
+          });
+          await context.route(
+            new RegExp(`/${file}-[\\w-]+\\.js(?:\\?|$)`),
+            async (route) => {
+              await held;
+              await route.continue().catch(() => {});
+            },
+          );
+          const page = await context.newPage();
+          if (slow) {
+            const cdp = await context.newCDPSession(page);
+            await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+          }
+          await page.addInitScript(() => {
+            const seen = { frames: 0, timer: 0 };
+            Object.assign(window, { ground: seen });
+            const look = () => {
+              requestAnimationFrame(look);
+              const timer = document.querySelector('[data-part="timer-layer"]');
+              if (!timer?.checkVisibility({ visibilityProperty: true })) return;
+              seen.frames++;
+              const cover = timer.querySelector("[data-ground]");
+              if (!cover || getComputedStyle(cover).opacity !== "1")
+                seen.timer++;
+            };
+            requestAnimationFrame(look);
+          });
+          await page.goto(`/?state=session&lang=en&theme=dark${hash}`);
+          const layer = page.locator('[data-part="timer-layer"]');
+          await expect(layer).toHaveAttribute("inert");
+          await page.waitForTimeout(300);
+          // What is painted beside the rail and over the bar is the ground alone.
+          const left = touch ? 0 : 80;
+          const clip = {
+            x: left,
+            y: 0,
+            width: viewport.width - left,
+            height: viewport.height - (touch ? 70 : 0),
+          };
+          expect(await coloursAt(page, clip)).toEqual(["0,0,0"]);
+          const places = page.locator(
+            touch ? '[data-part="bar"]' : '[data-part="rail"]',
+          );
+          // An exercise has a phone's foot to itself.
+          if (!touch || !hash.includes("/practice"))
+            await expect(places).toBeVisible();
+          release();
+          await expect(
+            page.locator('[data-part="screen-layer"] main h1').first(),
+          ).toBeVisible();
+          await expect(layer).toBeHidden();
+          const seen = await page.evaluate(
+            () =>
+              (
+                window as unknown as {
+                  ground: { frames: number; timer: number };
+                }
+              ).ground,
+          );
+          expect(seen.frames).toBeGreaterThan(0);
+          expect(seen.timer).toBe(0);
+          await context.close();
+          opened = undefined;
+        });
+    });

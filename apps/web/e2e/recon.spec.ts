@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { action, choose, spaceStarts } from "./helpers";
+import { action, choose, spaceStarts, still } from "./helpers";
 
 // A solve's reconstruction (screens/Reconstruction.tsx; DESIGN.md section 8a): written a
 // step a line in the solve's window, named from the cube, counted, copied and pasted.
@@ -670,3 +670,75 @@ test.describe("own scramble on a phone", () => {
     ).toBeVisible();
   });
 });
+
+for (const [width, height] of [
+  [744, 1133],
+  [768, 1024],
+  [820, 1180],
+] as const)
+  test.describe(`the editor on an upright tablet, ${width}x${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true });
+
+    test("a step and its name stand on one line, and no // is left without its word", async ({
+      page,
+    }) => {
+      /** The comments that go over two lines, and whether the field breaks as the text. */
+      const breaks = () =>
+        page.locator('[data-part="recon-sheet"]').evaluate((sheet) => {
+          const field = sheet.querySelector("textarea");
+          const text = sheet.querySelector('[data-part="recon-text"]');
+          const range = document.createRange();
+          const split: string[] = [];
+          const parted: string[] = [];
+          for (const comment of sheet.querySelectorAll(
+            '[data-token="comment"]',
+          )) {
+            const node = comment.firstChild as Text;
+            const top = (at: number) => {
+              range.setStart(node, at);
+              range.setEnd(node, at + 1);
+              return Math.round(range.getBoundingClientRect().top);
+            };
+            if (top(node.length - 1) > top(0)) split.push(node.data);
+            if (top(3) > top(0)) parted.push(node.data);
+          }
+          return {
+            split,
+            parted,
+            over: field && field.scrollHeight - field.clientHeight,
+            // To the pixel: clientWidth is a whole number of them.
+            apart:
+              !field ||
+              !text ||
+              Math.abs(
+                field.clientWidth -
+                  text.clientWidth +
+                  Number.parseFloat(getComputedStyle(text).paddingInlineEnd),
+              ) > 1.01,
+          };
+        });
+      await page.goto(at("recon-edit"));
+      await expect(field(page)).toBeFocused();
+      await expect.poll(breaks).toEqual({
+        split: [],
+        parted: [],
+        over: 0,
+        apart: false,
+      });
+      await still(page);
+      const window = await page
+        .locator('dialog[data-part="solve-window"]')
+        .boundingBox();
+      expect(window?.width).toBe(Math.min(800, width - 32));
+      // Any step, however long: its // goes down with the word.
+      const long = "U R U' R' U R U' R' F R F' U2 R U R'".split(" ");
+      for (let turns = 7; turns <= long.length; turns++) {
+        await field(page).fill(
+          `${long.slice(0, turns).join(" ")} // PLL\nU2 // AUF`,
+        );
+        await expect
+          .poll(breaks, `${turns} turns`)
+          .toMatchObject({ parted: [], over: 0, apart: false });
+      }
+    });
+  });

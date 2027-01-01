@@ -204,10 +204,7 @@ export function readyLazy<Props extends object>(
 } {
   let loaded: ComponentType<Props> | undefined;
   let pending: Promise<ComponentType<Props>> | undefined;
-  const preload = () => {
-    // Asked for once more, what it said before counts no longer: opened while this one is
-    // on its way, it waits.
-    if (!pending) forget();
+  const ask = () => {
     const since = performance.now();
     pending ??= load().then(
       (component) => {
@@ -228,6 +225,12 @@ export function readyLazy<Props extends object>(
     );
     return pending;
   };
+  const preload = () => {
+    // Asked for once more, what it said before counts no longer: opened while this one is
+    // on its way, it waits.
+    if (!pending) forget();
+    return ask();
+  };
   const make = (): LazyExoticComponent<ComponentType<Props>> =>
     lazy(() => {
       type Module = { default: ComponentType<Props> };
@@ -246,7 +249,11 @@ export function readyLazy<Props extends object>(
           };
           if (loaded) resolve({ default: loaded });
           else {
-            const coming = preload();
+            // A refusal from before, read ahead for one, was not this one's. Renewed here,
+            // the next drawing would find another in its place, which asks and is replaced
+            // in its turn: a thousand requests a second, and "Try again" held meanwhile.
+            refused.delete(renew);
+            const coming = ask();
             // The wait is counted from here, where the screen is asked for: read ahead,
             // it may take as long as it takes.
             const late = setTimeout(

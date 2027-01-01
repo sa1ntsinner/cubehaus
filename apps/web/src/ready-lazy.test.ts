@@ -89,6 +89,22 @@ test("a screen opened while its file is asked for again waits for it, and does n
   expect(inSuspense(Component as never)).toContain("<h1>Settings</h1>");
 });
 
+test("a screen opened after its file was refused ahead of it asks once and says so, not without end", async () => {
+  let tries = 0;
+  const { Component, preload } = readyLazy<object>(() => {
+    tries++;
+    return Promise.reject(new TypeError("Failed to fetch"));
+  });
+  // Read ahead, in vain.
+  await expect(preload()).rejects.toBeInstanceOf(NotLoaded);
+  for (let draw = 0; draw < 5; draw++) {
+    inSuspense(Component as never);
+    await new Promise((done) => setTimeout(done));
+  }
+  expect(tries).toBe(2);
+  expect(inSuspense(Component as never)).toContain("Failed to fetch");
+});
+
 test("a file that does not come is no fault to write in the console, one that breaks is", async () => {
   const said = vi.spyOn(console, "error").mockImplementation(() => {});
   try {

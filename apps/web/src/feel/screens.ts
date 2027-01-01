@@ -318,6 +318,16 @@ function reveal(parts: NonNullable<ReturnType<typeof layers>>) {
   parts.over.setAttribute("data-moving", "");
 }
 
+/**
+ * A screen opened by its address waits on its own ground, the bar or the rail in its place:
+ * nobody has been on the timer, so it is not what they see first.
+ */
+function waitOnGround(doc: Document, on: boolean) {
+  doc
+    .querySelector(`${TIMER_LAYER} [data-part="under-dim"]`)
+    ?.toggleAttribute("data-ground", on);
+}
+
 /** Restore both real layers even when a still was the moving screen's neighbour. */
 function rest(
   doc: Document,
@@ -325,6 +335,7 @@ function rest(
   onTimer = !over,
 ) {
   delete doc.documentElement.dataset.nav;
+  waitOnGround(doc, false);
   const timer = doc.querySelector<HTMLElement>(TIMER_LAYER);
   for (const layer of [timer, over]) {
     if (!layer) continue;
@@ -431,6 +442,8 @@ function settle(
 ) {
   const doc = parts.over.ownerDocument;
   const step = slide?.step ?? trailHere().here;
+  // Over another screen the bar stood still: over the timer it leaves from there.
+  const barFrom = parts.bar && to > 0 ? standing(parts.bar) : from;
   if (slide) finish(slide, true);
   const moves: Animation[] = [];
   const done = () => finish(current);
@@ -459,10 +472,13 @@ function settle(
   doc.addEventListener("visibilitychange", done);
   const timing = { ...curve, fill: "forwards" as const };
   try {
-    const path = [{ translate: `${from}px 0` }, { translate: `${to}px 0` }];
-    const move = parts.over.animate(path, timing);
+    const path = (from: number) => [
+      { translate: `${from}px 0` },
+      { translate: `${to}px 0` },
+    ];
+    const move = parts.over.animate(path(from), timing);
     moves.push(move);
-    if (parts.bar) moves.push(parts.bar.animate(path, timing));
+    if (parts.bar) moves.push(parts.bar.animate(path(barFrom), timing));
     void move.finished.then(done, done);
     if (parts.dim)
       moves.push(
@@ -478,7 +494,7 @@ function settle(
 
 /**
  * A screen over the timer is on the page. A push on touch slides it over the one
- * it was opened from. A direct visit replaces the inert timer in place once ready.
+ * it was opened from. A direct visit takes its place on its own ground once ready.
  */
 export function screenArrived(doc: Document = document): void {
   // Its styles came with its code.
@@ -512,6 +528,7 @@ export function screenArrived(doc: Document = document): void {
   const width = parts.over.getBoundingClientRect().width || innerWidth;
   reveal(parts);
   place(parts, width, width);
+  waitOnGround(doc, direct);
   if (moves)
     // Waiting, it is off the screen whole, with the ground it has past its left edge.
     parts.over.style.translate = `${width + 8}px 0`;
@@ -659,7 +676,9 @@ function leave(doc: Document, to: Step | null, from: number, speed: number) {
 }
 
 /** Freeze the moving page. A step back turns it round, every other request
- * replaces the one to draw at rest. A native edge swipe already moved the page. */
+ * replaces the one to draw at rest. A native edge swipe already moved the page.
+ * Asked for the timer, a screen that came in over another leaves straight to the timer:
+ * the copy of that other one goes as it turns. */
 export function changeScreen(
   draw: Draw,
   toTimer: boolean,
@@ -680,7 +699,10 @@ export function changeScreen(
     !edgeDown &&
     performance.now() - browserEdgeAt >= 800 &&
     screensMove();
-  const parts = slide?.parts ?? (back ? layersTo(null, doc)?.parts : null);
+  const parts =
+    back || (slide && toTimer && mounted)
+      ? layersTo(null, doc)?.parts
+      : slide?.parts;
   if (!parts) return draw(false);
   const width = parts.over.getBoundingClientRect().width || innerWidth;
   settle(parts, standing(parts.over), width, width, 0, undefined, draw);
@@ -799,14 +821,11 @@ export function screenShown(doc: Document = document): void {
     if (over && mounted) uncover(doc, mounted, over);
   }
   if (over) {
-    // On a direct visit React has already made the timer inert. Leave it drawn
-    // until Arrived has both the screen's code and something to show.
-    if (!coming && !returned && !over.querySelector("main")) {
-      const dim = doc.querySelector<HTMLElement>(
-        `${TIMER_LAYER} [data-part="under-dim"]`,
-      );
-      if (dim) dim.style.opacity = "0";
-    } else if (!coming && (returned || !over.hasAttribute("data-moving"))) {
+    // On a direct visit React has already made the timer inert. The screen's ground lies
+    // over it until Arrived has both the screen's code and something to show.
+    if (!coming && !returned && !over.querySelector("main"))
+      waitOnGround(doc, true);
+    else if (!coming && (returned || !over.hasAttribute("data-moving"))) {
       // Back cancelled a pending push. Its hidden or translated layer now
       // holds the original screen behind the copy we are about to remove.
       rest(doc, over);
@@ -1063,6 +1082,26 @@ function arrivingName(doc: Document, x: number, y: number) {
   );
 }
 
+/**
+ * `read`s the page as the finger saw it, drawn a frame before it came down. It is heard a
+ * frame later, on a busy phone several, and the screen going off is by then past it.
+ */
+function asLanded<T>(time: number, read: () => T): T {
+  const late = Number(document.timeline.currentTime) - time + 16;
+  const moves = (late > 0 && slide ? [slide.parts.over, slide.parts.bar] : [])
+    .flatMap((layer) => layer?.getAnimations() ?? [])
+    .filter(
+      ({ playState, currentTime }) => playState === "running" && currentTime,
+    )
+    .map((move) => [move, Number(move.currentTime)] as const);
+  for (const [move, now] of moves) move.currentTime = Math.max(0, now - late);
+  try {
+    return read();
+  } finally {
+    for (const [move, now] of moves) move.currentTime = now;
+  }
+}
+
 function navigationAt(doc: Document, x: number, y: number) {
   if (doc.documentElement.dataset.nav === "forward")
     return arrivingName(doc, x, y);
@@ -1174,7 +1213,9 @@ export function heedPresses(
       event.preventDefault();
       const { pointerId: id, clientX: x, clientY: y } = event;
       if (event.button === 0) {
-        const control = navigationAt(doc, x, y);
+        const control = asLanded(event.timeStamp, () =>
+          navigationAt(doc, x, y),
+        );
         const source = control?.matches(
           `${OVER} a[href^="#/"]:not([data-back])`,
         )
@@ -1221,6 +1262,18 @@ export function heedPresses(
           // live screen now: tapping its own place may only scroll it.
           finish(slide, true);
           rest(doc);
+        }
+        // The finger came down as the screen moved and left once it stood: it slides off,
+        // as for any finger on that name.
+        if (
+          control.dataset.place === "timer" &&
+          pointerType === "touch" &&
+          !slide &&
+          !coming
+        ) {
+          const [first] = trailHere().steps;
+          wayBackTo(first?.route === TIMER ? first : null, true, doc);
+          return;
         }
         // Over a screen still coming in the place waits for it to stand (`changeScreen`),
         // and the timer turns it round where it is.

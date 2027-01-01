@@ -3640,9 +3640,13 @@ test("a tap on a set while Practice leaves opens the set", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-nav", "back");
   // Keep the row under the same point until the browser delivers the touch.
   const row = page.locator('main a[href="#/train/coll/learn"]');
-  const { x, y } = await row.evaluate((link) => {
+  const { x, y } = await row.evaluate(async (link) => {
     const layer = link.closest('[data-part="screen-layer"]');
-    for (const move of layer?.getAnimations() ?? []) move.pause();
+    for (const move of layer?.getAnimations() ?? []) {
+      move.pause();
+      // It stands from the next frame on, as much as a whole row further.
+      await move.ready;
+    }
     const box = link.getBoundingClientRect();
     return {
       x: (box.left + Math.min(box.right, innerWidth)) / 2,
@@ -3666,6 +3670,68 @@ test("a tap on a set while Practice leaves opens the set", async ({ page }) => {
   });
   await page.locator('main[data-part="train"] a[data-back]').first().tap();
   await expect(page).not.toHaveURL(/#\/train\/coll\/learn$/);
+});
+
+test("a finger on a set of the leaving Practice opens it in every frame, however late it is heard", async ({
+  page,
+}) => {
+  await page.goto("/?algorithms=1&lang=en&theme=dark");
+  await ready(page);
+  let taken = 0;
+  for (const into of [0, 20, 40, 60, 80, 100, 120, 140]) {
+    await backInSlide(page, "#/trainers", 180, "Back");
+    const href = await page.evaluate(async (into) => {
+      const frame = () => new Promise(requestAnimationFrame);
+      while (document.documentElement.dataset.nav !== "back") await frame();
+      const from = performance.now();
+      while (performance.now() - from < into) await frame();
+      // The set nearest the left edge, by its own left edge: it moves from under the finger.
+      const [first] = [
+        ...document.querySelectorAll(
+          'main a[href^="#/train/"][href$="/learn"]',
+        ),
+      ]
+        .map((link) => ({ link, box: link.getBoundingClientRect() }))
+        .filter(({ box }) => box.top > 60 && box.bottom < innerHeight - 90)
+        .sort((a, b) => a.box.left - b.box.left);
+      if (!first || first.box.left > innerWidth - 12) return null;
+      const { link, box } = first;
+      const at = {
+        bubbles: true,
+        cancelable: true,
+        pointerId: 7,
+        pointerType: "touch",
+        isPrimary: true,
+        clientX: box.left + 6,
+        clientY: box.top + box.height / 2,
+      };
+      // The finger lands now. The page is busy, and hears of it after the next frame.
+      const down = new PointerEvent("pointerdown", at);
+      while (performance.now() - down.timeStamp < 24);
+      await frame();
+      if (document.documentElement.dataset.nav !== "back") return null;
+      const under =
+        document.elementFromPoint(at.clientX, at.clientY) ?? document.body;
+      under.dispatchEvent(down);
+      under.dispatchEvent(new PointerEvent("pointerup", at));
+      return link.getAttribute("href");
+    }, into);
+    if (href) {
+      taken += 1;
+      await expect
+        .poll(() => new URL(page.url()).hash, {
+          message: `${into} ms into the way back`,
+        })
+        .toBe(href);
+      await rested(page);
+      await page.goBack();
+      await expect(page).not.toHaveURL(/learn$/);
+      await rested(page);
+    }
+    if (page.url().includes("#/trainers")) await page.goBack();
+    await standingAt(page, "");
+  }
+  expect(taken).toBeGreaterThanOrEqual(4);
 });
 
 for (const set of ["pll", "coll", "oll"])

@@ -738,3 +738,92 @@ for (const [name, hash] of [
     );
     expect(faintest).toBe(1);
   });
+
+// What slid off was the set alone: it uncovered Practice, whole, which then gave its place
+// to the timer in one step.
+for (const how of ["the bar", "the timer's key"])
+  for (const ms of [60, 200])
+    test(`Timer asked for by ${how} ${ms} ms into a set's way in over Practice is all that comes in view`, async ({
+      browser,
+    }) => {
+      const page = await phone(browser, true);
+      await go(page, "#/trainers");
+      await onPractice(page);
+      await page
+        .locator('[data-part="timer-layer"][data-hidden]')
+        .waitFor({ state: "attached" });
+      await arrived(page);
+      const box = await page
+        .locator('[data-part="bar"] [data-place="timer"]')
+        .boundingBox();
+      if (!box) throw new Error("No bar");
+      const frames = await page.evaluateHandle(() => {
+        type Frame = {
+          nav: string;
+          screen: number | null;
+          bar: number | null;
+          copy: boolean;
+          timer: boolean;
+        };
+        const seen: Frame[] = [];
+        const left = (part: string) => {
+          const at = document.querySelector(`[data-part="${part}"]`);
+          return at?.checkVisibility({ visibilityProperty: true })
+            ? at.getBoundingClientRect().left
+            : null;
+        };
+        const look = () => {
+          const timer = document.querySelector('[data-part="timer-layer"]');
+          seen.push({
+            nav: document.documentElement.dataset.nav ?? "",
+            screen: left("screen-layer"),
+            bar: left("bar"),
+            copy: document.querySelector("still-copy") !== null,
+            timer: timer !== null && !timer.hasAttribute("data-hidden"),
+          });
+          requestAnimationFrame(look);
+        };
+        look();
+        return seen;
+      });
+      await page.evaluate((ms) => {
+        location.hash = "#/train/oll/learn";
+        return new Promise<void>((done) => {
+          const look = () => {
+            const move = document
+              .querySelector('[data-part="screen-layer"]')
+              ?.getAnimations()
+              .find((each) => !(each instanceof CSSTransition));
+            if (
+              move &&
+              document.documentElement.dataset.nav === "forward" &&
+              Number(move.currentTime) >= ms
+            )
+              done();
+            else requestAnimationFrame(look);
+          };
+          look();
+        });
+      }, ms);
+      if (how === "the bar")
+        await page.touchscreen.tap(
+          box.x + box.width / 2,
+          box.y + box.height / 2,
+        );
+      else await page.keyboard.press("Backquote");
+      await onTimer(page);
+      await page.waitForTimeout(300);
+      const seen = await frames.jsonValue();
+      const turned = seen.findIndex(({ nav }) => nav === "back");
+      expect(turned).toBeGreaterThan(0);
+      // From the turn on the timer is what lies under the set, and nothing else is drawn.
+      const after = seen.slice(turned);
+      expect(after.filter(({ copy, timer }) => copy || !timer)).toEqual([]);
+      // The set and the bar go one way, off the screen.
+      for (const part of ["screen", "bar"] as const) {
+        const xs = after.flatMap((frame) => frame[part] ?? []);
+        for (const [i, x] of xs.entries())
+          expect(x, part).toBeGreaterThanOrEqual((xs[i - 1] ?? 0) - 1);
+      }
+      expect(after.at(-1)).toMatchObject({ nav: "", screen: null, bar: null });
+    });

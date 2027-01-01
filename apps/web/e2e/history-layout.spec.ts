@@ -351,3 +351,82 @@ test("with a pointer, Deleted and Undo lie over no line of a short list", async 
   );
   expect(over).toBe(0);
 });
+
+// A solve marked or commented on from the open list gets its line under the time only then.
+// The time had stepped aside for the list, and the line stood where the time had been.
+for (const [width, height] of [
+  [1440, 900],
+  [1024, 768],
+  [768, 1024],
+] as const)
+  test(`the words under the time step aside for the open list with it, ${width}×${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/?state=stopped&bulk=60&lang=en");
+    const list = page.locator('dialog[data-part="solve-history"]');
+    await page.locator('[data-action="solves-history"]').first().press("Enter");
+    await list.locator('[data-action="history-show"]').first().click();
+    const solve = page.locator('dialog[data-part="solve-window"]');
+    const comment = solve.locator('textarea[name="solve-comment"]');
+    await comment.fill("Lost the second pair and looked for it a long time");
+    await comment.press("Enter");
+    await solve
+      .locator('[data-part="plate-row"] [data-action="penalty-dnf"]')
+      .click();
+    await solve.locator('[data-action="dialog-close"]').click();
+    await expect(solve).toHaveCount(0);
+    const words = page.locator('main > [data-part="time-under"]');
+    await expect(words.locator('[data-part="time-comment"]')).toBeVisible();
+    const middle = (part: string) =>
+      page.locator(`main > [data-part="${part}"]`).evaluate((each) => {
+        const box = each.getBoundingClientRect();
+        return (box.left + box.right) / 2;
+      });
+    await expect
+      .poll(async () =>
+        Math.abs((await middle("time")) - (await middle("time-under"))),
+      )
+      .toBeLessThan(2);
+    // And none of them lies under the list.
+    const right = await words.evaluate(
+      (each) => each.getBoundingClientRect().right,
+    );
+    const left = await list
+      .locator('[data-part="history-panel"]')
+      .evaluate((each) => each.getBoundingClientRect().left);
+    expect(right).toBeLessThanOrEqual(left);
+  });
+
+// Seven lines of ten turns and a U, as the scramble is read: in half of an upright tablet's
+// window every line broke in two.
+for (const [width, height] of [
+  [700, 900],
+  [768, 1024],
+  [820, 1180],
+  [1024, 768],
+] as const)
+  test(`a megaminx scramble keeps its seven lines in the solve's window, ${width}×${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/?state=event-minx&lang=en");
+    await expect(
+      page.locator('[data-part="scramble"][data-ready="true"]'),
+    ).toBeVisible({ timeout: 25_000 });
+    await keyboardSolve(page);
+    await page.locator('[data-action="solves-history"]').first().press("Enter");
+    const list = page.locator('dialog[data-part="solve-history"]');
+    await list.locator('[data-action="history-show"]').first().click();
+    const lines = await page
+      .locator('[data-part="solve-window-scramble"] [data-move]')
+      .evaluateAll((moves) => {
+        const tops: number[] = [];
+        for (const move of moves) {
+          const { top } = move.getBoundingClientRect();
+          if (!tops.some((each) => Math.abs(each - top) < 4)) tops.push(top);
+        }
+        return tops.length;
+      });
+    expect(lines).toBe(7);
+  });

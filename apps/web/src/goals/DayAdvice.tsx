@@ -19,9 +19,10 @@ type Asked = { at: number; event: string; sessionId: string; savedAt: number };
 /**
  * The timer's advice (goals/advice.ts): asked after a solve is written, answered once the
  * day's counts have been read after it (useToday's read, a moment after the solves
- * change), and only at rest, so nothing of it runs while a solve is timed. A kind said is
- * written to the day's synced setting at once: it is not said again that day, here or on
- * another device. It stands until closed or until the day ends.
+ * change), and only at rest, so nothing of it runs while a solve is timed. A kind is
+ * written to the day's synced setting once it has been on the screen (`seen`: a small window
+ * may have no room for it): it is not said again that day, here or on another device. It
+ * stands until closed or until the day ends.
  */
 export function useDayAdvice(
   view: AppView,
@@ -31,6 +32,8 @@ export function useDayAdvice(
   advice: Advice | null;
   close: () => void;
   saved: (solve: Solve) => void;
+  /** The advice is on the screen: it counts as said. */
+  seen: () => void;
 } {
   const store = storeOf(view);
   const [advice, setAdvice] = useState<Advice | null>(null);
@@ -65,11 +68,10 @@ export function useDayAdvice(
     if (!model.goals.some((goal) => goal.bound === "max")) return;
     const { rows, current } = latest.current;
     const key = adviceKey(model.today);
-    // Said once it is written, even if a solve has begun meanwhile: it waits, hidden, for rest.
+    // If a solve has begun meanwhile it waits, hidden, for rest.
     void store.settings
       .get(key)
-      .then(async (text) => {
-        const shown = parseShown(text);
+      .then((text) => {
         const found = adviceFor({
           goals: model.goals,
           today: model.today,
@@ -80,12 +82,9 @@ export function useDayAdvice(
             current?.id === ask.sessionId
               ? rows.map((row) => ({ at: row.solve.startedAt, ao12: row.ao12 }))
               : [],
-          shown,
+          shown: parseShown(text),
         });
-        if (!found) return;
-        shown.add(found.kind);
-        await store.settings.set(key, shownText(shown));
-        if (mounted.current) setAdvice({ ...found, day: model.today });
+        if (found && mounted.current) setAdvice({ ...found, day: model.today });
       })
       .catch(() => {});
   }, [model, store, atRest, advice]);
@@ -96,7 +95,20 @@ export function useDayAdvice(
     if (advice && today && advice.day !== today) setAdvice(null);
   }, [advice, today]);
 
-  return { advice, close, saved };
+  const seen = useCallback(() => {
+    if (!store || !advice) return;
+    const key = adviceKey(advice.day);
+    void store.settings
+      .get(key)
+      .then((text) => {
+        const shown = parseShown(text);
+        if (shown.has(advice.kind)) return;
+        return store.settings.set(key, shownText(shown.add(advice.kind)));
+      })
+      .catch(() => {});
+  }, [store, advice]);
+
+  return { advice, close, saved, seen };
 }
 
 /**

@@ -753,6 +753,13 @@ main > footer[data-part="status-line"] > [data-apart] {
   & :is(a, button) {
     pointer-events: auto;
   }
+  & > [data-look] {
+    flex: none;
+  }
+  &[data-small] {
+    font-size: calc(13px * var(--ts, 1));
+    line-height: 16px;
+  }
   &:not([data-stands]) {
     visibility: hidden;
   }
@@ -760,5 +767,7 @@ main > footer[data-part="status-line"] > [data-apart] {
 /* biome-ignore lint/style/noDescendingSpecificity: the phone's rule above never meets this one */
 main:not([data-touch-phone])[data-message-over-file] > [data-part="file"] {
   opacity: 0;
+  /* Some of these stay until they are dealt with: what is not seen takes no press. */
+  pointer-events: none;
   transition: opacity 140ms ease;
 }

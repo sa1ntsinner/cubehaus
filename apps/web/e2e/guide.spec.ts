@@ -395,19 +395,30 @@ for (const penalty of ["plus2", "dnf"]) {
   });
 }
 
+async function openStoredSolve(page: Page) {
+  const scramble = "D2 B2 U' L2 F2 D' R2 U2 F2 U' B' L' U2 F D' L2 B' R D2 F'";
+  await page.goto(`/?test-scramble=${encodeURIComponent(scramble)}`);
+  await keyboardSolve(page);
+  // The timer can stop before the saved card mounts and starts moving.
+  const card = page
+    .locator('[data-part="solves"] [data-action="solve-show"]')
+    .first();
+  await expect(card).toBeVisible();
+  await still(page);
+  // A press on the newly mounted card can land before it accepts input.
+  const dialog = page.locator('dialog[data-part="solve-window"]');
+  await expect(async () => {
+    if (!(await dialog.isVisible())) await card.press("Enter");
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 5000 });
+}
+
 for (const revisit of ["reload", "another solve"]) {
   test(`Backspace in a finished analysis after ${revisit} keeps the solve and reopens PLL`, async ({
     page,
   }) => {
     if (revisit === "reload") {
-      const scramble =
-        "D2 B2 U' L2 F2 D' R2 U2 F2 U' B' L' U2 F D' L2 B' R D2 F'";
-      await page.goto(`/?test-scramble=${encodeURIComponent(scramble)}`);
-      await keyboardSolve(page);
-      // Let the timer finish placing the new solve and release its input guard.
-      await still(page);
-      await page.waitForTimeout(250);
-      await page.locator('[data-part="solves"] > li').first().click();
+      await openStoredSolve(page);
     } else {
       await page.goto(at());
       await page
@@ -444,3 +455,329 @@ for (const revisit of ["reload", "another solve"]) {
     ).toBeVisible();
   });
 }
+
+test("Backspace after reopening a partial Guide and browsing takes back one pair on the same solve", async ({
+  page,
+}) => {
+  await page.goto(at("&test-seed=7&algorithms=1", "session"));
+  const card = page.locator('main li[value="56"] [data-action="solve-show"]');
+  const no = page.locator('[data-part="solve-window-no"]');
+  await card.click();
+  await begin(page);
+  for (const name of ["1", "2"]) {
+    await page.keyboard.press("Enter");
+    await asks(page, name);
+  }
+  await page.keyboard.press("Escape");
+  await expect(cell(page)).toContainText("Next: pair 2");
+  await page.keyboard.press("Escape");
+  await expect(no).toHaveCount(0);
+  await card.click();
+  await cell(page).click();
+  await asks(page, "2");
+  await page.locator('[data-action="solve-earlier"]').click();
+  await expect(no).toHaveText("55");
+  await page.locator('[data-action="solve-later"]').click();
+  await expect(no).toHaveText("56");
+  await asks(page, "2");
+  await expect(page.locator('[data-part="solve-window-box"]')).toBeFocused();
+  await page.keyboard.press("Backspace");
+  await asks(page, "1");
+  await expect(no).toHaveText("56");
+});
+
+test("Backspace keeps a hand-written last line even when its name matches PLL", async ({
+  page,
+}) => {
+  await page.goto(at("", "recon-edit"));
+  const field = page.locator('[data-part="recon-field"]');
+  const text = (await field.inputValue()).split("\n").slice(0, -2);
+  await field.fill(
+    [...text, "R U' R U R U R U' R' U' R2 U2 // PLL"].join("\n"),
+  );
+  const written = await field.inputValue();
+  await field.press("Escape");
+  await expect(cell(page)).toHaveAttribute("data-state", "review");
+  await cell(page).click();
+  await expect(analysis(page)).toHaveAttribute("data-state", "review");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Escape");
+  await page.locator('[data-action="recon-open"]').click();
+  await expect(field).toHaveValue(written);
+});
+
+test("Backspace on a suggestion keeps a hand-written comment after the cross", async ({
+  page,
+}) => {
+  await page.goto(at("", "recon-empty"));
+  const field = page.locator('[data-part="recon-field"]');
+  await field.fill("z2 R' F D2 L' B' D' // cross\n// PLL");
+  const written = await field.inputValue();
+  await field.press("Escape");
+  await cell(page).click();
+  await asks(page, "1");
+  await expect(lit(page)).toBeFocused();
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Escape");
+  await page.locator('[data-action="recon-open"]').click();
+  await expect(field).toHaveValue(written);
+});
+
+test("Backspace stops at a hand-written cross after taking back a confirmed pair", async ({
+  page,
+}) => {
+  await page.goto(at("", "recon-empty"));
+  const field = page.locator('[data-part="recon-field"]');
+  await field.fill("z2 R' F D2 L' B' D' // cross");
+  const written = await field.inputValue();
+  await field.press("Escape");
+  await cell(page).click();
+  await asks(page, "1");
+  await lit(page).click();
+  await asks(page, "2");
+  await page.keyboard.press("Backspace");
+  await asks(page, "1");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Escape");
+  await expect(cell(page)).toContainText("Next: pair 1");
+  await page.locator('[data-action="recon-open"]').click();
+  await expect(field).toHaveValue(written);
+});
+
+test("Backspace in a new tab asks for pair 1 and then the cross on the saved solve", async ({
+  page,
+}) => {
+  await openStoredSolve(page);
+  await begin(page);
+  for (const name of ["1", "2"]) {
+    await page.keyboard.press("Enter");
+    await asks(page, name);
+  }
+  const next = await page.context().newPage();
+  await page.close();
+  await next.goto("/");
+  await next.locator('[data-part="solves"] > li').first().click();
+  await cell(next).click();
+  await asks(next, "2");
+  for (const name of ["1", "Cross", "Cross"]) {
+    await next.keyboard.press("Backspace");
+    await asks(next, name);
+  }
+  await expect(next.locator('[data-part="solve-window-no"]')).toHaveText("1");
+});
+
+test("Backspace still takes back a pair restored by Mod+Z after reload", async ({
+  page,
+}) => {
+  await openStoredSolve(page);
+  await begin(page);
+  for (const name of ["1", "2", "3"]) {
+    await page.keyboard.press("Enter");
+    await asks(page, name);
+  }
+  await page.reload();
+  await page.locator('[data-part="solves"] > li').first().click();
+  await cell(page).click();
+  await asks(page, "3");
+  await page.keyboard.press("Backspace");
+  await asks(page, "2");
+  await page.keyboard.press("ControlOrMeta+z");
+  await asks(page, "3");
+  await page.keyboard.press("Backspace");
+  await asks(page, "2");
+});
+
+const box = (page: Page) => page.locator('[data-part="solve-window-box"]');
+const dnf = (page: Page) =>
+  expect(page.locator('dialog[data-part="solve-window"]')).toHaveAttribute(
+    "data-penalty",
+    "dnf",
+  );
+
+test("Backspace after Mod+Z with a penalty between steps keeps the penalty", async ({
+  page,
+}) => {
+  await page.goto(at());
+  await begin(page);
+  await page.keyboard.press("Enter");
+  await asks(page, "1");
+  await box(page).press("d");
+  await dnf(page);
+  await lit(page).press("Enter");
+  await asks(page, "2");
+  await page.keyboard.press("ControlOrMeta+z");
+  await asks(page, "1");
+  await page.keyboard.press("Backspace");
+  await asks(page, "Cross");
+  await dnf(page);
+});
+
+test("Backspace after Mod+Z on a finished DNF asks for PLL again", async ({
+  page,
+}) => {
+  await page.goto(at());
+  await finishGuide(page);
+  await box(page).press("d");
+  await dnf(page);
+  await page.keyboard.press("Backspace");
+  await asks(page, "PLL");
+  await box(page).press("ControlOrMeta+z");
+  await expect(guide(page)).toHaveCount(0);
+  await page.keyboard.press("Backspace");
+  await asks(page, "PLL");
+  await dnf(page);
+});
+
+test("Backspace still works after leaving the editor with the original Guide text", async ({
+  page,
+}) => {
+  await page.goto(at());
+  await begin(page);
+  await page.keyboard.press("Enter");
+  await asks(page, "1");
+  await page.keyboard.press("Escape");
+  const field = page.locator('[data-part="recon-field"]');
+  for (const edit of [false, true]) {
+    await page.locator('[data-action="recon-open"]').click();
+    const original = await field.inputValue();
+    if (edit) {
+      await field.fill(`${original} x`);
+      // Let the editor save the temporary change.
+      await page.waitForTimeout(750);
+      await field.fill(original);
+    }
+    await field.press("Escape");
+    await expect(cell(page)).toContainText("Next: pair 1");
+  }
+  await cell(page).click();
+  await asks(page, "1");
+  await page.keyboard.press("Backspace");
+  await asks(page, "Cross");
+});
+
+// The strip still asks for OLL after the first look. The stickers distinguish them.
+const stickers = (page: Page) =>
+  page
+    .locator('[data-part="solve-window-picture"] [data-sticker]')
+    .evaluateAll((tiles) =>
+      tiles.map((tile) => tile.getAttribute("data-sticker")).join(""),
+    );
+
+async function typeLine(page: Page, moves: string, next: string) {
+  const before = await stickers(page);
+  const field = page.locator('[data-part="guide-field"]');
+  await field.fill(moves);
+  await field.press("Enter");
+  await expect.poll(() => stickers(page)).not.toBe(before);
+  await asks(page, next);
+}
+
+async function takeBack(page: Page, next: string, picture: string) {
+  await page.keyboard.press("Backspace");
+  await asks(page, next);
+  await expect.poll(() => stickers(page)).toBe(picture);
+}
+
+for (const visit of ["same window", "reopening", "reload", "new tab"]) {
+  test(`Backspace takes back each look of a two-look OLL separately (${visit})`, async ({
+    page,
+  }) => {
+    await openStoredSolve(page);
+    await begin(page);
+    for (const name of STEPS.slice(1, 6)) {
+      await page.keyboard.press("Enter");
+      await asks(page, name);
+    }
+    const before = await stickers(page);
+    await typeLine(page, "f R U R' U' f'", "OLL");
+    const first = await stickers(page);
+    await page.keyboard.press("Enter");
+    await asks(page, "PLL");
+
+    let current = page;
+    if (visit !== "same window") {
+      if (visit === "reopening") {
+        await page.keyboard.press("Escape");
+        await expect(cell(page)).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(box(page)).toHaveCount(0);
+      } else if (visit === "reload") await page.reload();
+      else {
+        current = await page.context().newPage();
+        await page.close();
+        await current.goto("/");
+      }
+      await current.locator('[data-part="solves"] > li').first().click();
+      await cell(current).click();
+      await asks(current, "PLL");
+    }
+
+    await takeBack(current, "OLL", first);
+    await takeBack(current, "OLL", before);
+  });
+}
+
+test("Backspace takes back a pair typed in two parts one line at a time", async ({
+  page,
+}) => {
+  await page.goto(at());
+  await begin(page);
+  await page.keyboard.press("Enter");
+  await asks(page, "1");
+  const cross = await stickers(page);
+  await typeLine(page, "U R L' U2", "Cross");
+  const first = await stickers(page);
+  await typeLine(page, "U' L R'", "2");
+  await takeBack(page, "Cross", first);
+  await takeBack(page, "1", cross);
+});
+
+test("Backspace works after removing a note on a later editor visit", async ({
+  page,
+}) => {
+  await page.goto(at());
+  await begin(page);
+  await page.keyboard.press("Enter");
+  await asks(page, "1");
+  await page.keyboard.press("Escape");
+  const field = page.locator('[data-part="recon-field"]');
+  const edit = page.locator('[data-action="recon-open"]');
+  await edit.click();
+  const original = await field.inputValue();
+  await field.fill(`${original}\n// note`);
+  const annotated = await field.inputValue();
+  await field.press("Escape");
+  await edit.click();
+  await expect(field).toHaveValue(annotated);
+  await field.fill(original);
+  await field.press("Escape");
+  await cell(page).click();
+  await asks(page, "1");
+  await page.keyboard.press("Backspace");
+  await asks(page, "Cross");
+});
+
+test("Backspace keeps bare moves written in this tab after a reload", async ({
+  page,
+}) => {
+  await openStoredSolve(page);
+  const field = page.locator('[data-part="recon-field"]');
+  const edit = page.locator('[data-action="recon-open"]');
+  await box(page).press("e");
+  await field.fill("// start\n\nL' F D2 L D' L'  ");
+  const written = await field.inputValue();
+  await field.press("Escape");
+  await expect(cell(page)).toContainText("Next: pair 1");
+  await page.reload();
+  await page.locator('[data-part="solves"] > li').first().click();
+  await cell(page).click();
+  await asks(page, "1");
+  await page.keyboard.press("Enter");
+  await asks(page, "2");
+  await page.keyboard.press("Backspace");
+  await asks(page, "1");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Escape");
+  await edit.click();
+  await expect(field).toHaveValue(written);
+});

@@ -27,6 +27,10 @@ export type Progress = {
   cross: string[] | null;
   /** The cube is solved, by whatever steps. */
   solved: boolean;
+  /** The last line carries the name its moves earn, even on a partial solve. */
+  namedStep: boolean;
+  /** Moves without a comment, as when the first look leaves OLL unfinished. */
+  bareMoves: boolean;
   /** The final line solves the cube and carries the name written by withStep. */
   finishedStep: boolean;
 };
@@ -55,8 +59,11 @@ export function progressOf(scramble: string, text: string): Progress | null {
   // The last turn of the top is made with the last algorithm, not left for later.
   if (at === SOLVED && !solved) at = 6;
   const last = steps.at(-1);
-  const finishedStep = solved && !!last && recon.lines.at(-1)?.comment === last;
-  return { at, moves, cross, solved, finishedStep };
+  const line = recon.lines.at(-1);
+  const namedStep = !!last && line?.comment === last;
+  const bareMoves = line?.comment === null && line.to > line.from;
+  const finishedStep = solved && namedStep;
+  return { at, moves, cross, solved, namedStep, bareMoves, finishedStep };
 }
 
 /** Later than this no cross was being made: a method the strip has no steps for. */
@@ -73,12 +80,9 @@ export function toEnter(progress: Progress | null): Progress | null {
 const isWhole = (cube: CubeState) =>
   Object.values(cube).every((face) => face.every((c) => c === face[4]));
 
-const linesOf = (text: string) =>
-  text.split("\n").filter((line) => line.trim() !== "");
-
 /** The text with one step more, on a line of its own under the name of what it did. */
 export function withStep(scramble: string, text: string, moves: string) {
-  const next = [...linesOf(text), moves].join("\n");
+  const next = text ? `${text}\n${moves}` : moves;
   const name = detectSteps(parseReconstruction(next, 3), scramble, "cfop").at(
     -1,
   );
@@ -87,7 +91,7 @@ export function withStep(scramble: string, text: string, moves: string) {
 
 /** One step back. */
 export const withoutLast = (text: string) =>
-  linesOf(text).slice(0, -1).join("\n");
+  text.slice(0, Math.max(0, text.lastIndexOf("\n")));
 
 /** Back to a step of the strip: every line after it began goes. */
 export function backTo(scramble: string, text: string, step: number) {

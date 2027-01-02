@@ -88,3 +88,25 @@ it("recognises a saved final step by the name its moves earn", () => {
     progressOf(SCRAMBLE, done.replace("// PLL", "// note"))?.finishedStep,
   ).toBe(false);
 });
+
+it("taking back an appended step leaves the editor's spacing and comments intact", () => {
+  const typed = `${LINES[0]} // cross\n\n// next pair\n`;
+  expect(withoutLast(withStep(SCRAMBLE, typed, "U R' U' R"))).toBe(typed);
+});
+
+it("recognises a saved pair only when its moves earn its name", () => {
+  const pair = written(2);
+  expect(progressOf(SCRAMBLE, pair)?.namedStep).toBe(true);
+  expect(progressOf(SCRAMBLE, pair.replace("1st", "2nd"))?.namedStep).toBe(
+    false,
+  );
+  expect(progressOf(SCRAMBLE, `${pair}\n// 1st pair`)?.namedStep).toBe(false);
+});
+
+it("distinguishes bare moves from notes and empty lines after a step", () => {
+  const bare = (line: string) =>
+    progressOf(SCRAMBLE, `${written(1)}\n${line}`)?.bareMoves;
+  expect(bare("R U2 R'")).toBe(true);
+  for (const line of ["", "  ", "// note", "R //", "R // cross"])
+    expect(bare(line)).toBe(false);
+});

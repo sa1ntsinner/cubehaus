@@ -35,6 +35,7 @@ import { formatSolveLine } from "../average-copy";
 import { useCaseName } from "../coach/case-name";
 import { Guide, useOneLook } from "../coach/Guide";
 import { progressOf, STEPS, toEnter, withoutLast } from "../coach/guide-text";
+import { fromEditor } from "../coach/guide-undo";
 import type { Training } from "../coach/training";
 import { reducedMotion, SPRINGS, springCurve } from "../feel/spring";
 import { useScrub } from "../input/use-scrub";
@@ -456,7 +457,11 @@ function Content({
   // Undo belongs to the moves confirmed for each solve in this window. Only
   // the current visit can give the Guide the keys back when its ways arrive.
   const [entries, setEntries] = useState(() => new Map<string, string>());
-  const enteredHere = written !== "" && entries.get(solve.id) === written;
+  const handwritten = useMemo(
+    () => fromEditor(solve.id, written),
+    [solve.id, written],
+  );
+  const enteredHere = !handwritten && entries.get(solve.id) === written;
   const [active, setActive] = useState<string | null>(null);
   if (active && active !== solve.id) setActive(null);
   const { advice, context } = useSolveAdvice({
@@ -497,16 +502,23 @@ function Content({
     );
   };
   const enter = (next: string) => {
-    setEntries((previous) => new Map(previous).set(solve.id, next));
+    // Only a confirmation gives this window its own Undo. A step back
+    // can expose a line we have never seen before.
+    if (next.length > written.length)
+      setEntries((previous) => new Map(previous).set(solve.id, next));
     setActive(solve.id);
     onEntry(false);
     void app.setReconstruction(solve, next);
   };
-  // Backspace can also use a saved final step.
-  const undoStep =
-    enteredHere || progress?.finishedStep
-      ? () => enter(withoutLast(written))
+  // The window and the focused suggestion take the same step back, even
+  // after reopening a solve and stepping away from it and back.
+  const previous =
+    enteredHere ||
+    (!handwritten &&
+      (progress?.bareMoves || entering?.namedStep || progress?.finishedStep))
+      ? withoutLast(written)
       : undefined;
+  const undoStep = previous === undefined ? undefined : () => enter(previous);
   const box = useRef<HTMLDivElement>(null);
   // The exercise of the mark: only a step that has one, and for F2L the case the person
   // named for this solve. Nothing is guessed from the scramble.
@@ -643,11 +655,12 @@ function Content({
     )
       act(onUp);
     // Between steps and after PLL the window can hold focus instead of a way.
+    // A protected line must not let Backspace fall through to deleting the solve.
     else if (
       analysis &&
       plain &&
       key.key === "Backspace" &&
-      (entering || undoStep)
+      (entering || written)
     )
       act(() => undoStep?.());
     else if (plain && (key.key === "ArrowLeft" || key.key === "ArrowUp"))
@@ -1119,6 +1132,7 @@ function Content({
                       solve={solve}
                       resume={entry || active === solve.id}
                       progress={entering}
+                      previous={previous}
                       context={guided}
                       words={words}
                       count={crossCount}

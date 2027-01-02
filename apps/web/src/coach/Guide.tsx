@@ -40,7 +40,6 @@ import {
   pairColours,
   progressOf,
   STEPS,
-  withoutLast,
   withStep,
 } from "./guide-text";
 import "./guide.css";
@@ -100,6 +99,7 @@ export function Guide({
   solve,
   resume,
   progress,
+  previous,
   context,
   words,
   count,
@@ -112,6 +112,7 @@ export function Guide({
   /** Returning from the analysis to enter moves or take a step back. */
   resume: boolean;
   progress: Progress;
+  previous: string | undefined;
   context: GuideContext | null;
   words: Text;
   /** The cross as it was counted, where it was. */
@@ -331,7 +332,7 @@ export function Guide({
     if (ready && way) keep(withStep(scramble, text, way.moves));
   };
   const back = () => {
-    if (text !== "") keep(withoutLast(text));
+    if (previous !== undefined) keep(previous);
   };
   /** The moves as typed where they make a step, else the way they are the beginning of. */
   const keepTyped = () => {

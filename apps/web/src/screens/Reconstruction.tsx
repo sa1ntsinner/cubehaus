@@ -32,6 +32,7 @@ import {
   useState,
 } from "react";
 import type { AppState } from "../app-state";
+import { editorText, keepEditorText } from "../coach/guide-undo";
 import { haptic, readyHaptic } from "../feel/haptics";
 import { latinLetter } from "../keys/latin";
 import { notRead } from "../own-recon";
@@ -119,6 +120,14 @@ const keptWith = (text: string) =>
     all.replaceAll(" ", "\u00a0"),
   );
 const plain = (text: string) => text.replaceAll("\u00a0", " ");
+
+// A trailing note or blank line protects itself. Adding or removing it on
+// another visit must leave the authorship of the preceding moves alone.
+function throughLastMove(text: string) {
+  const lines = text.split("\n");
+  const last = lines.findLastIndex((line) => !/^\s*(?:\/\/|$)/.test(line));
+  return lines.slice(0, last + 1).join("\n");
+}
 
 /** One line's text in the scramble's colours, a span a token. */
 function lineText(
@@ -442,7 +451,11 @@ export function ReconEditor({
   );
 
   // ---- keeping it: as it is written, and when the editor is left ----
-  const saved = useRef(solve.solution ?? "");
+  const [original] = useState(() => ({
+    text: solve.solution ?? "",
+    handwritten: editorText(solve.id),
+  }));
+  const saved = useRef(original.text);
   const latest = useRef({ text, solve });
   latest.current = { text, solve };
   const keep = useRef(onKeep);
@@ -455,8 +468,17 @@ export function ReconEditor({
     saved.current = now;
     start.current = { ...start.current, fromComment: false };
     if (keep.current) keep.current(now);
-    else void app.setReconstruction(target, now, moved ? null : undefined);
-  }, [app]);
+    else {
+      // An autosave can occur between typing a letter and taking it out.
+      keepEditorText(
+        target.id,
+        throughLastMove(now) === throughLastMove(original.text)
+          ? original.handwritten
+          : now,
+      );
+      void app.setReconstruction(target, now, moved ? null : undefined);
+    }
+  }, [app, original]);
   useEffect(() => {
     if (text === saved.current) return;
     const timer = setTimeout(save, 600);

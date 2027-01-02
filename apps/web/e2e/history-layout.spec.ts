@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { keyboardSolve } from "./helpers";
+import { keyboardSolve, still } from "./helpers";
 
 // The whole session's search (DESIGN.md section 8, *Past solves*): one
 // field under the head finds solves by comment, number, date, penalty and mark. A solve
@@ -418,6 +418,11 @@ for (const [width, height] of [
     await page.locator('[data-action="solves-history"]').first().press("Enter");
     const list = page.locator('dialog[data-part="solve-history"]');
     await list.locator('[data-action="history-show"]').first().click();
+    // The window grows out of the card: its lines are read at their own size.
+    await expect(
+      page.locator('[data-part="solve-window-scramble"]'),
+    ).toBeVisible();
+    await still(page);
     const lines = await page
       .locator('[data-part="solve-window-scramble"] [data-move]')
       .evaluateAll((moves) => {

@@ -20,8 +20,9 @@ import { keepPressOnMovingControl } from "../input/moving-press";
 
 /** At this width and under a window is a sheet at the foot (design/solve-window.css). */
 export const SHEET = "(max-width: 699px)";
-/** The share of its size a window starts from and leaves to, at the line it came from. */
-const FROM_SCALE = 0.62;
+/** The smallest and the largest share of its size a window starts from and leaves to. */
+const LEAST_SCALE = 0.04;
+const MOST_SCALE = 0.62;
 /** A press this soon after the one before it, and this near, is its double. */
 const DOUBLE_MS = 500;
 const DOUBLE_PX = 24;
@@ -42,18 +43,37 @@ function boxOf(element: Element): Box {
 }
 
 /**
- * The point the window grows from and goes back to: the middle of that line, in the
- * window's own box. Read while the window stands still, so the box is its laid-out one.
+ * Sets the point the window grows from and goes back to, so that it starts on the middle of
+ * that line. Read while the window stands still, so the box is its laid-out one.
+ * Returns the share of its size at which it is as large as the line, and lies on it: it is
+ * solid all the way, since the time behind it was read through a window that faded.
  */
-function setOrigin(dialog: HTMLElement, from: Box | null) {
+function setOrigin(dialog: HTMLElement, from: Box | null): number {
   if (!from) {
     dialog.style.transformOrigin = "50% 50%";
-    return;
+    return LEAST_SCALE;
   }
   const box = dialog.getBoundingClientRect();
-  dialog.style.transformOrigin = `${from.left + from.width / 2 - box.left}px ${
-    from.top + from.height / 2 - box.top
-  }px`;
+  const scale = Math.min(
+    MOST_SCALE,
+    Math.max(LEAST_SCALE, from.width / box.width, from.height / box.height),
+  );
+  // So that at this size the window's own middle is on the line's.
+  const origin = (line: number, size: number) =>
+    (line - (scale * size) / 2) / (1 - scale);
+  const x = origin(from.left + from.width / 2 - box.left, box.width);
+  const y = origin(from.top + from.height / 2 - box.top, box.height);
+  dialog.style.transformOrigin = `${x}px ${y}px`;
+  return scale;
+}
+
+/** What a window holds fades in on its own ground, which is there from the first frame. */
+function contents(dialog: HTMLElement, duration: number) {
+  for (const part of dialog.children)
+    part.animate([{ opacity: 0 }, { opacity: 1 }], {
+      duration,
+      easing: "ease-out",
+    });
 }
 
 function fade(
@@ -308,15 +328,14 @@ export function useWindowShell({
         ]).then(done, done);
         return;
       }
-      const style = getComputedStyle(dialog);
-      const from = { transform: style.transform, opacity: style.opacity };
+      const from = getComputedStyle(dialog).transform;
       for (const running of dialog.getAnimations()) running.cancel();
       free();
       const line = homeOf.current?.() ?? null;
-      setOrigin(dialog, line?.isConnected ? boxOf(line) : null);
+      const scale = setOrigin(dialog, line?.isConnected ? boxOf(line) : null);
       void Promise.all([
         dialog.animate(
-          [from, { transform: `scale(${FROM_SCALE})`, opacity: 0 }],
+          [{ transform: from }, { transform: `scale(${scale})` }],
           // FAREWELL: held at its end. An animation that lets go of its last frame
           // gives the window back its own look until React takes it out, one frame of
           // the whole window after it had faded (owner, 2026-12-06).
@@ -349,14 +368,11 @@ export function useWindowShell({
     const unveil = veil ? sheetVeil(dialog) : () => {};
     const veilElement = handed ? undefined : veilOf(dialog);
     if (reducedMotion()) {
-      dialog.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120 });
+      contents(dialog, 120);
       void fade(veilElement, 1, 120, 0);
     } else if (handed && isSheet()) {
       // A sheet in a sheet's place comes in where that one stands.
-      dialog.animate([{ opacity: 0 }, { opacity: 1 }], {
-        duration: 140,
-        easing: "ease-out",
-      });
+      contents(dialog, 140);
     } else if (isSheet()) {
       const curve = springCurve(SPRINGS.sheet);
       dialog.animate([{ translate: "0 100%" }, { translate: "0 0" }], {
@@ -367,15 +383,14 @@ export function useWindowShell({
       if (!coarse()) void fade(veilElement, 1, 200, 0);
     } else {
       const curve = springCurve(SPRINGS.snappy);
-      setOrigin(dialog, opener?.isConnected ? boxOf(opener) : null);
+      const scale = setOrigin(
+        dialog,
+        opener?.isConnected ? boxOf(opener) : null,
+      );
       dialog.animate(
-        [{ transform: `scale(${FROM_SCALE})` }, { transform: "none" }],
+        [{ transform: `scale(${scale})` }, { transform: "none" }],
         { duration: curve.duration, easing: curve.easing },
       );
-      dialog.animate([{ opacity: 0 }, { opacity: 1 }], {
-        duration: 140,
-        easing: "ease-out",
-      });
       void fade(veilElement, 1, 200, 0);
     }
     return () => {

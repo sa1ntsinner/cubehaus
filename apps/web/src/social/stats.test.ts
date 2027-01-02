@@ -56,3 +56,30 @@ test("what an earlier version counted is counted anew: nothing is said, the stre
   next.set(counted(["a5:333:10", "a12:333:10", "a5:333:8"], 7_900));
   expect(next.takeFresh("en")).toBe("3×3 ao5 sub-8");
 });
+
+test("what was said is taken back with its solve, and said again when it returns", () => {
+  const stats = createLocalStats(() => now);
+  stats.set(counted(["a5:333:10"]));
+  expect(stats.takeFresh("en")).toBeNull();
+
+  stats.set(counted(["a5:333:10", "s:333:6"]));
+  const said = stats.takeFresh("en");
+  expect(said).toContain("sub-6");
+  expect(stats.saying()).toBe(true);
+  expect(stats.takenBack("en")).toBeNull();
+
+  // The solve is a DNF now: what it earned is not so.
+  stats.set(counted(["a5:333:10"]));
+  expect(stats.takeFresh("en")).toBeNull();
+  expect(stats.takenBack("en")).toBe(said);
+
+  // Undone, it is so again; read, it is not said a third time.
+  stats.set(counted(["a5:333:10", "s:333:6"]));
+  expect(stats.takeFresh("en")).toBe(said);
+  expect(stats.takenBack("en")).toBeNull();
+  stats.read();
+  stats.set(counted(["a5:333:10"]));
+  expect(stats.takenBack("en")).toBeNull();
+  stats.set(counted(["a5:333:10", "s:333:6"]));
+  expect(stats.takeFresh("en")).toBeNull();
+});

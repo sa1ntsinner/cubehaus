@@ -277,21 +277,18 @@ dialog[data-far] [data-part="history-lines"] {
 [data-part="history-lines"] [data-part="card-note"] {
   font-size: calc(14px * var(--type, 1));
 }
-/* Measure the gap in the type of the last line, including a penalty. */
+/* The mark of a comment stands in the corner under the result, which keeps its place. */
+[data-part="history-lines"] [data-part="card-comment"] {
+  bottom: 5px;
+  line-height: 0.7;
+}
 [data-action="history-show"]:has(> [data-part="card-comment"]) {
-  grid-template-rows: 1fr auto;
-  align-items: end;
-  padding-bottom: 4px;
   [data-part="card-text"] {
-    line-height: 1;
-    > :is([data-part="history-time"], [data-part="card-note"]):last-child {
-      margin-bottom: 0.25em;
-    }
+    gap: 4px;
+    line-height: 0.8;
   }
-  [data-part="card-comment"] {
-    position: static;
-    justify-self: end;
-    margin-right: 9px;
+  &:has([data-part="card-note"]) {
+    padding-bottom: 1.5px;
   }
 }
 dialog:not([data-moving]) [data-action="history-show"]:active,
@@ -391,4 +388,69 @@ dialog[data-part="solve-history"][data-phone] {
 }
 [data-phone] [data-part="history-lines"] > li[data-card] {
   scroll-margin-top: calc(var(--safe-top) + 72px);
+}
+
+/* ---- with a pointer: out of the column of cards (screens/history-fold.ts) ---- */
+dialog[data-part="solve-history"]:not([data-phone]) [data-part="card-comment"] {
+  font-size: max(12px, var(--text-floor));
+}
+dialog[data-part="solve-history"]:not([data-phone])[data-moving] {
+  > [data-part="history-panel"] {
+    background: transparent;
+    overflow: visible;
+    /* Only the ground follows the edge. On a portrait tablet the cards
+       above the time already have room to travel the full width. */
+    &::before {
+      content: "";
+      position: absolute;
+      /* Move the painted edge without laying out a new width on every frame. */
+      inset: 0;
+      clip-path: inset(
+        0 0 0 calc(var(--dock-shift, 0px) * (1 - var(--p))) round
+          var(--r-surface)
+      );
+      background: var(--ground);
+      opacity: min(1, var(--p) * 4);
+    }
+    > [data-part="history-scroll"] {
+      /* WebKit would follow a travelling card and scroll the list with it. */
+      overflow-anchor: none;
+      left: calc(-1 * var(--travel-left, 0px));
+      padding-left: calc(var(--edge) + var(--travel-left, 0px));
+      bottom: calc(-1 * var(--travel-under, 0px));
+      padding-bottom: calc(var(--edge) + var(--travel-under, 0px));
+      opacity: 1;
+    }
+  }
+  :is(
+      [data-part="history-ring"],
+      [data-part="history-head"],
+      [data-part="history-day"],
+      li[data-card]:not([data-unfold])
+    ) {
+    opacity: var(--rest);
+  }
+  [data-unfold] {
+    transform-origin: 0 0;
+    pointer-events: none;
+  }
+  [data-unfold] > [data-action="history-show"] {
+    /* Ink follows the card's ground on this frame, without the button's
+       separate 120 ms colour transition. */
+    transition: none;
+  }
+  [data-unfold="dropped"] {
+    background: color-mix(
+      in oklab,
+      var(--result-ground) calc(17% + var(--p) * 83%),
+      var(--ground)
+    );
+    /* Ink on a record changes polarity. Do not pass through the same
+       luminance as the ground on the way. */
+    color: color-mix(
+      in oklab,
+      var(--dim),
+      var(--result-ink) calc(round(var(--p), 1) * 100%)
+    );
+  }
 }

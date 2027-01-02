@@ -703,3 +703,19 @@ export const answerStorage = (page: Page) =>
 /** Whether a window has shown since `holdStorage`. */
 export const came = (page: Page) =>
   page.evaluate(() => (window as unknown as StorageHost).came);
+
+/** Larger letters, as the system's setting makes them. */
+export const enlarge = (page: Page) =>
+  page.route("**/*.css", async (route) => {
+    try {
+      const response = await route.fetch();
+      const body = (await response.text()).replace(
+        /(font-size:|font:(?:[1-9]00 )?)((?:[\d.]+px|(?:var|calc|max|min|clamp)\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)))/g,
+        "$1calc($2 * 1.3)",
+      );
+      await route.fulfill({ response, body });
+    } catch {
+      // The page closed with a sheet on its way.
+      await route.abort().catch(() => {});
+    }
+  });

@@ -86,7 +86,6 @@
 
 /* A name cut with an ellipsis clips its own `::after`, so it takes the plate as its own
    fill, spread 6 px round its words by a shadow that is never clipped. */
-[data-action="session-switch"],
 dialog[data-layout="grid"]
   li[data-tile="session"][data-current]
   [data-part="switch-label"] {
@@ -96,7 +95,6 @@ dialog[data-layout="grid"]
     box-shadow 120ms ease-out;
 }
 @media (hover: hover) {
-  [data-action="session-switch"]:enabled:hover,
   dialog[data-layout="grid"]:not([data-view], [data-searching], [data-dragging])
     li[data-tile="session"][data-current]
     [data-part="switch-label"]:hover {
@@ -105,7 +103,6 @@ dialog[data-layout="grid"]
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-action="session-switch"],
   dialog[data-layout="grid"]
     li[data-tile="session"][data-current]
     [data-part="switch-label"] {

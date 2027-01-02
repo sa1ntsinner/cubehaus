@@ -1009,8 +1009,11 @@ export const SolveList = memo(function SolveList({
                     (!phone && (count - no + 1) % columns === 0) || undefined
                   }
                   data-marked={
-                    (!phone && (solve.comment !== null || !!solve.repeats)) ||
-                    undefined
+                    solve.comment !== null || solve.repeats
+                      ? cardText(solve, precision).note
+                        ? "note"
+                        : ""
+                      : undefined
                   }
                   data-dropped={drop}
                   data-outside={group && !group.has(solve.id) ? "" : undefined}

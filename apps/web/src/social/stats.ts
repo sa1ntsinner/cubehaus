@@ -53,6 +53,9 @@ export function createLocalStats(now = () => Date.now()) {
     fresh: null,
   };
   const listeners = new Set<() => void>();
+  /** The achievement on show, or taken back while it was. */
+  let said: string | null = null;
+  let gone = false;
   const publish = (patch: Partial<Snapshot>) => {
     snapshot = { ...snapshot, ...patch };
     for (const listener of listeners) listener();
@@ -88,6 +91,12 @@ export function createLocalStats(now = () => Date.now()) {
       // The first count marks what the history already holds, and says nothing.
       if (!seen || ids.some((id) => !seen.includes(id)))
         write(seenKey, [...new Set([...(seen ?? []), ...ids])]);
+      // Said of a solve made a DNF or deleted since, it is taken back; undone, said again.
+      if (said) {
+        const holds = ids.includes(said);
+        if (holds && gone) fresh ??= said;
+        gone = !holds;
+      }
       publish({ summary: stats.summary, streak: stats.streak, fresh });
     },
     /** The achievement to say, taken once. */
@@ -95,7 +104,18 @@ export function createLocalStats(now = () => Date.now()) {
       const { fresh } = snapshot;
       if (!fresh) return null;
       snapshot = { ...snapshot, fresh: null };
+      said = fresh;
+      gone = false;
       return achievementName(fresh, language);
+    },
+    /** Said and not so any more: null while what was said still holds. */
+    takenBack: (language: "en" | "ru") =>
+      said && gone ? achievementName(said, language) : null,
+    /** Whether a message stands that the next count may take back: it is not to wait. */
+    saying: () => said !== null && !gone,
+    /** It has been read. */
+    read() {
+      if (!gone) said = null;
     },
   };
 }

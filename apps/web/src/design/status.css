@@ -7,6 +7,8 @@
 :is([data-part="db-state"], [data-part="notice"], [data-part="update"]) {
   margin: 0;
   color: var(--dim);
+  /* No word alone on the last line. */
+  text-wrap: balance;
 }
 [data-part="db-state"]:is([data-kind="failed"], [data-kind="unsaved"]) {
   color: var(--error);

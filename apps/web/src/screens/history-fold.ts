@@ -6,6 +6,7 @@
  * to the sheet's own on the way. On desktop each visible timer card moves into its own
  * place in the sheet.
  */
+import { CARD_GAP } from "../list/cards";
 
 interface Box {
   x: number;
@@ -30,6 +31,8 @@ export interface HistoryFold {
 }
 
 const LEADS = 3;
+/** Between two cards on the timer, px (design/solve-cards.css). */
+const GAP = 4;
 /** Where the three meet a sheet they start apart from. */
 const MET = 0.5;
 const between = (from: number, to: number, p: number) => from + (to - from) * p;
@@ -223,17 +226,21 @@ export function phoneFold(dialog: HTMLElement): HistoryFold {
       const grow = (size: readonly [number, number]) =>
         round(toward(size[0], size[1], size[1] * scale) / scale / size[1]);
       if (text && size[1] > 0) text.style.scale = String(grow(size));
-      // The sheet's card keeps a result with a comment, and the comment's mark, at its foot,
-      // and its foot is lower while it is as tall as the timer's.
+      // The comment's mark stands at the foot of the sheet's card, which is lower while the
+      // card is as tall as the timer's.
       if (!text || !note || !(size[1] > 0) || !(note.size[1] > 0)) continue;
       const sunk = (height - to.height) / 2;
-      const onto = ([from, to]: readonly [Spot, Spot], still: number) =>
+      const onto = (
+        [from, to]: readonly [Spot, Spot],
+        still: number,
+        sunk = 0,
+      ) =>
         `${round(toward(from.x, to.x, to.x * scale) / scale - to.x)}px ${round(toward(from.y, to.y, to.y * scale) / scale - still - sunk)}px`;
       text.style.translate = onto(
         note.figures,
         note.figures[1].y + note.off * (grow(size) - 1),
       );
-      note.mark.style.translate = onto(note.at, note.at[1].y);
+      note.mark.style.translate = onto(note.at, note.at[1].y, sunk);
       note.mark.style.scale = String(grow(note.size));
     }
   }
@@ -241,58 +248,66 @@ export function phoneFold(dialog: HTMLElement): HistoryFold {
   return { way: lead ? lead.from.y - lead.to.y : 400, paint };
 }
 
-/** A date can split a row of three. Give each part of a split row its
- * own vertical space while the cards pass sideways into the new columns. */
-function splitRows(dialog: HTMLElement, leads: Lead[]) {
-  const panel = boxOf(dialog.querySelector('[data-part="history-panel"]'));
-  if (
-    !panel ||
-    !leads.some(({ from, to }, i) => {
-      const previous = leads[i - 1];
-      return (
-        previous && (previous.from.y === from.y) !== (previous.to.y === to.y)
-      );
-    })
-  )
-    return null;
-  let row = 0;
-  const rows = leads.map(({ from, to }, i) => {
-    const previous = leads[i - 1];
-    if (previous && (previous.from.y !== from.y || previous.to.y !== to.y))
-      row++;
-    return row;
-  });
-  const pitch = Math.min(56, (panel.height - 8) / (row + 1));
-  const height = Math.min(52, pitch - 3);
-  const first = leads[0];
-  const last = leads.at(-1);
-  if (!first || !last) return null;
-  const middle = (first.from.y + first.to.y + last.from.y + last.to.y) / 4;
-  const start = Math.max(
-    panel.y + 4,
-    Math.min(
-      middle - (row * pitch) / 2,
-      panel.y + panel.height - row * pitch - height - 4,
-    ),
-  );
-  return rows.map((at) => ({ y: start + at * pitch, height }));
+/** A card of the timer and the same solve's in the sheet, by rows and columns. */
+interface Traveller extends Omit<Lead, "to"> {
+  to: Box;
+  opacity: number;
+  dropped: boolean;
+  /** In one row and one column all the way; the others leave and come back. */
+  stays: boolean;
+  /** It has a place in view in the sheet. */
+  lands: boolean;
+  /** Where its row would be on the timer, were the days not apart there. */
+  rowFrom: number;
+  /** Its column there, and its column here. */
+  columns: readonly [number, number];
+  /** What a comment adds: the text and the mark, each on the timer's card and the sheet's. */
+  text0?: readonly [Spot, Spot];
+  mark?: {
+    element: HTMLElement;
+    at: readonly [Spot, Spot];
+    grow: number;
+  };
 }
 
-/** Use the sheet's real cards all the way from the timer. Match by solve,
- * not ordinal: the two lists page independently, and
- * day headings in the sheet can break a row anywhere. */
+/** The cards that do not keep their place are gone by here... */
+const GONE = 0.3;
+/** ...come back from here... */
+const BACK = 0.45;
+/** ...and all stand by here. The headings and the field fade in after that. */
+const MEET = 0.9;
+
+/**
+ * Use the sheet's real cards all the way from the timer. Match by solve, not ordinal: the
+ * two lists page independently. In every frame they stand in one grid, whose columns widen
+ * and whose rows then spread. A day begins a row in the sheet, so the cards after it change
+ * their columns: they fade where they are and come back in their new places, never across.
+ */
 export function deskFold(dialog: HTMLElement): HistoryFold {
   const list = document.querySelector<HTMLElement>(
     'main > [data-desk] > [data-part="solves"]',
   );
   const edge = boxOf(list);
-  const leads: (Lead & { opacity: number; dropped: boolean })[] = [];
+  const panel = boxOf(dialog.querySelector('[data-part="history-panel"]'));
+  const foot = panel ? panel.y + panel.height : Infinity;
+  // A card that ends under the search field leaves on the way there.
+  const head = boxOf(dialog.querySelector('[data-part="history-head"]'));
+  const roof = head ? head.y + head.height : -Infinity;
+  const count = (element: HTMLElement | null, name: string) =>
+    Number(element?.style.getPropertyValue(name)) || 0;
+  const across = [
+    count(list, "--file-columns") || 1,
+    count(dialog.querySelector('[data-part="history-lines"]'), "--columns"),
+  ] as const;
+  const leads: Traveller[] = [];
   if (list && edge) {
     const targets = new Map(
       [...dialog.querySelectorAll<HTMLElement>("li[data-solve-id]")].map(
         (card) => [card.dataset.solveId, card],
       ),
     );
+    let row = 0;
+    let aligned = true;
     for (const source of list.querySelectorAll<HTMLElement>("li[data-card]")) {
       const card = targets.get(source.dataset.solveId);
       const from = boxOf(source);
@@ -305,80 +320,128 @@ export function deskFold(dialog: HTMLElement): HistoryFold {
         from.y >= edge.y + edge.height
       )
         continue;
-      leads.push({
+      const before = leads.at(-1);
+      if (before && before.to.y !== to.y) row++;
+      const first = leads[0]?.from ?? from;
+      const columns = [
+        (Number(source.getAttribute("aria-posinset")) - 1) % across[0],
+        count(card, "--column"),
+      ] as const;
+      const rowFrom = first.y + row * (from.height + GAP);
+      aligned &&= columns[0] === columns[1] && Math.abs(rowFrom - from.y) < 1;
+      const lands = to.y < foot && to.y + to.height / 2 > roof;
+      const text = card.querySelector<HTMLElement>('[data-part="card-text"]');
+      const lead: Traveller = {
         from,
         to,
         card,
-        text: card.querySelector('[data-part="card-text"]'),
+        text,
         size: [
           textSize(source.querySelector('[data-part="solve-time"]')),
           textSize(card.querySelector('[data-part="history-time"]')),
         ],
         opacity: Number(getComputedStyle(source).opacity),
         dropped: source.hasAttribute("data-dropped"),
-      });
+        stays: aligned && lands,
+        lands,
+        rowFrom,
+        columns,
+      };
+      const element = card.querySelector<HTMLElement>(
+        '[data-part="card-comment"]',
+      );
+      if (element) {
+        const noted = source.querySelector('[data-part="solve-noted"]');
+        const mark = boxOf(element);
+        const was = boxOf(noted);
+        const words = boxOf(text);
+        const figures = boxOf(
+          source.querySelector('[data-part="file-figures"]'),
+        );
+        if (words && figures)
+          lead.text0 = [spot(from, figures), spot(to, words)];
+        if (mark)
+          lead.mark = {
+            element,
+            at: [spot(from, was ?? mark), spot(to, mark)],
+            grow: noted ? textSize(noted) / textSize(element) : 1,
+          };
+        if (mark && lead.mark && !was)
+          lead.mark.at = [
+            {
+              x: (lead.mark.at[1].x * from.width) / to.width,
+              y: (lead.mark.at[1].y * from.height) / to.height,
+            },
+            lead.mark.at[1],
+          ];
+      }
+      leads.push(lead);
     }
   }
 
   // On a very wide display the stage ends before the left edge of the
   // sheet. Extend only the moving scroller, leaving its contents in place.
-  const panel = boxOf(dialog.querySelector('[data-part="history-panel"]'));
-  // A card that ends under the search field leaves on the way there.
-  const head = boxOf(dialog.querySelector('[data-part="history-head"]'));
-  const roof = head ? head.y + head.height : -Infinity;
-  const high = dialog.hasAttribute("data-above");
   const shift =
     Number.parseFloat(dialog.style.getPropertyValue("--dock-shift")) || 0;
-  const foot = panel ? panel.y + panel.height : Infinity;
-  const shared = high ? leads.filter(({ to }) => to.y < foot) : leads;
-  const split = splitRows(dialog, shared);
+  const high = dialog.hasAttribute("data-above");
+  const same = across[0] === across[1];
+  // Above the clock nothing may widen before the rows beside it are gone.
+  const wait = high || !same;
   const liftFirst =
-    high && shared.some(({ from }) => from.y + from.height > foot);
+    high &&
+    leads.some(({ stays, from }) => stays && from.y + from.height > foot);
   const extra = panel && edge ? Math.max(0, panel.x - edge.x) : 0;
   const under =
     panel && edge
       ? Math.max(0, edge.y + edge.height - panel.y - panel.height)
       : 0;
   dialog.style.setProperty("--travel-left", `${Math.ceil(extra)}px`);
+  /** Where each column begins on the timer and in the sheet. */
+  const starts = [0, 1].map((side) => {
+    const [lead] = leads;
+    if (!lead) return () => 0;
+    const box = side ? lead.to : lead.from;
+    const gap = side ? CARD_GAP : GAP;
+    return (column: number) =>
+      box.x + (column - (lead.columns[side] ?? 0)) * (box.width + gap);
+  }) as [(column: number) => number, (column: number) => number];
+  const leftmost = [
+    Math.min(...leads.map(({ from }) => from.x)),
+    Math.min(...leads.map(({ to }) => to.x)),
+  ] as const;
   return {
     way: Math.max(400, edge?.height ?? 0),
     paint(progress) {
-      // Give the moving rows the whole path. The remaining rows and
-      // headings fade in during the spring's tail, once the path is clear.
-      const meet = 0.9;
-      // When the sheet is above the clock, rows without a visible
-      // destination leave in place. Lift the other rows before widening.
-      const start = high ? 0.13 : 0;
-      const p = share((progress - start) / (meet - start));
-      const rest = (progress - meet) / (1 - meet);
       dialog.style.setProperty(
         "--travel-under",
-        `${p === 1 ? 0 : Math.ceil(under)}px`,
+        `${progress >= MEET ? 0 : Math.ceil(under)}px`,
       );
-      dialog.style.setProperty("--rest", String(round(share(rest))));
-      // A date break changes neighbours. Separate the rows before changing
-      // columns, then let the sheet appear in the space they have left.
-      const across = split || liftFirst ? smooth(share((p - 0.2) / 0.6)) : p;
-      const lift = share(1 - p / 0.2) ** 2;
+      const rest = smooth(share((progress - MEET) / (1 - MEET)));
+      dialog.style.setProperty("--rest", String(round(rest)));
+      const later = share((progress - GONE) / (MEET - GONE));
+      const widen = liftFirst
+        ? smooth(share((later - 0.2) / 0.6))
+        : wait
+          ? later
+          : share(progress / MEET);
+      const spread = liftFirst
+        ? 1 - share(1 - later / 0.2) ** 2
+        : smooth(later);
       // The time steps aside linearly with progress. A change of columns
       // can run ahead of it. Widen from the right only as room opens up.
       let compress = 1;
       const right = panel ? panel.x + panel.width : 0;
-      if (panel && edge && shift && progress < meet) {
-        const left = Math.min(
-          ...leads.map(({ from, to }) => between(from.x, to.x, across)),
-        );
+      if (panel && edge && shift && progress < MEET) {
+        const left = between(leftmost[0], leftmost[1], widen);
         const clear = panel.x + shift * (1 - progress) - 12;
         if (left < clear) {
           const correction = (clear - left) * share(progress / 0.2);
           compress = 1 - correction / (right - left);
         }
       }
-      const settle = smooth(share((p - 0.76) / 0.18));
-      for (const [
-        index,
-        { card, text, from, to, size, opacity, dropped },
-      ] of leads.entries()) {
+      const coming = progress > (GONE + BACK) / 2;
+      for (const [index, lead] of leads.entries()) {
+        const { card, text, from, to, size, opacity, dropped, mark } = lead;
         if (progress === 1) {
           card.removeAttribute("data-unfold");
           card.style.translate = "";
@@ -386,40 +449,58 @@ export function deskFold(dialog: HTMLElement): HistoryFold {
           card.style.borderRadius = "";
           card.style.zIndex = "";
           card.style.opacity = "";
-          if (text) text.style.scale = "";
+          for (const part of [text, mark?.element])
+            if (part) {
+              part.style.scale = "";
+              part.style.translate = "";
+            }
           continue;
         }
         card.dataset.unfold = dropped ? "dropped" : "";
         card.style.zIndex = String(leads.length - index);
-        const beyond = to.y >= foot || to.y + to.height / 2 <= roof;
-        const stays = high && beyond;
-        const horizontal = stays ? 0 : across;
-        const crossing = split?.[index];
-        const along = (axis: "y" | "height") => {
-          if (stays) return from[axis];
-          if (!crossing)
-            return between(from[axis], to[axis], liftFirst ? 1 - lift : p);
-          const mid = crossing[axis];
-          return mid + (from[axis] - mid) * lift + (to[axis] - mid) * settle;
-        };
-        const left = between(from.x, to.x, horizontal);
-        card.style.translate = `${round(right - (right - left) * compress - to.x)}px ${round(along("y") - to.y)}px`;
+        // Back in its new place, in the grid as it is by now; or there at once, where the
+        // sheet has other columns than the timer.
+        const back = !lead.stays && coming;
+        const there = back && (!same || liftFirst);
+        const wide = there ? 1 : widen;
+        const tall = there ? 1 : lead.stays || back ? spread : 0;
+        const column = lead.columns[back ? 1 : 0];
+        const left = there
+          ? to.x
+          : between(starts[0](column), starts[1](column), wide);
+        const top = between(back ? lead.rowFrom : from.y, to.y, tall);
+        const narrow = there ? 1 : compress;
+        card.style.translate = `${round(right - (right - left) * narrow - to.x)}px ${round(top - to.y)}px`;
         // Scale the plate, then take that stretch out of the figures.
         // Changing the dimensions themselves would lay out every row again.
-        const x = between(from.width / to.width, 1, horizontal) * compress;
-        const y = along("height") / to.height;
-        const radius = between(10, 14, p);
+        const x = between(from.width / to.width, 1, wide) * narrow;
+        const y = between(from.height / to.height, 1, tall);
+        const radius = between(10, 14, tall);
         card.style.scale = `${x} ${y}`;
         card.style.borderRadius = `${round(radius / x)}px / ${round(radius / y)}px`;
-        // Some timer rows can end beyond a short sheet's last whole
-        // row. Let those leave before clipping resumes at the edge.
-        const strength = beyond
-          ? opacity * (1 - smooth(stays ? share(progress / start) : p))
-          : between(opacity, 1, p);
+        const strength = lead.stays
+          ? between(opacity, 1, progress)
+          : !back
+            ? opacity * (1 - smooth(share(progress / GONE)))
+            : !lead.lands
+              ? 0
+              : there
+                ? rest
+                : smooth(share((progress - BACK) / (MEET - BACK)));
         card.style.opacity = String(round(strength));
-        if (text && size[1]) {
-          const ink = between(size[0] / size[1], 1, horizontal) * compress;
+        const ink = size[1]
+          ? between(size[0] / size[1], 1, wide) * narrow
+          : narrow;
+        const onto = ([at, goal]: readonly [Spot, Spot]) =>
+          `${round((between(at.x, goal.x, wide) * narrow) / x - goal.x)}px ${round(between(at.y, goal.y, tall) / y - goal.y)}px`;
+        if (text) {
           text.style.scale = `${ink / x} ${ink / y}`;
+          if (lead.text0) text.style.translate = onto(lead.text0);
+        }
+        if (mark) {
+          const grown = between(mark.grow, 1, wide) * narrow;
+          mark.element.style.scale = `${grown / x} ${grown / y}`;
+          mark.element.style.translate = onto(mark.at);
         }
       }
     },

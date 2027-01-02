@@ -140,25 +140,26 @@ main[data-touch-phone]
 main [data-card] > [data-part="solve-no"] {
   display: none;
 }
+/* One card, with a comment or without: the mark stands in the corner, under everything the
+   result says, and takes no room, so the time is where its neighbours' are. */
 main [data-card] > [data-part="solve-marks"] {
   display: flex;
   right: 5px;
-  bottom: 4px;
+  bottom: 3px;
   gap: 3px;
+  line-height: 0.7;
 }
-/* A comment mark has its own line below the result, even with a penalty. */
-main[data-touch-phone] [data-card]:has([data-part="solve-noted"]) {
-  align-content: center;
-  row-gap: 0.25em;
-  font-size: 14px;
-  [data-part="card-text"] {
-    line-height: 1;
-  }
-  > [data-part="solve-marks"] {
-    position: static;
-    grid-area: 2 / 1;
-    margin-right: 5px;
-  }
+main
+  [data-card][data-marked]
+  :is([data-part="card-text"], [data-part="file-figures"]) {
+  gap: 2px;
+  line-height: 0.8;
+}
+main [data-part="solves"] > li[data-marked="note"] {
+  padding-bottom: 4px;
+}
+main[data-touch-phone] [data-part="solves"] > li[data-marked="note"] {
+  padding-bottom: 7px;
 }
 /* Picking a card leaves its result colour in view. */
 main [data-part="solves"] > li[data-card][data-selected] {
@@ -191,26 +192,8 @@ main:not([data-touch-phone])
     font-size: max(12px, var(--text-floor), min(13px, var(--figure) * 0.75));
   }
   [data-part="solve-marks"] {
-    position: static;
-    grid-area: 2 / 1;
     pointer-events: none;
-    margin-right: 5px;
     font-size: 12px;
-  }
-  [data-card][data-marked] {
-    align-content: center;
-    row-gap: 2px;
-    &:is([data-penalty="plus2"], [data-penalty="dnf"])
-      :is(
-        [data-part="solve-time"],
-        [data-part="card-note"],
-        [data-part="solve-marks"]
-      ) {
-      font-size: clamp(12px, 0.8rem, 13px);
-    }
-    [data-part="file-figures"] {
-      line-height: 1;
-    }
   }
   [data-card][data-shown],
   [data-action="solve-show"]:focus-visible:not([data-pointer-return])::before {
@@ -311,10 +294,6 @@ main:not([data-phase="idle"], [data-phase="stopped"])
   cursor: default;
 }
 
-dialog[data-part="solve-history"]:not([data-phone]) [data-part="card-comment"] {
-  font-size: max(12px, var(--text-floor));
-}
-
 /* From the top: above the time, when not even one column clears its last digit, and on an
    upright tablet, so the newest row stays put when a longer time cuts the grid short. */
 main > [data-part="file"][data-desk][data-above] > [data-part="solves"] {
@@ -366,64 +345,4 @@ main[data-phase][data-history-aside]:not([data-touch-phone])
     [data-part="stats"]
   ) {
   transition: none;
-}
-dialog[data-part="solve-history"]:not([data-phone])[data-moving] {
-  > [data-part="history-panel"] {
-    background: transparent;
-    overflow: visible;
-    /* Only the ground follows the edge. On a portrait tablet the cards
-       above the time already have room to travel the full width. */
-    &::before {
-      content: "";
-      position: absolute;
-      /* Move the painted edge without laying out a new width on every frame. */
-      inset: 0;
-      clip-path: inset(
-        0 0 0 calc(var(--dock-shift, 0px) * (1 - var(--p))) round
-          var(--r-surface)
-      );
-      background: var(--ground);
-      opacity: min(1, var(--p) * 4);
-    }
-    > [data-part="history-scroll"] {
-      /* WebKit would follow a travelling card and scroll the list with it. */
-      overflow-anchor: none;
-      left: calc(-1 * var(--travel-left, 0px));
-      padding-left: calc(var(--edge) + var(--travel-left, 0px));
-      bottom: calc(-1 * var(--travel-under, 0px));
-      padding-bottom: calc(var(--edge) + var(--travel-under, 0px));
-      opacity: 1;
-    }
-  }
-  :is(
-      [data-part="history-ring"],
-      [data-part="history-head"],
-      [data-part="history-day"],
-      li[data-card]:not([data-unfold])
-    ) {
-    opacity: var(--rest);
-  }
-  [data-unfold] {
-    transform-origin: 0 0;
-    pointer-events: none;
-  }
-  [data-unfold] > [data-action="history-show"] {
-    /* Ink follows the card's ground on this frame, without the button's
-       separate 120 ms colour transition. */
-    transition: none;
-  }
-  [data-unfold="dropped"] {
-    background: color-mix(
-      in oklab,
-      var(--result-ground) calc(17% + var(--p) * 83%),
-      var(--ground)
-    );
-    /* Ink on a record changes polarity. Do not pass through the same
-       luminance as the ground on the way. */
-    color: color-mix(
-      in oklab,
-      var(--dim),
-      var(--result-ink) calc(round(var(--p), 1) * 100%)
-    );
-  }
 }

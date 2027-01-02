@@ -185,6 +185,18 @@ main > [data-part="scramble"] > [data-action^="scramble-"]:focus-visible {
   outline-offset: -2px;
   border-radius: var(--r-item);
 }
+/* The box keeps room for more lines than a scramble may take: the steps stand on the
+   middle of the lines drawn, which are a row of their own. */
+@media (min-width: 700px) {
+  main:not([data-touch-phone]) > [data-part="scramble"] {
+    display: grid;
+    grid-template: auto / auto;
+    align-content: start;
+    > :is([data-action="scramble-previous"], [data-action="scramble-next"]) {
+      grid-area: 1 / 1 / 2 / 2;
+    }
+  }
+}
 /* Any touch screen: a finger's target, on the scramble's middle. */
 @media (hover: none), (pointer: coarse) {
   main > [data-part="scramble"] > [data-action^="scramble-"] {
@@ -735,6 +747,37 @@ main
 [data-part="time-under"] > p {
   margin: 0;
 }
+/* The open list stands at the column's own edge: nothing goes past it then. */
+main[data-history-aside] {
+  --past: -16px;
+}
+/* As tall as at ordinary text, so that large letters do not move the averages either. */
+[data-part="time-under"]:has(> [data-part="time-note"]:only-child) {
+  height: 26px;
+}
+/* What a penalty adds and a comment share that one line: the averages stay. */
+main:not([data-touch-phone])
+  > [data-part="time-under"]:has(
+    > [data-part="time-note"]:first-child
+      + [data-part="time-comment"]:last-child
+  ) {
+  grid-template-columns: auto minmax(0, auto);
+  align-items: baseline;
+  column-gap: var(--s3);
+  width: max-content;
+  height: 26px;
+  /* Past its column, as the time above it goes, and clear of the cards. */
+  max-width: min(64ch, 100% + var(--past, 64px));
+  @media (max-width: 820px) {
+    max-width: calc(100% + var(--past, 120px));
+  }
+  > [data-part="time-comment"] {
+    display: block;
+    max-width: 100%;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
 [data-part="time-note"] {
   font-variant-numeric: tabular-nums;
   font-size: var(--t-head);
@@ -767,6 +810,7 @@ main
   -webkit-line-clamp: 2;
   overflow: hidden;
   white-space: pre-wrap;
+  text-wrap: balance;
   line-height: 22px;
   font-size: 16px;
   color: var(--dim);
@@ -2448,13 +2492,6 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
     --max: 17px;
     --plines: 5;
   }
-  main > [data-part="scramble"][data-ready="true"][data-event="333mbf"] {
-    --per: 13;
-    --max: 12.5px;
-    --plines: 1;
-    width: calc((var(--per) * var(--move-measure) + 3.15) * 1ch);
-    min-height: min-content;
-  }
   main:has(> [data-part="scramble"]) > [data-part="scramble-picture"] {
     justify-self: center;
     margin-top: calc(var(--s2) - var(--s3));
@@ -3155,12 +3192,41 @@ main[data-touch-phone] > [data-part="time-under"]:not([data-repeat]) {
       var(--leading-fit, 1)
     );
   }
+  /* Its letters start on the page's own margin. */
+  main[data-touch-phone]
+    > [data-part="scramble"]
+    > [data-action="scramble-read"] {
+    left: calc(50% - 50cqi - var(--s4));
+    padding-inline: var(--s4) 0;
+    &::before {
+      justify-items: start;
+    }
+  }
+  /* Its seven rows are set by their width: the widest fills what the steps leave. */
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"][data-event="minx"] {
-    --per: 11;
-    --move-measure: 3.5;
-    --max: 16px;
+    --measure: 38;
+    --max: 18px;
     --plines: 7;
+  }
+  /* Two or three cubes: three lines each, in letters as large as the room over the counts
+     lets them be. More cubes keep two lines each. */
+  @media (min-height: 812px) {
+    :root:not([data-large-text])
+      main[data-touch-phone]
+      > [data-part="scramble"][data-ready="true"][data-event="333mbf"]:not(
+        :has([data-part="cube-scramble"]:nth-of-type(4))
+      ) {
+      --measure: 24.5;
+      --move-measure: 1.64;
+      --max: 20px;
+      --plines: 6;
+      --cap: calc(50dvh - 206px - env(safe-area-inset-top));
+      line-height: round(1.35em, 1px);
+      &:has([data-part="cube-scramble"]:nth-of-type(3)) {
+        --plines: 9;
+      }
+    }
   }
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"][data-event="clock"] {

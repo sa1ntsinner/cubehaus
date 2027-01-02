@@ -456,12 +456,18 @@ path[data-glyph][data-pen="open"] {
   margin-block: var(--s1);
   padding-block: var(--s2) var(--s1);
   border-block: 1px solid var(--line);
-  animation: band-in 180ms var(--ease);
+  /* As long as the cards under it take to glide away (SessionGrid), so that it is
+     uncovered by their edge and lies under none of them. */
+  animation: band-in 200ms var(--ease);
 }
 @keyframes band-in {
   from {
     clip-path: inset(0 0 100% 0);
     opacity: 0;
+  }
+  /* Said, or the cut has nothing to end on and goes at once half-way. */
+  to {
+    clip-path: inset(0 0 0% 0);
   }
 }
 [data-action="switch-folder-name"] {
@@ -668,10 +674,11 @@ dialog[data-part="switch"][data-view] > [data-part="switch-places"] {
     display: none;
   }
 }
-[data-action="switch-new"] {
+:is([data-action="switch-new"], [data-action="switch-new-foot"]) {
   flex-direction: row;
 }
-[data-action="switch-new"] > svg {
+:is([data-action="switch-new"], [data-action="switch-new-foot"]) > svg,
+li[data-tile="add"] [data-action="switch-pick"] svg {
   flex: none;
   width: 18px;
   height: 18px;
@@ -924,24 +931,27 @@ dialog[data-layout="grid"] [data-tile] > [data-action="switch-pick"]::before {
   /* An open folder takes the shortcut with it, in its last row. */
   [data-part="switch-add"] {
     grid-column: -2;
-    place-self: end;
+    align-self: center;
   }
   [data-part="switch-add"] > [data-action="switch-new-foot"] {
-    display: inline-grid;
-    width: var(--plate-h-compact);
-    font: 300 24px / 1 var(--font-ui);
+    width: 100%;
+    height: auto;
+    min-height: var(--plate-h-compact);
+    /* Large letters take two lines rather than cross the outline. */
+    white-space: normal;
+    text-align: start;
+    line-height: 1.2;
   }
   /* Without a folder the shortcut keeps its usual place at the foot. */
   dialog[data-part="switch"][data-layout="grid"]
     > [data-action="switch-new-foot"] {
-    display: inline-grid;
     position: fixed;
     z-index: 1;
     bottom: calc(var(--phone-foot) + var(--keyboard-inset, 0px));
-    right: var(--phone-inline);
-    /* The dialog's column width (switch.css) would otherwise stretch the plate. */
-    width: var(--plate-h-compact);
-    font: 300 24px / 1 var(--font-ui);
+    inset-inline: var(--phone-inline);
+    width: auto;
+    max-width: none;
+    margin: 0;
   }
   /* The + owns the footer band while it stands there, including while tiles scroll (the
      dialog draws it, under the plate). */
@@ -1139,19 +1149,6 @@ dialog[data-cards]
 }
 dialog[data-cards] [data-part="glyph-folder"] > svg:only-child {
   width: 100%;
-}
-/* New session: a quiet card, its + and words in `dim`. */
-dialog[data-cards] li[data-tile="add"] [data-action="switch-pick"] {
-  --tile-ground: transparent;
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-dialog[data-cards] li[data-tile="add"] [data-part="switch-label"] {
-  color: var(--dim);
-}
-@media (hover: hover) {
-  dialog[data-cards] li[data-tile="add"] [data-action="switch-pick"]:hover {
-    --tile-ground: var(--plate-fill-hover);
-  }
 }
 dialog[data-cards] [data-part="switch-band"] {
   padding-block: var(--s2);
@@ -1434,6 +1431,20 @@ dialog[data-part="switch"][data-anchored] > label[data-part="switch-find"] {
 dialog[data-part="switch"][data-anchored] [data-part="switch-foot"] {
   font-size: calc(14px * var(--ts, 1));
 }
+/* Room for the menu of a card of the first row under it: some pixels short, it stood over
+   the cards of the other column. A few sessions alone keep their low popover, and their
+   menu opens over the card. */
+dialog[data-part="switch"][data-anchored]:not([data-view]):has(
+  [data-tile="folder"],
+  li[data-tile="session"]:nth-of-type(5)
+) {
+  min-height: min(
+    calc(388px * var(--ts, 1)),
+    100dvh -
+    var(--pop-bottom) -
+    var(--s5)
+  );
+}
 @media (forced-colors: active) {
   dialog[data-part="switch"][data-anchored] {
     border-color: CanvasText;
@@ -1545,7 +1556,6 @@ dialog[data-part="switch"][data-anchored] [data-part="switch-menu"] {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
-    hyphens: auto;
     white-space: normal;
     overflow-wrap: anywhere;
     line-height: 1.2;
@@ -1571,4 +1581,27 @@ dialog[data-part="switch"][data-anchored] [data-part="switch-menu"] {
   to {
     background: var(--ground);
   }
+}
+
+/* New session among the cards is the plate it is under them: its + and its words on one
+   line across the grid (2027-01-02: a wide plate, a card and a lone + by turns). */
+dialog[data-cards] li[data-tile="add"] {
+  grid-column: 1 / -1;
+}
+dialog[data-cards] li[data-tile="add"] > [data-action="switch-pick"] {
+  --glyph: 18px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  height: auto;
+  min-height: var(--plate-h-compact);
+  padding: 0 14px;
+  border-radius: var(--plate-radius-compact);
+}
+dialog[data-cards] li[data-tile="add"] [data-part="switch-text"] {
+  align-self: auto;
+}
+dialog[data-cards] li[data-tile="add"] [data-part="switch-label"] {
+  font-size: 15px;
 }

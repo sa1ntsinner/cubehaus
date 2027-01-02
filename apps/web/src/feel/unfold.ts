@@ -58,6 +58,8 @@ export function eased(p: number): number {
 
 /** Less motion asked for: the list and the timer fade into each other, ms. */
 const FADE_MS = 120;
+/** The cards it lies on are gone by this share of it, and the list comes after them. */
+const FADE_TURN = 0.4;
 
 export function unfold(
   dialog: HTMLElement,
@@ -67,6 +69,7 @@ export function unfold(
     measure,
     paint,
     scroller,
+    under,
     onShut,
   }: {
     start: Start;
@@ -77,6 +80,8 @@ export function unfold(
     /** Draws it at `p`. */
     paint(p: number): void;
     scroller(): HTMLElement | null;
+    /** What it lies on that says the same: the two are never seen through each other. */
+    under?(): Iterable<Element>;
     /** Folded onto the times: the list is to close. */
     onShut(): void;
   },
@@ -155,21 +160,40 @@ export function unfold(
     frame = requestAnimationFrame(step);
   }
 
+  let fading: Animation[] = [];
+  let toward: 0 | 1;
   function fade(next: 0 | 1) {
+    // Turned round half way, it goes back from where it is.
+    if (fading.length > 0) {
+      if (toward !== next) for (const run of fading) run.reverse();
+      toward = next;
+      return;
+    }
+    toward = next;
     if (next === 1) place(1);
     dialog.toggleAttribute("data-fade", true);
-    const run = dialog.animate(
-      { opacity: next === 1 ? [0, 1] : [1, 0] },
-      { duration: FADE_MS, easing: "ease", fill: "forwards" },
-    );
-    run.onfinish = () => {
-      dialog.removeAttribute("data-fade");
-      if (next === 1) run.cancel();
+    const below = [...(under?.() ?? [])];
+    const turn = below.length > 0 ? FADE_TURN : 0;
+    const run = (element: Element, opacity: number[], offset: number[]) =>
+      element.animate(
+        { opacity, offset },
+        { duration: FADE_MS, easing: "ease", fill: "both" },
+      );
+    const own = run(dialog, [0, 0, 1], [0, turn, 1]);
+    fading = [own, ...below.map((part) => run(part, [1, 0, 0], [0, turn, 1]))];
+    if (next === 0) for (const each of fading) each.reverse();
+    own.onfinish = () => {
+      if (goal === 1) still();
       else if (!gone) {
         gone = true;
         onShut();
       }
     };
+  }
+  function still() {
+    dialog.removeAttribute("data-fade");
+    for (const run of fading) run.cancel();
+    fading = [];
   }
 
   function release(
@@ -351,6 +375,7 @@ export function unfold(
     destroy() {
       cancelAnimationFrame(frame);
       gone = true;
+      still();
       if (grab) {
         grab.onMove = undefined;
         grab.onEnd = undefined;

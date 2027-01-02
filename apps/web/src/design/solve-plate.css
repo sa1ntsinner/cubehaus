@@ -180,8 +180,35 @@
 [data-part="plate-row"][data-wrong] > [data-part="solve-mark-place"] {
   flex-grow: 1;
 }
-[data-part="plate-row"][data-wrong] > button {
-  flex-grow: 999;
+/* Equal halves, whatever a lit one says: each has room for its longest word (`data-room`),
+   the words go on two lines where a half is too narrow for one, and the mistake goes under
+   them where the two halves do not fit beside it. */
+[data-part="plate-row"][data-wrong] > button[data-cell] {
+  flex: 999 1 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0;
+  min-width: min-content;
+  padding-inline: var(--s1);
+  line-height: 1.2;
+  text-align: center;
+  white-space: normal;
+  text-wrap: balance;
+  > [data-part="cell-name"] {
+    overflow: visible;
+    white-space: normal;
+  }
+  &::after {
+    content: attr(data-room);
+    position: static;
+    width: auto;
+    min-width: 0;
+    height: 0;
+    min-height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    font-weight: 600;
+  }
 }
 [data-part="plate-row"] > * + * {
   border-inline-start: 1px solid var(--plate-line);
@@ -485,6 +512,14 @@ button:is([data-part="solve-advice"], [data-part="solve-recon"])[data-cell] {
       var(--text-zoom, 1)
     );
   }
+  /* A minute and more: air between it and the cube. */
+  [data-mode="solve"] [data-part="solve-window-time"][data-minute] {
+    font-size: calc(
+      (100cqi - var(--cube-w) - var(--s3)) /
+      3.7 /
+      var(--text-zoom, 1)
+    );
+  }
   [data-mode="solve"] [data-part="solve-window-time"][data-long] {
     font-size: calc(
       (100cqi - var(--cube-w) - var(--s3)) /
@@ -727,10 +762,6 @@ button:is([data-part="solve-advice"], [data-part="solve-recon"])[data-cell] {
   }
   [data-part="plate-row"][data-wrong] [data-cell] {
     padding-inline: var(--s2);
-  }
-  [data-part="plate-row"][data-wrong] > button[data-cell] {
-    padding-inline: var(--s1);
-    min-width: 44px;
   }
 }
 @media (orientation: landscape) and (max-height: 500px),

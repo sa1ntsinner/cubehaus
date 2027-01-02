@@ -384,6 +384,12 @@ export function SolveHistory({
         look?.paint(p);
       },
       scroller: () => scroller.current,
+      under: () =>
+        phone
+          ? []
+          : document.querySelectorAll(
+              'main > [data-desk] > :is([data-part="solves"], [data-action="solves-history"])',
+            ),
       onShut: () => closeLatest.current(),
     });
     fold.current = controller;

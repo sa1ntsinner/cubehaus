@@ -892,6 +892,7 @@ function Content({
           data-penalty={penaltyOf(solve)}
           data-record={record || undefined}
           data-long={result.length >= 8 || undefined}
+          data-minute={result.length === 7 || undefined}
           aria-label={spokenResult(solve, precision)}
         >
           {result}
@@ -1462,6 +1463,7 @@ function Plate({
             type="button"
             data-cell
             data-action="penalty-plus2"
+            data-room={penalty ? note?.text : undefined}
             aria-pressed={penalty === "plus2"}
             aria-label={
               penalty === "plus2" && note
@@ -1479,6 +1481,7 @@ function Plate({
           type="button"
           data-cell
           data-action="penalty-dnf"
+          data-room={penalty ? note?.text : undefined}
           aria-pressed={penalty === "dnf"}
           onClick={() => void app.pressPenalty(solve, "dnf")}
         >

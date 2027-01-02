@@ -16,6 +16,17 @@ main[data-timer-surface] > button[data-action="timer-activate"] {
   background: var(--plate-primary);
   color: var(--on-primary, var(--ground));
 }
+/* Reached by the keyboard it stands under the averages, clear of every result. */
+main[data-timer-surface]:not([data-touch-phone])
+  > button[data-action="timer-activate"]:not([data-visible]) {
+  grid-area: stats;
+  inset: calc(100% + var(--s4)) 0 auto;
+  width: fit-content;
+  margin-inline: auto;
+  translate: var(--clear-of-cards, 0) 0;
+  max-width: none;
+  white-space: nowrap;
+}
 main
   > button[data-action="timer-activate"]:not([data-visible], :focus-visible) {
   clip-path: inset(50%);

@@ -1083,18 +1083,22 @@ export function App({
     const own = counts.current;
     if (own.waiting !== null) return;
     const reader = socialDb.social ?? createSocialReader(socialDb.store);
-    own.waiting = setTimeout(() => {
-      own.waiting = null;
-      void reader.read(Date.now()).then(
-        (stats) => {
-          // Dropped for another database or account, or when a newer count waits.
-          if (counts.current !== own || own.waiting !== null) return;
-          localStats.set(stats);
-          if (summaryOwner) social.offer(stats.summary, summaryOwner);
-        },
-        () => undefined,
-      );
-    }, 1200);
+    own.waiting = setTimeout(
+      () => {
+        own.waiting = null;
+        void reader.read(Date.now()).then(
+          (stats) => {
+            // Dropped for another database or account, or when a newer count waits.
+            if (counts.current !== own || own.waiting !== null) return;
+            localStats.set(stats);
+            if (summaryOwner) social.offer(stats.summary, summaryOwner);
+          },
+          () => undefined,
+        );
+      },
+      // A message on show is not left standing once its solve has changed.
+      localStats.saying() ? 0 : 1200,
+    );
   }, [socialDb, socialRows, socialSessions, localStats, social, summaryOwner]);
 
   const dbKind = view.dbState?.kind;
@@ -2789,7 +2793,10 @@ function TimerPage({
   useEffect(() => {
     const stop = localStats.subscribe(() => {
       const name = localStats.takeFresh(words.language);
+      const back = localStats.takenBack(words.language);
       if (name) setNotice(newAchievement(name));
+      else if (back)
+        setNotice((now) => (now === newAchievement(back) ? null : now));
     });
     return () => void stop();
   }, [localStats, words.language]);
@@ -2799,9 +2806,12 @@ function TimerPage({
       (seed?.state === "too-short" && notice === words.tooShort)
     )
       return;
-    const timeout = setTimeout(() => setNotice(null), 4000);
+    const timeout = setTimeout(() => {
+      setNotice(null);
+      localStats.read();
+    }, 4000);
     return () => clearTimeout(timeout);
-  }, [notice, seed?.state, words.tooShort]);
+  }, [notice, seed?.state, words.tooShort, localStats]);
   const actionsRef = useRef<readonly Action[]>([]);
   const [statPicker, setStatPicker] = useState(false);
   const pictureButton = useRef<HTMLButtonElement>(null);

@@ -964,10 +964,12 @@ export function SessionGrid({
         left: Math.max(margin, frame.left + margin),
         right: Math.min(innerWidth - margin, frame.right - margin),
       };
-      // A popover too small for the menu lends it the window.
+      // A popover too small for the menu lends it the window over it, and under it, where
+      // the session button stands, only if that is not enough.
       if (room.bottom - room.top < size.height) {
         room.top = margin;
-        room.bottom = innerHeight - margin;
+        if (room.bottom - margin < size.height)
+          room.bottom = innerHeight - margin;
       }
       const clampX = (x: number) =>
         Math.max(room.left, Math.min(x, room.right - size.width));
@@ -1249,6 +1251,8 @@ export function SessionGrid({
 
   function goTo(next: Place) {
     setPlace(next);
+    // Another view starts at its top, whatever the cards were scrolled to.
+    if (next !== "list" && dialog.current) dialog.current.scrollTop = 0;
     archiveEmptied.current = false;
     setMenu(null);
     setEmptying(false);
@@ -2371,8 +2375,18 @@ export function SessionGrid({
   function picture(tile: Tile): ReactNode {
     if (tile.kind === "folder")
       return <FolderGlyph events={tile.events} faces={faces} />;
-    if (tile.kind === "create" || tile.kind === "add")
-      return <span data-part="tile-plus">+</span>;
+    if (tile.kind === "add")
+      return (
+        <svg
+          width="24"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+      );
+    if (tile.kind === "create") return <span data-part="tile-plus">+</span>;
     return <PuzzleGlyph event={tile.event} faces={faces} />;
   }
 
@@ -2873,12 +2887,15 @@ export function SessionGrid({
     <button
       type="button"
       data-action="switch-new-foot"
-      data-look="icon"
-      aria-label={t.newSession}
+      data-look="plate"
+      data-size="compact"
       aria-haspopup="dialog"
       onClick={() => goTo("new")}
     >
-      <span aria-hidden="true">+</span>
+      <svg width="24" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M12 5v14M5 12h14" />
+      </svg>
+      {t.newSession}
     </button>
   );
   return (

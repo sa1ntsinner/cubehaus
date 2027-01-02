@@ -231,6 +231,7 @@ export function useSolveAdvice({
   settings,
   words,
   unfinished,
+  enteredHere,
 }: {
   app: AppState;
   view: AppView;
@@ -239,6 +240,8 @@ export function useSolveAdvice({
   words: Text;
   /** Not entered to its end: there is nothing to analyse yet (coach/Guide.tsx). */
   unfinished: boolean;
+  /** These moves still have Undo in this window. */
+  enteredHere: boolean;
 }): { advice: AdviceView | null; context: CoachContext | null } {
   const asked = advisable(solve, settings);
   const w = words.advice;
@@ -330,8 +333,15 @@ export function useSolveAdvice({
   const lines =
     rows.length > 0 ? <Rows key={key} rows={rows} words={words} /> : null;
   const clean = advice?.kind === "review" && rows.length === 0;
-  if (clean && (advice.withheld || solve.dnf || solve.plus2 > 0))
-    return { advice: null, context };
+  if (clean && (advice.withheld || solve.dnf || solve.plus2 > 0)) {
+    // No verdict, but the guide's last step can still be taken back. Keep the
+    // head in place as the answer arrives, even with no rows beneath it.
+    if (!enteredHere) return { advice: null, context };
+    return {
+      advice: { state: advice.kind, summary: "", lines: null, training: null },
+      context,
+    };
+  }
   const summary = !advice
     ? w.working
     : advice.kind === "none"

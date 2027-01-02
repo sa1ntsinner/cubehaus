@@ -488,62 +488,50 @@ const centre = (place: number) => ({
 });
 
 /**
- * One arrow between two top places: a hairline with a small solid head, kept clear of the
- * stickers' centres at both ends. An arrow between two neighbouring corners runs close to
- * their side of the face, so it never crosses an edge piece's own arrow.
+ * Draw the whole exchange as one outline. Shift its midpoint away from the
+ * middle of the face: neighbours then have separate tracks at a shared sticker.
+ * A fine light edge keeps the shaft visible across black seams and other shafts.
  */
-/** `weight` thickens it where the top is a small part of the drawing (a 2×2's both layers). */
 export function ArrowLine({
   arrow,
   weight = 1,
 }: {
   arrow: Arrow;
+  /** Both layers of a 2×2 leave less room for the top. */
   weight?: number;
 }) {
-  let a = centre(arrow.from);
-  let b = centre(arrow.to);
-  if (arrow.piece === "corner" && (a.x === b.x || a.y === b.y)) {
-    const out = 0.3;
-    if (a.x === b.x) {
-      const dx = a.x < 2.5 ? -out : out;
-      a = { ...a, x: a.x + dx };
-      b = { ...b, x: b.x + dx };
-    } else {
-      const dy = a.y < 2.5 ? -out : out;
-      a = { ...a, y: a.y + dy };
-      b = { ...b, y: b.y + dy };
-    }
-  }
+  const a = centre(arrow.from);
+  const b = centre(arrow.to);
   const length = Math.hypot(b.x - a.x, b.y - a.y);
-  const ux = (b.x - a.x) / length;
-  const uy = (b.y - a.y) / length;
-  const inset = 0.2;
-  const head = 0.24 * weight;
-  const wing = 0.11 * weight;
-  const tip = { x: b.x - ux * inset, y: b.y - uy * inset };
-  const tail = { x: a.x + ux * inset, y: a.y + uy * inset };
-  const headAt = (p: { x: number; y: number }, sx: number, sy: number) => {
-    const bx = p.x - sx * head;
-    const by = p.y - sy * head;
-    return `${p.x},${p.y} ${bx - sy * wing},${by + sx * wing} ${bx + sy * wing},${by - sx * wing}`;
+  const dx = (b.x - a.x) / length;
+  const dy = (b.y - a.y) / length;
+  const x = a.x + (a.x + b.x - 5) * 0.11;
+  const y = a.y + (a.y + b.y - 5) * 0.11;
+  const point = (along: number, across: number) =>
+    `${x + dx * along - dy * across},${y + dy * along + dx * across}`;
+  const shaft = 0.04 * weight;
+  const wing = 0.12 * weight;
+  const head = (at: number, sign: number) => {
+    const tip = at + sign * 0.08;
+    const base = tip + sign * 0.22 * weight;
+    return [
+      point(base, shaft * sign),
+      point(base, wing * sign),
+      point(tip, 0),
+      point(base, -wing * sign),
+      point(base, -shaft * sign),
+    ];
   };
-  const start = arrow.both
-    ? { x: tail.x + ux * head * 0.9, y: tail.y + uy * head * 0.9 }
-    : tail;
-  const end = { x: tip.x - ux * head * 0.9, y: tip.y - uy * head * 0.9 };
+  const tail = arrow.both
+    ? head(0, 1)
+    : [point(0.34, shaft), point(0.34, -shaft)];
   return (
-    <g>
-      <line
-        x1={start.x}
-        y1={start.y}
-        x2={end.x}
-        y2={end.y}
-        stroke="var(--pz-body)"
-        strokeWidth={0.065 * weight}
-        strokeLinecap={weight > 1 ? "butt" : "round"}
-      />
-      <polygon points={headAt(tip, ux, uy)} />
-      {arrow.both && <polygon points={headAt(tail, -ux, -uy)} />}
-    </g>
+    <polygon
+      points={[...tail, ...head(length, -1)].join(" ")}
+      stroke="var(--pz-U)"
+      strokeWidth={0.075 * weight}
+      strokeLinejoin="round"
+      paintOrder="stroke"
+    />
   );
 }

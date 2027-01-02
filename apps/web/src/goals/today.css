@@ -600,72 +600,67 @@
   }
 }
 
-[data-part="today-starters"] > [data-look="group"] > li {
-  position: relative;
-  list-style: none;
-  display: flex;
+[data-part="today-starters"] > ul {
+  display: grid;
+  gap: var(--s2);
 }
-[data-part="today-starters"] > [data-look="group"] > li + li::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: var(--group-rule);
+[data-action="today-starter"][data-look="plate"] {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+  width: 100%;
+  padding: var(--s3);
+  text-align: start;
+  white-space: normal;
 }
 [data-part="starter-name"] {
-  flex: none;
   font-weight: 500;
 }
-[data-part="starter-goals"] {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  column-gap: 1em;
-  overflow: clip;
-  flex: 0 1 auto;
-  min-width: 0;
-  font-size: calc(15px * var(--ts, 1));
-  color: var(--dim);
-  text-align: end;
-}
-/* Put the separator in the gap. The outer edge clips it at each line break. */
-[data-part="starter-goals"] > span {
-  position: relative;
-}
-[data-part="starter-goals"] > span::after {
-  content: "·";
-  position: absolute;
-  right: -1em;
-  width: 1em;
-  text-align: center;
+[data-action="today-starter"]:enabled {
+  padding-inline-end: calc(var(--s3) + var(--s5));
 }
 [data-action="today-starter"] > [data-part="goal-go"] {
   position: absolute;
-  inset-inline-end: var(--group-pad);
+  inset-inline-end: var(--s3);
   top: 50%;
   translate: 0 -50%;
 }
-[data-action="today-starter"]:enabled {
-  position: relative;
-  padding-inline-end: calc(var(--group-pad) + var(--s5));
-}
-/* A phone: the goals go under the plan's name, from the left, rather than a narrow ragged
-   column beside it. */
-@media (max-width: 420px) {
-  [data-action="today-starter"] {
-    flex-wrap: wrap;
-    row-gap: 2px;
+[data-part="starter-goals"] {
+  display: flex;
+  flex: 1 1 18em;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 0 1em;
+  font-size: calc(15px * var(--ts, 1));
+  color: var(--dim);
+  /* Only the gaps between goals on the same line show a separator. */
+  overflow: clip;
+  > span {
+    position: relative;
+    &::before,
+    &::after {
+      position: absolute;
+      width: 1em;
+      text-align: center;
+    }
+    @media (width > 420px) {
+      &:not(:last-child)::after {
+        content: "·";
+        left: 100%;
+      }
+    }
   }
+}
+@media (max-width: 420px) {
   [data-part="starter-goals"] {
     flex-basis: 100%;
-    justify-content: flex-start;
-    margin-inline-start: 0;
-    text-align: start;
-  }
-  [data-part="starter-goals"] > span::after {
-    right: 100%;
+    justify-content: start;
+    > span + span::before {
+      content: "·";
+      left: -1em;
+    }
   }
 }
 [data-action="today-starter"]:disabled {
@@ -893,29 +888,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--s3);
-}
-/* A ready plan is a row that adds it: its name, its goals under or beside it. Its own
-   look here, as Settings' rows are not on this page. */
-[data-action="today-starter"] {
-  box-sizing: border-box;
-  display: flex;
-  flex: 1 1 100%;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--s3);
-  width: 100%;
-  min-height: 56px;
-  margin: 0;
-  padding: var(--s2) var(--group-pad);
-  border: 0;
-  background: none;
-  color: var(--ink);
-  font: 400 calc(16px * var(--ts, 1)) / 1.35 var(--font-ui);
-  text-align: start;
-  cursor: pointer;
-  --press: 1;
-  -webkit-tap-highlight-color: transparent;
-  transition: background-color var(--colour-t);
 }
 /* A goal in minutes: the number takes its digits' width and its unit follows it inside the
    stepper, `30 min`, the pair between − and +. On a narrow phone its steps draw closer

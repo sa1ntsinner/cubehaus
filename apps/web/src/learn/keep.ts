@@ -132,9 +132,10 @@ export type ManyMarked = {
   where: string;
   ids: readonly string[];
   as: Know;
+  at: number;
   /** What the things were before. */
   was: { said: ReadonlyMap<string, Said>; inTurn: ReadonlySet<string> };
-  undo(): Promise<void>;
+  undo(tried?: ReadonlySet<string>): Promise<void>;
 };
 let many: { of: ManyMarked; store: unknown } | null = null;
 export const manyMarked = (app: App, where: string): ManyMarked | null =>
@@ -152,10 +153,11 @@ export function markMany(
     where,
     ids,
     as,
+    at: said.at,
     was,
-    undo: () => {
+    undo: (tried?: ReadonlySet<string>) => {
       if (many?.of === of) many = null;
-      return undo();
+      return undo(tried);
     },
   };
   many = { of, store: app.trainer() };
@@ -174,7 +176,7 @@ export function mark(
   as: Know,
   was: ReadonlyMap<string, Said>,
   inTurn: ReadonlySet<string>,
-): { said: Said; undo(): Promise<void> } {
+): { said: Said; undo(tried?: ReadonlySet<string>): Promise<void> } {
   many = null;
   // A word tapped after an answer stands: taking the answer back leaves the case in turn
   // or out of it as the word has it.
@@ -211,27 +213,23 @@ export function mark(
   const cases = scheduled ? ids : [];
   const added = as === "new" ? [] : cases.filter((id) => !inTurn.has(id));
   const removed = as === "new" ? cases.filter((id) => inTurn.has(id)) : [];
-  const done = turn(added, removed).catch(() => undefined);
+  void turn(added, removed).catch(() => undefined);
   app.activity.note("algorithmsMarked", ids.length);
   return {
     said,
-    undo: async () => {
-      await done;
-      await writeWords(
+    undo: async (tried) => {
+      // Record both changes in the order pressed, before a reload or another mark.
+      // The membership queue already waits for the original mark.
+      const words = writeWords(
         stored,
         set,
         new Map(ids.map((id) => [id, was.get(id) ?? null])),
       ).catch(() => undefined);
-      // What was tried in the meantime is in turn by that, and stays.
-      const tried = new Set(
-        ((await app.trainer()?.attempts(set)) ?? [])
-          .filter((each) => each.at > said.at)
-          .map((each) => each.caseId),
-      );
       await turn(
         removed,
-        added.filter((id) => !tried.has(id)),
+        added.filter((id) => !tried?.has(id)),
       ).catch(() => undefined);
+      await words;
     },
   };
 }

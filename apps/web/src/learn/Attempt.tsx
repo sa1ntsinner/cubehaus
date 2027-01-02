@@ -235,7 +235,9 @@ export function useAttempt({
       !strayControl(target) &&
       // The open case's own tile has nothing left to press: the next step is the case's.
       !target.closest('[data-part="train-case-list"] [aria-current="true"]') &&
-      target.closest("button, a[href], input, select, textarea") !== null;
+      target.closest(
+        "button, a[href], input, select, textarea, [data-part=mark-many]",
+      ) !== null;
     const down = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.repeat) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;

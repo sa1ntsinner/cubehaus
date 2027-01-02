@@ -1,7 +1,12 @@
+import { cubeState } from "@cubehaus/cube";
 import { describe, expect, it } from "vitest";
-import { pllArrows } from "./arrows";
+import { acrossArrow, pllArrows } from "./arrows";
 import { pictureOf, trainerSet } from "./index";
+import { loadTrainerSet } from "./load-set";
 import { recolour } from "./show";
+import { startOf } from "./start";
+import { applyTwo } from "./two";
+import { stateFromKey } from "./two-cases";
 
 const pll = trainerSet("pll");
 const byLabel = (label: string) => {
@@ -91,4 +96,56 @@ describe("PLL arrows", () => {
         .sort(),
     ).toEqual(aa);
   });
+});
+
+it("every PLL algorithm moves the indicated pieces together up to one final top turn", async () => {
+  const rotate = [6, 3, 0, 7, 4, 1, 8, 5, 2];
+  for (const set of ["pll", "oh-pll", "oh-pll-right"] as const) {
+    for (const c of await loadTrainerSet(set)) {
+      for (const alg of c.algs) {
+        const { turns, moves } = startOf(alg);
+        const destinations = Array.from({ length: 9 }, (_, i) => i);
+        for (const a of pllArrows(pictureOf(c, turns))) {
+          destinations[a.from] = a.to;
+          if (a.both) destinations[a.to] = a.from;
+        }
+        // Mark one sticker at a time. Even a regrip takes it to the face with the U centre.
+        const landed = destinations.map((_, i) => {
+          if (i === 4) return 4;
+          const marked = cubeState(3, "");
+          marked.U[i] = "F";
+          return Object.values(cubeState(3, moves, marked))
+            .find((face) => face[4] === "U")
+            ?.indexOf("F");
+        });
+        let expected = destinations;
+        for (
+          let turn = 0;
+          turn < 3 && !expected.every((to, i) => to === landed[i]);
+          turn++
+        )
+          expected = expected.map((i) => rotate[i] ?? -1);
+        expect(landed, `${set} ${c.label} ${moves}`).toEqual(expected);
+      }
+    }
+  }
+});
+
+it("Anti-CLL points across only when opposite pieces stand across at the algorithm's start", async () => {
+  for (const c of await loadTrainerSet("two-anti")) {
+    for (const alg of c.algs) {
+      const { turns, rotation } = startOf(alg, "whole");
+      const start = applyTwo(
+        stateFromKey(c.state),
+        "U ".repeat((turns + rotation) % 4).trim(),
+      );
+      // Top places in the model run clockwise from the front right.
+      const opposite =
+        Math.abs(Number(start.cp[2]) - Number(start.cp[0])) === 2;
+      const arrow = acrossArrow(pictureOf(c, turns, rotation));
+      expect(arrow, c.label).toEqual(
+        opposite ? { piece: "corner", from: 0, to: 8, both: true } : null,
+      );
+    }
+  }
 });

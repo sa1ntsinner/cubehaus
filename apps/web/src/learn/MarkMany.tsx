@@ -4,10 +4,10 @@ import { KNOWS, type Know } from "./know";
 import type { LearnWords } from "./words";
 
 /**
- * The second click of a double one belongs to the button just pressed, not to what stands
+ * A burst of clicks at one spot belongs to the button just pressed, not to what stands
  * in its place by then: another page's link, or the way to take it back.
  */
-function swallowSecond({
+function swallowRepeats({
   clientX,
   clientY,
 }: {
@@ -15,9 +15,14 @@ function swallowSecond({
   clientY: number;
 }) {
   const swallow = (click: MouseEvent) => {
-    // On another place it is a press of its own, however soon.
-    if (Math.hypot(click.clientX - clientX, click.clientY - clientY) > 24)
+    // A key or a press elsewhere starts a new sequence, even within 400 ms.
+    if (
+      click.detail === 0 ||
+      Math.hypot(click.clientX - clientX, click.clientY - clientY) > 24
+    ) {
+      window.removeEventListener("click", swallow, true);
       return;
+    }
     click.preventDefault();
     click.stopPropagation();
   };
@@ -54,12 +59,17 @@ export function MarkMany({
   const [as, setAs] = useState<Know>("known");
   const box = useRef<HTMLElement>(null);
   const answer = useRef<HTMLDivElement>(null);
+  const byKey = useRef(false);
   const said = useRef(marked);
   useLayoutEffect(() => {
     // What was done and the way to take it back stay in sight, whatever the page has
     // got over them now.
-    if (marked && marked !== said.current)
+    if (marked && marked !== said.current) {
+      // Keep Enter on the result. Tab reaches Undo without activating it.
+      if (byKey.current) answer.current?.focus({ preventScroll: true });
+      byKey.current = false;
       answer.current?.scrollIntoView({ block: "nearest" });
+    }
     said.current = marked;
   }, [marked]);
   const ids = which === "first" && firstName ? first : all;
@@ -81,14 +91,19 @@ export function MarkMany({
   }, [open]);
   if (marked)
     return (
-      <div ref={answer} data-part="mark-many">
+      <div ref={answer} tabIndex={-1} data-part="mark-many">
         <p role="status">{t.marked(marked.ids.length, t.know[marked.as])}</p>
         <button
           type="button"
           data-look="plate"
           data-size="compact"
           data-action="know-undo"
-          onClick={onUndo}
+          onClick={(press) => {
+            // The row stays when Undo gives way to Mark many.
+            if (press.detail === 0)
+              answer.current?.focus({ preventScroll: true });
+            onUndo();
+          }}
         >
           {t.undo}
         </button>
@@ -96,7 +111,7 @@ export function MarkMany({
     );
   if (!open)
     return (
-      <div data-part="mark-many">
+      <div tabIndex={-1} data-part="mark-many">
         <button
           type="button"
           data-look="plate"
@@ -110,7 +125,12 @@ export function MarkMany({
       </div>
     );
   return (
-    <section ref={box} data-part="mark-sheet" aria-label={t.markMany}>
+    <section
+      ref={box}
+      data-part="mark-sheet"
+      data-which={which}
+      aria-label={t.markMany}
+    >
       <h2 data-part="train-group-name">{t.markMany}</h2>
       {firstName && (
         <Segmented
@@ -144,7 +164,8 @@ export function MarkMany({
           data-look="plate"
           data-action="mark-go"
           onClick={(press) => {
-            swallowSecond(press);
+            byKey.current = press.detail === 0;
+            if (!byKey.current) swallowRepeats(press);
             setOpen(false);
             onMark(ids, as);
           }}

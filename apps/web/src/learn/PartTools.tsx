@@ -83,7 +83,7 @@ export function usePartKeys(words: Text, t: LearnWords) {
         press("practice-find");
       else if (
         event.key === "Enter" &&
-        !on?.closest("a, button, [role=radio]") &&
+        !on?.closest("a, button, [role=radio], [data-part=mark-many]") &&
         !document.querySelector('[data-part="train-case"]')
       )
         press("part-go");

@@ -703,30 +703,25 @@ export function noteTour(from: string, to: string, win: Window = window): void {
  * tour follows that one, so the two never pass each other.
  */
 export function leaveTour(win: Window = window): void {
-  if (win.location.hash !== "#/tour") return;
-  if (state(win)?.[TOUR] !== true) {
-    replaceRoute("#/", win);
-    return;
-  }
   let steps = 0;
   const done = () => {
     win.removeEventListener("popstate", step);
     win.clearTimeout(fallback);
+    if (win.location.hash === "#/tour") replaceRoute("#/", win);
   };
   function step() {
-    if (win.location.hash !== "#/tour" || steps > 2) {
-      done();
-      return;
-    }
-    if (state(win)?.cubehausBack === true) return;
+    if (win.location.hash !== "#/tour" || steps > 2) return done();
+    const here = state(win);
+    // Replace the tour's own address, never the temporary entry over it.
+    // After a reload there can be an older guard underneath the live one.
     steps++;
+    if (here?.cubehausBack) {
+      if (steps === 1) return;
+    } else if (!here?.[TOUR]) return done();
     win.history.back();
   }
   // Nothing came back (a guard that was never taken off): the address is replaced.
-  const fallback = win.setTimeout(() => {
-    done();
-    if (win.location.hash === "#/tour") replaceRoute("#/", win);
-  }, 1000);
+  const fallback = win.setTimeout(done, 1000);
   win.addEventListener("popstate", step);
   step();
 }

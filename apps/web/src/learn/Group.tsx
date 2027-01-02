@@ -35,8 +35,10 @@ export function Group({
             aria-controls={folded ? undefined : body}
             onClick={() => onFold(!folded)}
           >
-            {name}
-            <Chevron down />
+            <span>
+              {name}
+              <Chevron down />
+            </span>
           </button>
         ) : (
           name

@@ -498,7 +498,7 @@ export function Tour({
           )}
           <p ref={said} tabIndex={-1} data-part="tour-said">
             <span data-heard>{words.of(index + 1, steps.length)}. </span>
-            {withKeys(text, keyName)}
+            {withKeys(text.replace(/([←→↓↑]) /g, "$1\u00a0"), keyName)}
           </p>
           {step === "start" && onTimerOnly && (
             <button

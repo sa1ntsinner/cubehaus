@@ -527,3 +527,97 @@ test("both Today actions stay centred on the title after rotation", async ({
   });
   expect(Math.max(...offsets)).toBeLessThan(1);
 });
+
+test("ready plans have plates and whole goals without trailing dots", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?state=goals-empty&lang=ru#/today");
+  await page.locator('[data-action="today-plans"]').click();
+  const plans = page.locator('[data-action="today-starter"]');
+  await expect(plans.first()).toBeVisible();
+  for (const plan of await plans.all()) {
+    await expect(plan).toHaveAttribute("data-look", "plate", { timeout: 1500 });
+    const goals = plan.locator('[data-part="starter-goals"]');
+    await expect(goals).not.toContainText("·");
+    expect(
+      await goals
+        .locator(":scope > span")
+        .evaluateAll(
+          (items) =>
+            items.length > 0 &&
+            items.every(
+              (e) =>
+                e.getClientRects().length === 1 &&
+                e.scrollWidth <= e.clientWidth + 1,
+            ),
+        ),
+    ).toBe(true);
+  }
+});
+
+test("a held ready plan lights the whole row without shrinking", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?state=goals-empty&lang=ru#/today");
+  await page.locator('[data-action="today-plans"]').click();
+  const plan = page.locator('[data-action="today-starter"]').first();
+  await plan.hover();
+  const width = await plan.evaluate((e) => e.getBoundingClientRect().width);
+  const ground = await plan.evaluate((e) => {
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = "var(--row-press)";
+    e.append(probe);
+    const pressed = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return pressed;
+  });
+  await page.mouse.down();
+  await plan.evaluate(async (e) => {
+    await Promise.all(e.getAnimations().map((a) => a.finished));
+  });
+  expect
+    .soft(await plan.evaluate((e) => e.getBoundingClientRect().width))
+    .toBe(width);
+  await expect(plan).toHaveCSS("background-color", ground);
+  await page.mouse.up();
+});
+
+test("the name of a ready plan ends with its last goal", async ({ page }) => {
+  await page.goto("/?state=goals-empty&lang=en#/today");
+  await page.locator('[data-action="today-plans"]').click();
+  const plans = page.locator('[data-action="today-starter"]');
+  await plans.first().waitFor();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const plan of await plans.all()) {
+      const last = await plan
+        .locator('[data-part="starter-goals"] > span')
+        .last()
+        .textContent();
+      await expect(plan).toHaveAccessibleName(
+        new RegExp(`${last?.trim().replaceAll(/\s+/g, "\\s+")}$`),
+      );
+    }
+  }
+});
+
+test("larger text scales the ready plan name with its goals", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?state=goals-empty&lang=ru&type=1.3#/today");
+  await page.locator('[data-action="today-plans"]').click();
+  const plan = page.locator('[data-action="today-starter"]').first();
+  await expect(plan.locator('[data-part="starter-goals"]')).toHaveCSS(
+    "font-size",
+    "19.5px",
+  );
+  const name = plan.locator('[data-part="starter-name"]');
+  const size = await name.evaluate((el) =>
+    parseFloat(getComputedStyle(el).fontSize),
+  );
+  expect(size).toBeCloseTo(20.8);
+  await expect(name).toHaveCSS("font-weight", "500");
+});

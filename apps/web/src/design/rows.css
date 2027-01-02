@@ -14,10 +14,17 @@
 :root[data-theme="light"] {
   --row-press: color-mix(in srgb, var(--ink) 9%, transparent);
 }
+/* A whole row with a visible plate can wrap onto more than one line. */
+[data-row="plate"] > button {
+  --press: 1;
+  height: auto;
+  min-height: var(--plate-h);
+  font: 400 calc(16px * var(--ts, 1)) / 1.35 var(--font-ui);
+}
 :is(
   [data-row="link"] > :is(a, button),
-  [data-look="group"] > li > [data-action="goal-open"],
-  [data-look="group"] > li > [data-action="today-starter"],
+  [data-action="goal-open"],
+  [data-row="plate"] > button,
   [data-part="cube-ways"] [data-part="cube-way"],
   [data-part="source-list"] [data-part="source-row"],
   [data-look="group"][data-part="people"] > li,
@@ -30,8 +37,8 @@
 @media (hover: hover) {
   :is(
     [data-row="link"] > :is(a, button),
-    [data-look="group"] > li > [data-action="goal-open"],
-    [data-look="group"] > li > [data-action="today-starter"],
+    [data-action="goal-open"],
+    [data-row="plate"] > button,
     [data-part="cube-ways"] [data-part="cube-way"],
     [data-part="source-list"] [data-part="source-row"],
     [data-look="group"][data-part="people"] > li,
@@ -43,8 +50,8 @@
 }
 :is(
   [data-row="link"] > :is(a, button),
-  [data-look="group"] > li > [data-action="goal-open"],
-  [data-look="group"] > li > [data-action="today-starter"],
+  [data-action="goal-open"],
+  [data-row="plate"] > button,
   [data-part="cube-ways"] [data-part="cube-way"],
   [data-part="source-list"] [data-part="source-row"],
   [data-look="group"][data-part="people"] > li,
@@ -57,7 +64,7 @@
 :is(
   [data-row="link"] > :is(a, button),
   [data-look="group"] > li > [data-action="goal-open"],
-  [data-look="group"] > li > [data-action="today-starter"],
+  [data-row="plate"] > button,
   [data-part="cube-ways"] [data-part="cube-way"]
 ):focus-visible {
   outline: 2px solid var(--ring);
@@ -69,17 +76,9 @@
    draws them as `::before`, the second as a border. */
 @media (hover: hover) {
   [data-look="group"]
-    > li:has(
-      > :is([data-action="goal-open"], [data-action="today-starter"]):hover:not(
-          :disabled
-        )
-    )::before,
+    > li:has(> [data-action="goal-open"]:hover:not(:disabled))::before,
   [data-look="group"]
-    > li:has(
-      > :is([data-action="goal-open"], [data-action="today-starter"]):hover:not(
-          :disabled
-        )
-    )
+    > li:has(> [data-action="goal-open"]:hover:not(:disabled))
     + li::before,
   [data-look="group"] > li[data-row="link"]:hover::before,
   [data-look="group"] > li[data-row="link"]:hover + li::before,

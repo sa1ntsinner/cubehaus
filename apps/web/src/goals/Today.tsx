@@ -1381,9 +1381,10 @@ function Starters({
             (each) => !goals.some((goal) => sameWork(goal, each)),
           );
           return (
-            <li key={id} data-row="link">
+            <li key={id} data-row="plate">
               <button
                 type="button"
+                data-look="plate"
                 data-action="today-starter"
                 data-starter={id}
                 disabled={fresh.length === 0}

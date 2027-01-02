@@ -180,14 +180,13 @@ body:has([data-part="tour"]:not([data-step="start"]))
 [data-action="tour-timer-only"] {
   margin-top: var(--s4);
 }
-/* Skip at the start, where the step is in the middle, Back and Next at the end. Longer
-   words than a narrow card holds put Back and Next on a line of their own. */
+/* The card is at most 360px wide. Give the dots their own line under the buttons. */
 [data-part="tour-foot"] {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--s2) var(--s1);
-  margin: 20px 0 14px;
+  gap: var(--s1);
+  margin: 20px 0 var(--s2);
 }
 [data-part="tour-card"][data-limited] {
   display: flex;
@@ -201,7 +200,6 @@ body:has([data-part="tour"]:not([data-step="start"]))
     flex: none;
   }
 }
-/* The last step has no Skip: its side stays, so the dots keep their place. */
 [data-part="tour-foot"] > span:not([data-part="tour-dots"]) {
   flex: 1 1 0;
   min-width: max-content;
@@ -233,22 +231,10 @@ body:has([data-part="tour"]:not([data-step="start"]))
 }
 [data-part="tour-dots"] {
   display: flex;
+  order: 1;
+  flex-basis: 100%;
+  justify-content: center;
   gap: 4px;
-}
-@media (max-width: 374px) {
-  [data-part="tour-foot"] > [data-part="tour-dots"] {
-    display: none;
-  }
-}
-@media (max-height: 460px) and (orientation: landscape) {
-  [data-part="tour-foot"]:lang(ru) {
-    position: relative;
-    & > [data-part="tour-dots"] {
-      position: absolute;
-      inset: auto 0 calc(100% + var(--s2));
-      justify-content: center;
-    }
-  }
 }
 [data-part="tour-dots"] i {
   width: 5px;
@@ -591,9 +577,6 @@ body:has([data-part="tour"]:not([data-step="start"]))
       flex: none;
     }
   }
-  :root[data-large-text] [data-step="start"] [data-part="tour-foot"]:lang(ru) {
-    margin-top: 20px;
-  }
   :root[data-large-text] [data-step="scramble"] [data-part="tour-card"] {
     width: min(396px, 100vw - 32px);
     padding: var(--s3);
@@ -638,14 +621,7 @@ body:has([data-part="tour"]:not([data-step="start"]))
       margin-top: var(--s2);
     }
     [data-part="tour-foot"] {
-      margin-bottom: 0;
-    }
-    [data-part="tour-foot"]:lang(ru) {
-      margin-block: var(--s2) calc(5px + var(--s2));
-      > [data-part="tour-dots"] {
-        top: calc(100% + var(--s2));
-        bottom: auto;
-      }
+      margin-block: var(--s2) 0;
     }
     [data-action="tour-next"] {
       padding-inline: var(--s1);

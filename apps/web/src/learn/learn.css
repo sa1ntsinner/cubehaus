@@ -192,7 +192,12 @@ main button[data-action="practice-fold"] {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 6px;
+  > span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: var(--r-item);
+  }
   min-height: 42px;
   padding: 0;
   border: 0;
@@ -203,7 +208,7 @@ main button[data-action="practice-fold"] {
   text-align: start;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  > [data-part="chevron"] {
+  [data-part="chevron"] {
     width: 18px;
     height: 18px;
     color: var(--gutter);
@@ -211,24 +216,31 @@ main button[data-action="practice-fold"] {
       rotate 160ms var(--ease),
       color var(--colour-t);
   }
-  &[aria-expanded="false"] > [data-part="chevron"] {
+  &[aria-expanded="false"] [data-part="chevron"] {
     rotate: -90deg;
   }
   &:focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
-  &:active > [data-part="chevron"] {
+  &:focus-visible:where([data-part="practice-puzzles"] *) {
+    outline: none;
+    > span {
+      outline: 2px solid var(--ring);
+      outline-offset: 2px;
+    }
+  }
+  &:active [data-part="chevron"] {
     color: var(--ink);
   }
 }
 @media (hover: hover) {
-  main button[data-action="practice-fold"]:hover > [data-part="chevron"] {
+  main button[data-action="practice-fold"]:hover [data-part="chevron"] {
     color: var(--ink);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  main button[data-action="practice-fold"] > [data-part="chevron"] {
+  main button[data-action="practice-fold"] [data-part="chevron"] {
     transition: none;
   }
 }
@@ -641,7 +653,8 @@ main[data-part="review"] {
   width: min(100%, 420px);
   padding: var(--s4);
   border-radius: 14px;
-  background: var(--plate-step);
+  background: var(--ground);
+  box-shadow: var(--plate-rim);
   scroll-margin-bottom: 120px;
   > [data-part="train-group-name"] {
     margin: 0;
@@ -890,6 +903,20 @@ main[data-part="train"][data-mode="learn"]:not(:has(> [data-open])) {
   outline: 1.5px solid var(--accent);
   outline-offset: 3px;
 }
+/* While marking, show the pending selection instead of the learning rings. */
+[data-part="train-cases"]:has([data-part="mark-sheet"]) {
+  [data-case-id] > button > [data-know] {
+    border-radius: 5px;
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  &:has([data-which="first"])
+    [data-case-id]:not([data-first])
+    > button
+    > [data-know] {
+    outline: none;
+  }
+}
 /* Leave room outside the stickers, including at the ends of a row. */
 @media (max-width: 699px) {
   main[data-part="train"] [data-part="train-case-list"] {
@@ -1042,7 +1069,7 @@ main[data-part="train"]
     border-radius: 13px;
     box-shadow: inset 0 0 0 2px var(--ink);
   }
-  main[data-part="train"]
+  main[data-part="train"]:not(:has([data-part="mark-sheet"]))
     [data-part="train-case-list"]
     button[aria-current="true"]
     > [data-know="learning"] {
@@ -1877,6 +1904,16 @@ main[data-part="run"]
 }
 /* A phone on its side: the cube on the left, what is said of it on the right. */
 @media (orientation: landscape) and (max-height: 500px) {
+  /* A first pair has no clock. Leave the whole instruction under a three-line set-up. */
+  main[data-part="run"][data-kind="idea"]
+    [data-part="try-result"]:has(> [data-part="try-yours"]) {
+    min-height: 0;
+    padding-top: var(--s4);
+    > [data-part="try-yours"] {
+      max-width: none;
+      font-size: calc(24px * var(--tt));
+    }
+  }
   main[data-part="run"] {
     padding-bottom: calc(var(--s3) + env(safe-area-inset-bottom));
     > [data-part="part-foot"] {

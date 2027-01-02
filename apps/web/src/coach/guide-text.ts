@@ -27,6 +27,8 @@ export type Progress = {
   cross: string[] | null;
   /** The cube is solved, by whatever steps. */
   solved: boolean;
+  /** The final line solves the cube and carries the name written by withStep. */
+  finishedStep: boolean;
 };
 
 const ORDINALS = ["1st pair", "2nd pair", "3rd pair", "4th pair"];
@@ -38,7 +40,8 @@ export function progressOf(scramble: string, text: string): Progress | null {
   const moves = recon.steps.map((step) => step.move);
   let at = 0;
   let cross: string[] | null = null;
-  for (const [index, step] of detectSteps(recon, scramble, "cfop").entries())
+  const steps = detectSteps(recon, scramble, "cfop");
+  for (const [index, step] of steps.entries())
     for (const name of step?.split(" + ") ?? []) {
       const taken = /^(x*)cross$/.exec(name);
       if (taken) {
@@ -51,15 +54,16 @@ export function progressOf(scramble: string, text: string): Progress | null {
   const solved = isWhole(cubeState(3, [scramble, ...moves].join(" ")));
   // The last turn of the top is made with the last algorithm, not left for later.
   if (at === SOLVED && !solved) at = 6;
-  return { at, moves, cross, solved };
+  const last = steps.at(-1);
+  const finishedStep = solved && !!last && recon.lines.at(-1)?.comment === last;
+  return { at, moves, cross, solved, finishedStep };
 }
 
 /** Later than this no cross was being made: a method the strip has no steps for. */
 const LATEST_CROSS = 16;
 
 /** The solve is still to be entered, from its first step or from where it was left. */
-export function toEnter(scramble: string, text: string): Progress | null {
-  const progress = progressOf(scramble, text);
+export function toEnter(progress: Progress | null): Progress | null {
   if (!progress || progress.solved) return null;
   return progress.cross || progress.moves.length <= LATEST_CROSS
     ? progress

@@ -56,6 +56,7 @@ import {
   openLevel,
   replaceRoute,
   trailHere,
+  WINDOWS,
 } from "../navigation";
 import { lessonOf } from "../pair-lesson";
 import { readOwn } from "../paste/paste-client";
@@ -574,16 +575,22 @@ export function Part({
   const unsay = () => {
     if (!here || !marked) return;
     const { ids, was } = marked;
+    // A case tried since the mark stays in turn, including a try still being saved.
+    const tried = new Set(
+      here.tries
+        .filter((each) => each.at > marked.at)
+        .map((each) => each.caseId),
+    );
     const said = new Map(here.said);
     const inTurn = new Set(here.inTurn);
     for (const id of ids) {
       const word = was.said.get(id);
       if (word) said.set(id, word);
       else said.delete(id);
-      if (was.inTurn.has(id)) inTurn.add(id);
+      if (was.inTurn.has(id) || tried.has(id)) inTurn.add(id);
       else inTurn.delete(id);
     }
-    void marked.undo();
+    void marked.undo(tried);
     setRead({ ...here, said, inTurn });
   };
   return (
@@ -1081,7 +1088,19 @@ function Wall({
     onPairSwitch(null);
   }, [pairSwitch, onPairSwitch]);
   const arrived = useRef<(() => void) | null>(null);
+  const afterSheet = useRef<{
+    hash: string;
+    id: string | null;
+    byKey: boolean;
+  } | null>(null);
   const choose = (id: string | null, byKey = false) => {
+    // A sheet can be gone before its entry is. Write the case on the list's
+    // own entry once it is back, keeping the last press on this page.
+    if (history.state?.[WINDOWS] > 0) {
+      afterSheet.current = { hash: location.hash, id, byKey };
+      return;
+    }
+    afterSheet.current = null;
     if (!id && open && caseIsStep()) goBack();
     // Beside the list another case pressed in the middle of a try.
     else if (id && id !== open) leaveTry(() => showRef.current(id, byKey));
@@ -1163,8 +1182,14 @@ function Wall({
   useEffect(() => {
     const popped = () => {
       const { hash } = location;
+      const pending = afterSheet.current;
+      afterSheet.current = null;
       // Gone to another screen: this one keeps what it shows until that is here.
       if (!ofSet(set)) return;
+      if (pending?.hash === hash) {
+        chooseRef.current(pending.id, pending.byKey);
+        return;
+      }
       const named = lessonOf(hash)?.id ?? routeCase(hash);
       if (named) {
         // Forward again onto the case.
@@ -2159,7 +2184,11 @@ function Wall({
                   precision,
                 );
                 return (
-                  <li key={c.id} data-case-id={c.id}>
+                  <li
+                    key={c.id}
+                    data-case-id={c.id}
+                    data-first={c.subsets.includes("2-look") || undefined}
+                  >
                     <button
                       type="button"
                       ref={c.id === open ? openTile : undefined}

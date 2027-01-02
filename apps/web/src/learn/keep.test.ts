@@ -202,3 +202,33 @@ test("a fast solver is known by their solves before the view says the database i
   expect(await read(11_000)).toBe(true);
   expect(await read(45_000)).toBe(false);
 });
+
+test("Undo followed at once by a new mark keeps the later word and its case in turn", async () => {
+  const { app, rows } = kept();
+  const ids = ["pll-x"];
+  const first = mark(app, "pll", ids, "known", new Map(), new Set());
+  const undo = first.undo();
+  mark(app, "pll", ids, "learning", new Map(), new Set());
+  await undo;
+  await settled();
+  const set = (await readSets(app, view, ["pll"])).get("pll");
+  expect(set?.know.of("pll-x")).toBe("learning");
+  expect(rows.has("pll-x")).toBe(true);
+});
+
+test("a case tried while a part was marked stays in turn when the mark is taken back", async () => {
+  const { app, rows } = kept();
+  const first = mark(
+    app,
+    "pll",
+    ["pll-x", "pll-y"],
+    "known",
+    new Map(),
+    new Set(),
+  );
+  const attempt = tried("pll-x", true);
+  void keepTry(app, attempt);
+  await first.undo(new Set([attempt.caseId]));
+  expect(rows.has("pll-x")).toBe(true);
+  expect(rows.has("pll-y")).toBe(false);
+});

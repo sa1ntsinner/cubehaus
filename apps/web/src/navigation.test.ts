@@ -673,3 +673,23 @@ test("a place opened from the timer leaves it as a screen does; from place to pl
     ["#/stats/days", -1],
   ]);
 });
+
+test("a tour opened by its address stays closed when the touch guard comes off", () => {
+  const f = poppingWindow("#/tour");
+  f.win.history.pushState({ cubehausBack: true }, "");
+  leaveTour(f.win);
+  f.win.history.back();
+  f.settle();
+  expect(f.win.location.hash).toBe("#/");
+});
+
+test("after a reload the older touch guard does not bring the tour back either", () => {
+  const f = poppingWindow("#/tour");
+  f.win.history.pushState({ cubehausBack: true }, "");
+  f.win.history.pushState({ cubehausBack: true }, "");
+  leaveTour(f.win);
+  f.win.history.back();
+  f.settle();
+  expect(f.at()).toBe(0);
+  expect(f.win.location.hash).toBe("#/");
+});

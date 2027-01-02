@@ -14,6 +14,7 @@ import {
 import { stepOf } from "@cubehaus/cube";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
   useCallback,
   useEffect,
@@ -33,7 +34,7 @@ import type { AppState, AppView } from "../app-state";
 import { formatSolveLine } from "../average-copy";
 import { useCaseName } from "../coach/case-name";
 import { Guide, useOneLook } from "../coach/Guide";
-import { STEPS, toEnter, withoutLast } from "../coach/guide-text";
+import { progressOf, STEPS, toEnter, withoutLast } from "../coach/guide-text";
 import type { Training } from "../coach/training";
 import { reducedMotion, SPRINGS, springCurve } from "../feel/spring";
 import { useScrub } from "../input/use-scrub";
@@ -58,6 +59,14 @@ import "../design/solve-plate.css";
 /** A sideways swipe this long, or this fast (px per ms), steps to the next solve. */
 const STEP_PX = 64;
 const STEP_SPEED = 0.45;
+
+type StepSource = "window" | "swipe" | HTMLButtonElement;
+
+function stepSource(click: ReactMouseEvent<HTMLButtonElement>): StepSource {
+  return click.detail === 0 && click.currentTarget === document.activeElement
+    ? click.currentTarget
+    : "window";
+}
 
 /** The line of a solve in the file behind the window, when it is drawn there. */
 function lineOf(id: string): HTMLElement | null {
@@ -172,8 +181,7 @@ export function SolveWindow({
       : null;
   // The last solve drawn stays while the window leaves (a delete takes it from the view).
   const kept = useRef(lead);
-  const stepping = useRef<-1 | 1 | 0>(0);
-  const swiped = useRef<-1 | 1 | 0>(0);
+  const stepping = useRef<{ by: -1 | 1; source: StepSource } | null>(null);
   const [edge, setEdge] = useState<-1 | 0 | 1>(0);
   const { leave, handOff, leaving, shell } = useWindowShell({
     opener,
@@ -207,18 +215,26 @@ export function SolveWindow({
   const shownId = useRef(leadId);
   useLayoutEffect(() => {
     if (leadId === shownId.current) return;
-    if (leadId !== undefined && stepping.current !== 0) {
+    if (leadId !== undefined && stepping.current) {
+      const { by, source } = stepping.current;
       shownId.current = leadId;
-      stepping.current = 0;
+      stepping.current = null;
       setEdge(0);
-      const from = swiped.current;
-      swiped.current = 0;
       const part = body.current;
-      if (from !== 0 && part && !reducedMotion()) {
+      // Enter and Space can press the same button again until it reaches the end.
+      const target =
+        source instanceof HTMLButtonElement &&
+        source.isConnected &&
+        !source.disabled &&
+        source.ariaDisabled !== "true"
+          ? source
+          : part?.closest<HTMLElement>("[data-window-box]");
+      target?.focus({ preventScroll: true });
+      if (source === "swipe" && part && !reducedMotion()) {
         const curve = springCurve(SPRINGS.snappy);
         part.animate(
           [
-            { translate: `${from * 36}px 0`, opacity: 0 },
+            { translate: `${by * 36}px 0`, opacity: 0 },
             { translate: "0 0", opacity: 1 },
           ],
           { duration: curve.duration, easing: curve.easing },
@@ -228,19 +244,17 @@ export function SolveWindow({
     }
     leave();
   });
-  if (lead && (leadId === shownId.current || stepping.current !== 0))
+  if (lead && (leadId === shownId.current || stepping.current))
     kept.current = lead;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `leaving` is the shell's ref, the same one for the window's life.
   const step = useCallback(
-    (by: -1 | 1, swipe = false) => {
-      if (leaving.current || stepping.current !== 0) return;
-      stepping.current = by;
-      swiped.current = swipe ? by : 0;
+    (by: -1 | 1, source: StepSource = "window") => {
+      if (leaving.current || stepping.current) return;
+      stepping.current = { by, source };
       void app.browse(by).then((moved) => {
         if (moved) return;
-        stepping.current = 0;
-        swiped.current = 0;
+        stepping.current = null;
         // Nothing that way: the window gives a little and comes back.
         setEdge(by);
         const part = body.current;
@@ -293,6 +307,7 @@ export function SolveWindow({
   const shown = kept.current;
   if (!shown) return null;
   const { solve, no } = shown;
+  if (entry && entry !== solve.id) setEntry(null);
   const showAnalysis = (open: boolean) => {
     setEntry(null);
     setAnalysis(open);
@@ -407,7 +422,7 @@ function Content({
   onEntry(open: boolean): void;
   /** One level up from the plate's other side. */
   onUp(): void;
-  onStep(by: -1 | 1, swipe?: boolean): void;
+  onStep(by: -1 | 1, source?: StepSource): void;
   onLeave(then?: () => void): void;
   onRepeat: (() => void) | undefined;
   onSplit: ((id: string) => void) | undefined;
@@ -433,11 +448,19 @@ function Content({
   // where its analysis will stand (coach/Guide.tsx).
   const asked = advisable(solve, view.settings);
   const written = solve.solution ?? "";
-  const entering = useMemo(
-    () => (asked ? toEnter(solve.scramble, written) : null),
+  const progress = useMemo(
+    () => (asked ? progressOf(solve.scramble, written) : null),
     [asked, solve.scramble, written],
   );
+  const entering = toEnter(progress);
+  // Undo belongs to the moves confirmed for each solve in this window. Only
+  // the current visit can give the Guide the keys back when its ways arrive.
+  const [entries, setEntries] = useState(() => new Map<string, string>());
+  const enteredHere = written !== "" && entries.get(solve.id) === written;
+  const [active, setActive] = useState<string | null>(null);
+  if (active && active !== solve.id) setActive(null);
   const { advice, context } = useSolveAdvice({
+    enteredHere,
     app,
     view,
     solve,
@@ -473,13 +496,17 @@ function Content({
           : words.advice.names[step],
     );
   };
-  // Entered here, the last step can still be taken back beside the analysis it led to.
-  const [entered, setEntered] = useState<string | null>(null);
   const enter = (next: string) => {
-    setEntered(solve.id);
+    setEntries((previous) => new Map(previous).set(solve.id, next));
+    setActive(solve.id);
     onEntry(false);
     void app.setReconstruction(solve, next);
   };
+  // Backspace can also use a saved final step.
+  const undoStep =
+    enteredHere || progress?.finishedStep
+      ? () => enter(withoutLast(written))
+      : undefined;
   const box = useRef<HTMLDivElement>(null);
   // The exercise of the mark: only a step that has one, and for F2L the case the person
   // named for this solve. Nothing is guessed from the scramble.
@@ -615,6 +642,14 @@ function Content({
       box.current?.closest("dialog")?.dataset.inner !== undefined
     )
       act(onUp);
+    // Between steps and after PLL the window can hold focus instead of a way.
+    else if (
+      analysis &&
+      plain &&
+      key.key === "Backspace" &&
+      (entering || undoStep)
+    )
+      act(() => undoStep?.());
     else if (plain && (key.key === "ArrowLeft" || key.key === "ArrowUp"))
       act(() => onStep(-1));
     else if (plain && (key.key === "ArrowRight" || key.key === "ArrowDown"))
@@ -729,7 +764,7 @@ function Content({
           Math.abs(dx) >= STEP_PX ||
           (Math.abs(dx) > 24 && speed > STEP_SPEED)
         )
-          onStep(dx < 0 ? 1 : -1, true);
+          onStep(dx < 0 ? 1 : -1, "swipe");
       }}
     >
       <header data-part="solve-window-head">
@@ -740,7 +775,7 @@ function Content({
           aria-label={words.earlierSolve}
           title={words.earlierSolve}
           aria-disabled={first || undefined}
-          onClick={() => onStep(-1)}
+          onClick={(click) => onStep(-1, stepSource(click))}
         />
         {/* Which solve of how many: the number keeps the width of the session's longest,
             so the head stands still while the steps walk. */}
@@ -766,7 +801,7 @@ function Content({
           aria-label={words.laterSolve}
           title={words.laterSolve}
           aria-disabled={last || undefined}
-          onClick={() => onStep(1)}
+          onClick={(click) => onStep(1, stepSource(click))}
         />
         {/* The rarer actions and the solve's date, behind one plate at the start of the
             head, opposite the way out. */}
@@ -1082,6 +1117,7 @@ function Content({
                     <Guide
                       key={solve.id}
                       solve={solve}
+                      resume={entry || active === solve.id}
                       progress={entering}
                       context={guided}
                       words={words}
@@ -1097,11 +1133,7 @@ function Content({
                   ),
                 }
           }
-          onUndo={
-            entered === solve.id && !entering
-              ? () => enter(withoutLast(written))
-              : undefined
-          }
+          onUndo={enteredHere && !entering ? undoStep : undefined}
           training={
             review?.training && practice ? (
               <TrainCell
@@ -1330,6 +1362,7 @@ function Plate({
         onScroll={more}
         data-part="solve-plate"
         data-turned=""
+        data-head-only={!advice.summary || undefined}
         aria-busy={advice.state === "working" || undefined}
       >
         <section
@@ -1344,14 +1377,16 @@ function Plate({
               data-action="analysis-back"
               aria-label={[
                 words.advice.title,
-                ...(advice.lines === null ? [advice.summary] : []),
+                ...(advice.lines === null && advice.summary
+                  ? [advice.summary]
+                  : []),
                 words.advice.back,
               ].join(", ")}
               onClick={() => onAnalysis(false)}
             >
               <CellChevron />
               <span data-part="cell-name">{words.advice.title}</span>
-              {advice.lines === null && (
+              {advice.lines === null && advice.summary && (
                 <span data-part="cell-value">{advice.summary}</span>
               )}
             </button>
@@ -1511,7 +1546,7 @@ function Plate({
           </button>
         </div>
       )}
-      {advice && !guide && (
+      {advice?.summary && !guide && (
         <div data-part="plate-row">
           {advice.lines ? (
             <button

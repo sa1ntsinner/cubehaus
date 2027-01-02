@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { keyboardSolve, still } from "./helpers";
 
 // A solve entered by confirming (coach/Guide.tsx; DESIGN.md section 8d): the app says what
 // comes next, one press agrees, and the solve is its reconstruction at every step.
@@ -287,3 +288,159 @@ test("a cross by its count: two presses, and what a shorter one was", async ({
   await lit(page).click();
   await expect(step(page)).toHaveText("1");
 });
+
+test("Undo held while a penalised solve is analysed takes back exactly the last step", async ({
+  page,
+}) => {
+  // Hold only the completed solve's request until the pointer is down on Undo.
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message, ...rest) {
+      if (message?.method === "analyseSolve" && message.args[0].solution) {
+        window.addEventListener("analyse", () => send.call(this, message), {
+          once: true,
+        });
+      } else Reflect.apply(send, this, [message, ...rest]);
+    };
+  });
+  await page.goto(at());
+  await begin(page);
+  const cube = page.locator('[data-part="solve-window-picture"] svg').first();
+  for (const name of STEPS.slice(1)) {
+    await page.keyboard.press("Enter");
+    await asks(page, name);
+  }
+  const before = await cube.innerHTML();
+  const undo = page.locator('[data-action="guide-undo"]');
+  await page.keyboard.press("Enter");
+  await expect(analysis(page)).toHaveAttribute("data-state", "working");
+  await undo.hover();
+  await page.mouse.down();
+  await page.evaluate(() => window.dispatchEvent(new Event("analyse")));
+  await expect(analysis(page)).toHaveAttribute("data-state", "review");
+  await expect(analysis(page)).not.toContainText("Clean solve");
+  await page.mouse.up();
+  await asks(page, "PLL");
+  expect(await cube.innerHTML()).toBe(before);
+  await expect(lit(page)).toBeFocused();
+});
+
+test("discarding the other moves clears their error as well", async ({
+  page,
+}) => {
+  await page.goto(at());
+  await begin(page);
+  const field = page.locator('[data-part="guide-field"]');
+  await field.fill("R hm");
+  await field.press("Enter");
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await field.press("Escape");
+  await expect(field).toHaveValue("");
+  await expect(field).not.toHaveAttribute("aria-invalid");
+  await expect(guide(page).getByRole("status")).toBeEmpty();
+  await field.fill("R hm");
+  await field.press("Enter");
+  await lit(page).click();
+  await asks(page, "1");
+  await expect(field).toHaveValue("");
+  await expect(field).not.toHaveAttribute("aria-invalid");
+});
+
+async function finishGuide(page: Page) {
+  await begin(page);
+  for (const name of STEPS.slice(1)) {
+    await page.keyboard.press("Enter");
+    await asks(page, name);
+  }
+  await page.keyboard.press("Enter");
+  await expect(analysis(page)).toHaveAttribute("data-state", "review");
+}
+
+test("Backspace after the last step takes back PLL and keeps the solve", async ({
+  page,
+}) => {
+  await page.goto(at());
+  await finishGuide(page);
+  await page.keyboard.press("Backspace");
+  await asks(page, "PLL");
+  await page.keyboard.press("Enter");
+  await page.locator('[data-action="guide-undo"]').click();
+  await page.keyboard.press("Backspace");
+  await expect(step(page)).toHaveText(/^(OLL|PLL)$/);
+  await expect(page.locator('dialog[data-part="solve-window"]')).toBeVisible();
+});
+
+for (const penalty of ["plus2", "dnf"]) {
+  test(`a finished ${penalty} with no findings keeps Undo and leaves no blank Analysis row`, async ({
+    page,
+  }) => {
+    await page.goto(at());
+    const button = page.locator(
+      `[data-part="plate-row"] [data-action="penalty-${penalty}"]`,
+    );
+    if (penalty === "dnf") await button.click();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await finishGuide(page);
+    await expect(page.locator('[data-action="guide-undo"]')).toBeVisible();
+    await expect(analysis(page)).not.toContainText("Clean solve");
+    const back = page.locator('[data-action="analysis-back"]');
+    await expect(
+      analysis(page).locator('[data-part="analysis-head"]'),
+    ).toHaveCSS("box-shadow", /inset/);
+    // The Back cell must let the head's inset hairline show through.
+    await expect(back).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await back.click();
+    await expect(cell(page)).toHaveCount(0);
+    await expect(page.locator('[data-part="solve-recon"]')).toBeVisible();
+  });
+}
+
+for (const revisit of ["reload", "another solve"]) {
+  test(`Backspace in a finished analysis after ${revisit} keeps the solve and reopens PLL`, async ({
+    page,
+  }) => {
+    if (revisit === "reload") {
+      const scramble =
+        "D2 B2 U' L2 F2 D' R2 U2 F2 U' B' L' U2 F D' L2 B' R D2 F'";
+      await page.goto(`/?test-scramble=${encodeURIComponent(scramble)}`);
+      await keyboardSolve(page);
+      // Let the timer finish placing the new solve and release its input guard.
+      await still(page);
+      await page.waitForTimeout(250);
+      await page.locator('[data-part="solves"] > li').first().click();
+    } else {
+      await page.goto(at());
+      await page
+        .locator('[data-part="plate-row"] [data-action="penalty-plus2"]')
+        .click();
+    }
+    await begin(page);
+    // Add two turns to the cross so there is advice to open after reload.
+    const moves = await lit(page).locator("[data-cells] > *").allTextContents();
+    const field = page.locator('[data-part="guide-field"]');
+    await field.fill(`R R' ${moves.join(" ")}`);
+    await field.press("Enter");
+    for (const name of STEPS.slice(1)) {
+      await asks(page, name);
+      await page.keyboard.press("Enter");
+    }
+    await expect(analysis(page).locator('[data-step="cross"]')).toBeVisible();
+    if (revisit === "reload") {
+      await page.reload();
+      await page.locator('[data-part="solves"] > li').first().click();
+      await page.locator('[data-action="advice-open"]').click();
+    } else {
+      await page.locator('[data-action="solve-earlier"]').click();
+      await asks(page, "Cross");
+      await lit(page).click();
+      await expect(guide(page)).not.toHaveAttribute("data-at", "0");
+      await page.locator('[data-action="solve-later"]').click();
+    }
+    await expect(analysis(page)).toHaveAttribute("data-state", "review");
+    await page.keyboard.press("Backspace");
+    await asks(page, "PLL");
+    await expect(
+      page.locator('dialog[data-part="solve-window"]'),
+    ).toBeVisible();
+  });
+}

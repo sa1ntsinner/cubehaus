@@ -636,3 +636,116 @@ test.describe("the tour's card", () => {
       .toBe("none");
   });
 });
+
+test.describe("a tour opened by its address on touch", () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+  test("Skip leaves the timer in place after the tour gives up the focus", async ({
+    page,
+  }) => {
+    await page.goto("/?state=session&lang=en#/tour");
+    await expect(said(page)).toBeFocused();
+    await action(page, "tour-next").tap();
+    await action(page, "tour-skip").tap();
+    await expect(tour(page)).toHaveCount(0);
+    await expect
+      .poll(() =>
+        page.evaluate(() => [location.hash, !!history.state?.cubehausBack]),
+      )
+      .toEqual(["#/", false]);
+    await expect(tour(page)).toHaveCount(0);
+  });
+});
+
+test.describe("progress on a small phone", () => {
+  test.use({ hasTouch: true, isMobile: true });
+  for (const [width, height] of [
+    [320, 568],
+    [844, 390],
+  ] as const)
+    test(`the dots stand under the buttons at ${width} × ${height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto("/?state=empty&lang=ru&type=1.3#/tour");
+      const dots = page.locator('[data-part="tour-dots"]');
+      const steps = dots.locator("i");
+      await expect(dots).toBeVisible();
+      const count = await steps.count();
+      for (let i = 0; i < count; i++) {
+        await expect(steps.nth(i)).toHaveAttribute("data-on", "true");
+        await expect(dots).toBeInViewport({ ratio: 1 });
+        await expect
+          .poll(() =>
+            dots.evaluate((row) => {
+              const foot = row.parentElement as HTMLElement;
+              const buttons = Array.from(
+                foot.querySelectorAll("button"),
+                (each) => each.getBoundingClientRect().bottom,
+              );
+              return row.getBoundingClientRect().top >= Math.max(...buttons);
+            }),
+          )
+          .toBe(true);
+        if (i + 1 < count) await action(page, "tour-next").tap();
+      }
+    });
+});
+
+test.describe("swipe instructions on a phone", () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 375, height: 844 },
+  });
+  test("each swipe sign shares a line with its meaning", async ({ page }) => {
+    await page.goto("/?state=session&lang=ru#/tour");
+    await action(page, "tour-next").tap();
+    const words = page.locator('[data-part="tour-said"]');
+    await expect(words).toContainText("DNF");
+    await page.evaluate(() => document.fonts.ready);
+    expect(
+      await words.evaluate((p) => {
+        const text = p.lastChild as Text;
+        return Array.from(text.data.matchAll(/[←→↓↑]\s\S+/g), (m) => {
+          const r = document.createRange();
+          r.setStart(text, m.index);
+          r.setEnd(text, m.index + m[0].length);
+          return (
+            r.getBoundingClientRect().height <
+            parseFloat(getComputedStyle(p).lineHeight) * 1.4
+          );
+        });
+      }),
+    ).toEqual([true, true, true, true]);
+  });
+});
+
+test("the tour dots stay centred clear of Back", async ({ page }) => {
+  await page.goto("/?state=session&lang=ru#/tour");
+  await action(page, "tour-next").click();
+  await expect(action(page, "tour-back")).toBeVisible();
+  await expect
+    .poll(
+      () =>
+        page.locator('[data-part="tour-foot"]').evaluate((foot) => {
+          const dots = foot
+            .querySelector('[data-part="tour-dots"]')
+            ?.getBoundingClientRect();
+          const back = foot
+            .querySelector("button[data-action=tour-back]")
+            ?.getBoundingClientRect();
+          if (!dots || !back) return false;
+          const row = foot.getBoundingClientRect();
+          return (
+            Math.abs(dots.left + dots.right - row.left - row.right) < 2 &&
+            (dots.top >= back.bottom + 4 || dots.right + 16 <= back.left)
+          );
+        }),
+      { timeout: 1500 },
+    )
+    .toBe(true);
+});

@@ -874,3 +874,277 @@ test.describe("Controls, on a phone", () => {
     await expect(guide).not.toContainText("Hold the Practice");
   });
 });
+
+test("a mark made by Enter can be undone on the next keystroke", async ({
+  page,
+}) => {
+  await page.goto(at("empty", "#/train/f2l/learn"));
+  await action(page, "mark-open").waitFor();
+  await page.keyboard.press("g");
+  await expect(action(page, "mark-go")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await action(page, "know-undo").press("Enter");
+  await expect(action(page, "mark-open")).toBeVisible();
+});
+
+test.describe("the first pair on a phone on its side", () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 844, height: 390 },
+  });
+  for (const lang of ["en", "ru"])
+    test(`the set-up and what to do next are together above Done in ${lang}`, async ({
+      page,
+    }) => {
+      await page.goto(
+        `/?state=empty&algorithms=1&lang=${lang}&type=1.3&test-seed=733#/train/f2l/learn/i/put`,
+      );
+      await action(page, "case-try").tap();
+      const setup = page.locator(
+        '[data-part="train-setup"]:not([data-waiting])',
+      );
+      await expect(setup).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await expect(part(page, "try-yours")).toBeInViewport({ ratio: 1 });
+      await expect(part(page, "run-room")).not.toHaveAttribute("data-more");
+      await expect(part(page, "try-setup")).toBeInViewport({ ratio: 1 });
+      await expect(action(page, "case-done")).toBeInViewport({ ratio: 1 });
+    });
+});
+
+test("marking again after Undo is a new press even at the same spot", async ({
+  page,
+}) => {
+  await page.goto(at("empty", "#/train/oll/learn"));
+  await action(page, "mark-open").click();
+  await action(page, "mark-go").waitFor();
+  // Keep the presses inside the double-click interval, even on a slow screen.
+  await page.evaluate(async () => {
+    const press = async (name: string, clientX: number) => {
+      const button = document.querySelector(`[data-action="${name}"]`);
+      if (!button) throw Error(name);
+      button.dispatchEvent(
+        new MouseEvent("click", {
+          bubbles: true,
+          cancelable: true,
+          detail: 1,
+          clientX,
+        }),
+      );
+      await Promise.resolve();
+    };
+    await press("mark-go", 310);
+    await press("know-undo", 90);
+    await press("mark-open", 90);
+    await press("mark-go", 310);
+  });
+  await expect(action(page, "know-undo")).toBeVisible();
+  await expect(page.locator("li[data-case-id] button").first()).toHaveAttribute(
+    "data-know",
+    "known",
+  );
+});
+
+test("a case picked as the list of keys closes stays open", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(at("empty", "#/train/f2l/learn"));
+  const tile = page.locator("li[data-case-id] button").first();
+  await tile.waitFor();
+  await action(page, "keys-open").click();
+  await page.waitForFunction(() => history.state?.cubehausWindows === 1);
+  // Press while the sheet is gone but its entry is still on top of the list.
+  const id = await tile.evaluate(async (button) => {
+    const sheet = document.querySelector('dialog[open][data-part="keys-help"]');
+    if (!sheet) throw Error("Missing keys");
+    sheet.dispatchEvent(new Event("cancel", { cancelable: true }));
+    await Promise.resolve();
+    if (sheet.isConnected) throw Error("Keys still open");
+    (button as HTMLButtonElement).click();
+    return button.closest("li")?.dataset.caseId;
+  });
+  await page.waitForFunction(() => !history.state?.cubehausWindows);
+  await expect(part(page, "train-case")).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`#/train/f2l/learn/c/${id}$`));
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/#\/train\/f2l\/learn$/);
+  await expect(tile).toBeFocused();
+});
+
+test("the Learn heading rings just the puzzle and chevron", async ({
+  page,
+}) => {
+  await page.goto(at("empty", "#/trainers/learn"));
+  const fold = action(page, "practice-fold").first();
+  await page.keyboard.press("Tab");
+  await fold.focus();
+  await expect(fold).toBeFocused();
+  expect(
+    await fold.evaluate((button) => {
+      const ring = [button, ...button.children].find(
+        (e) => getComputedStyle(e).outlineStyle === "solid",
+      );
+      const mark = button.querySelector("svg")?.getBoundingClientRect();
+      if (!ring || !mark) return false;
+      const box = ring.getBoundingClientRect();
+      return (
+        box.right >= mark.right - 1 &&
+        box.right < mark.right + 12 &&
+        box.height < button.clientHeight
+      );
+    }),
+  ).toBe(true);
+});
+
+test("Mark many rings exactly the cases it offers to mark", async ({
+  page,
+}) => {
+  await page.goto(at("learn-missed", "#/train/pll/learn"));
+  const tiles = page.locator("li[data-case-id] button");
+  const ringed = () =>
+    tiles.evaluateAll((buttons) =>
+      buttons
+        .filter(
+          (b) =>
+            b.firstElementChild &&
+            getComputedStyle(b.firstElementChild).outlineStyle === "solid",
+        )
+        .map((b) => b.textContent?.trim())
+        .sort(),
+    );
+  await expect(tiles).toHaveCount(21);
+  const before = await ringed();
+  await action(page, "mark-open").click();
+  await expect(action(page, "mark-go")).toContainText("21");
+  expect(await ringed()).toHaveLength(21);
+  await part(page, "mark-which").getByRole("radio").last().click();
+  await expect(action(page, "mark-go")).toContainText("6");
+  expect(await ringed()).toEqual(["H", "T", "Ua", "Ub", "Y", "Z"]);
+  await action(page, "mark-cancel").click();
+  expect(await ringed()).toEqual(before);
+});
+
+test("Mark stays secondary beside the list and an open case", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(at("learn-missed", "#/train/pll/learn"));
+  for (const primary of ["part-go", "case-try"]) {
+    if (primary === "case-try") {
+      await page
+        .locator("li[data-case-id] button")
+        .filter({ hasText: /^\s*Y\s*$/ })
+        .click();
+      await action(page, primary).waitFor();
+    }
+    await action(page, "mark-open").click();
+    await expect(action(page, primary)).toHaveAttribute(
+      "data-weight",
+      "primary",
+    );
+    expect
+      .soft(await action(page, "mark-go").getAttribute("data-weight"))
+      .not.toBe("primary");
+    await action(page, "mark-cancel").click();
+  }
+});
+
+test("an open Learning case shares the preview ring and the new mark", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(at("learn-missed", "#/train/pll/learn"));
+  const tile = page
+    .locator("li[data-case-id] button")
+    .filter({ hasText: /^\s*Y\s*$/ });
+  await expect(tile).toHaveAttribute("data-know", "learning");
+  await tile.click();
+  await action(page, "case-try").waitFor();
+  await action(page, "mark-open").click();
+  const picture = tile.locator(":scope > :first-child");
+  await expect(picture).toHaveCSS("outline-style", "solid");
+  await part(page, "mark-which").getByRole("radio").last().click();
+  await expect(picture).toHaveCSS("outline-style", "solid");
+  await action(page, "mark-go").click();
+  await expect(tile).toHaveAttribute("data-know", "known");
+});
+
+test("a second Enter after Mark stays on the marked list", async ({
+  page,
+  browserName,
+}) => {
+  await page.goto(at("empty", "#/train/f2l/learn"));
+  await action(page, "mark-open").waitFor();
+  await page.keyboard.press("g");
+  await expect(action(page, "mark-go")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(action(page, "know-undo")).toBeVisible();
+  await expect(page).toHaveURL(/#\/train\/f2l\/learn$/);
+  await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+  await expect(action(page, "know-undo")).toBeFocused();
+});
+
+test("a second Enter after Mark leaves the open case at Try it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(at("learn-missed", "#/train/pll/learn"));
+  await page
+    .locator("li[data-case-id] button")
+    .filter({ hasText: /^\s*Y\s*$/ })
+    .click();
+  await action(page, "case-try").waitFor();
+  await action(page, "mark-open").click();
+  await expect(action(page, "mark-go")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(action(page, "know-undo")).toBeVisible();
+  await expect(action(page, "case-try")).toBeVisible();
+  await expect(action(page, "case-start")).toHaveCount(0);
+});
+
+test("three rapid taps on Mark leave the cases marked", async ({
+  page,
+  browserName,
+}) => {
+  await page.goto(at("empty", "#/train/oll/learn"));
+  await action(page, "mark-open").click();
+  await action(page, "mark-go").waitFor();
+  // Undo takes the place of Mark. Touch clicks can all have detail one.
+  await page.evaluate(async () => {
+    for (const name of ["mark-go", "know-undo", "know-undo"]) {
+      const button = document.querySelector(`[data-action="${name}"]`);
+      if (!button) throw Error(name);
+      button.dispatchEvent(
+        new MouseEvent("click", {
+          bubbles: true,
+          cancelable: true,
+          detail: 1,
+          clientX: 310,
+          clientY: 520,
+        }),
+      );
+      await Promise.resolve();
+    }
+  });
+  await expect(action(page, "know-undo")).toBeVisible();
+  await expect(page.locator("li[data-case-id] button").first()).toHaveAttribute(
+    "data-know",
+    "known",
+  );
+});
+
+test("a second Enter after Undo stays on the unmarked list", async ({
+  page,
+}) => {
+  await page.goto(at("empty", "#/train/f2l/learn"));
+  await action(page, "mark-open").click();
+  await action(page, "mark-go").press("Enter");
+  await action(page, "know-undo").press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(action(page, "mark-open")).toBeVisible();
+  await expect(page).toHaveURL(/#\/train\/f2l\/learn$/);
+});

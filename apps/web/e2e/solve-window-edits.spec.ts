@@ -96,6 +96,185 @@ test("More opened again after Copy stays open, and a comment begun keeps its key
   await expect(more).toBeFocused();
 });
 
+const lit = (page: Page) =>
+  win(page).locator('[data-part="guide-way"][data-lit]');
+async function ways(page: Page) {
+  await expect(lit(page)).toBeVisible();
+  await expect(win(page).locator('[data-part="guide"]')).not.toHaveAttribute(
+    "aria-busy",
+  );
+}
+
+// Wait for the answer that might take the keys before trying the next arrow.
+async function browsing(
+  page: Page,
+  number: string,
+  side: "guide" | "review" = "guide",
+) {
+  await expect(win(page).locator('[data-part="solve-window-no"]')).toHaveText(
+    number,
+  );
+  if (side === "guide") await ways(page);
+  else await expect(analysis(page)).toHaveAttribute("data-state", "review");
+  await expect(win(page).locator("[data-window-box]")).toBeFocused();
+}
+
+async function startGuide(page: Page) {
+  await win(page).locator('[data-part="solve-advice"]').click();
+  await ways(page);
+  await expect(lit(page)).toBeFocused();
+}
+
+for (const side of ["front", "Guide", "Analysis"]) {
+  for (const key of ["Enter", "Space"]) {
+    for (const direction of ["earlier", "later"]) {
+      test(`${key} keeps stepping ${direction} from the ${side}`, async ({
+        page,
+        browserName,
+      }) => {
+        await page.goto(at(side === "Analysis" ? "recon" : "solve-window"));
+        if (side === "Guide") await startGuide(page);
+        if (side === "Analysis") await turnOver(page);
+        const button = win(page).locator(`[data-action="solve-${direction}"]`);
+        const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+        await win(page).locator("[data-window-box]").focus();
+        await page.keyboard.press(tab);
+        if (direction === "later") await page.keyboard.press(tab);
+        await expect(button).toBeFocused();
+
+        const numbers = direction === "earlier" ? [55, 54, 53] : [57, 58, 59];
+        for (const number of numbers) {
+          await page.keyboard.press(key);
+          await expect(
+            win(page).locator('[data-part="solve-window-no"]'),
+          ).toHaveText(String(number));
+          if (side !== "front") await ways(page);
+          await expect(button).toBeFocused();
+        }
+      });
+    }
+  }
+}
+
+test("the window takes focus when the step button reaches either end", async ({
+  page,
+}) => {
+  await page.goto(at("two"));
+  await page.locator('[data-action="solve-show"]').first().click();
+  const number = win(page).locator('[data-part="solve-window-no"]');
+  await expect(number).toHaveText("2");
+  for (const direction of ["earlier", "later"]) {
+    const button = win(page).locator(`[data-action="solve-${direction}"]`);
+    await button.press("Enter");
+    await expect(number).toHaveText(direction === "earlier" ? "1" : "2");
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+    await expect(win(page).locator("[data-window-box]")).toBeFocused();
+  }
+});
+
+for (const penalty of ["ok", "plus2", "dnf"]) {
+  test(`the arrows keep moving after finishing a Guide solve (${penalty}) and coming back`, async ({
+    page,
+  }) => {
+    await page.goto(at("solve-window"));
+    // Solve 56 starts with a +2.
+    if (penalty === "ok")
+      await win(page).locator('[data-action="penalty-plus2"]').click();
+    if (penalty === "dnf") await dnf(page).click();
+    await expect(win(page)).toHaveAttribute("data-penalty", penalty);
+    await startGuide(page);
+    const step = win(page).locator(
+      '[data-action="guide-step"][aria-current="step"]',
+    );
+    for (const name of ["Cross", "1", "2", "3", "4", "OLL", "PLL"]) {
+      await expect(step).toHaveText(name);
+      await ways(page);
+      await expect(lit(page)).toBeFocused();
+      await page.keyboard.press("Enter");
+    }
+    const undo = win(page).locator('[data-action="guide-undo"]');
+    const finished = async () => {
+      await browsing(page, "56", "review");
+      await expect(undo).toBeVisible();
+      if (penalty === "ok")
+        await expect(analysis(page)).toContainText("Clean solve");
+      else await expect(analysis(page)).not.toContainText("Clean solve");
+    };
+    await finished();
+    await page.keyboard.press("ArrowLeft");
+    await browsing(page, "55");
+    await page.keyboard.press("ArrowRight");
+    await finished();
+    await page.keyboard.press("ArrowLeft");
+    await browsing(page, "55");
+    await page.keyboard.press("ArrowLeft");
+    await browsing(page, "54");
+    await page.keyboard.press("ArrowRight");
+    await browsing(page, "55");
+    await page.keyboard.press("ArrowRight");
+    await finished();
+    await undo.click();
+    await expect(step).toHaveText("PLL");
+    await expect(lit(page)).toBeFocused();
+    // A partial reconstruction also keeps its place without taking the keys.
+    await win(page).locator('[data-action="solve-earlier"]').click();
+    await browsing(page, "55");
+    await page.keyboard.press("ArrowRight");
+    await browsing(page, "56");
+    await expect(step).toHaveText("PLL");
+    await page.keyboard.press("ArrowLeft");
+    await browsing(page, "55");
+  });
+}
+
+test("the arrows keep moving after leaving move entry over a counted cross", async ({
+  page,
+}) => {
+  await page.goto(at("solve-window"));
+  await startGuide(page);
+  await win(page).locator('[data-action="guide-by-count"]').click();
+  await win(page).locator('[data-action="guide-count"]:enabled').last().click();
+  const cross = analysis(page).locator('[data-step="cross"]');
+  await expect(cross).toBeVisible();
+  await win(page).locator('[data-action="analysis-enter"]').click();
+  await ways(page);
+  await expect(lit(page)).toBeFocused();
+  await win(page).locator('[data-action="solve-earlier"]').click();
+  await browsing(page, "55");
+  await page.keyboard.press("ArrowRight");
+  await browsing(page, "56", "review");
+  await expect(cross).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await browsing(page, "57");
+  await page.keyboard.press("ArrowLeft");
+  await browsing(page, "56", "review");
+  await expect(cross).toBeVisible();
+});
+
+test("the arrows keep moving past a saved clean reconstruction on the front", async ({
+  page,
+}) => {
+  await page.goto(at("clean-solve"));
+  const cell = win(page).locator('[data-part="solve-advice"]');
+  await expect(cell).toContainText("Clean solve");
+  await win(page).locator('[data-action="solve-earlier"]').click();
+  await startGuide(page);
+  await win(page).locator('[data-action="solve-earlier"]').click();
+  await browsing(page, "54");
+  await page.keyboard.press("ArrowRight");
+  await browsing(page, "55");
+  await page.keyboard.press("ArrowRight");
+  await expect(win(page).locator('[data-part="solve-window-no"]')).toHaveText(
+    "56",
+  );
+  await expect(cell).toContainText("Clean solve");
+  await expect(win(page).locator("[data-window-box]")).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await browsing(page, "55");
+  await page.keyboard.press("ArrowLeft");
+  await browsing(page, "54");
+});
+
 test("the arrows go on from solve to solve over the analysis", async ({
   page,
 }) => {
@@ -107,6 +286,7 @@ test("the arrows go on from solve to solve over the analysis", async ({
   for (const next of ["55", "54"]) {
     await page.keyboard.press("ArrowLeft");
     await expect(no).toHaveText(next);
+    await browsing(page, next);
     await expect
       .poll(() =>
         win(page).evaluate((dialog) => dialog.contains(document.activeElement)),
@@ -116,6 +296,7 @@ test("the arrows go on from solve to solve over the analysis", async ({
   for (const next of ["55", "56", "57"]) {
     await page.keyboard.press("ArrowRight");
     await expect(no).toHaveText(next);
+    await browsing(page, next, next === "56" ? "review" : "guide");
   }
 });
 

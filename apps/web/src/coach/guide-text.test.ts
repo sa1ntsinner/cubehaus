@@ -53,13 +53,14 @@ it("keeps a last algorithm open until the top is turned home", () => {
 });
 
 it("asks about a solve that is not all there, and about no other", () => {
-  expect(toEnter(SCRAMBLE, "")?.at).toBe(0);
-  expect(toEnter(SCRAMBLE, written(3))?.at).toBe(3);
-  expect(toEnter(SCRAMBLE, written(7))).toBeNull();
-  expect(toEnter(SCRAMBLE, "R U hello")).toBeNull();
+  const next = (text: string) => toEnter(progressOf(SCRAMBLE, text));
+  expect(next("")?.at).toBe(0);
+  expect(next(written(3))?.at).toBe(3);
+  expect(next(written(7))).toBeNull();
+  expect(next("R U hello")).toBeNull();
   // Seventeen moves and no cross: another method.
-  expect(toEnter(SCRAMBLE, "R U ".repeat(8))?.at).toBe(0);
-  expect(toEnter(SCRAMBLE, "R U ".repeat(9))).toBeNull();
+  expect(next("R U ".repeat(8))?.at).toBe(0);
+  expect(next("R U ".repeat(9))).toBeNull();
 });
 
 it("has no place for a text that is not all moves", () => {
@@ -76,4 +77,14 @@ it("reads a typed cross from the person's own holding", () => {
 it("knows a pair by its colours, however the cube is held", () => {
   expect(pairColours(cubeState(3, "z2"), "U", "FR")).toEqual(["F", "L"]);
   expect(pairColours(cubeState(3, ""), "U", "FR")).toEqual(["B", "R"]);
+});
+
+it("recognises a saved final step by the name its moves earn", () => {
+  const done = written(7);
+  expect(progressOf(SCRAMBLE, done)?.finishedStep).toBe(true);
+  expect(progressOf(SCRAMBLE, written(6))?.finishedStep).toBe(false);
+  expect(progressOf(SCRAMBLE, LINES.join("\n"))?.finishedStep).toBe(false);
+  expect(
+    progressOf(SCRAMBLE, done.replace("// PLL", "// note"))?.finishedStep,
+  ).toBe(false);
 });

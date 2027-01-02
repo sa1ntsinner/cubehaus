@@ -414,6 +414,19 @@ button[data-part="guide-way"]:focus-visible {
   border-block-end: 1px solid var(--plate-line);
   background: var(--ground);
 }
+/* Keep Undo still when there is no verdict. Only the head needs a frame. */
+[data-part="solve-plate"][data-head-only] {
+  border-color: transparent;
+  [data-part="analysis-head"] {
+    border-color: transparent;
+    border-radius: var(--r-menu);
+    box-shadow: inset 0 0 0 1px var(--plate-line);
+    overflow: clip;
+    > [data-action="analysis-back"] {
+      background: transparent;
+    }
+  }
+}
 [data-part="solve-analysis"] > [data-part="analysis-head"] > [data-cell] {
   position: static;
   flex: 1 1 auto;

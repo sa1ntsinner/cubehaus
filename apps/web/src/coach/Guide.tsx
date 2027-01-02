@@ -98,6 +98,7 @@ function Sticker({ a, b = a }: { a: Face; b?: Face }) {
  */
 export function Guide({
   solve,
+  resume,
   progress,
   context,
   words,
@@ -108,6 +109,8 @@ export function Guide({
   onWrite,
 }: {
   solve: Solve;
+  /** Returning from the analysis to enter moves or take a step back. */
+  resume: boolean;
   progress: Progress;
   context: GuideContext | null;
   words: Text;
@@ -311,8 +314,16 @@ export function Guide({
   };
 
   // ---- keeping a step, and taking it back ----
-  const keep = (next: string) => {
+  const field = useRef<HTMLInputElement>(null);
+  // Why the moves typed were not taken: which word is none.
+  const [wrong, setWrong] = useState<string | null>(null);
+  const discard = () => {
+    setTyped("");
+    setWrong(null);
     setRow(0);
+  };
+  const keep = (next: string) => {
+    discard();
     setPicked(null);
     onKeep(next);
   };
@@ -322,9 +333,6 @@ export function Guide({
   const back = () => {
     if (text !== "") keep(withoutLast(text));
   };
-  const field = useRef<HTMLInputElement>(null);
-  // Why the moves typed were not taken: which word is none.
-  const [wrong, setWrong] = useState<string | null>(null);
   /** The moves as typed where they make a step, else the way they are the beginning of. */
   const keepTyped = () => {
     const written = typed.trim();
@@ -340,7 +348,6 @@ export function Guide({
         ? fromHolding(scramble, written, context.holding)
         : written;
     const next = withStep(scramble, text, own);
-    setTyped("");
     if (alike.length > 0 && (progressOf(scramble, next)?.at ?? 0) <= at)
       confirm(lit);
     else keep(next);
@@ -363,7 +370,7 @@ export function Guide({
     if (press.target instanceof HTMLInputElement) {
       typeLatin(press as KeyboardEvent<HTMLInputElement>);
       if (press.key === "Enter") act(press.repeat ? undefined : keepTyped);
-      else if (press.key === "Escape" && typed !== "") act(() => setTyped(""));
+      else if (press.key === "Escape" && typed !== "") act(discard);
       else if (press.key === "Backspace" && typed === "")
         act(press.repeat ? undefined : back);
       else if (press.key === "ArrowUp" || press.key === "Escape")
@@ -423,11 +430,13 @@ export function Guide({
     const has = document.activeElement;
     if (
       has === document.body ||
+      // While browsing, the window keeps the arrows even after the ways arrive.
+      (resume && has === plate?.closest("[data-window-box]")) ||
       (has !== field.current && plate?.contains(has))
     )
       litRow()?.focus({ preventScroll: true });
     litRow()?.scrollIntoView({ block: "nearest" });
-  }, [litKey]);
+  }, [litKey, resume]);
 
   const list = useRef<HTMLUListElement>(null);
   const { style: cells } = useAlgCells(list, {

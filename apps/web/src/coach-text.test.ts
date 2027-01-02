@@ -267,3 +267,21 @@ test("every kind of finding has words, and none of them shouts or advises", () =
     "Доля DNF выросла с 1.2% до 3.6%: 18 за последние 500 сборок против 6 за 500 до них.",
   );
 });
+
+test("the rate uses the size of the actual window", () => {
+  const rate: CoachInsight = {
+    kind: "rate",
+    score: 1,
+    chart: "spread",
+    what: "dnf",
+    latest: 40,
+    before: 3,
+    window: 321,
+    from: 0.01,
+    to: 0.12,
+  };
+  expect(line("ru", rate)).toContain("за последнюю 321 сборку");
+  expect(line("ru", { ...rate, window: 322 })).toContain(
+    "за последние 322 сборки",
+  );
+});

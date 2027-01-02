@@ -34,6 +34,8 @@ export function AccountRow({
       <a
         href="#/settings/account"
         data-action="account-row"
+        data-look={Tag === "p" ? "plate" : undefined}
+        data-size={Tag === "p" ? "compact" : undefined}
         aria-describedby={`account-row-${text}`}
         onClick={() => signInFrom(from)}
       >

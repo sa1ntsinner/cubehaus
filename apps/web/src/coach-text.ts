@@ -443,7 +443,7 @@ const ru: CoachWords = {
         return say`${count(found.count)} из ${count(found.of)} ${plural(found.of, "сборки", "сборок", "сборок")} были дольше ${time(found.overMs)}. Без них среднее было бы ${b(`на ${time(found.costMs)} ниже`, "slower")}: ${time(found.meanMs - found.costMs)} вместо ${time(found.meanMs)}.`;
       case "rate": {
         const rose = found.to > found.from;
-        return say`Доля ${found.what === "dnf" ? "DNF" : "+2"} ${rose ? "выросла" : "снизилась"} с ${percent(found.from)} до ${b(percent(found.to), rose ? "slower" : "faster")}: ${found.latest} за последние ${found.window} сборок против ${found.before} за ${found.window} до них.`;
+        return say`Доля ${found.what === "dnf" ? "DNF" : "+2"} ${rose ? "выросла" : "снизилась"} с ${percent(found.from)} до ${b(percent(found.to), rose ? "slower" : "faster")}: ${found.latest} за ${plural(found.window, "последнюю", "последние", "последние")} ${found.window} ${plural(found.window, "сборку", "сборки", "сборок")} против ${found.before} за ${found.window} до них.`;
       }
       case "inspection":
         return say`Внутри одного подхода сборки с инспекцией дольше ваших обычных ${(found.splitMs / 1000).toFixed(1)} с выходят ${b(`на ${time(Math.abs(found.deltaMs))} ${ruSide(found.deltaMs)}`, tone(found.deltaMs))} остальных; ${ruOverSittings(found.sittings)}.`;

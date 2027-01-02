@@ -99,8 +99,24 @@ main[data-part="progress"] > [role="alert"] {
   max-width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
-  padding: 2px;
-  margin: -2px;
+  padding: 4px;
+  margin: -4px;
+  scroll-padding-inline: 24px;
+}
+[data-part="progress-events"][data-more-start] {
+  --fade-start: 24px;
+}
+[data-part="progress-events"][data-more-end] {
+  --fade-end: 24px;
+}
+[data-part="progress-events"]:is([data-more-start], [data-more-end]) {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black var(--fade-start, 0px),
+    black calc(100% - var(--fade-end, 0px)),
+    transparent
+  );
 }
 [data-part="progress-events"]::-webkit-scrollbar {
   display: none;
@@ -122,6 +138,17 @@ main[data-part="progress"] > [role="alert"] {
   align-items: center;
   gap: var(--s2);
 }
+/* Even a name longer than the row can be read with the keyboard. */
+[data-part="progress-event"]:focus-visible {
+  max-width: calc(100% - 56px);
+  min-height: var(--plate-h);
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+[data-part="progress-event"]:focus-visible [data-part="progress-event-body"] {
+  max-width: 100%;
+}
 /* The name keeps the width of its bold self, so choosing one moves nothing. */
 [data-part="progress-event-name"] {
   display: inline-grid;
@@ -139,6 +166,7 @@ main[data-part="progress"] > [role="alert"] {
 }
 [data-part="progress-scope"] {
   display: flex;
+  min-width: 0;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s2) var(--s4);
@@ -147,6 +175,16 @@ main[data-part="progress"] > [role="alert"] {
 [data-part="progress-scope"] [data-part="choice"] {
   min-width: 0;
   min-height: 44px;
+}
+/* Beside the sessions on a wide screen. Only the names scroll. */
+@media (min-width: 960px) and (min-height: 501px) {
+  [data-part="progress-bar"] {
+    flex-wrap: nowrap;
+  }
+  [data-part="progress-scope"] {
+    flex: none;
+    max-width: 70%;
+  }
 }
 /* ---- the top: the average, how it moved and its line at the left; the bests and the two
    smaller lines at the right. Each column runs its own length. ---- */
@@ -390,10 +428,19 @@ main[data-part="progress"] > [role="alert"] {
 /* ---- the trend: one line that turns green as it gets faster, the plot under it filled ---- */
 [data-part="progress-trend"] {
   position: relative;
-  height: 480px;
+  /* Leave the heading, average and range their room on a laptop. */
+  height: clamp(220px, 100dvh - 500px, 480px);
   margin: 0;
   border-radius: 8px;
   outline: none;
+}
+/* The temporary storage notice takes a line and its own bottom margin. */
+@media (min-width: 960px) and (min-height: 501px) {
+  [data-part="db-state"][data-kind="memory"]
+    ~ [data-part="progress-top"]
+    [data-part="progress-trend"] {
+    height: clamp(220px, 100dvh - 500px - 1rlh - var(--s4), 480px);
+  }
 }
 [data-part="progress-trend"]:focus-visible,
 [data-part="progress-chart"] figure:focus-visible {
@@ -629,7 +676,7 @@ main[data-part="progress"] > [role="alert"] {
   align-items: center;
   justify-content: space-between;
   gap: var(--s2) var(--s4);
-  min-height: 40px;
+  min-height: var(--plate-h-compact);
 }
 main[data-part="progress"] h2 {
   margin: 0;
@@ -752,6 +799,16 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
 }
 [data-part="progress-peak"] {
   animation: progress-fade 160ms 300ms var(--ease) backwards;
+}
+/* These plots reserve fixed space for the labels drawn on their marks. */
+[data-chart="spread"] [data-part="progress-axis"] {
+  font-size: calc(12px / var(--text-zoom, 1));
+}
+[data-chart="spread"]
+  :is([data-part="progress-marker-label"], [data-part="progress-share"]),
+[data-chart="warm"]
+  :is([data-part="progress-ring-label"], [data-part="progress-peak"]) {
+  font-size: calc(13px / var(--text-zoom, 1));
 }
 :is([data-part="progress-ring-label"], [data-part="progress-share"]) {
   fill: var(--pb);

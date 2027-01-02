@@ -4,7 +4,7 @@
  */
 import {
   achievementName,
-  eventLabels,
+  eventLabel,
   type Language,
   shownAchievements,
 } from "./achievements";
@@ -164,7 +164,7 @@ export function profileModel(
     .filter((row) => columns.some(({ key }) => row[key] !== null))
     .map((row) => ({
       event: row.e,
-      label: eventLabels[row.e] ?? row.e,
+      label: eventLabel(row.e, language),
       cells: columns.map(({ key }) => {
         const value = row[key];
         return value === null ? null : formatResult(row.e, value, key !== "s");
@@ -203,7 +203,7 @@ export function profileModel(
     columns: barrierColumns,
     rows: [...fallen].map(([event, row]) => ({
       event,
-      label: eventLabels[event] ?? event,
+      label: eventLabel(event, language),
       cells: barrierColumns.map(({ key }) => row.get(key) ?? null),
     })),
   };

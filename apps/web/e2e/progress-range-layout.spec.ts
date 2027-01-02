@@ -199,3 +199,44 @@ for (const width of [320, 360, 390])
       );
     }
   });
+
+test("session focus clears both fades after the window widens", async ({
+  page,
+  browserName,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/?state=switch-groups&lang=ru&theme=dark#/progress");
+  const row = page.locator('[data-part="progress-events"]');
+  const buttons = row.locator("button");
+  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  await buttons.first().focus();
+  for (let i = 1; i <= 7; i++) await page.keyboard.press(tab);
+  await expect(buttons.nth(7)).toBeFocused();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await buttons.first().focus();
+  for (const step of [1, -1]) {
+    for (let i = 1; i <= 7; i++) {
+      await page.keyboard.press(step === 1 ? tab : `Shift+${tab}`);
+      const session = buttons.nth(step === 1 ? i : 7 - i);
+      await expect(session).toBeFocused();
+      await expect
+        .poll(() =>
+          session.evaluate((button) => {
+            const bar = button.parentElement;
+            if (!bar) throw Error("Missing session row");
+            const a = bar.getBoundingClientRect();
+            const b = button.getBoundingClientRect();
+            return Math.min(
+              b.left - a.left - (bar.scrollLeft > 1 ? 24 : 0),
+              a.right -
+                b.right -
+                (bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 1
+                  ? 24
+                  : 0),
+            );
+          }),
+        )
+        .toBeGreaterThanOrEqual(4);
+    }
+  }
+});

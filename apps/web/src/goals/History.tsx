@@ -185,7 +185,7 @@ export function History({
         <dl data-part="today-figures">
           {(streak.current > 0 || streak.best > 0) && (
             <div data-figure="streak">
-              <dt>{t.inARow}</dt>
+              <dt>{t.inARow(streak.current)}</dt>
               <dd>{streak.current}</dd>
             </div>
           )}

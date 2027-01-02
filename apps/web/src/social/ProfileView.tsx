@@ -1,5 +1,5 @@
 import { CAL_CELL, type ProfileModel, viewWords } from "@cubehaus/social";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { wcaPersonUrl } from "../account/wca-records";
 import { Flame } from "./parts";
 import type { SocialWords } from "./words";
@@ -17,9 +17,12 @@ export function ProfileView({
   note,
   actions,
   own = false,
+  pending = false,
 }: {
   /** The viewer's own profile: the streak's waiting state says what keeps it. */
   own?: boolean;
+  /** Reserve the picture and one identity line until the account answers. */
+  pending?: boolean;
   /** What can be done with this profile, under its name. */
   actions?: ReactNode;
   model: ProfileModel;
@@ -30,13 +33,30 @@ export function ProfileView({
   note?: string | null;
 }) {
   const view = viewWords(language);
+  const bests = useRef<HTMLElement>(null);
+  const barriers = useRef<HTMLDivElement>(null);
+  const align = (from: HTMLElement, to: HTMLElement | null) => {
+    if (to && to.scrollLeft !== from.scrollLeft)
+      to.scrollLeft = from.scrollLeft;
+  };
   return (
     <div data-part="profile-view">
       <header data-part="profile-head">
-        {photo}
+        {pending ? (
+          <span
+            data-part="profile-photo"
+            aria-hidden="true"
+            style={{ visibility: "hidden" }}
+          />
+        ) : (
+          photo
+        )}
         <h1>{model.title || words.title}</h1>
-        {(model.handle || model.wcaId || note) && (
-          <p data-part="profile-identity">
+        {(pending || model.handle || model.wcaId || note) && (
+          <p
+            data-part="profile-identity"
+            style={pending ? { height: "1lh" } : undefined}
+          >
             {model.handle && <span>@{model.handle}</span>}
             {model.wcaId && (
               <a
@@ -81,7 +101,11 @@ export function ProfileView({
         ))}
       </dl>
       {model.bests.length > 0 && (
-        <section data-part="profile-bests">
+        <section
+          data-part="profile-bests"
+          ref={bests}
+          onScroll={(event) => align(event.currentTarget, barriers.current)}
+        >
           <h2>{view.bests}</h2>
           <Figures columns={model.columns} rows={model.bests} />
         </section>
@@ -100,7 +124,11 @@ export function ProfileView({
             </ul>
           )}
           {model.barriers.rows.length > 0 && (
-            <div data-part="profile-barriers">
+            <div
+              data-part="profile-barriers"
+              ref={barriers}
+              onScroll={(event) => align(event.currentTarget, bests.current)}
+            >
               <Figures
                 columns={model.barriers.columns}
                 rows={model.barriers.rows}

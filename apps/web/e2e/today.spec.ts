@@ -495,3 +495,35 @@ test("a goal in minutes counts its screen's time, is named by it, and is set fro
   await expect(row("min-slow")).not.toContainText("min");
   await expect(row("min-pll")).toContainText("PLL recognition");
 });
+
+test("the Continue plate keeps its type when reading text grows", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto(
+    "/?state=goals-plan&type=1.3&now=2026-12-08T18:00&lang=ru#/today",
+  );
+  const plate = page.locator('[data-action="today-start"]');
+  await expect(plate).toHaveCSS("font-size", "15px");
+  await expect(plate).toHaveCSS("white-space", "normal");
+});
+
+test("both Today actions stay centred on the title after rotation", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?state=goals-plan&now=2026-12-08T18:00&lang=ru#/today");
+  const icons = part(page, "today-actions").locator("svg");
+  await expect(icons).toHaveCount(2);
+  await page.setViewportSize({ width: 844, height: 390 });
+  const offsets = await icons.evaluateAll((nodes) => {
+    const middle = (el: Element) => {
+      const box = el.getBoundingClientRect();
+      return box.y + box.height / 2;
+    };
+    const title = document.querySelector("main h1");
+    if (!title) throw Error("Missing heading");
+    return nodes.map((icon) => Math.abs(middle(icon) - middle(title)));
+  });
+  expect(Math.max(...offsets)).toBeLessThan(1);
+});

@@ -43,6 +43,9 @@ const swapCostRu = (turns: number, seconds: number): string => {
   return line.charAt(0).toUpperCase() + line.slice(1);
 };
 
+const movesEn = (n: number) => `${n} ${n === 1 ? "move" : "moves"}`;
+const movesRu = (n: number) => `${n} ${plural(n, "ход", "хода", "ходов")}`;
+
 const en = {
   language: "en" as "en" | "ru",
   events: EVENTS,
@@ -69,7 +72,7 @@ const en = {
     of: (n: number) => `No. ${n} again`,
     leave: "Back to new scrambles",
     attempts: "Attempts on this scramble",
-    count: (n: number) => `${n} attempts`,
+    count: (n: number) => `${n} ${n === 1 ? "attempt" : "attempts"}`,
     first: "This is the first attempt",
     last: "This is the last attempt",
   },
@@ -107,7 +110,7 @@ const en = {
     you: "You",
     option: "Option",
     alreadySolved: "already solved",
-    moves: (n: number) => `${n} ${n === 1 ? "move" : "moves"}`,
+    moves: movesEn,
     seconds: (s: string) => `${s} s`,
     keyhole: "keyhole",
     through: (slots: string) => `through ${slots}`,
@@ -130,7 +133,7 @@ const en = {
     bestCross: "One of the best here",
     /** Instead of the moves of a cross: how many there were (advice/Moveless.tsx). */
     count: "Move count",
-    made: (n: number) => `you made ${n} moves`,
+    made: (n: number) => `you made ${movesEn(n)}`,
     crossOn: (colour: string) => `cross on ${colour}`,
     inSight: "in sight at inspection",
     /** From the analysis of a solve without moves to entering them. */
@@ -493,7 +496,7 @@ const en = {
     },
     drillingCase: (name: string) => `Practising ${name}`,
     drillPool: "All cases",
-    moves: (n: number) => `${n} ${n === 1 ? "move" : "moves"}`,
+    moves: movesEn,
     nothing: "No cases here yet.",
     drillAll: "Practise all",
     mine: "Learning, known",
@@ -606,7 +609,7 @@ const en = {
     mean: "mean",
     median: "median",
     best: "best",
-    /** The share of results under a round time or count of moves, and the count over the
+    /** The share of results under a round time or count of moves, and the share over the
         last bar; a count of moves is not fast or slow in Russian. */
     under: (limit: string, _moves = false) => `under ${limit}`,
     over: (limit: string, _moves = false) => `over ${limit}`,
@@ -805,13 +808,12 @@ const en = {
       R: "red",
       L: "orange",
     },
-    crossIn: (n: number, colour: string) =>
-      `${colour} cross in ${n} ${n === 1 ? "move" : "moves"}`,
+    crossIn: (n: number, colour: string) => `${colour} cross in ${movesEn(n)}`,
     xcrossIn: (n: number, colour: string) =>
-      `${colour} X-cross in ${n} ${n === 1 ? "move" : "moves"}`,
+      `${colour} X-cross in ${movesEn(n)}`,
     crossSolvedOn: (colour: string) => `${colour} cross solved`,
-    anyCrossIn: (n: number) => `cross in ${n} ${n === 1 ? "move" : "moves"}`,
-    anyXcrossIn: (n: number) => `X-cross in ${n} ${n === 1 ? "move" : "moves"}`,
+    anyCrossIn: (n: number) => `cross in ${movesEn(n)}`,
+    anyXcrossIn: (n: number) => `X-cross in ${movesEn(n)}`,
     anyCrossSolved: "cross solved",
     choose: "choose the cross",
     edgesOnly: "edges only",
@@ -861,9 +863,7 @@ const en = {
     nextBlock: (cross: string) => `Next 12: ${cross}`,
     mixed: "Colours mixed from here",
     overTip: (n: number) =>
-      n === 0
-        ? "The shortest cross"
-        : `${n} ${n === 1 ? "move" : "moves"} longer than the shortest`,
+      n === 0 ? "The shortest cross" : `${movesEn(n)} longer than the shortest`,
   },
   waiting: (event: string) => `// preparing a ${event} scramble`,
   toGo: (n: number) => `in ${n}`,
@@ -1572,7 +1572,7 @@ const ru: Text = {
     you: "У вас",
     option: "Вариант",
     alreadySolved: "уже собрана",
-    moves: (n: number) => `${n} ${plural(n, "ход", "хода", "ходов")}`,
+    moves: movesRu,
     seconds: (s: string) => `${s} с`,
     keyhole: "кейхол",
     through: (slots: string) => `через ${slots}`,
@@ -1591,7 +1591,7 @@ const ru: Text = {
     leaves: "затем",
     bestCross: "Один из лучших здесь",
     count: "Число ходов",
-    made: (n: number) => `у вас ${n} ${plural(n, "ход", "хода", "ходов")}`,
+    made: (n: number) => `у вас ${movesRu(n)}`,
     crossOn: (colour: string) => `цвет креста: ${colour}`,
     inSight: "видно на инспекции",
     enter: "Ввести ходы",
@@ -1906,7 +1906,7 @@ const ru: Text = {
     },
     drillingCase: (name: string) => `Тренировка: ${name}`,
     drillPool: "Все случаи",
-    moves: (n: number) => `${n} ${plural(n, "ход", "хода", "ходов")}`,
+    moves: movesRu,
     nothing: "Здесь пока нет случаев.",
     drillAll: "Тренировать все",
     mine: "Учу и знаю",
@@ -2188,15 +2188,11 @@ const ru: Text = {
       R: "красный",
       L: "оранжевый",
     },
-    crossIn: (n: number, colour: string) =>
-      `${colour} крест, ${n} ${plural(n, "ход", "хода", "ходов")}`,
-    xcrossIn: (n: number, colour: string) =>
-      `${colour} X-кросс, ${n} ${plural(n, "ход", "хода", "ходов")}`,
+    crossIn: (n: number, colour: string) => `${colour} крест, ${movesRu(n)}`,
+    xcrossIn: (n: number, colour: string) => `${colour} X-кросс, ${movesRu(n)}`,
     crossSolvedOn: (colour: string) => `${colour} крест собран`,
-    anyCrossIn: (n: number) =>
-      `крест, ${n} ${plural(n, "ход", "хода", "ходов")}`,
-    anyXcrossIn: (n: number) =>
-      `X-кросс, ${n} ${plural(n, "ход", "хода", "ходов")}`,
+    anyCrossIn: (n: number) => `крест, ${movesRu(n)}`,
+    anyXcrossIn: (n: number) => `X-кросс, ${movesRu(n)}`,
     anyCrossSolved: "крест собран",
     choose: "выбор креста",
     edgesOnly: "только рёбра",
@@ -2246,9 +2242,7 @@ const ru: Text = {
     nextBlock: (cross: string) => `Следующие 12: ${cross}`,
     mixed: "Дальше цвета вперемешку",
     overTip: (n: number) =>
-      n === 0
-        ? "Кратчайший крест"
-        : `На ${n} ${plural(n, "ход", "хода", "ходов")} длиннее кратчайшего`,
+      n === 0 ? "Кратчайший крест" : `На ${movesRu(n)} длиннее кратчайшего`,
   },
   waiting: (event: string) => `// готовлю скрамбл: ${event}`,
   toGo: (n: number) => `через ${n}`,

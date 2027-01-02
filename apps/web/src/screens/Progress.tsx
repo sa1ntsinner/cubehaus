@@ -90,6 +90,40 @@ import { Waits } from "../waits";
 import { Tabs } from "./Tabs";
 import { WayBack } from "./WayBack";
 
+function sessionEdges(row: HTMLElement | null) {
+  if (!row) return;
+  const update = () => {
+    row.toggleAttribute("data-more-start", row.scrollLeft > 1);
+    row.toggleAttribute(
+      "data-more-end",
+      row.scrollLeft + row.clientWidth < row.scrollWidth - 1,
+    );
+  };
+  // Native focus scrolling can stop with a sliver of the plate showing.
+  // Keep the ring (4px) clear of the fade (24px) without moving the page.
+  const reveal = () => {
+    const plate = row.querySelector("button:focus-visible");
+    if (!plate) return update();
+    const view = row.getBoundingClientRect();
+    const box = plate.getBoundingClientRect();
+    const start = box.left - view.left - 28;
+    const end = box.right - view.right + 28;
+    if (start < 0) row.scrollLeft += Math.floor(start);
+    else if (end > 0) row.scrollLeft += Math.ceil(end);
+    update();
+  };
+  const observer = new ResizeObserver(reveal);
+  observer.observe(row);
+  for (const plate of row.children) observer.observe(plate);
+  row.addEventListener("focusin", reveal);
+  row.addEventListener("scroll", update);
+  return () => {
+    observer.disconnect();
+    row.removeEventListener("focusin", reveal);
+    row.removeEventListener("scroll", update);
+  };
+}
+
 const AverageWindow = readyLazy(() =>
   import("./AverageWindow").then((m) => m.AverageWindow),
 ).Component;
@@ -949,7 +983,11 @@ export function Progress({
       {result?.model === null && <p role="alert">{labels.failed}</p>}
       {sessions && choosing && (
         <div data-part="progress-bar">
-          <nav data-part="progress-events" aria-label={labels.solves}>
+          <nav
+            ref={sessionEdges}
+            data-part="progress-events"
+            aria-label={labels.solves}
+          >
             {sessions.map(({ session, count }) => (
               <button
                 key={session.id}
@@ -1028,6 +1066,8 @@ export function Progress({
               />
               {mode === "folder" && activeFolder && view.folders.length > 1 && (
                 <Choice
+                  data-look="menu"
+                  data-size="compact"
                   data-action="progress-folder"
                   aria-label={labels.scope.folder}
                   value={activeFolder.id}
@@ -1045,6 +1085,8 @@ export function Progress({
               )}
               {mode === "folder" && event && puzzles.length > 1 && (
                 <Choice
+                  data-look="menu"
+                  data-size="compact"
                   data-action="progress-puzzle"
                   aria-label={labels.scope.puzzle}
                   marks={eventMarks(

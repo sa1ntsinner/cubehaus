@@ -645,6 +645,7 @@ function GoalRow({
   // A ceiling is never filled as work to do: under it nothing is said, at it and past it
   // the count is what to notice.
   const reached = !off && !ceiling && value >= goal.target;
+  const unit = t.units[goal.kind];
   const limit = ceiling && value >= goal.target;
   const share = shareOf(goal, done, figures);
   return (
@@ -693,7 +694,12 @@ function GoalRow({
                   ? "\u00a0%"
                   : ""}
             </span>
-            {!inMinutes(goal) && <span data-heard> {t.units[goal.kind]}</span>}
+            {!inMinutes(goal) && (
+              <span data-heard>
+                {" "}
+                {typeof unit === "function" ? unit(goal.target) : unit}
+              </span>
+            )}
           </span>
         )}
         <span data-part="goal-go" aria-hidden="true">
@@ -1386,21 +1392,27 @@ function Starters({
               >
                 <span data-part="starter-name">{t.starterNames[id]}</span>
                 <span data-part="starter-goals">
-                  {/* A goal's words, its count and the dot after it stay together, so
-                      no line starts with a lone number or a dot, and no name breaks. */}
-                  {list
-                    .map(
-                      (each) =>
-                        `${goalName(each, t, language).replaceAll(" ", "\u00a0")}\u00a0${each.target}${
-                          each.kind === "cross-plan"
-                            ? "\u00a0%"
-                            : each.kind === "inspection"
-                              ? `\u00a0${t.seconds}`
-                              : ""
-                        }`,
-                    )
-                    .join("\u00a0· ")}
+                  {list.map((each) => {
+                    const name = goalName(each, t, language);
+                    return (
+                      <span key={name}>
+                        {name}
+                        {"\u00a0"}
+                        {each.target}
+                        {each.kind === "cross-plan"
+                          ? "\u00a0%"
+                          : each.kind === "inspection"
+                            ? `\u00a0${t.seconds}`
+                            : ""}
+                      </span>
+                    );
+                  })}
                 </span>
+                {fresh.length > 0 && (
+                  <span data-part="goal-go" aria-hidden="true">
+                    <Chevron />
+                  </span>
+                )}
               </button>
             </li>
           );

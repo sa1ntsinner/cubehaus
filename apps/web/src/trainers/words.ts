@@ -1,5 +1,6 @@
 import type { Fact, SideKind } from "@cubehaus/algs/recognition";
 import type { CrossLevel, XLevel } from "@cubehaus/cube/plan";
+import { plural } from "../text";
 import { lookWords } from "./look-words";
 import { OFFER } from "./slow-coach";
 import { treeWords } from "./tree-words";
@@ -34,20 +35,12 @@ const seconds = (ms: number) => (ms / 1000).toFixed(ms < 10_000 ? 2 : 1);
 const signed = (value: number) =>
   `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(1)}`;
 
-/** Russian: 1 ход, 2 хода, 5 ходов. */
-const ruPlural = (n: number, one: string, few: string, many: string) => {
-  const tens = n % 100;
-  const units = n % 10;
-  if (tens >= 11 && tens <= 14) return many;
-  if (units === 1) return one;
-  return units >= 2 && units <= 4 ? few : many;
-};
 /** `3 поворота`, `9 поворотов`, `4.5 поворота`: a rate as it is said. */
 const ruTurns = (rate: string) =>
   /\D/.test(rate)
     ? "поворота"
-    : ruPlural(Number(rate), "поворот", "поворота", "поворотов");
-const ruMoves = (n: number) => `${n} ${ruPlural(n, "ход", "хода", "ходов")}`;
+    : plural(Number(rate), "поворот", "поворота", "поворотов");
+const ruMoves = (n: number) => `${n} ${plural(n, "ход", "хода", "ходов")}`;
 const enMoves = (n: number) => `${n} ${n === 1 ? "move" : "moves"}`;
 
 const en = {
@@ -135,7 +128,7 @@ const en = {
     next: "Next",
     /** Said once a run ends; the large time is not live. */
     heard: (time: string, record: boolean) =>
-      `${time} seconds${record ? ", a record" : ""}`,
+      `${time} ${Number(time) === 1 ? "second" : "seconds"}${record ? ", a record" : ""}`,
   },
   /** The sets behind More (cube-sets.ts), their full names and the plate's short word. */
   sets: {
@@ -432,17 +425,17 @@ const en = {
     faster: (within: number | null) =>
       within === null
         ? "Five in a row on the beat"
-        : `Five in a row within ${within} ticks`,
+        : `Five in a row within ${within} ${within === 1 ? "tick" : "ticks"}`,
     slower: (over: number | null, lost: number = DOWN) =>
       over === null
         ? `${lost} of the last ${OF} fell behind the beat`
-        : `${lost} of the last ${OF} over ${over} ticks`,
+        : `${lost} of the last ${OF} over ${over} ${over === 1 ? "tick" : "ticks"}`,
     /** How it goes at the pace in use, each name before its figure. */
     median: "Median",
     best: "Best",
     /** Heard once a run ends; the large figure is not live. */
     heard: (ticks: number, rate: string, time: string) =>
-      `${ticks} ${ticks === 1 ? "tick" : "ticks"} at ${rate} turns per second, ${time} seconds`,
+      `${ticks} ${ticks === 1 ? "tick" : "ticks"} at ${rate} ${Number(rate) === 1 ? "turn" : "turns"} per second, ${time} ${Number(time) === 1 ? "second" : "seconds"}`,
     /** Before the first run: what the numbers of the row are. */
     pace: (rate: number) =>
       `${rate} ${rate === 1 ? "turn" : "turns"} per second`,
@@ -977,27 +970,27 @@ const ru: TrainerWords = {
     next: "Следующий скрамбл",
     cancel: "Отмена",
     result: (ticks: number, time: string) =>
-      `${ruPlural(ticks, "щелчок", "щелчка", "щелчков")} за ${ruTime(time)}`,
+      `${plural(ticks, "щелчок", "щелчка", "щелчков")} за ${ruTime(time)}`,
     stops: (stops: number, longest: string) =>
       stops === 0
         ? "Без остановок"
         : stops === 1
           ? `Одна остановка, ${ruTime(longest)}`
-          : `${stops} ${ruPlural(stops, "остановка", "остановки", "остановок")}, самая долгая ${ruTime(longest)}`,
+          : `${stops} ${plural(stops, "остановка", "остановки", "остановок")}, самая долгая ${ruTime(longest)}`,
     faster: (within: number | null) =>
       within === null
         ? "Пять сборок подряд в такт"
-        : `Пять подряд не дольше ${within} ${ruPlural(within, "щелчка", "щелчков", "щелчков")}`,
+        : `Пять подряд не дольше ${within} ${plural(within, "щелчка", "щелчков", "щелчков")}`,
     slower: (over, lost = DOWN) =>
       over === null
         ? `${lost} из последних ${OF} отстали от такта`
-        : `В ${lost} из последних ${OF} больше ${over} ${ruPlural(over, "щелчка", "щелчков", "щелчков")}`,
+        : `В ${lost} из последних ${OF} больше ${over} ${plural(over, "щелчка", "щелчков", "щелчков")}`,
     median: "Медиана",
     best: "Лучшее",
     heard: (ticks: number, rate: string, time: string) =>
-      `${ticks} ${ruPlural(ticks, "щелчок", "щелчка", "щелчков")} на ${rate} ${ruTurns(rate)} в секунду, ${time} с`,
+      `${ticks} ${plural(ticks, "щелчок", "щелчка", "щелчков")} на ${rate} ${ruTurns(rate)} в секунду, ${time} с`,
     pace: (rate: number) =>
-      `${rate} ${Number.isInteger(rate) ? ruPlural(rate, "поворот", "поворота", "поворотов") : "поворота"} в секунду`,
+      `${rate} ${Number.isInteger(rate) ? plural(rate, "поворот", "поворота", "поворотов") : "поворота"} в секунду`,
     press: "Нажмите пробел",
     hold: "Зажмите пробел и отпустите",
     letGo: "Отпустите",

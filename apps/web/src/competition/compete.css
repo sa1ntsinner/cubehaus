@@ -57,6 +57,11 @@ main[data-compete][data-layout="tabs"] > [data-part="settings-body"] {
 main[data-layout="sidebar"]
   > [data-part="settings-body"]
   > [data-part="compete-section"] {
+  > [data-part="comp-start"] {
+    align-items: flex-start;
+    justify-content: flex-start;
+    padding-top: 0;
+  }
   > :is(form, [data-part="profile-actions"]) {
     margin-top: 0;
   }

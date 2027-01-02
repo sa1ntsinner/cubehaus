@@ -13,6 +13,51 @@
   margin-top: var(--s4);
 }
 
+/* Keep the two tables on the same columns even when four times and a
+   puzzle name need more room than the phone gives them. */
+@media (max-width: 699px) {
+  :root[data-large-text]
+    :is([data-part="profile-bests"], [data-part="profile-barriers"]) {
+    overflow-x: auto;
+    container-type: inline-size;
+    /* Match the table's em in profile-view.css for the queries below. */
+    font-size: 17px;
+    @media (max-width: 374px) {
+      font-size: 15px;
+    }
+    @media (max-width: 359px) {
+      font-size: 14px;
+    }
+  }
+  :root[data-large-text] [data-part="profile-bests"] h2,
+  :root[data-large-text] [data-part="profile-view"] :is(thead td, tbody th) {
+    position: sticky;
+    left: 0;
+    background: var(--ground);
+  }
+  /* A puzzle and four times past a minute. If they need to scroll,
+     show whole columns at both ends, with the puzzle always in view. */
+  :root[data-large-text] [data-part="profile-view"] table {
+    --puzzle: 4.9em;
+    min-width: 20.5em;
+    @container (width < 20.5em) {
+      min-width: calc(100% + (100% - var(--puzzle)) / 3);
+    }
+    @container (width < 16.15em) {
+      min-width: calc(200% - var(--puzzle));
+    }
+  }
+  :root[data-large-text] [data-part="profile-view"] thead td {
+    padding: 0;
+    width: var(--puzzle);
+  }
+}
+@media (max-width: 339px) {
+  [data-part="profile-view"] [data-part="profile-barriers"] tbody td {
+    font-size: 12px;
+  }
+}
+
 /* The actions under a profile: plates (DESIGN.md section 17e); any bare link left keeps the word look. */
 [data-part="profile-actions"] {
   display: flex;
@@ -23,6 +68,10 @@
 /* Under the name they lead into the figures. */
 [data-part="profile-view"] > [data-part="profile-actions"] + dl {
   margin-top: var(--s4);
+}
+[data-part="profile-actions"]:has([data-action="profile-sign-in"])
+  + [data-part="profile-slots"] {
+  margin-top: var(--s5);
 }
 [data-part="profile-actions"] :is(a, button):not([data-look]) {
   display: inline-flex;

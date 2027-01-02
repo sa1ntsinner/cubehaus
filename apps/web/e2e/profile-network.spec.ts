@@ -104,3 +104,36 @@ test("a person's page says that it is loading, and then that nothing came", asyn
   await expect(main.getByRole("alert")).toHaveText("No connection");
   await expect(main.getByRole("button", { name: "Try again" })).toBeVisible();
 });
+
+test.describe("opening a profile by touch", () => {
+  test.use({ hasTouch: true });
+  test("a late profile reply keeps Edit under the finger", async ({ page }) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await signedIn(page, async () => {
+      await held;
+      return { profile: me, people: [], blocked: [] };
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/?lang=ru#/profile");
+    const edit = page.locator('[data-action="profile-edit"]');
+    const before = await edit.evaluate(async (el) => {
+      await document.fonts.ready;
+      await Promise.allSettled(document.getAnimations().map((a) => a.finished));
+      return el.getBoundingClientRect().toJSON();
+    });
+    release();
+    await expect(page.locator('[data-part="profile-head"] h1')).toHaveText(
+      me.name,
+    );
+    const top = await edit.evaluate((el) => el.getBoundingClientRect().top);
+    expect.soft(Math.abs(top - before.top)).toBeLessThan(1);
+    await page.touchscreen.tap(
+      before.left + before.width / 2,
+      before.bottom - 6,
+    );
+    await expect(page).toHaveURL(/#\/profile\/edit$/);
+  });
+});

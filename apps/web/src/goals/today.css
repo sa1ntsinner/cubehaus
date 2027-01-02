@@ -19,8 +19,15 @@
 [data-part="today-actions"] {
   display: flex;
   margin-inline-start: auto;
+  margin-bottom: calc(var(--s5) - var(--s4));
   justify-content: flex-end;
   gap: var(--s2);
+}
+
+@media (max-height: 500px) and (min-width: 600px) {
+  [data-part="today-actions"] {
+    margin-bottom: 0;
+  }
 }
 
 /* Wide: the goals take three fifths, the days the rest; a phone, one column. */
@@ -75,6 +82,12 @@
   color: var(--ink);
 }
 [data-action="today-start"] {
+  white-space: normal;
+  text-wrap: balance;
+  line-height: 1.2;
+  height: auto;
+  min-height: var(--plate-h);
+  padding-block: var(--s2);
   max-width: 100%;
 }
 @media (max-width: 699px) {
@@ -255,7 +268,7 @@
   justify-content: space-between;
   gap: var(--s3);
   min-height: 52px;
-  padding: 6px var(--s4);
+  padding: 6px 0;
   font-size: calc(15px * var(--ts, 1));
   color: var(--dim);
 }
@@ -606,11 +619,37 @@
   font-weight: 500;
 }
 [data-part="starter-goals"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: 1em;
+  overflow: clip;
   flex: 0 1 auto;
   min-width: 0;
   font-size: calc(15px * var(--ts, 1));
   color: var(--dim);
   text-align: end;
+}
+/* Put the separator in the gap. The outer edge clips it at each line break. */
+[data-part="starter-goals"] > span {
+  position: relative;
+}
+[data-part="starter-goals"] > span::after {
+  content: "·";
+  position: absolute;
+  right: -1em;
+  width: 1em;
+  text-align: center;
+}
+[data-action="today-starter"] > [data-part="goal-go"] {
+  position: absolute;
+  inset-inline-end: var(--group-pad);
+  top: 50%;
+  translate: 0 -50%;
+}
+[data-action="today-starter"]:enabled {
+  position: relative;
+  padding-inline-end: calc(var(--group-pad) + var(--s5));
 }
 /* A phone: the goals go under the plan's name, from the left, rather than a narrow ragged
    column beside it. */
@@ -621,8 +660,12 @@
   }
   [data-part="starter-goals"] {
     flex-basis: 100%;
+    justify-content: flex-start;
     margin-inline-start: 0;
     text-align: start;
+  }
+  [data-part="starter-goals"] > span::after {
+    right: 100%;
   }
 }
 [data-action="today-starter"]:disabled {
@@ -808,8 +851,11 @@
 }
 
 [data-part="today-actions"] > [data-look="icon"] > svg {
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
+}
+[data-part="today-actions"] > [data-look="icon"]:last-child {
+  margin-inline-end: calc((24px - var(--plate-h-compact)) / 2);
 }
 [data-part="today-actions"] > [data-look="icon"][aria-pressed="true"] {
   background: var(--plate-on);

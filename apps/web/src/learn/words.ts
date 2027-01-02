@@ -1,3 +1,4 @@
+import { plural } from "../text";
 import type { SectionId } from "../trainers/practice-stack";
 import type { Know, Only, Trouble } from "./know";
 import type { IdeaId, Lesson, PartId } from "./parts";
@@ -214,8 +215,9 @@ const en = {
   markMany: "Mark many",
   markWhich: "Which cases",
   markAs: "Mark them as",
-  mark: (n: number) => `Mark ${n} cases`,
-  marked: (n: number, know: string) => `${n} cases are now ${know}`,
+  mark: (n: number) => `Mark ${n} ${n === 1 ? "case" : "cases"}`,
+  marked: (n: number, know: string) =>
+    `${n} ${n === 1 ? "case is" : "cases are"} now ${know}`,
   cancel: "Cancel",
   plan: "Plan for the day",
   keys: [
@@ -242,11 +244,7 @@ const en = {
 export type LearnWords = typeof en;
 
 /** «41 случай», «57 случаев», «3 случая». */
-const casesRu = (n: number) => {
-  const [ten, one] = [n % 100, n % 10];
-  if (ten > 10 && ten < 15) return "случаев";
-  return one === 1 ? "случай" : one > 1 && one < 5 ? "случая" : "случаев";
-};
+const casesRu = (n: number) => plural(n, "случай", "случая", "случаев");
 
 /** A name that stands alone: `белый крест` is `Белый крест`. */
 export const alone = (name: string): string =>

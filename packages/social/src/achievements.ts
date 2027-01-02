@@ -30,6 +30,21 @@ export const eventLabels: Readonly<Record<string, string>> = {
   "333mbf": "MBLD",
   fto: "FTO",
 };
+
+const russianNames: Readonly<Record<string, string>> = {
+  minx: "Мегаминкс",
+  pyram: "Пираминкс",
+  skewb: "Скьюб",
+};
+
+export function eventLabel(event: string, language: Language) {
+  return (
+    (language === "ru" ? russianNames[event] : undefined) ??
+    eventLabels[event] ??
+    event
+  );
+}
+
 /** Number-like keys of an object come out sorted as numbers, so the order is its own list. */
 export const eventOrder = [
   "333",
@@ -170,7 +185,7 @@ export function achievementName(id: string, language: Language): string | null {
   const { kind, event, figure } = parsed;
   const ru = language === "ru";
   const n = figure ?? 0;
-  const label = event ? (eventLabels[event] ?? event) : "";
+  const label = event ? eventLabel(event, language) : "";
   switch (kind) {
     case "solves":
       return ru

@@ -1,3 +1,4 @@
+import { plural } from "../text";
 import type { GoalKind } from "./model";
 
 /** The words of Today (DESIGN.md section 14d), English and Russian. */
@@ -26,21 +27,21 @@ const en = {
   } satisfies Record<GoalKind, string>,
   /** What a count is of, said after it to a screen reader and in tips. */
   units: {
-    solves: "solves",
-    cross: "crosses made",
+    cross: (n: number): string => (n === 1 ? "cross made" : "crosses made"),
     "cross-pair": "made with the pair",
     xcross: "right",
     pair: "right",
-    slow: "runs",
     "look-pll": "right",
     "look-oll": "right",
     drill: "not missed",
-    cases: "cases",
     minutes: "min",
     inspection: "s, the median",
     "cross-plan": "of plans within the shortest + 1",
-    competition: "rounds",
-  } satisfies Record<GoalKind, string>,
+    solves: (n: number) => enLeft.solves[n === 1 ? 0 : 1],
+    slow: (n: number) => enLeft.slow[n === 1 ? 0 : 1],
+    competition: (n: number) => enLeft.competition[n === 1 ? 0 : 1],
+    cases: (n: number) => enLeft.cases[n === 1 ? 0 : 1],
+  } satisfies Record<GoalKind, string | ((n: number) => string)>,
   drillOf: (set: string) => `${set} practice`,
   solvesOf: (puzzle: string) => `${puzzle} solves`,
   /** A ceiling's name. */
@@ -60,7 +61,7 @@ const en = {
   seconds: "s",
   // The timer's advice.
   advice: {
-    ceiling: (n: number) => `${n} solves today, your limit`,
+    ceiling: (n: number) => `${n} ${en.units.solves(n)} today, your limit`,
     night: "Past midnight solves get slower",
     ao12: (limit: string) => `Two ao12 in a row over ${limit}`,
     trainers: "Practice",
@@ -140,7 +141,7 @@ const en = {
   notToday: "Not today",
   // History.
   days12: "Days",
-  inARow: "plan streak",
+  inARow: (_n: number) => "plan streak",
   longest: "longest",
   kept: "kept",
   week: "This week",
@@ -149,7 +150,7 @@ const en = {
   dayPart: (done: number, all: number) => `${done} of ${all} done`,
   dayNone: "no goals done",
   historyLabel: (kept: number, part: number, rest: number) =>
-    `Last weeks: ${kept} days all done, ${part} partly, ${rest} rest days.`,
+    `Last weeks: ${kept} ${kept === 1 ? "day" : "days"} all done, ${part} partly, ${rest} rest ${rest === 1 ? "day" : "days"}.`,
   starterNames: {
     fundamentals: "Fundamentals",
     lastLayer: "Last layer",
@@ -187,21 +188,22 @@ const ru: TodayWords = {
     competition: "Турнир",
   },
   units: {
-    solves: "сборок",
-    cross: "крестов собрано",
+    cross: (n: number) =>
+      plural(n, "крест собран", "креста собрано", "крестов собрано"),
     "cross-pair": "собрано с парой",
     xcross: "верно",
     pair: "верно",
-    slow: "прогонов",
     "look-pll": "верно",
     "look-oll": "верно",
     drill: "без ошибки",
-    cases: "случаев",
     minutes: "мин",
     inspection: "с, медиана",
     "cross-plan": "планов не длиннее кратчайшего + 1",
-    competition: "раундов",
-  },
+    solves: (n: number) => ruCount("solves", n),
+    slow: (n: number) => ruCount("slow", n),
+    competition: (n: number) => ruCount("competition", n),
+    cases: (n: number) => ruCount("cases", n),
+  } satisfies Record<GoalKind, string | ((n: number) => string)>,
   drillOf: (set: string) => `Тренировка ${ofSet(set)}`,
   solvesOf: (puzzle: string) => `Сборки ${puzzle}`,
   atMost: (puzzle: string | null) =>
@@ -217,7 +219,7 @@ const ru: TodayWords = {
   ao12Tip: "Совет, когда два ao12 подряд хуже этого",
   seconds: "с",
   advice: {
-    ceiling: (n: number) => `${n} ${solvesWord(n)} за день, ваш предел`,
+    ceiling: (n: number) => `${n} ${ru.units.solves(n)} за день, ваш предел`,
     night: "После полуночи сборки медленнее",
     ao12: (limit: string) => `Два ao12 подряд хуже ${limit}`,
     trainers: "Тренировка",
@@ -242,7 +244,7 @@ const ru: TodayWords = {
   left: (goal: GoalKind, n: number) => {
     const [one, few, many, gender] = ruLeft[goal];
     if (few === "") return `Осталось ${n} ${one}`;
-    const form = ruForm(n, one, few, many);
+    const form = plural(n, one, few, many);
     const verb =
       form === one ? (gender === "f" ? "Осталась" : "Остался") : "Осталось";
     return `${verb} ${n} ${form}`;
@@ -308,7 +310,7 @@ const ru: TodayWords = {
   dayShort: ["пн", "вт", "ср", "чт", "пт", "сб", "вс"],
   notToday: "Не сегодня",
   days12: "Дни",
-  inARow: "дней подряд",
+  inARow: (n) => `${plural(n, "день", "дня", "дней")} подряд`,
   longest: "лучшая серия",
   kept: "выполнено",
   week: "Эта неделя",
@@ -362,21 +364,9 @@ const ruLeft: Record<GoalKind, [string, string, string, "m" | "f"]> = {
   competition: ["раунд", "раунда", "раундов", "m"],
 };
 
-function ruForm(n: number, one: string, few: string, many: string): string {
-  const ten = n % 10;
-  const hundred = n % 100;
-  if (ten === 1 && hundred !== 11) return one;
-  if (ten >= 2 && ten <= 4 && (hundred < 12 || hundred > 14)) return few;
-  return many;
-}
-
-/** `сборка`, `сборки`, `сборок` for a count. */
-function solvesWord(n: number): string {
-  const ten = n % 10;
-  const hundred = n % 100;
-  if (ten === 1 && hundred !== 11) return "сборка";
-  if (ten >= 2 && ten <= 4 && (hundred < 12 || hundred > 14)) return "сборки";
-  return "сборок";
+function ruCount(kind: GoalKind, n: number) {
+  const [one, few, many] = ruLeft[kind];
+  return plural(n, one, few, many);
 }
 
 export const todayWords = { en, ru } as const;

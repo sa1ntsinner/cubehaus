@@ -650,26 +650,67 @@ export function Line({
       bottom - y > 22 ? y + (shape === "points" ? 24 : 19) : y - 10;
     const over = (y: number) =>
       y === plot.y(plot.slowest) ? y - 11 : TOP - 11;
-    const taken: { x: number; y: number }[] = [];
-    if (best && best.y !== null && ringLabel)
-      taken.push({ x: plot.x(best.x), y: under(plot.y(best.y)) });
-    if (slow && slow.y !== null && peakLabel)
-      taken.push({ x: plot.x(slow.x), y: over(plot.y(slow.y)) });
     const placed = (notes ?? []).flatMap(({ at, label }) => {
       const point = points[at];
       if (!point || point.y === null) return [];
       const x = plot.x(point.x);
       const level = plot.y(point.y);
       const y = point.y === plot.fastest ? under(level) : level - 11;
-      if (
-        taken.some(
-          (other) => Math.abs(other.x - x) < 56 && Math.abs(other.y - y) < 16,
-        )
-      )
-        return [];
-      taken.push({ x, y });
       return [{ x, y, label }];
     });
+    // Measure the anchored words, including the whole first-solve caption.
+    // The optional values also need to clear each segment of the warm-up line.
+    const placeNotes = (group: SVGGElement | null) => {
+      const svg = group?.ownerSVGElement;
+      if (!group || !svg) return;
+      const labels = Array.from(group.querySelectorAll("text"));
+      const place = () => {
+        for (const label of labels) label.removeAttribute("display");
+        const taken = Array.from(svg.querySelectorAll("text"))
+          .filter((label) => label.parentNode !== group)
+          .map((label) => label.getBBox());
+        if (shape === "line") {
+          for (const [i, b] of points.entries()) {
+            const a = points[i - 1];
+            if (!a || a.y === null || b.y === null) continue;
+            const from = plot.y(a.y);
+            const to = plot.y(b.y);
+            taken.push(
+              new DOMRect(
+                plot.x(a.x),
+                Math.min(from, to),
+                plot.x(b.x) - plot.x(a.x),
+                Math.abs(from - to),
+              ),
+            );
+          }
+        }
+        const boxes = labels.map((label) => label.getBBox());
+        for (const [i, box] of boxes.entries()) {
+          if (
+            taken.some(
+              (other) =>
+                box.x < other.x + other.width + 3 &&
+                other.x < box.x + box.width + 3 &&
+                box.y < other.y + other.height + 3 &&
+                other.y < box.y + box.height + 3,
+            )
+          )
+            labels[i]?.setAttribute("display", "none");
+          else taken.push(box);
+        }
+      };
+      place();
+      if (document.fonts.status === "loading") {
+        let live = true;
+        void document.fonts.ready.then(() => {
+          if (live) place();
+        });
+        return () => {
+          live = false;
+        };
+      }
+    };
     const named =
       rule !== undefined && ruleLabel
         ? ruleSpot(
@@ -781,17 +822,21 @@ export function Line({
             {peakLabel}
           </text>
         )}
-        {placed.map(({ x, y, label }) => (
-          <text
-            data-part="progress-peak"
-            key={x}
-            x={x}
-            y={y}
-            textAnchor={anchorAt(x, left, right)}
-          >
-            {label}
-          </text>
-        ))}
+        {placed.length > 0 && (
+          <g ref={placeNotes}>
+            {placed.map(({ x, y, label }) => (
+              <text
+                data-part="progress-peak"
+                key={x}
+                x={x}
+                y={y}
+                textAnchor={anchorAt(x, left, right)}
+              >
+                {label}
+              </text>
+            ))}
+          </g>
+        )}
         <AxisX
           ticks={ticks}
           x={plot.x}

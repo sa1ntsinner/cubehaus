@@ -196,13 +196,16 @@ function Profile({ words, account, social, stats }: Props) {
             )}
           </p>
         }
+        pending={!!signedIn && !me}
         note={signedIn && me && !me.public ? t.private : null}
         photo={
-          <Photo
-            src={photo}
-            name={me?.name ?? ""}
-            handle={me?.handle ?? null}
-          />
+          photo || me?.photo || me?.name || me?.handle ? (
+            <Photo
+              src={photo}
+              name={me?.name ?? ""}
+              handle={me?.handle ?? null}
+            />
+          ) : null
         }
       />
       {me?.hidden && (

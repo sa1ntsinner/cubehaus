@@ -39,7 +39,6 @@ export function ProgressSpread({
   format,
   average,
   keymap,
-  numbers,
   labels,
   lead,
 }: Common & {
@@ -84,6 +83,8 @@ export function ProgressSpread({
   }, [bins.length, first, step, axis, moves]);
   const bin = active === null ? undefined : bins[active];
   const end = first + bins.length * step;
+  const beyond =
+    over > 0 ? labels.over(axis(moves ? end - 1 : end), moves) : null;
   return (
     <Chart
       id="spread"
@@ -112,6 +113,7 @@ export function ProgressSpread({
             {range(start)}: {labels.solveCount(held)}
           </li>
         ))}
+        {beyond && <li>{`${over} ${beyond}`}</li>}
       </ul>
       <Bars
         spectrum={hues}
@@ -127,11 +129,7 @@ export function ProgressSpread({
           at: (median - first) / step,
           label: `${middle} ${labels.median}`,
         }}
-        beyond={
-          over > 0
-            ? `${numbers.format(over)} ${labels.over(axis(moves ? end - 1 : end), moves)}`
-            : undefined
-        }
+        beyond={beyond ? `${percent(over / count)} ${beyond}` : undefined}
         height={240}
         tip={
           bin && (
@@ -384,9 +382,31 @@ export function ProgressWarm({
   signed: (delta: number) => { sign: string; label: string };
 }) {
   const [active, setActive] = useState<number | null>(null);
-  const points = useMemo<LinePoint[]>(
-    () => warm.points.map(({ delta }, index) => ({ x: index + 1, y: delta })),
-    [warm],
+  // A long pause during a solve can lift one mean far above the others.
+  // Keep the scale linear near zero and compress the tails symmetrically.
+  // Labels and the tip always use the original differences.
+  const spread = warm.level * LEAST_SPREAD;
+  const points = useMemo(() => {
+    const stretch =
+      spread > 0 &&
+      warm.points.some(({ delta }) => Math.abs(delta) > 3 * spread);
+    const unit = spread / 2;
+    return warm.points.map(({ delta }, index) => ({
+      x: index + 1,
+      y: stretch ? unit * Math.asinh(delta / unit) : delta,
+    }));
+  }, [warm, spread]);
+  const peaks = useMemo(
+    () =>
+      warm.points.flatMap(({ delta }, at, all) =>
+        at > 0 &&
+        delta > spread &&
+        delta > (all[at - 1]?.delta ?? 0) &&
+        delta >= (all[at + 1]?.delta ?? 0)
+          ? [{ at, label: signed(delta).label }]
+          : [],
+      ),
+    [warm, spread, signed],
   );
   const ticks = useMemo(
     () =>
@@ -432,7 +452,8 @@ export function ProgressWarm({
         rule={0}
         ruleLabel={labels.median}
         flat={500}
-        least={warm.level * LEAST_SPREAD}
+        least={spread}
+        notes={peaks}
         ticks={ticks}
         height={240}
         summary={labels.said.warm(

@@ -2113,12 +2113,8 @@ export function SessionGrid({
   function onKeys(event: KeyboardEvent) {
     // Tab stays in the sheet: past its last control it comes round to `Timer`, the first,
     // instead of dropping out behind it.
-    if (
-      event.key === "Tab" &&
-      !event.altKey &&
-      !event.ctrlKey &&
-      !event.metaKey
-    ) {
+    // Option-Tab includes buttons in Safari.
+    if (event.key === "Tab" && !event.ctrlKey && !event.metaKey) {
       const sheet = dialog.current;
       const stops = sheet
         ? [

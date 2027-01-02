@@ -234,6 +234,45 @@ test("Back after screens given up leads where it did before any of them", () => 
   off();
 });
 
+// The step to the new place landed on the first entry, was taken for a person's Back from a
+// spare entry and went one further: off the site.
+describe("a screen given up over an address opened from another site", () => {
+  const given = () => {
+    const f = fakeWindow("#/another-site");
+    f.push("#/trainers");
+    noteRoute(null, "over", [], f.win);
+    const off = followTrail(f.win);
+    f.push("#/trainers/cross/practice");
+    noteRoute("over", "over", [], f.win);
+    undoOpening(f.win);
+    noteRoute("over", "over", [], f.win);
+    return { f, off };
+  };
+
+  test("another place pressed next is opened", () => {
+    const { f, off } = given();
+    openStack(["#/settings"], f.win);
+    expect(f.win.location.hash).toBe("#/settings");
+    expect(f.at()).toBe(1);
+    off();
+  });
+
+  test("the timer pressed next is opened", () => {
+    const { f, off } = given();
+    backToTimer(f.win);
+    expect(f.win.location.hash).toBe("#/");
+    expect(f.at()).toBe(1);
+    off();
+  });
+
+  test("Back leads where it led before", () => {
+    const { f, off } = given();
+    f.win.history.back();
+    expect(f.at()).toBe(0);
+    off();
+  });
+});
+
 test("the way back after a screen was given up counts its entry", () => {
   const f = walk("#/trainers", "#/trainers/cross/practice");
   const off = followTrail(f.win);

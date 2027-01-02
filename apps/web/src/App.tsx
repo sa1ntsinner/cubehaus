@@ -188,7 +188,6 @@ import {
 import { type CrossLengths, createCrossClient } from "./scramble/cross-client";
 import { fitNewScrambles } from "./scramble/fit-scramble";
 import { createScrambleHistory } from "./scramble/history";
-import { createOwedSteps } from "./scramble/owed-steps";
 import { reducedMotion, type ZoomState } from "./scramble/PictureZoom";
 import { pictureSupport } from "./scramble/picture";
 import {
@@ -1269,7 +1268,12 @@ export function App({
     const set = routeSet(to);
     // From the words that are here: the parts' own file is not for the first load.
     if (set === "cross") return words.mark.names.cross;
-    return set ? setWord(set) : words.train.trainers;
+    if (!set) return words.train.trainers;
+    return (
+      (words.train.setWords as Partial<Record<string, string>>)[set] ??
+      // A member of a family by the family: `F2L`, never its id.
+      setWord(set.replace(/^(f2l|ls|oh-...)-.+/, "$1"))
+    );
   };
   const below = trail.steps.at(-1);
   const navLanguage = language === "ru" ? "ru" : "en";
@@ -2089,25 +2093,43 @@ function TimerPage({
   const underWay = useRef((): boolean => false);
   /** What came for the last step while an attempt was under way. */
   const heldBack = useRef<{ id: number; next: typeof prepared } | null>(null);
-  /** Presses on the next scramble's arrow made while the one before is on its way. */
-  const [owed] = useState(createOwedSteps);
-  const stepAgain = useRef<() => void>(() => {});
+  /** The step a press has asked for whose scramble is still being made. */
+  const pressed = useRef<number | null>(null);
   const failNext = useRef(seed?.state === "scramble-failed");
   const awaitingSeed = seed && dbKind === undefined;
+  /** A scramble as the timer shows it, among those of what is asked now. */
+  const as = useCallback(
+    (value: string | null, pending = false) => ({
+      key: historyKey,
+      event,
+      group,
+      value,
+      pending,
+    }),
+    [historyKey, event, group],
+  );
   /**
    * Shows the scramble before or after this one; false when there is none before. A step
    * the person asked for (`keepShown`) leaves the scramble on screen until the next one
    * is made, instead of the waiting line; a solve takes the scramble shown when it starts,
    * and that one stays on screen under it: what comes meanwhile waits for its end. A press
-   * made while the scramble of an earlier one is on its way is taken when it has come.
+   * made while the scramble of an earlier one is on its way is a step further still: the
+   * scramble that comes is the one the hand stops at, and no other is drawn after it.
    */
   const stepScramble = useCallback(
-    (direction: -1 | 1, keepShown = false, paid = false): boolean => {
+    (direction: -1 | 1, keepShown = false): boolean => {
       history.reset(historyKey);
       if (direction === -1 && !history.canStepBack()) return false;
-      if (direction === 1 && keepShown && owed.waits(request.current))
+      if (
+        direction === 1 &&
+        keepShown &&
+        pressed.current === request.current &&
+        // One made before is shown at once, as by any step.
+        !history.hasNext()
+      ) {
+        history.further();
         return true;
-      if (!paid) owed.forget();
+      }
       const came = heldBack.current;
       heldBack.current = null;
       // The step after a solve is to the scramble that came during it.
@@ -2121,20 +2143,14 @@ function TimerPage({
       }
       const id = ++request.current;
       const show = (value: string | null) => {
-        const next = { key: historyKey, event, group, value, pending: false };
+        const next = as(value);
         if (underWay.current()) heldBack.current = { id, next };
         // On screen before the next press is read: the timer takes what is shown.
         else flushSync(() => setPrepared(next));
       };
       if (direction === 1 && failNext.current) {
         failNext.current = false;
-        setPrepared({
-          key: historyKey,
-          event,
-          group,
-          value: null,
-          pending: false,
-        });
+        setPrepared(as(null));
         return true;
       }
       // Made already, the next scramble is on show in the same frame as the step: at a
@@ -2142,13 +2158,7 @@ function TimerPage({
       const ready = direction === 1 ? history.stepReady() : null;
       if (ready !== null) {
         traceScramble("step", id, direction);
-        const next = {
-          key: historyKey,
-          event,
-          group,
-          value: ready,
-          pending: false,
-        };
+        const next = as(ready);
         // A step that lands after the next hold has begun waits like any other.
         const held = underWay.current();
         traceScramble("stepped", id, held ? "held back" : "shown");
@@ -2166,10 +2176,13 @@ function TimerPage({
           shown.group === group &&
           shown.value !== null
             ? shown
-            : { key: historyKey, event, group, value: null, pending: true },
+            : as(null, true),
         );
       traceScramble("step", id, direction);
-      if (direction === 1 && keepShown) owed.asked(id);
+      if (direction === 1 && keepShown) pressed.current = id;
+      const over = () => {
+        if (pressed.current === id) pressed.current = null;
+      };
       void history.step(direction).then(
         (value) => {
           traceScramble(
@@ -2181,24 +2194,20 @@ function TimerPage({
                 ? "shown"
                 : `dropped for ${request.current}`,
           );
+          over();
           if (id !== request.current || value === null) return;
           show(value);
-          owed.came();
-          // One at a time: a step that has to wait pays the rest when it has come.
-          if (underWay.current()) owed.forget();
-          while (!owed.waiting() && owed.next()) stepAgain.current();
         },
         () => {
           traceScramble("failed", id);
-          owed.forget();
+          over();
           if (id === request.current) show(null);
         },
       );
       return true;
     },
-    [history, historyKey, event, group, owed],
+    [history, historyKey, event, group, as],
   );
-  stepAgain.current = () => stepScramble(1, true, true);
   const nextScramble = useCallback(() => {
     stepScramble(1);
   }, [stepScramble]);
@@ -2211,26 +2220,12 @@ function TimerPage({
     const waiting = history.current();
     if (waiting !== null && !failNext.current) {
       request.current++;
-      setPrepared({
-        key: historyKey,
-        event,
-        group,
-        value: waiting,
-        pending: false,
-      });
+      setPrepared(as(waiting));
     } else stepScramble(1);
     return () => {
       request.current++;
     };
-  }, [
-    awaitingSeed,
-    drillBlocked,
-    history,
-    historyKey,
-    event,
-    group,
-    stepScramble,
-  ]);
+  }, [awaitingSeed, drillBlocked, history, historyKey, as, stepScramble]);
 
   const [recent, setRecent] = useState<Solve | null>(null);
   // Read by the drill maker and by save, which run outside this render.
@@ -2487,6 +2482,11 @@ function TimerPage({
     returnTo = false;
     if (back) timerPage.current?.focus({ preventScroll: true });
   }, [covered]);
+  /** The card of a solve beside the time, while it is drawn. */
+  const cardOf = (id: string) =>
+    timerPage.current?.querySelector<HTMLElement>(
+      `[data-part="solves"] > li[data-solve-id="${CSS.escape(id)}"] [data-action="solve-show"]`,
+    );
   const dialogOpener = useRef<HTMLElement | null>(null);
   // One average in its window (screens/AverageWindow.tsx), with its solves already read,
   // so the window opens whole.
@@ -2516,6 +2516,10 @@ function TimerPage({
   // Opened from the totals' `best` with a key: focus goes back to that row.
   const solveKeepOpener = useRef(false);
   const [solveLeaving, setSolveLeaving] = useState(false);
+  /** A window on its way out: the page and its keys are the person's again already. */
+  const windowGoing =
+    solveLeaving &&
+    (modal === "solve" || modal === "average" || modal === "own");
   // E opens the solve straight in its reconstruction editor.
   const solveEditing = useRef(false);
   const repeating = useRef(false);
@@ -2855,6 +2859,9 @@ function TimerPage({
     const timeout = setTimeout(() => setDiscarded(null), 6000);
     return () => clearTimeout(timeout);
   }, [discarded, cutOff]);
+  /** Something stands over the timer, and its keys are not the timer's. */
+  const covering =
+    (modal !== null && !windowGoing) || zoom === "open" || statPicker;
   const timer = useTimer({
     scramble: view.repeat?.root.scramble ?? scramble,
     onSolve: (solve) => {
@@ -2879,15 +2886,7 @@ function TimerPage({
     keymap: view.keymap,
     enabled:
       timerEnabled && (!phonePaired || timerSettings.timerInput !== "keys"),
-    // A solve window on its way out has given the keys back already.
-    modal:
-      (modal !== null &&
-        !(
-          (modal === "solve" || modal === "average" || modal === "own") &&
-          solveLeaving
-        )) ||
-      zoom === "open" ||
-      statPicker,
+    modal: covering,
     writing: commenting !== null,
     asleep,
     // An address that has just changed takes the keys before its screen is drawn.
@@ -3091,6 +3090,21 @@ function TimerPage({
   useEffect(() => {
     if (!settledPhase && view.browsing) void app.live();
   }, [settledPhase, view.browsing, app]);
+  // The places a quick hand passed over get their scrambles while it rests, so the way back
+  // is at once; none is begun during an attempt.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each scramble shown is a hand at work.
+  useEffect(() => {
+    if (!settledPhase) return;
+    const fill = () => {
+      if (!underWay.current() && !document.hidden)
+        history.fill().then(
+          (more) => more && fill(),
+          () => {},
+        );
+    };
+    const wait = setTimeout(fill, 200);
+    return () => clearTimeout(wait);
+  }, [prepared, settledPhase, history]);
   const editable = dbKind === "persistent" || dbKind === "memory";
 
   const passing = useRef(0);
@@ -3110,6 +3124,8 @@ function TimerPage({
   // another screen is the person's no to it, as with a sheet whose code is still loading:
   // it does not come up over what they did instead.
   const [coming, setComing] = useState<"solve" | "average" | null>(null);
+  /** The solve asked for while a window goes: it opens once that one has gone. */
+  const afterWindow = useRef<(() => void) | null>(null);
   /**
    * What was asked for last. It stands until its window is drawn: a press between the
    * answer and the draw is one more press for the same window, not for a second one.
@@ -3419,8 +3435,11 @@ function TimerPage({
     editing = false,
     keepOpener = false,
   ) => {
-    if (!editable || !settledPhase || modal !== null || repeat) return;
-    if (asked.current?.answered) return;
+    if (!editable || !settledPhase || repeat) return;
+    if (windowGoing)
+      afterWindow.current = () =>
+        openSolveNow.current(id, opener, byPointer, editing, keepOpener);
+    if (modal !== null || asked.current?.answered) return;
     // A held Enter presses its line again and again: the solve is on its way already.
     if (asked.current?.shows === id) {
       solveEditing.current ||= editing;
@@ -3498,6 +3517,14 @@ function TimerPage({
   // the address change decided): the solve's window again, where it stood.
   const openSolveNow = useRef(openSolve);
   openSolveNow.current = openSolve;
+  // Anything that takes the place meanwhile is the person's no to it.
+  const placeTaken = covering || commenting !== null || asleep || !settledPhase;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another window or session, too.
+  useLayoutEffect(() => {
+    const open = afterWindow.current;
+    afterWindow.current = null;
+    if (modal === null && !placeTaken) open?.();
+  }, [modal, placeTaken, sessionId]);
   useEffect(() => {
     if (covered) return;
     const back = takeComingBack();
@@ -3549,9 +3576,7 @@ function TimerPage({
     // nothing (owner, 2026-12-02). From a press on a figure, the keys go to the timer.
     const line =
       id && !solveByPointer.current && !solveKeepOpener.current
-        ? timerPage.current?.querySelector<HTMLElement>(
-            `[data-part="solves"] > li[data-solve-id="${CSS.escape(id)}"] [data-action="solve-show"]`,
-          )
+        ? cardOf(id)
         : null;
     // An attempt begun as the window went has the focus on the timer already.
     if (repeating.current || !settledPhase) dialogOpener.current = null;
@@ -4270,13 +4295,7 @@ function TimerPage({
     "solve.open": () => {
       if (!editable || repeat) return;
       if (!target) unavailable(words.noSolve);
-      else
-        openSolve(
-          target.id,
-          timerPage.current?.querySelector<HTMLElement>(
-            `[data-part="solves"] > li[data-solve-id="${CSS.escape(target.id)}"] [data-action="solve-show"]`,
-          ),
-        );
+      else openSolve(target.id, cardOf(target.id));
     },
     "session.history": () => {
       if (!editable) return;
@@ -4290,15 +4309,7 @@ function TimerPage({
     "solve.reconstruct": () => {
       if (!editable || repeat) return;
       if (!target) unavailable(words.noSolve);
-      else
-        openSolve(
-          target.id,
-          timerPage.current?.querySelector<HTMLElement>(
-            `[data-part="solves"] > li[data-solve-id="${CSS.escape(target.id)}"] [data-action="solve-show"]`,
-          ),
-          false,
-          true,
-        );
+      else openSolve(target.id, cardOf(target.id), false, true);
     },
     undo: undoLast,
     "theme.system": () => {
@@ -5022,7 +5033,9 @@ function TimerPage({
         retry={nextScramble}
         blocked={drillBlocked ? words.drill.pickOne : undefined}
         stepScramble={
-          canStepScramble && modal === null ? navigateScramble : undefined
+          canStepScramble && (modal === null || windowGoing)
+            ? navigateScramble
+            : undefined
         }
         canStepBack={canStepBackScramble}
         onRead={

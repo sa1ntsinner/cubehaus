@@ -182,3 +182,35 @@ dialog[data-part="hardware-sheet"] {
     margin-block-end: var(--s2);
   }
 }
+
+/* On a phone the line has a row of its own over the session's: clear of the averages and
+   the picture above it, and on the narrowest one its words and the plate keep one line. */
+@media (orientation: portrait) {
+  main[data-touch-phone]
+    > [data-part="status-line"]
+    > [data-part="notice"][data-kind="hardware"] {
+    margin-block-start: var(--s2);
+    @media (max-width: 359px) {
+      column-gap: var(--s2);
+      > a {
+        padding-inline: var(--s2);
+      }
+    }
+  }
+  /* Six and seven lines of a scramble leave no room for a note to come. */
+  @media (max-height: 700px) {
+    main[data-touch-phone]:has(
+        > [data-part="scramble"]:is([data-event="666"], [data-event="777"])
+      ):has(> [data-part="status-line"] > [data-kind="hardware"]) {
+      --note-room: min-content;
+    }
+  }
+  @media (max-height: 500px) {
+    main[data-touch-phone]:has(
+        > [data-part="status-line"] > [data-kind="hardware"]
+      ) {
+      --note-room: min-content;
+      --phone-row-gap: 0px;
+    }
+  }
+}

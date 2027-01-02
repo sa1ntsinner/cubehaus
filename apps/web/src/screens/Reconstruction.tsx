@@ -20,6 +20,7 @@ import {
   turnsPerSecond,
 } from "@cubehaus/cube";
 import {
+  type ClipboardEvent as ReactClipboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
@@ -106,6 +107,19 @@ export function reconDraft(solve: Solve, size: number) {
     : { text: "", fromComment: false };
 }
 
+/**
+ * A step's `//` goes down with its name, and a name in two words (`1st pair`) in one piece:
+ * the field and the text under it hold them together with spaces that break no line, each
+ * line by itself, so no other line moves. Only what stands before a space says whether it
+ * is held, so nothing typed after it sets it over. The text that is kept and copied has
+ * plain ones.
+ */
+const keptWith = (text: string) =>
+  text.replace(/\/\/ +(?:[^\s/]{1,5} +)?/g, (all) =>
+    all.replaceAll(" ", "\u00a0"),
+  );
+const plain = (text: string) => text.replaceAll("\u00a0", " ");
+
 /** One line's text in the scramble's colours, a span a token. */
 function lineText(
   recon: Reconstruction,
@@ -138,7 +152,7 @@ function lineText(
         </span>
       ) : (
         <span key={index} data-token={token.kind}>
-          {token.text}
+          {token.kind === "comment" ? keptWith(token.text) : token.text}
         </span>
       ),
     );
@@ -146,56 +160,6 @@ function lineText(
   }
   if (row.end > at) out.push(recon.text.slice(at, row.end));
   return out;
-}
-
-/** How many names stand under the line their `//` ends, and how many are broken inside. */
-function broken(sheet: HTMLElement) {
-  const range = document.createRange();
-  const top = (text: Node, at: number) => {
-    range.setStart(text, at);
-    range.setEnd(text, at + 1);
-    return range.getBoundingClientRect().top;
-  };
-  let parted = 0;
-  let split = 0;
-  for (const comment of sheet.querySelectorAll('[data-token="comment"]')) {
-    const text = comment.firstChild;
-    const all = text?.nodeValue?.trimEnd() ?? "";
-    const name = all.slice(2).search(/\S/) + 2;
-    if (!text || name < 2) continue;
-    const from = top(text, 0);
-    if (top(text, name) - from > 2) parted += 1;
-    else if (top(text, all.length - 1) - from > 2) split += 1;
-  }
-  return { parted, split };
-}
-
-/**
- * A step's `//` stays with its name. The field breaks its lines as any field does, and the
- * text under it has to break them in the same places: so both give up as many letters of
- * their width as it takes for `//` to go down too. Nothing in the text is changed.
- */
-function keepNames(sheet: HTMLElement) {
-  sheet.style.removeProperty("--hold");
-  if (broken(sheet).parted === 0) return;
-  const lines = sheet.querySelector('[data-part="recon-lines"]');
-  let best: number[] | undefined;
-  let chosen = 0;
-  for (let hold = 0; hold <= 12; hold++) {
-    sheet.style.setProperty("--hold", `${hold}ch`);
-    const { parted, split } = broken(sheet);
-    // No name parted, then the fewest lines, then whole names, then the least given up.
-    const now = [parted, lines?.clientHeight ?? 0, split];
-    const differs = now.findIndex((each, index) => each !== best?.[index]);
-    if (
-      !best ||
-      (differs >= 0 && Number(now[differs]) < Number(best[differs]))
-    ) {
-      best = now;
-      chosen = hold;
-    }
-  }
-  sheet.style.setProperty("--hold", `${chosen}ch`);
 }
 
 function firstSteps(recon: Reconstruction): Map<number, number> {
@@ -450,7 +414,6 @@ export function ReconEditor({
   const [copied, setCopied] = useState<"done" | "failed" | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const sheet = useRef<HTMLDivElement>(null);
 
   const recon = useMemo(() => parseReconstruction(text, size), [text, size]);
   // The method chosen here; else the one the steps' names say; else the last one used.
@@ -509,22 +472,6 @@ export function ReconEditor({
       setText(stored.current);
     }
   }
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each change of the text is a reason to look.
-  useLayoutEffect(() => {
-    if (sheet.current) keepNames(sheet.current);
-  }, [recon]);
-  useEffect(() => {
-    const room = scroller.current;
-    if (!room) return;
-    const look = () => {
-      if (sheet.current) keepNames(sheet.current);
-    };
-    const watch = new ResizeObserver(look);
-    watch.observe(room);
-    void document.fonts.ready.then(look);
-    return () => watch.disconnect();
-  }, []);
 
   // ---- edits: one place, with the editor's own undo ----
   const past = useRef<{ edit: Edit; at: number }[]>([]);
@@ -792,6 +739,16 @@ export function ReconEditor({
   });
   useEffect(() => () => clearTimeout(held.current), []);
 
+  /** What is copied out of the field has the plain spaces of the text. */
+  const clip = (event: ReactClipboardEvent<HTMLTextAreaElement>) => {
+    const { selectionStart: from, selectionEnd: to } = event.currentTarget;
+    if (from === to) return;
+    event.preventDefault();
+    event.clipboardData.setData("text/plain", text.slice(from, to));
+    if (event.type === "cut")
+      apply({ text: text.slice(0, from) + text.slice(to), caret: from });
+  };
+
   const toggleSystem = () => {
     const area = field.current;
     setSystem((on) => !on);
@@ -1019,7 +976,6 @@ export function ReconEditor({
         </p>
         <div data-part="recon-scroll" ref={scroller}>
           <div
-            ref={sheet}
             data-part="recon-sheet"
             data-timed={numbers.timed || undefined}
             onPointerMove={(move) => {
@@ -1094,13 +1050,13 @@ export function ReconEditor({
               inputMode={touch && !system ? "none" : "text"}
               enterKeyHint="enter"
               maxLength={20000}
-              value={text}
+              value={keptWith(text)}
               onChange={(change) => {
                 setPlaying(false);
                 setWriting(true);
                 apply(
                   {
-                    text: change.currentTarget.value,
+                    text: plain(change.currentTarget.value),
                     caret: change.currentTarget.selectionStart,
                   },
                   true,
@@ -1122,6 +1078,8 @@ export function ReconEditor({
                 if (named.text !== text) apply(named);
                 save();
               }}
+              onCopy={clip}
+              onCut={clip}
               onPaste={(paste) => {
                 const pasted = paste.clipboardData.getData("text/plain");
                 if (!pasted.includes("\n")) return;

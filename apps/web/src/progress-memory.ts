@@ -8,6 +8,7 @@ import type { EventId } from "@cubehaus/core";
 export type ProgressMemory = {
   mode: "session" | "folder" | "selection";
   selection: string;
+  timed?: string | undefined;
   folderId: string;
   event: EventId | undefined;
   included: readonly string[] | undefined;
@@ -47,6 +48,7 @@ export function recallProgress(
   return {
     mode,
     selection,
+    timed: typeof value.timed === "string" ? value.timed : undefined,
     folderId,
     event: typeof event === "string" ? (event as EventId) : undefined,
     included: kept,

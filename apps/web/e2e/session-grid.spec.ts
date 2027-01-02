@@ -727,3 +727,17 @@ for (const viewport of [
     expect(line).toEqual({ lines: 1, cut: true, overflow: "ellipsis" });
     await context.close();
   });
+
+test("Option-Tab stays in the session sheet in both directions", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await openSwitch(page);
+  const sheet = part(page, "switch");
+  const first = sheet.locator('[data-action="dialog-close"]');
+  const last = sheet.locator('[data-action="switch-new"]');
+  await last.press("Alt+Tab");
+  await expect(first).toBeFocused();
+  await first.press("Alt+Shift+Tab");
+  await expect(last).toBeFocused();
+});

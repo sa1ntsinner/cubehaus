@@ -25,6 +25,9 @@ const STEPS = [
   ["U2", "AUF"],
 ] as const;
 const WHOLE = STEPS.map(([moves, name]) => `${moves} // ${name}`).join("\n");
+/** The text as the field holds it: no line breaks between a `//` and its name, nor in it. */
+const held = (text: string) =>
+  text.replace(/\/\/ (?:\S{1,5} )?/g, (all) => all.replaceAll(" ", "\u00a0"));
 
 test("steps typed a line each take their names from the cube, and are kept", async ({
   page,
@@ -37,9 +40,11 @@ test("steps typed a line each take their names from the cube, and are kept", asy
   }
   // Every finished line has the name of what it did; nothing was typed after `//`.
   await expect(field(page)).toHaveValue(
-    `${STEPS.slice(0, -1)
-      .map(([moves, name]) => `${moves} // ${name}`)
-      .join("\n")}\n`,
+    held(
+      `${STEPS.slice(0, -1)
+        .map(([moves, name]) => `${moves} // ${name}`)
+        .join("\n")}\n`,
+    ),
   );
   await expect(part(page, "recon-verdict")).not.toHaveAttribute(
     "data-solved",
@@ -49,7 +54,7 @@ test("steps typed a line each take their names from the cube, and are kept", asy
   await page.keyboard.type("U2");
   await expect(part(page, "recon-offer")).toHaveText(" // AUF");
   await page.keyboard.press("Tab");
-  await expect(field(page)).toHaveValue(WHOLE);
+  await expect(field(page)).toHaveValue(held(WHOLE));
   await expect(part(page, "recon-verdict")).toHaveText("Solved");
   await expect(action(page, "recon-metric")).toHaveText("44 STM");
   await expect(part(page, "recon-totals")).toContainText("3.57 TPS");
@@ -74,7 +79,7 @@ test("steps typed a line each take their names from the cube, and are kept", asy
   await expect(summary).toContainText("Solved");
   // E opens it again as it was left.
   await page.keyboard.press("e");
-  await expect(field(page)).toHaveValue(WHOLE);
+  await expect(field(page)).toHaveValue(held(WHOLE));
   // One undo takes the whole sitting back.
   await page.keyboard.press("Escape");
   await page.keyboard.press("ControlOrMeta+z");
@@ -120,14 +125,14 @@ test("the step menu writes a name, the cross in its forms, and takes one off", a
   const list = page.locator('[data-part="choice-list"]');
   await expect(list).toBeVisible();
   await list.locator('[role="option"][data-value="OLL"]').click();
-  await expect(field(page)).toHaveValue("R U R' // OLL");
+  await expect(field(page)).toHaveValue(held("R U R' // OLL"));
   await expect(field(page)).toBeFocused();
   // The cross is one line of the menu; its forms stand on it.
   await step.click();
   await list
     .locator('[data-part="choice-forms"] [data-value="xxcross"]')
     .click();
-  await expect(field(page)).toHaveValue("R U R' // xxcross");
+  await expect(field(page)).toHaveValue(held("R U R' // xxcross"));
   await expect(step).toHaveText("xxcross");
   // By the keys: down to the cross, right along its forms, Enter.
   await step.focus();
@@ -139,7 +144,7 @@ test("the step menu writes a name, the cross in its forms, and takes one off", a
     list.locator('[data-part="choice-forms"] [data-value="xcross"]'),
   ).toHaveAttribute("data-active", "true");
   await page.keyboard.press("Enter");
-  await expect(field(page)).toHaveValue("R U R' // xcross");
+  await expect(field(page)).toHaveValue(held("R U R' // xcross"));
   // Another method, its own steps.
   await action(page, "recon-method").click();
   await list.locator('[role="option"][data-value="roux"]').click();
@@ -153,7 +158,7 @@ test("the cube follows the caret, the pointer and the steps under it", async ({
   page,
 }) => {
   await page.goto(at("recon-edit"));
-  await expect(field(page)).toHaveValue(WHOLE);
+  await expect(field(page)).toHaveValue(held(WHOLE));
   const made = page.locator('[data-part="recon-sheet"] [data-at]');
   await expect(made).toHaveText("U2");
   // One step back: the move before the last is the one just made.
@@ -207,7 +212,7 @@ test("Copy gives the block cubers post, and a pasted block fills the editor", as
   test.skip(browserName !== "chromium", "clipboard permissions are Chromium's");
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto(at("recon-edit"));
-  await expect(field(page)).toHaveValue(WHOLE);
+  await expect(field(page)).toHaveValue(held(WHOLE));
   await action(page, "recon-copy").click();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   const scramble =
@@ -226,12 +231,28 @@ test("Copy gives the block cubers post, and a pasted block fills the editor", as
   await page.keyboard.press("Backspace");
   await expect(field(page)).toHaveValue("");
   await page.keyboard.press("ControlOrMeta+v");
-  await expect(field(page)).toHaveValue(WHOLE);
+  await expect(field(page)).toHaveValue(held(WHOLE));
+  // What is picked in the field and copied by the keys is the text as it is written.
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("ControlOrMeta+c");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(WHOLE);
   // The editor's own undo: the paste, then the erasing.
   await page.keyboard.press("ControlOrMeta+z");
   await expect(field(page)).toHaveValue("");
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(field(page)).toHaveValue(WHOLE);
+  await expect(field(page)).toHaveValue(held(WHOLE));
+  // Nor is a space the field held left in the text when its slash is taken out.
+  await field(page).evaluate((field) => {
+    const area = field as HTMLTextAreaElement;
+    const at = area.value.indexOf("//") + 1;
+    area.setSelectionRange(at, at);
+  });
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("ControlOrMeta+c");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    WHOLE.replace("//", "/"),
+  );
 });
 
 test("a comment keeps its lines, and one that is the moves becomes the reconstruction", async ({
@@ -740,5 +761,182 @@ for (const [width, height] of [
           .poll(breaks, `${turns} turns`)
           .toMatchObject({ parted: [], over: 0, apart: false });
       }
+    });
+  });
+
+// The sheet gives up some of its width so that no // is left without its name. Decided
+// anew at every letter, it set the finished lines over while a name was typed in another.
+for (const [width, height, touch] of [
+  [768, 1024, true],
+  [820, 1180, true],
+  [390, 844, true],
+  [320, 568, true],
+  [1280, 800, false],
+] as const)
+  test.describe(`typing in one line, ${width}x${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: touch });
+    test("moves no other", async ({ page }) => {
+      test.setTimeout(120_000);
+      await page.goto(at("recon-edit"));
+      await expect(field(page)).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await still(page);
+      const sheet = page.locator('[data-part="recon-sheet"]');
+      /** Where every part of the other lines stands in its line. */
+      const others = (typed: number) =>
+        sheet.evaluate(
+          (sheet, typed) =>
+            [...sheet.querySelectorAll('[data-part="recon-line"]')]
+              .filter((_, index) => index !== typed)
+              .map((line) => {
+                const from = line.getBoundingClientRect();
+                return [...line.querySelectorAll("[data-move], [data-token]")]
+                  .flatMap((part) => [...part.getClientRects()])
+                  .map(({ left, top }) =>
+                    [left - from.left, top - from.top].map(Math.round).join(),
+                  )
+                  .join(" ");
+              }),
+          typed,
+        );
+      const turns = "U R U' R' U R U' R' F R F' U2 R U R'".split(" ");
+      const done = [
+        `${turns.slice(0, 9).join(" ")} // 1st pair`,
+        `${turns.slice(0, 13).join(" ")} // 2nd pair`,
+      ];
+      for (const line of [2, 0])
+        for (let length = 7; length <= turns.length; length += 2) {
+          const before = turns.slice(0, length).join(" ");
+          const all = done.toSpliced(line, 0, before);
+          await field(page).fill(all.join("\n"));
+          const caret = all.slice(0, line + 1).join("\n").length;
+          await field(page).evaluate(
+            (field, caret) =>
+              (field as HTMLTextAreaElement).setSelectionRange(caret, caret),
+            caret,
+          );
+          const stood = await others(line);
+          for (const letter of " // PLL") {
+            await page.keyboard.insertText(letter);
+            expect(
+              await others(line),
+              `“${letter}” after ${length} turns in line ${line + 1}`,
+            ).toEqual(stood);
+          }
+          // The field breaks its lines where the text under it does.
+          expect(
+            await sheet.evaluate((sheet) => {
+              const field = sheet.querySelector("textarea");
+              return field && field.scrollHeight - field.clientHeight;
+            }),
+          ).toBe(0);
+        }
+    });
+  });
+
+// One width for the whole sheet could not keep both: as a long solve was typed, a finished
+// line was left with its // at the end and its name alone under it.
+for (const [width, height, touch] of [
+  [320, 568, true],
+  [375, 667, true],
+  [390, 844, true],
+  [430, 932, true],
+  [768, 1024, true],
+  [1280, 800, false],
+] as const)
+  test.describe(`a solve with long steps typed from nothing, ${width}x${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: touch });
+    test("keeps every // with its name and every other line where it stands", async ({
+      page,
+    }) => {
+      test.setTimeout(120_000);
+      await page.goto(at("recon-empty"));
+      await expect(field(page)).toBeFocused();
+      await page.evaluate(() => document.fonts.ready);
+      await still(page);
+      /** Each line: where its parts stand in it, and whether its // is without the name. */
+      const look = () =>
+        page.locator('[data-part="recon-sheet"]').evaluate((sheet) => {
+          const range = document.createRange();
+          const field = sheet.querySelector("textarea");
+          return {
+            over: field && field.scrollHeight - field.clientHeight,
+            lines: [
+              ...sheet.querySelectorAll<HTMLElement>(
+                '[data-part="recon-line"]',
+              ),
+            ].map((line) => {
+              const from = line.getBoundingClientRect();
+              const node = line.querySelector('[data-token="comment"]')
+                ?.firstChild as Text | undefined;
+              const top = (at: number) => {
+                range.setStart(node as Text, at);
+                range.setEnd(node as Text, at + 1);
+                return range.getBoundingClientRect().top;
+              };
+              const name = node ? node.data.slice(2).search(/\S/) + 2 : 0;
+              return {
+                parted: name > 1 && top(name) - top(0) > 2,
+                // A name of a step is short: in one piece it always has room.
+                split:
+                  name > 1 &&
+                  top((node?.data.trimEnd().length ?? 1) - 1) - top(name) > 2,
+                shape: [...line.querySelectorAll("[data-move], [data-token]")]
+                  .flatMap((part) => [...part.getClientRects()])
+                  .map(({ left, top }) =>
+                    [left - from.left, top - from.top].map(Math.round).join(),
+                  )
+                  .join(" "),
+              };
+            }),
+          };
+        });
+      const turns = "U R U' R' U R U' R' F R F' U2".split(" ");
+      const solve = [
+        "R' F D2 L' B' D' // cross",
+        `${turns.slice(0, 11).join(" ")} // 1st pair`,
+        `${turns.join(" ")} // 2nd pair`,
+        `${turns.slice(0, 10).join(" ")} // 3rd pair`,
+        `${turns.slice(0, 9).join(" ")} // 4th pair`,
+        "U2 // AUF",
+      ];
+      let before = await look();
+      for (const [line, written] of solve.entries()) {
+        for (const letter of written) {
+          await page.keyboard.type(letter);
+          const now = await look();
+          const where = `“${letter}” in line ${line + 1}`;
+          expect(now.lines[line]?.parted, where).toBe(false);
+          expect(now.lines.slice(0, line), where).toEqual(
+            before.lines.slice(0, line),
+          );
+          expect(now.over, where).toBe(0);
+          before = now;
+        }
+        await page.keyboard.press("Enter");
+        before = await look();
+        expect(
+          before.lines.filter(({ parted, split }) => parted || split),
+          `line ${line + 1} is finished`,
+        ).toEqual([]);
+      }
+      await expect(field(page)).toHaveValue(held(`${solve.join("\n")}\n`));
+      // A line finished long ago, written in again: the others stand.
+      const first = solve[0]?.length ?? 0;
+      await field(page).evaluate(
+        (field, at) => (field as HTMLTextAreaElement).setSelectionRange(at, at),
+        first,
+      );
+      for (const letter of " and a pair") {
+        await page.keyboard.type(letter);
+        const now = await look();
+        expect(now.lines.slice(1)).toEqual(before.lines.slice(1));
+        expect(now.lines[0]?.parted).toBe(false);
+      }
+      expect(
+        await field(page).evaluate(
+          (field) => (field as HTMLTextAreaElement).selectionStart,
+        ),
+      ).toBe(first + " and a pair".length);
     });
   });

@@ -703,6 +703,124 @@ test("a swipe from the left edge goes where the way back goes", async ({
   await expect(page.locator('main[data-part="settings"]')).toBeVisible();
 });
 
+// With Practice opened by its address nothing of the app lies under it: the step to the
+// place went one too far and left the site.
+for (const [name, hash] of [
+  ["settings", /^#\/settings/],
+  ["timer", /^(#\/)?$/],
+] as const)
+  test(`${name} tapped in the rail while an exercise is still opening never leaves the app`, async ({
+    browser,
+  }) => {
+    const page = await phone(browser);
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.goto("about:blank");
+    await page.goto(`${url}#/trainers`);
+    await onPractice(page);
+    await page.waitForTimeout(400);
+    const box = await page
+      .locator(`[data-part="rail"] [data-place="${name}"]`)
+      .boundingBox();
+    if (!box) throw new Error("No rail");
+    await go(page, "#/trainers/cross/practice");
+    await page.waitForTimeout(40);
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    const at = () =>
+      page.evaluate(() => `${location.protocol}${location.hash || "#/"}`);
+    await expect.poll(at).toMatch(new RegExp(`^http:${hash.source.slice(1)}`));
+    await page.waitForTimeout(800);
+    expect(await at()).toMatch(new RegExp(`^http:${hash.source.slice(1)}`));
+  });
+
+// The finger came down beside the settings, which then went from under it: the screen never
+// heard it go up and stayed where the finger had pulled it.
+for (const [width, height] of [
+  [320, 568],
+  [390, 844],
+] as const)
+  test(`a swipe from the left edge takes the settings of an exercise off, then the exercise, at ${width}×${height}`, async ({
+    browser,
+  }) => {
+    const page = await phone(browser, true);
+    test.skip(
+      !(await page.evaluate(() => {
+        try {
+          return Boolean(new Touch({ identifier: 1, target: document.body }));
+        } catch {
+          return false;
+        }
+      })),
+      "no touch events to send in this browser",
+    );
+    await page.setViewportSize({ width, height });
+    await go(page, "#/trainers");
+    await onPractice(page);
+    await go(page, "#/trainers/pll/practice/cube");
+    await expect(action(page, "tr-setup")).toBeVisible();
+    await page.waitForFunction(() => !document.documentElement.dataset.nav);
+    await action(page, "tr-setup").tap();
+    const settings = page.locator('[data-part="tr-setup-panel"]');
+    await expect(settings).toBeVisible();
+    await page.waitForTimeout(400);
+    await edgeSwipe(page);
+    await expect(settings).toHaveCount(0);
+    await page.waitForTimeout(800);
+    expect(
+      await page.evaluate(() => [
+        location.hash,
+        document.documentElement.dataset.nav ?? "",
+        document
+          .querySelector('[data-part="screen-layer"]')
+          ?.getBoundingClientRect().x,
+      ]),
+    ).toEqual(["#/trainers/pll/practice/cube", "", 0]);
+    await edgeSwipe(page);
+    await onPractice(page);
+  });
+
+test("the results of a drill follow a finger from the left edge, and a short pull leaves them", async ({
+  browser,
+  browserName,
+}) => {
+  test.skip(
+    browserName !== "chromium",
+    "only Chromium takes real touches here",
+  );
+  const page = await phone(browser, true);
+  await page.goto(
+    "/?state=train-mastery&algorithms=1&lang=en&test-seed=7#/trainers/pll/practice/cube",
+  );
+  await action(page, "tr-setup").tap();
+  await action(page, "train-results").tap();
+  const results = page.locator('dialog[data-part="train-results"]');
+  await expect(results).toBeVisible();
+  await page.waitForTimeout(500);
+  const hand = await page.context().newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", x = 0) =>
+    hand.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchEnd" ? [] : [{ x, y: 500, id: 1 }],
+    });
+  const pull = async (to: number, ms: number) => {
+    await touch("touchStart", 8);
+    for (let x = 20; x <= to; x += 10) {
+      await page.waitForTimeout(ms);
+      await touch("touchMove", x);
+    }
+  };
+  const left = () => results.evaluate((box) => box.getBoundingClientRect().x);
+  await pull(100, 40);
+  expect(await left()).toBeGreaterThan(50);
+  await touch("touchEnd");
+  await page.waitForTimeout(900);
+  await expect(results).toBeVisible();
+  expect(await left()).toBe(0);
+  await pull(300, 12);
+  await touch("touchEnd");
+  await expect(results).toHaveCount(0);
+  expect(new URL(page.url()).hash).toBe("#/trainers/pll/practice/cube");
+});
+
 for (const [name, hash] of [
   ["Progress", "#/progress"],
   ["the gear guide", "#/gear"],

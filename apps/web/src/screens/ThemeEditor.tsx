@@ -41,11 +41,13 @@ export function ThemeEditor({
     "savedToDownloads" | "backupFailed" | null
   >(null);
   const savedRef = useRef(saved);
-  // A theme saved elsewhere (an import, a restore) replaces the draft.
+  // Only a theme from elsewhere replaces the draft. A save may come back
+  // after the picker has moved on to a shade that cannot be applied.
+  const writing = useRef(0);
   useEffect(() => {
     if (savedRef.current !== saved) {
       savedRef.current = saved;
-      setDraft(saved);
+      if (!writing.current) setDraft(saved);
     }
   }, [saved]);
   const issues = contrastIssues(draft);
@@ -56,8 +58,11 @@ export function ThemeEditor({
     setProblem(null);
     setFileStatus(null);
     if (contrastIssues(next).length > 0) return;
+    writing.current++;
     void app.setCustomTheme(next).then((ok) => {
-      if (!ok) setProblem(t.saveFailed);
+      writing.current--;
+      if (ok && app.view.customTheme) savedRef.current = app.view.customTheme;
+      if (!ok && !writing.current) setProblem(t.saveFailed);
     });
   };
   const setColour = (token: ThemeToken, value: string) =>

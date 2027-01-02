@@ -15,7 +15,7 @@ import {
   veilPassed,
 } from "../feel/sheet";
 import { reducedMotion, SPRINGS, springCurve } from "../feel/spring";
-import { lastPress, onListOf } from "../input/focus-intent";
+import { byKeyboard, lastPress, onListOf } from "../input/focus-intent";
 import { keepPressOnMovingControl } from "../input/moving-press";
 
 /** At this width and under a window is a sheet at the foot (design/solve-window.css). */
@@ -79,33 +79,45 @@ function fade(
  * told by the system's own count as well, which may be slower. Presses that begin in the
  * window all count, however quick.
  *
+ * So with the press that closes the window (`closing`): the rest of it would fall on the
+ * page, and a card there would open its solve. It is heard on after the window has gone,
+ * until a press that is not its double. A key that closed the window has no such press.
+ *
  * Heard on the window object on the way down, before anything on the page: the sheets hear a
  * finger's tap on a cross at the document, and press the cross themselves once the sheet has
  * gone down (feel/sheet.ts); a slip of the same tap would pull the sheet or step the solve.
  */
-export function dropDouble(leaving: () => boolean = () => false): () => void {
+export function dropDouble(): { closing(): void; end(): void } {
   let before = lastPress();
   let again = false;
+  /** Gone down, and its click has not come yet. */
+  let held = false;
+  let closed = false;
+  let over = false;
   const down = (press: globalThis.PointerEvent) => {
     again =
-      !leaving() &&
       before !== null &&
       press.timeStamp - before.stamp < DOUBLE_MS &&
       Math.hypot(press.clientX - before.x, press.clientY - before.y) <
         DOUBLE_PX;
+    held = !again;
     if (!again || !before) return;
     before = { ...before, stamp: press.timeStamp };
     press.stopImmediatePropagation();
   };
   // After its pointerdown: neither a pull nor a swipe begins with it.
   const touch = (event: globalThis.TouchEvent) => {
-    if (again && !leaving()) event.stopImmediatePropagation();
+    if (again) event.stopImmediatePropagation();
   };
   const act = (event: globalThis.MouseEvent) => {
     // A key's click, or one made by the page.
-    if (event.detail === 0 || leaving()) return;
+    if (event.detail === 0) return;
+    if (event.type === "click") held = false;
     if (!again && event.detail === 1) before = null;
-    if (!before) return;
+    if (!before) {
+      if (over) stop();
+      return;
+    }
     // On the way down too: no field takes the focus and no word is selected.
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -115,11 +127,23 @@ export function dropDouble(leaving: () => boolean = () => false): () => void {
   window.addEventListener("touchstart", touch, passive);
   window.addEventListener("mousedown", act, true);
   window.addEventListener("click", act, true);
-  return () => {
+  const stop = () => {
     window.removeEventListener("pointerdown", down, true);
     window.removeEventListener("touchstart", touch, passive);
     window.removeEventListener("mousedown", act, true);
     window.removeEventListener("click", act, true);
+  };
+  return {
+    closing() {
+      closed = true;
+      before = byKeyboard() ? null : lastPress();
+      // A finger's second tap may be down as the sheet it closed is taken away.
+      again = before !== null && held;
+    },
+    end() {
+      over = true;
+      if (!closed || !before) stop();
+    },
   };
 }
 
@@ -168,6 +192,7 @@ export function useWindowShell({
   const endNow = useRef<(() => void) | null>(null);
   const outside = useRef(false);
   const openedAt = useRef(0);
+  const doubles = useRef<ReturnType<typeof dropDouble> | null>(null);
   const closed = useRef(onClose);
   closed.current = onClose;
   const left = useRef(onLeave);
@@ -189,6 +214,7 @@ export function useWindowShell({
     const dialog = modal.current;
     if (leaving.current) return;
     leaving.current = true;
+    doubles.current?.closing();
     const done = () => {
       if (ended.current) return;
       ended.current = true;
@@ -222,6 +248,7 @@ export function useWindowShell({
         return;
       }
       leaving.current = true;
+      doubles.current?.closing();
       // Once it goes the window may no longer be modal, so a second Escape reaches the page,
       // not its cancel: it is heard here.
       let again = false;
@@ -312,7 +339,8 @@ export function useWindowShell({
     if (!dialog) return;
     dialog.showModal();
     openedAt.current = performance.now();
-    const counting = dropDouble(() => leaving.current);
+    const heard = dropDouble();
+    doubles.current = heard;
     dialog
       .querySelector<HTMLElement>("[data-window-box]")
       ?.focus({ preventScroll: true });
@@ -354,7 +382,7 @@ export function useWindowShell({
       // Taken away before its fade ended (a window opened again in its place): the owner
       // has moved on, and is not told it closed.
       ended.current = true;
-      counting();
+      heard.end();
       unveil();
       if (dialog.open) dialog.close();
     };

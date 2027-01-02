@@ -2,6 +2,7 @@ import {
   Fragment,
   memo,
   type ReactNode,
+  type RefObject,
   useEffect,
   useId,
   useLayoutEffect,
@@ -130,6 +131,8 @@ export function CasePicker({
   back,
   title,
   onChange,
+  onClosed,
+  comesBack,
 }: {
   groups: readonly PickGroup[];
   chosen: ReadonlySet<string>;
@@ -141,6 +144,10 @@ export function CasePicker({
   /** The sheet's title: the set's name (PLL, F2L). */
   title: string;
   onChange: (next: Set<string>) => void;
+  /** The sheet is gone, however it went. */
+  onClosed?: () => void;
+  /** The exercise was drawn anew as the sheet closed: the focus is this plate's. */
+  comesBack?: RefObject<boolean>;
 }) {
   const [open, setOpen] = useState(false);
   const plate = useRef<HTMLButtonElement>(null);
@@ -156,6 +163,18 @@ export function CasePicker({
   useEffect(() => {
     if (wasOpen.current && !open) plate.current?.focus({ preventScroll: true });
     wasOpen.current = open;
+  }, [open]);
+  useEffect(() => {
+    if (!comesBack?.current) return;
+    comesBack.current = false;
+    // The scramble may have kept it waiting: nobody is somewhere else by then.
+    if (document.activeElement === document.body)
+      plate.current?.focus({ preventScroll: true });
+  }, [comesBack]);
+  const closed = useRef(onClosed);
+  closed.current = onClosed;
+  useEffect(() => {
+    if (open) return () => closed.current?.();
   }, [open]);
   return (
     <>
@@ -328,6 +347,12 @@ export function PickerSheet({
       data-part="case-picker"
       tabIndex={-1}
       data-no-timer
+      data-level=""
+      // The browser's Back, by input/window-levels.ts.
+      onCancel={(cancel) => {
+        cancel.preventDefault();
+        onClose();
+      }}
       open
       aria-modal="true"
       aria-labelledby={titleId}
@@ -412,37 +437,40 @@ export function PickerSheet({
         const open = searching || shown.has(group.id);
         return (
           <section key={group.id} data-part="case-picker-group">
-            <div data-part="case-picker-head">
-              <button
-                type="button"
-                data-action="pick-group"
-                data-group={group.id}
-                aria-pressed={
-                  on === ids.length ? true : on === 0 ? false : "mixed"
-                }
-                onClick={() => toggleAll(ids, on < ids.length)}
-              >
-                {group.name}
-              </button>
-              {!searching && long && groups.length > 1 && (
+            {/* A set of one group has no name for it: the two words above choose it whole. */}
+            {group.name && (
+              <div data-part="case-picker-head">
                 <button
                   type="button"
-                  data-look="word"
-                  data-action="pick-show"
+                  data-action="pick-group"
                   data-group={group.id}
-                  aria-expanded={open}
-                  onClick={() =>
-                    setShown((was) => {
-                      const next = new Set(was);
-                      open ? next.delete(group.id) : next.add(group.id);
-                      return next;
-                    })
+                  aria-pressed={
+                    on === ids.length ? true : on === 0 ? false : "mixed"
                   }
+                  onClick={() => toggleAll(ids, on < ids.length)}
                 >
-                  {open ? words.hide : words.show}
+                  {group.name}
                 </button>
-              )}
-            </div>
+                {!searching && long && groups.length > 1 && (
+                  <button
+                    type="button"
+                    data-look="word"
+                    data-action="pick-show"
+                    data-group={group.id}
+                    aria-expanded={open}
+                    onClick={() =>
+                      setShown((was) => {
+                        const next = new Set(was);
+                        open ? next.delete(group.id) : next.add(group.id);
+                        return next;
+                      })
+                    }
+                  >
+                    {open ? words.hide : words.show}
+                  </button>
+                )}
+              </div>
+            )}
             {(open || groups.length === 1) &&
               (group.rows ? (
                 <>

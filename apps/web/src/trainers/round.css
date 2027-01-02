@@ -861,6 +861,12 @@
       line-height: 20px;
     }
   }
+  /* Its picture is as tall as any other's: the time stands under it, not on it. */
+  main
+    [data-part="train-drill"][data-big][data-show="picture"]
+    [data-part="train-stage"][data-part] {
+    --over: calc(var(--picture) + var(--s2));
+  }
 }
 /* On its side: what a letter turns stands close under the moves, clear of the buttons. */
 @media (max-height: 430px) {

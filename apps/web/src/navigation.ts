@@ -304,9 +304,11 @@ export function becomeTimer(win: Window = window): void {
 
 /**
  * A spare entry is the screen under it once more, so Back from one goes past that screen
- * too: where it led before anything was given up. Nothing else ever moves off it.
+ * too: where it led before anything was given up. Nothing else ever moves off it: the
+ * app's own step to the timer or a place ends where it lands.
  */
 function passSpares(win: Window): void {
+  if (isPlacing(win)) return;
   const count = spares.get(win) || 0;
   const { here } = trailHere(win);
   const now = read(win).here;
@@ -399,8 +401,7 @@ export function goTo(step: Step | null, win: Window = window): void {
     return;
   }
   // Opened by its address, no timer lies under it: the first level becomes it.
-  win.addEventListener("popstate", () => becomeTimer(win), { once: true });
-  win.history.go(-over);
+  goBy(-over, null, win, undefined, becomeTimer);
 }
 
 // WebKit can merge two history.go calls made from the same entry. Remember
@@ -620,6 +621,7 @@ function goBy(
   routes: readonly string[] | null,
   win: Window,
   put: (routes: readonly string[]) => void = (levels) => openStack(levels, win),
+  timer?: (win: Window) => void,
 ): void {
   const way = { routes, until: performance.now() + 1000 };
   placing.set(win, way);
@@ -631,6 +633,7 @@ function goBy(
       if (way.routes) put(way.routes);
       // The timer asked for while another's step landed: what is open still lies over it.
       else if (by === 0) goTo(null, win);
+      else timer?.(win);
     },
     { once: true },
   );

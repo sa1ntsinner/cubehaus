@@ -27,16 +27,29 @@ export interface ScrambleHistory {
   step(direction: -1 | 1): Promise<string | null>;
   /** Forward one when that scramble is there already; null (and no step) when it is not. */
   stepReady(): string | null;
+  /**
+   * One more forward while the scramble of the step before is on its way: that one is for
+   * the last place asked for, and those passed over are made later (`fill`).
+   */
+  further(): void;
+  /**
+   * Makes one scramble for a place passed over, the nearest on the way back first; whether
+   * there are more of them.
+   */
+  fill(): Promise<boolean>;
 }
 
 const size = 32;
 
 interface Context {
-  entries: string[];
+  /** Null where a quick hand passed by before a scramble was made. */
+  entries: (string | null)[];
   cursor: number;
   revision: number;
-  /** The request for the next new scramble, shared by steps made while it waits. */
-  pending: Promise<string> | null;
+  /** How many places past the last one the hand has gone; they come with the scramble. */
+  beyond: number;
+  /** The one request under way: for the place the hand is at when it is answered. */
+  making: Promise<void> | null;
 }
 
 export function createScrambleHistory(
@@ -52,13 +65,21 @@ export function createScrambleHistory(
   function context(of = key): Context {
     let found = contexts.get(of);
     if (!found) {
-      found = { entries: [], cursor: -1, revision: 0, pending: null };
+      found = {
+        entries: [],
+        cursor: -1,
+        revision: 0,
+        beyond: 0,
+        making: null,
+      };
       contexts.set(of, found);
     }
     return found;
   }
 
-  function add(own: Context, scramble: string) {
+  const standing = (own: Context) => own.entries[own.cursor] ?? null;
+
+  function add(own: Context, scramble: string | null) {
     own.entries.push(scramble);
     if (own.entries.length > size) {
       own.entries.shift();
@@ -66,21 +87,30 @@ export function createScrambleHistory(
     }
   }
 
-  function fresh(own: Context, ownKey: string): Promise<string> {
-    const revision = own.revision;
-    own.pending ??= source(ownKey).then(
+  function make(own: Context, ownKey: string): Promise<void> {
+    own.making ??= source(ownKey).then(
       (value) => {
-        own.pending = null;
-        add(own, value);
-        if (own.revision === revision) own.cursor = own.entries.length - 1;
-        return value;
+        own.making = null;
+        const { entries } = own;
+        if (own.beyond) {
+          while (--own.beyond) add(own, null);
+          add(own, value);
+          own.cursor = entries.length - 1;
+          return;
+        }
+        let at = entries.lastIndexOf(null, own.cursor);
+        if (at < 0) at = entries.indexOf(null);
+        // Nobody waits for it any more: the next one on.
+        if (at < 0) add(own, value);
+        else entries[at] = value;
       },
       (error: unknown) => {
-        own.pending = null;
+        own.making = null;
+        own.beyond = 0;
         throw error;
       },
     );
-    return own.pending;
+    return own.making;
   }
 
   return {
@@ -90,8 +120,7 @@ export function createScrambleHistory(
       generation++;
     },
     current() {
-      const own = context();
-      return own.entries[own.cursor] ?? null;
+      return standing(context());
     },
     canStepBack() {
       return context().cursor > 0;
@@ -103,41 +132,53 @@ export function createScrambleHistory(
       const own = context(of);
       if (!own.entries.includes(scramble)) add(own, scramble);
       own.revision++;
+      own.beyond = 0;
       own.cursor = own.entries.lastIndexOf(scramble);
     },
     hasNext() {
       const own = context();
-      return own.cursor + 1 < own.entries.length;
+      return own.entries[own.cursor + 1] != null;
     },
     stepReady() {
       const own = context();
+      // One asked for and on its way comes first.
+      if (own.beyond) return null;
       if (own.cursor + 1 >= own.entries.length) {
-        // One asked for and on its way comes first.
-        const value = own.pending ? null : ready(key);
+        const value = ready(key);
         if (value === null) return null;
         add(own, value);
-      }
+      } else if (own.entries[own.cursor + 1] === null) return null;
       own.revision++;
       own.cursor++;
-      return own.entries[own.cursor] ?? null;
+      return standing(own);
+    },
+    further() {
+      const own = context();
+      if (!own.beyond && own.cursor + 1 < own.entries.length) own.cursor++;
+      else own.beyond++;
+    },
+    async fill() {
+      const own = context();
+      if (!own.entries.includes(null)) return false;
+      await make(own, key);
+      return own.entries.includes(null);
     },
     async step(direction) {
       const own = context();
-      if (direction === -1) {
-        if (own.cursor <= 0) return null;
-        own.revision++;
-        own.cursor--;
-        return own.entries[own.cursor] ?? null;
-      }
-      if (own.cursor + 1 < own.entries.length) {
-        own.revision++;
-        own.cursor++;
-        return own.entries[own.cursor] ?? null;
-      }
+      const ownKey = key;
       const asked = generation;
+      if (direction === -1 && own.cursor <= 0) return null;
+      if (direction === -1 || own.cursor + 1 < own.entries.length) {
+        own.revision++;
+        own.beyond = 0;
+        own.cursor += direction;
+      } else own.beyond ||= 1;
       const revision = own.revision;
-      const value = await fresh(own, key);
-      return asked === generation && revision === own.revision ? value : null;
+      while (own.beyond || own.entries[own.cursor] === null)
+        await make(own, ownKey);
+      return asked === generation && revision === own.revision
+        ? standing(own)
+        : null;
     },
   };
 }

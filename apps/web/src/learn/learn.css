@@ -93,6 +93,9 @@ main[data-part="run"] {
   overscroll-behavior: contain;
   scrollbar-width: none;
 }
+[data-part="run-room"][data-more] {
+  mask-image: linear-gradient(to top, transparent, #000 var(--s5));
+}
 /* The one next step, in the thumb's reach and the same place on every screen. */
 [data-part="part-foot"] {
   display: flex;
@@ -500,13 +503,13 @@ main:is([data-part="practice"], [data-part="everything"])
   }
   [data-part="practice-exercises"] ul[data-row] {
     --past: 10px;
-    @media (max-height: 460px) and (orientation: landscape) {
-      :root[data-large-text] & > li > a[data-entry] {
-        grid-template-columns: minmax(0, 1fr);
-        [data-part="cell-word"] {
-          min-width: min-content;
-          overflow-wrap: normal;
-        }
+    /* Large text: a word is never broken, it takes the air beside its picture. */
+    :root[data-large-text] & > li > a[data-entry] {
+      grid-template-columns: minmax(0, 1fr);
+      [data-part="cell-word"] {
+        justify-self: center;
+        min-width: min-content;
+        overflow-wrap: normal;
       }
     }
   }
@@ -965,6 +968,21 @@ main[data-part="train"] [data-part="train-case-list"]:not([data-level]) {
     /* The groups of the last layer are sixes as a rule. */
     grid-template-columns: repeat(6, minmax(0, 1fr));
     column-gap: 12px;
+    /* A name keeps to its cell: what the page's edges, the list's own and the five gaps
+       leave the six of them, over the longest name of the set (Part.tsx). That is a little
+       generous: at the normal size every name fits as it is, and is never drawn smaller. */
+    [data-part="tile-name"] {
+      font-size: clamp(
+        14px /
+        var(--text-zoom, 1),
+        (100vw - 100px) /
+        6 /
+        var(--ems, 1) /
+        var(--text-zoom, 1),
+        14px *
+        var(--tt)
+      );
+    }
     /* Let narrow pictures borrow from the gap on both sides. */
     > li > button[data-know]::after {
       content: "";
@@ -1468,6 +1486,8 @@ main
 }
 [data-part="try-time"] {
   margin: 0;
+  /* Brought into view it stands over the thin end of its room, or the room is at its end. */
+  scroll-margin-bottom: var(--s5);
   font: 700 min(92px, 23vw, 14dvh) / 1 var(--font-solid);
   letter-spacing: -0.035em;
   font-variant-numeric: tabular-nums;

@@ -37,6 +37,7 @@ export function Chooser({
   back,
   groups,
   chosen,
+  canClear = !!chosen,
   t,
   onChoose,
   onName,
@@ -46,6 +47,7 @@ export function Chooser({
   back: string;
   groups: readonly ChooserGroup[];
   chosen: string | undefined;
+  canClear?: boolean;
   t: GearWords;
   /** Null takes the choice away. */
   onChoose(id: string | null): void;
@@ -139,7 +141,7 @@ export function Chooser({
         ) : (
           <p role="status">{t.none}</p>
         ))}
-      {!typed && chosen && (
+      {!typed && canClear && (
         <button
           type="button"
           data-look="plate"

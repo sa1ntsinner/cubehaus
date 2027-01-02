@@ -13,6 +13,10 @@
 - ` goes to the timer from any screen. On the timer W opens Compete and , opens Settings.
 - Practice's button goes on with the part you have just looked at, however short the look. Back within a second it still named the part before.
 - On a phone a name tapped at the bottom while the screen is still sliding in opens its place. The tap used to be lost.
+- After a long way through the solves in a solve's window the keys are on the newest solve when it closes. They were on nothing.
+- A press on a past solve or on the arrow to the next scramble counts while the window of a solve is still closing. It was lost, or it began an inspection.
+- A double click that closes a window, on its cross or beside it, no longer opens the solve whose card lies there.
+- In the menu of a solve on a phone on its side ← and → go to the line beside. In a low window on a computer the menu is one list, as in every other.
 - On a phone Progress and the gear guide slide in whole. They used to come in empty and fade in on the way.
 - In a small window and on a tablet a message no longer moves the time or takes a row of cards. It stands over the time, as on a phone.
 - On an upright tablet the time and the averages keep clear of the cards beside them.
@@ -26,11 +30,14 @@
 - The keyboard's ring is whole round the arrow to all past solves, the themes, Remove in Keys and the cases of a set.
 - In a small window the offer to save a backup stands over the time in most sizes. It used to wait unseen in many of them.
 - In the smallest windows an outside timer that is not connected, a history held by another tab and solves cleared by the browser are always said.
+- In a small window and on a phone an outside timer that is not connected is said in the middle, clear of +2, DNF and the averages. Its plate lay against them.
+- In the smallest windows the past solves such a message stands over take no press while they are out of sight. A click on what looked like empty ground could open one.
 - The day's advice counts as said only once it has been on the screen.
 - On a phone every exercise opened by a short or old address keeps its main button clear of the row of places.
 - On a phone Timer pressed while a set slides in over Practice leads straight to the timer. Practice used to flash whole on the way.
 - A page opened by its address, or loaded again, no longer shows the timer first. Its own empty ground stands there until the page is ready.
 - Quick taps on the arrow to the next scramble all count, also while a 4×4 scramble is still being made. On a computer the pointer can stay where it is: the arrow moved along with each scramble, and about every other click missed it.
+- After a run of quick taps on that arrow the last 4×4 scramble is there at once. It went on changing for more than a second.
 - On a poor network a screen that did not open is asked for once, and Try again answers every press. It could be asked for hundreds of times a second, with the button held.
 - On a phone a long comment is read from its start once it is written. In Chrome it stayed at its end with a line cut in half.
 - With the list of solves open, a penalty or a comment given to the last solve stands under its time. It used to stand apart from it, on an upright tablet under the list.
@@ -50,6 +57,7 @@
 - With the system's text enlarged on a phone a time over a minute stays inside its card in the list, and clear of the Megaminx picture on a phone on its side.
 - A narrow window on a computer keeps the session's figures and leaves the averages clear of the cards.
 - The Compact layout keeps a row of past solves, or at least the arrow to all of them, in a narrow window on a computer. Some sizes showed neither.
+- The Compact layout fits a window you have just resized as well as one you open. Its foot could stay cut off in Safari.
 - In a narrow window on a computer the time stands still from the moment the clock stops. It used to appear a little too low and then jump.
 - A low window on a computer shows every figure of the session, clear of the averages, and only whole rows of cards.
 - The past solves on a computer and a tablet stay in place as the first best ao5 and best ao12 come.
@@ -163,6 +171,7 @@
 - In Russian the distribution says «медленнее 20», not «дольше», and for Fewest Moves «меньше 28» and «больше 35».
 - On a phone the charts of Progress let go: scrolling from one leaves nothing picked, a tap on the picked point or beside it puts its tip away, and over a long history the tip no longer goes out while the finger moves.
 - A reconstruction with a word that is no move says which one, where it only said "Not solved". М, Е, В, х and у typed on a Russian keyboard are read as M, E, B, x and y.
+- While you type in one line of a reconstruction the other lines stay where they are, and the // of a long line always goes down together with its name.
 - A point of the trend on Progress names the solve by the number it has in the list, also with practice scrambles in the session or a folder on show.
 - On a phone ao5 and ao12 are easier to hit: the free ground over and under them takes the finger too.
 - cubehaus has a new icon: a house built of cube stickers, and the one missing from the window sits on the roof as the chimney. It is the same on the phone, on the computer and in the browser's tab.
@@ -495,6 +504,20 @@
 - In a small window the Compact layout ends inside the window and keeps its row of times.
 - On a phone a set tapped while Practice slides away to the timer always opens. On a busy phone the tap could fall behind the moving tile and be lost.
 - With the system's text enlarged the names of F2L's three ideas and of ZBLL's groups keep to their own cells. In Russian two of them ran past.
+- In a drill that is longer than the screen the last line thins out over the buttons until you scroll to it. Cut in half, it looked like the end.
+- On a phone with larger text the names of the 4×4 parity cases no longer run into each other.
+- In an exercise Back or a swipe from the left edge closes the list of cases, the results and the settings first. It left the exercise.
+- In Cross and X-cross on a tablet and a computer the row of places stays until the inspection begins, and its keys work. In X-cross it was gone before the attempt and there during it.
+- With Practice opened from a link, Timer or another place tapped right after an exercise opens what was tapped. It left the site.
+- On a tablet the list of cases for an exercise stands beside the row of places. The row lay over the way back and the first cases.
+- In the list of cases of a set without groups no dot without a word stands over the cases.
+- Several cases can be chosen in one go for an exercise on the cube. The list closed after the first one.
+- On a small phone with larger text the time of a drill is whole while it runs and when it stops. The buttons cut it in half.
+- The way back from an exercise names its set as cubers do. It said F2L-BACK-LEFT, and Parity in Russian.
+- On a phone on its side the time of a 4×4 or 5×5 exercise stands under the picture. It lay on it.
+- On a tablet with larger text the names of the places keep to their rail, and both arrows of the Metronome's scramble to the screen.
+- On a tablet with larger text the names of the exercises are no longer broken in the middle of a word.
+- On a phone with larger text the moves of a shown case stand apart. U2 R' U' read as one word.
 - On a phone on its side the word "or" on the sign-in screen stands on the line of the first button and the first field. It hung low between them.
 - With the system's text enlarged the time in the small pictures of the themes keeps clear of the lines beside it.
 

@@ -171,6 +171,7 @@ export function DrillResults({
     <dialog
       ref={box}
       data-part="train-results"
+      data-level="pulled"
       aria-label={t.title}
       onKeyDown={(event) => {
         // Before the screen's own keys: Escape closes this, and the drill hears nothing.

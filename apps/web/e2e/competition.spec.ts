@@ -797,3 +797,36 @@ test.describe("on a touch screen", () => {
     await expect(part(page, "comp-place")).toHaveText(/^Round 2/);
   });
 });
+
+test("larger text keeps the previous year's round clear of its result at 320 px", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.clock.setFixedTime(new Date(2027, 0, 1, 12));
+  await page.goto("/?state=competition-rounds&lang=ru#/competition/results");
+  const row = page.locator('[data-run="seed-old"][data-round="5"]');
+  await expect(row).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  // Enlarge only the type, including in engines without text-size-adjust.
+  const gap = await row.evaluate((element) => {
+    const label = element.querySelector("span");
+    const mean = element.querySelector("data");
+    if (!label || !mean) throw new Error("Missing round or result");
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(
+      [label, mean]
+        .map(
+          (part) =>
+            `[data-part="${part.dataset.part}"] {font-size:${Number.parseFloat(getComputedStyle(part).fontSize) * 1.3}px !important}`,
+        )
+        .join("\n"),
+    );
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    const text = document.createRange();
+    text.selectNodeContents(label);
+    return (
+      mean.getBoundingClientRect().left - text.getBoundingClientRect().right
+    );
+  });
+  expect(gap).toBeGreaterThan(0);
+});

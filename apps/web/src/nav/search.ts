@@ -31,6 +31,7 @@ export function useSearchKey(
         return;
       const slash =
         event.code === "Slash" &&
+        event.key !== "?" &&
         !event.shiftKey &&
         !event.metaKey &&
         !event.ctrlKey &&

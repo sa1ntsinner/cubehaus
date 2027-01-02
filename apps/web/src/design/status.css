@@ -730,6 +730,8 @@ main:has([data-entry-dirty]) [data-part="update"][data-kind="ready"] {
  */
 main > footer[data-part="status-line"] > [data-apart] {
   position: absolute;
+  /* Placed in the grid's own pixels, from the edge of the window. */
+  grid-area: auto;
   z-index: 1;
   display: block;
   box-sizing: border-box;
@@ -764,10 +766,8 @@ main > footer[data-part="status-line"] > [data-apart] {
     visibility: hidden;
   }
 }
-/* biome-ignore lint/style/noDescendingSpecificity: the phone's rule above never meets this one */
-main:not([data-touch-phone])[data-message-over-file] > [data-part="file"] {
+/* What steps back for a line takes no press and no key either (foot-message.ts). */
+main[data-message-over-file] > [inert] {
   opacity: 0;
-  /* Some of these stay until they are dealt with: what is not seen takes no press. */
-  pointer-events: none;
   transition: opacity 140ms ease;
 }

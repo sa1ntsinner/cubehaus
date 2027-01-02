@@ -176,7 +176,7 @@ export function watchHash(change: () => void) {
  * way between its solves too, as nav.css has it for the rail.
  */
 const BUSY =
-  'dialog[open], main[data-seated], main[data-part="competition"]:is([data-stage="solving"], [data-stage="pause"]), :is(main, main *):is([data-inspecting], [data-solving="true"], [data-phase="ready"], [data-phase="running"], [data-phase="holding"], [data-phase="inspecting"], [data-phase="inspect"], [data-phase="execute"])';
+  'dialog[open], main[data-seated], main[data-part="competition"]:is([data-stage="solving"], [data-stage="pause"]), :is(main, main *):is([data-inspecting], [data-solving="true"], [data-phase="ready"]:not([data-trainer$="cross"]), [data-trainer="xcross"][data-phase="plan"], [data-phase="running"], [data-phase="holding"], [data-phase="inspecting"], [data-phase="inspect"], [data-phase="execute"])';
 
 /**
  * The five places (DESIGN.md section 17h): a rail at the left of a tablet and a computer,

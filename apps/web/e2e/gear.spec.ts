@@ -441,3 +441,25 @@ test("the fields of My cube start level with its heading", async ({ page }) => {
   ))
     expect(x).toBeCloseTo(edge, 0);
 });
+
+test("a cube entered by name can be forgotten too", async ({ page }) => {
+  await page.goto("/#/gear/mine");
+  const cube = action(page, "gear-cube");
+  await cube.click();
+  const search = page.locator('[data-part="case-search"]');
+  await search.fill("Home cube");
+  await search.press("Enter");
+  await expect(cube).toHaveText("Home cube");
+  await cube.click();
+  const clear = action(page, "gear-clear");
+  await expect(clear).toBeVisible();
+  await clear.click();
+  await expect(page.locator("#gear-feel")).toHaveCount(0);
+  await expect(page.locator('[data-part="gear-mine"]')).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
+  await page.reload();
+  await expect(cube).not.toHaveText("Home cube");
+  await expect(page.locator("#gear-feel")).toHaveCount(0);
+});

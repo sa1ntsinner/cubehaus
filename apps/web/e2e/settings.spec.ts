@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { action, sessionButton } from "./helpers";
+import { action, choose, sessionButton } from "./helpers";
 
 // Settings as a sidebar beside the rows on a wide window and as tabs over them on a phone
 // (DESIGN.md section 5); the key list's search (section 18).
@@ -420,4 +420,138 @@ test("the palette opens hidden OLL once and a separate result focuses its switch
     location.hash = "#/";
   });
   await expect(sessionButton(page)).toBeEnabled();
+});
+
+test("one press removes a split while its name is being edited", async ({
+  page,
+}) => {
+  await page.goto("/#/settings/timer");
+  await choose(page.locator("#setting-splits"), "custom");
+  const rows = page.locator('[data-setting="split-name"]');
+  await expect(rows).toHaveCount(3);
+  await rows.first().locator("input").fill("Edited");
+  await rows.first().locator("button").click();
+  await expect(rows).toHaveCount(2);
+  await page.reload();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first().locator("input")).not.toHaveValue("Edited");
+});
+
+test("rapid changes to switches and cross colours keep every press", async ({
+  page,
+}) => {
+  await page.goto("/#/settings/timer");
+  await choose(page.locator("#setting-cross"), "assigned");
+  const inspection = page.locator("#setting-inspection");
+  const colours = page.locator('[data-action="cross-colour"]');
+  await expect(colours).toHaveCount(6);
+  await inspection.evaluate((button: HTMLButtonElement) => {
+    button.click();
+    button.click();
+    const off = document.querySelectorAll<HTMLButtonElement>(
+      '[data-action="cross-colour"][aria-pressed="false"]',
+    );
+    off[0]?.click();
+    off[1]?.click();
+  });
+  await choose(page.locator("#setting-precision"), "3");
+  await expect(inspection).toBeChecked();
+  await expect(
+    page.locator('[data-action="cross-colour"][aria-pressed="true"]'),
+  ).toHaveCount(4);
+  await page.reload();
+  await expect(inspection).toBeChecked();
+  await expect(
+    page.locator('[data-action="cross-colour"][aria-pressed="true"]'),
+  ).toHaveCount(4);
+});
+
+test("double presses leave the same items shown", async ({ page }) => {
+  await page.goto("/#/settings/look/shown");
+  const today = page.locator("#setting-today");
+  const oll = page.locator("#setting-menu-oll");
+  await expect(today).toBeEnabled();
+  await expect(oll).toBeChecked();
+  await page.evaluate(() => {
+    for (const id of ["setting-today", "setting-menu-oll"]) {
+      const button = document.getElementById(id);
+      button?.click();
+      button?.click();
+    }
+  });
+  // The last switch is written after the double presses.
+  await choose(page.locator("#setting-recordCue"), "off");
+  await expect(today).not.toBeChecked();
+  await expect(oll).toBeChecked();
+});
+
+test("resetting sizes keeps the keyboard on the size controls", async ({
+  page,
+}) => {
+  await page.goto("/#/settings/look/sizes");
+  await choose(page.locator('[data-size-control="time"]'), "110");
+  await action(page, "reset-sizes").press("Enter");
+  await expect(action(page, "reset-sizes")).toHaveCount(0);
+  await expect(page.locator("[data-step]:focus")).toBeVisible();
+});
+
+test("Escape from a matching shortcut clears the search before closing", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(sessionButton(page)).toBeEnabled();
+  await page.keyboard.press("Shift+Slash");
+  const search = page.locator('[data-part="keys-search"] input');
+  await search.fill("dnf");
+  await page
+    .locator('[data-part="keys-help"] [data-action-id="solve.dnf"]')
+    .press("Escape");
+  await expect(search).toHaveValue("");
+  await expect(search).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(search).toHaveCount(0);
+});
+
+test("undoing the reset of settings returns focus to Reset", async ({
+  page,
+}) => {
+  await page.goto("/#/settings/data");
+  const reset = action(page, "reset-all");
+  await expect(reset).toBeEnabled();
+  await reset.press("Enter");
+  await action(page, "reset-all-confirm").press("Enter");
+  await action(page, "reset-all-undo").press("Enter");
+  await expect(reset).toBeFocused();
+});
+
+test("undoing the reset of shortcuts returns focus to Reset", async ({
+  page,
+}) => {
+  await page.goto("/#/settings/keys");
+  const binding = page.locator('[data-binding="solve.dnf"]');
+  await expect(binding.locator('[data-action="binding-remove"]')).toBeEnabled();
+  await binding.locator('[data-action="binding-remove"]').press("Enter");
+  await expect(
+    binding.locator('[data-action="binding-change"]'),
+  ).toHaveAttribute("data-unbound", "true");
+  const reset = action(page, "keyboard-reset");
+  await reset.press("Enter");
+  await action(page, "keyboard-reset-undo").press("Enter");
+  await expect(reset).toBeFocused();
+  await expect(
+    binding.locator('[data-action="binding-change"]'),
+  ).toHaveAttribute("data-unbound", "true");
+});
+
+test("finding inspection alerts while off leads to the switch that reveals them", async ({
+  page,
+}) => {
+  await page.goto("/#/settings/timer");
+  await choose(page.locator("#setting-inspection"), "off");
+  await action(page, "settings-search").click();
+  await page.locator('[data-part="palette-query"]').fill("voice");
+  await page.locator('[data-action-id="setting.calls"] button').press("Enter");
+  await expect(page.locator('[data-setting="inspection"]')).toBeFocused();
+  await expect(page.locator("#setting-inspection")).not.toBeChecked();
+  await expect(page.locator("#setting-calls")).toHaveCount(0);
 });

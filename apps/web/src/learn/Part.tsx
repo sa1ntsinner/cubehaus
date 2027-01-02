@@ -19,6 +19,7 @@ import {
 import { type FaceLetter, holdingFaces } from "@cubehaus/cube/holding";
 import type { TrainerAttempt } from "@cubehaus/storage";
 import {
+  type CSSProperties,
   Fragment,
   type KeyboardEvent as ReactKeyboardEvent,
   useContext,
@@ -240,6 +241,31 @@ export function parsePart(hash: string): {
 const wideLearn = () => matchMedia("(min-width: 900px)");
 const isWideLearn = () => wideLearn().matches;
 /** Each set's case left open (sessionStorage). */
+/** How wide a case's name is at the most, em of its own size; its words can part. */
+const nameWidth = (name: string) =>
+  Math.max(
+    ...name
+      .split(" ")
+      .map((word) =>
+        [...word].reduce(
+          (sum, letter) =>
+            sum +
+            (/[MWmw]/.test(letter)
+              ? letter === "w"
+                ? 0.75
+                : 0.88
+              : /[IJijlrtf']/.test(letter)
+                ? 0.36
+                : /[A-Z]/.test(letter)
+                  ? 0.7
+                  : /\d/.test(letter)
+                    ? 0.63
+                    : 0.57),
+          0,
+        ),
+      ),
+  );
+
 const caseKey = (set: TrainSet) => `cubehaus.train.case.${set}`;
 function watchWideLearn(change: () => void) {
   const media = wideLearn();
@@ -918,6 +944,8 @@ function Wall({
     new Set(cases.map((c) => labelOf(c).replace(/ ?\d+$/, ""))).size === 1;
   const tileLabel = (c: TrainerCaseData) =>
     numbered ? groupMember(labelOf(c)) : labelOf(c);
+  // The set's longest name sets the size of them all where the cells are narrow.
+  const nameEms = Math.max(1, ...cases.map((c) => nameWidth(tileLabel(c))));
   // The first list of a set of groups: no cases yet.
   const levelOne = index !== null && index.open === null;
   const openGroup = index?.open ?? null;
@@ -2118,7 +2146,10 @@ function Wall({
                 )}
               </h2>
             )}
-            <ul data-part="train-case-list">
+            <ul
+              data-part="train-case-list"
+              style={{ "--ems": nameEms } as CSSProperties}
+            >
               {group.cases.map((c) => {
                 const state = know.of(c.id);
                 const reason = reasonOf(

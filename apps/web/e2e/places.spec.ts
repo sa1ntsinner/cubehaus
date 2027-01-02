@@ -144,6 +144,41 @@ test.describe("on a computer", () => {
     await expect(rail).toBeVisible();
   });
 
+  // `ready` is a held finger on the timer and a cube not yet looked at in these two: the
+  // places were gone before the attempt, and stood there during the X-cross one.
+  for (const [name, during] of [
+    ["cross", "inspect"],
+    ["xcross", "plan"],
+  ] as const)
+    test(`the rail stands until the inspection of ${name} begins`, async ({
+      page,
+    }) => {
+      for (const [width, height] of [
+        [1440, 900],
+        [768, 1024],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        await page.goto("about:blank");
+        await page.goto(at(`#/trainers/${name}/practice`));
+        const task = page.locator(`[data-trainer="${name}"]`);
+        const rail = page.locator('[data-part="rail"]');
+        await expect(task).toHaveAttribute("data-phase", "ready");
+        await page.waitForTimeout(400);
+        await expect(rail).toBeVisible();
+        await page.locator('[data-action="tr-primary"]').click();
+        await expect(task).toHaveAttribute("data-phase", during);
+        await expect(rail).toBeHidden();
+        await page.keyboard.press("Backquote");
+        await page.waitForTimeout(300);
+        await expect(task).toHaveAttribute("data-phase", during);
+        await page.goto("about:blank");
+        await page.goto(at(`#/trainers/${name}/practice`));
+        await expect(task).toHaveAttribute("data-phase", "ready");
+        await page.keyboard.press("Backquote");
+        await expect.poll(() => here(page)).toBe("#/");
+      }
+    });
+
   test("a place is come back to where it was left, and Back stays in it", async ({
     page,
   }) => {

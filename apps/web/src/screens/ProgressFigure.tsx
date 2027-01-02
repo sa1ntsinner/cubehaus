@@ -551,7 +551,8 @@ export function Line({
   const right = width;
   const top = TOP;
   const bottom = height - BOTTOM;
-  const labelled = ringLabel !== undefined;
+  // Hours and weekdays also name the lowest point when it has no ring.
+  const labelled = ringLabel !== undefined || !!notes?.length;
   const plot = useMemo(() => {
     let low = Infinity;
     let high = -Infinity;
@@ -645,7 +646,8 @@ export function Line({
     const best = ring === undefined ? undefined : points[ring];
     const slow = peak === undefined ? undefined : points[peak];
     // Under its point where there is room and the line comes down to it, else over it.
-    const under = (y: number) => (bottom - y > 22 ? y + 19 : y - 10);
+    const under = (y: number) =>
+      bottom - y > 22 ? y + (shape === "points" ? 24 : 19) : y - 10;
     const over = (y: number) =>
       y === plot.y(plot.slowest) ? y - 11 : TOP - 11;
     const taken: { x: number; y: number }[] = [];

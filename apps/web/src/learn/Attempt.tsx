@@ -348,8 +348,15 @@ export function AttemptTime({
   format(ms: number): string;
 }) {
   const holding = drill.phase === "holding";
+  const time = useRef<HTMLParagraphElement>(null);
+  // Under moves longer than their room it stood cut by the buttons, the result as well.
+  useLayoutEffect(() => {
+    if (drill.phase !== "shown" && drill.phase !== "holding")
+      time.current?.scrollIntoView({ block: "nearest" });
+  }, [drill.phase]);
   return (
     <p
+      ref={time}
       data-part="try-time"
       data-phase={drill.phase}
       data-hollow={drill.phase === "shown" || holding ? "" : undefined}

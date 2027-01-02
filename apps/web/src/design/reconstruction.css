@@ -328,12 +328,7 @@
   letter-spacing: 0;
   word-spacing: 0;
   tab-size: 2;
-  --hold: 0ch;
   --nums: 4ch;
-}
-/* What the text gives up so that `//` is not left without its name (Reconstruction.tsx). */
-[data-part="recon-sheet"] [data-part="recon-text"] {
-  padding-inline-end: var(--hold);
 }
 [data-part="recon-sheet"][data-timed] {
   --nums: 11ch;
@@ -377,7 +372,7 @@
   position: absolute;
   inset: 0 auto 0 0;
   box-sizing: border-box;
-  width: calc(100% - var(--nums) - var(--hold));
+  width: calc(100% - var(--nums));
   height: 100%;
   margin: 0;
   padding: 0;

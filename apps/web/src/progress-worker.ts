@@ -368,6 +368,15 @@ export function createProgressReader(store: Store) {
         selected?.first ?? 0,
         options.now,
       );
+      // A DNF is a gap. In a group, a short session can also have solves
+      // without an average. A shorter range still needs two points to draw.
+      const last = values.findLastIndex(Number.isFinite);
+      const penultimate = values
+        .subarray(0, Math.max(0, last))
+        .findLastIndex(Number.isFinite);
+      for (const name of ["days30", "last100"] as const) {
+        if (ranges[name] > penultimate) ranges[name] = data.values.length;
+      }
       const range = chosenRange(options.range, ranges, data.values.length);
       const from = ranges[range];
       const single = selected?.name === "single";
@@ -424,7 +433,7 @@ export function createProgressReader(store: Store) {
           name: selected.name,
           value: selected.value,
           first: selected.first,
-          averages: values.reduce((n, value) => n + +!Number.isNaN(value), 0),
+          averages: values.reduce((n, value) => n + +Number.isFinite(value), 0),
           range,
           from,
           ranges,

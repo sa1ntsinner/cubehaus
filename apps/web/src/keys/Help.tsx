@@ -76,6 +76,8 @@ export function Help({
   // back to what opened it; the list itself, not its first button, so Space closes nothing.
   const sheet = useRef<HTMLDialogElement>(null);
   const heading = useId();
+  const [query, setQuery] = useState("");
+  const search = useRef<HTMLInputElement>(null);
   useEffect(() => {
     sheet.current?.focus({ preventScroll: true });
   }, []);
@@ -96,6 +98,14 @@ export function Help({
       aria-labelledby={heading}
       tabIndex={-1}
       onBlur={keepFocusInside}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && query && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          event.stopPropagation();
+          setQuery("");
+          search.current?.focus();
+        }
+      }}
     >
       <Back data-action="dialog-close" onClick={onClose}>
         {closeLabel}
@@ -109,6 +119,9 @@ export function Help({
         </>
       ) : (
         <KeyList
+          query={query}
+          setQuery={setQuery}
+          search={search}
           bindings={bindings}
           language={language}
           title={title}
@@ -135,6 +148,9 @@ export function Help({
 }
 
 function KeyList({
+  query,
+  setQuery,
+  search,
   bindings,
   language,
   title,
@@ -146,12 +162,14 @@ function KeyList({
   language: "en" | "ru";
   title: string;
   heading: string;
+  query: string;
+  setQuery(value: string): void;
+  search: React.RefObject<HTMLInputElement | null>;
   commandsLabel?: string | undefined;
   onCommands?: (() => void) | undefined;
 }) {
   const words = listWords[language];
   const mac = isMacPlatform();
-  const [query, setQuery] = useState("");
   const [all, setAll] = useState(false);
   const [tabRow, setTabRow] = useState<string>();
   // The keys of the row under the pointer or the keys; the rows of the key under the pointer.
@@ -278,14 +296,7 @@ function KeyList({
               autoComplete="off"
               spellCheck={false}
               onChange={(event) => setQuery(event.currentTarget.value)}
-              onKeyDown={(event) => {
-                // Escape empties the field first; the list closes on the next one.
-                if (event.key === "Escape" && query) {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  setQuery("");
-                }
-              }}
+              ref={search}
             />
           </label>
           {commandsLabel && onCommands && (

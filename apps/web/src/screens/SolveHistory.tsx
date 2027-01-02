@@ -345,7 +345,7 @@ export function SolveHistory({
   // may land on a card of the list: it opens no solve, which would end the repeat.
   const fromRepeat = useRef(!phone && view.repeat !== null);
   useLayoutEffect(() => {
-    if (fromRepeat.current) return dropDouble();
+    if (fromRepeat.current) return dropDouble().end;
   }, []);
 
   // Away from the sheet, the timer is on now again.

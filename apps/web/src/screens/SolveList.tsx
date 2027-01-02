@@ -51,6 +51,7 @@ const noRecords: Records = {
 import { startGrab } from "../feel/history-grab";
 import type { Start } from "../feel/unfold";
 import { attemptOn, onAttempt, settled } from "../input/attempt";
+import { focusControl, handBack } from "../input/focus-intent";
 import { windowOf } from "../list/window";
 import type { SessionStats } from "../session-stats";
 import { isSessionBest, solveTip, spokenResult } from "./file-result";
@@ -606,6 +607,11 @@ export const SolveList = memo(function SolveList({
     measure();
     const observer = new ResizeObserver(() => measure(true));
     observer.observe(aside);
+    // Its room is what the window and the scramble's lines leave it: in a narrow one the
+    // rows before it give way first, and its own size says nothing of that.
+    observer.observe(main);
+    const moves = main.querySelector(':scope > [data-part="scramble"]');
+    if (moves) observer.observe(moves);
     // The drawing can mount after the clock and the file, and does after every solve. A
     // stop is answered here too, before its first frame is painted.
     const drawing = new MutationObserver((changes) => {
@@ -701,6 +707,8 @@ export const SolveList = memo(function SolveList({
   const lastShown = useRef<number | undefined>(undefined);
   // Where the cards stood before a solve opened in its window over the live timer.
   const heldAt = useRef(0);
+  /** The list is put back: a window gives the focus to a card that may go with its place. */
+  const handedOn = useRef<"now" | "soon" | null>(null);
   if (lastShown.current !== shownNo) {
     lastShown.current = shownNo;
     follow.current = shownNo ?? null;
@@ -710,7 +718,11 @@ export const SolveList = memo(function SolveList({
     const height = PITCH;
     if (phone || !element) return;
     if (shownNo === undefined) {
-      if (followed.current) element.scrollTop = heldAt.current;
+      if (followed.current && element.scrollTop !== heldAt.current) {
+        element.scrollTop = heldAt.current;
+        handedOn.current = "now";
+        updateRange(element);
+      }
       followed.current = false;
       heldAt.current = 0;
       return;
@@ -741,6 +753,7 @@ export const SolveList = memo(function SolveList({
     follow.current = null;
     walk.current = null;
     pendingFocus.current = undefined;
+    handedOn.current = null;
   };
 
   // Picking several lines: Shift+click a range, Mod+click one more; on a touch screen a
@@ -795,6 +808,16 @@ export const SolveList = memo(function SolveList({
       keyFollows.current = follows;
       pendingFocus.current = element.contains(active) ? follows : undefined;
     }
+    // That card is taken out a render later: the focus goes on to the newest in its place,
+    // still as handed back by the window, so Space is the timer's.
+    if (handedOn.current === "now") handedOn.current = "soon";
+    else if (handedOn.current && !element.contains(active)) {
+      handedOn.current = null;
+      if (active === document.body) {
+        pendingFocus.current = tabId;
+        handBack();
+      }
+    }
     const id = pendingFocus.current;
     if (!id) return;
     // The requested row can mount on the next render or after a page read.
@@ -807,7 +830,7 @@ export const SolveList = memo(function SolveList({
       `li[data-solve-id="${CSS.escape(id)}"] [data-action="solve-show"]`,
     );
     if (!button) return;
-    button.focus({ preventScroll: true });
+    focusControl(button);
     pendingFocus.current = undefined;
     if (walk.current?.no === (onShow ?? count)) {
       const { open } = walk.current;

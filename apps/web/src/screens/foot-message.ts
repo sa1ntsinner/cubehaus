@@ -56,7 +56,8 @@ const PASSING =
 const LINES =
   ':scope > :is([data-part="notice"], [data-part="update"], [data-part="db-state"]:not([data-kind="failed"]))';
 
-/** A part's box in the timer's own pixels, whatever moves it by a transform. */
+/** A part's box in the timer's own pixels, whatever moves it by a transform. Its offsets are
+ * rounded, half a pixel off at the most: where it stands unmoved its true edges count. */
 function boxOf(part: HTMLElement, main: HTMLElement): Box {
   let left = 0;
   let top = 0;
@@ -68,15 +69,18 @@ function boxOf(part: HTMLElement, main: HTMLElement): Box {
     left += at.offsetLeft;
     top += at.offsetTop;
   }
+  const real = part.getBoundingClientRect();
+  const from = main.getBoundingClientRect().top;
+  const still = Math.abs(real.top - from - top) < 1;
   return {
     left,
-    top,
+    top: still ? Math.floor(real.top - from) : top,
     right: left + part.offsetWidth,
-    bottom: top + part.offsetHeight,
+    bottom: still ? Math.ceil(real.bottom - from) : top + part.offsetHeight,
   };
 }
 
-type Part = Box & { file: boolean };
+type Part = Box & { file: boolean; stats: boolean };
 
 /** What a line keeps clear of. The file counts by what it shows: its column is wider. */
 function partsOf(main: HTMLElement, figure: HTMLElement): Part[] {
@@ -91,7 +95,8 @@ function partsOf(main: HTMLElement, figure: HTMLElement): Part[] {
     )
     .map((part) => {
       const file = part.parentElement?.dataset.part === "file";
-      const box = { ...boxOf(part, main), file };
+      const stats = part.dataset.part === "stats";
+      const box = { ...boxOf(part, main), file, stats };
       if (!part.dataset.action?.startsWith("scramble-")) return box;
       // The scramble's steps are drawn well inside their targets.
       const air = Math.max(0, (part.offsetHeight - STEP) / 2);
@@ -99,12 +104,22 @@ function partsOf(main: HTMLElement, figure: HTMLElement): Part[] {
     });
 }
 
+/** What is not seen takes no press and no key: some lines stay until they are dealt with. */
+function stepBack(main: HTMLElement, parts: number) {
+  main.toggleAttribute("data-message-over-file", parts > 0);
+  for (const [i, name] of ["file", "stats"].entries())
+    main
+      .querySelector(`:scope > [data-part="${name}"]`)
+      ?.toggleAttribute("inert", parts > i);
+}
+
 /**
  * The foot's messages in a narrow window and on a tablet (DESIGN.md section 5): out of the
  * flow, on the ground that is free over the time, or under the averages, so neither the
  * time nor a card moves as one comes, goes or takes another line. Where the ground is short
- * the words of a line that stays are a size smaller. What happened is always said: with no free ground it stands
- * where the file is, which steps back for it. A line that offers something waits out of
+ * the words of a line that stays are a size smaller. What happened is always said: with no
+ * free ground it stands where the file is, which steps back for it, and the averages too
+ * where the file alone leaves it no room. A line that offers something waits out of
  * sight instead, and `onStand` says which one is seen.
  */
 export function useFootMessages(
@@ -132,7 +147,8 @@ export function useFootMessages(
         ':scope > output[data-part="time"], :scope > [data-part="entry"]',
       );
       let stands: HTMLElement | undefined;
-      let covers = false;
+      /** What steps back for the line: nothing, the file, the averages over it too. */
+      let covers = 0;
       // Out of the flow first: what is read next has its place without them.
       for (const line of lines) line.dataset.apart = "";
       if (lines.length > 0 && figure) {
@@ -166,7 +182,7 @@ export function useFootMessages(
             // Over the time at any width before anywhere else.
             for (const over of [true, false])
               for (const em of small ? [...WIDTHS, NARROW] : WIDTHS) {
-                line.style.maxWidth = `min(${em}em, 100% - ${2 * GAP}px)`;
+                line.style.maxWidth = `min(${em}em, ${bounds.right - GAP}px)`;
                 line.style.maxWidth = `${drawnWidth(line)}px`;
                 const size = {
                   width: line.offsetWidth + 1,
@@ -202,10 +218,15 @@ export function useFootMessages(
         const must = lines.find((line) => line.matches(MUST));
         if (must && (!stands || stands !== lines[0])) {
           stands = must;
-          covers = true;
-          const rest = parts.filter((part) => !part.file);
-          if (!put(must, rest, [false, true])) {
-            must.style.maxWidth = `min(${WIDTHS[1]}em, 100% - ${2 * GAP}px)`;
+          const ground = [
+            parts.filter((part) => !part.file),
+            parts.filter((part) => !part.file && !part.stats),
+          ];
+          covers =
+            1 + ground.findIndex((rest) => put(must, rest, [false, true]));
+          if (covers === 0) {
+            covers = 2;
+            must.style.maxWidth = `${bounds.right - GAP}px`;
             must.style.left = `${middle - must.offsetWidth / 2}px`;
             const actions = main.querySelector<HTMLElement>(
               ':scope > [data-part="last-actions"]',
@@ -222,7 +243,7 @@ export function useFootMessages(
         // Below the foot, where the flow left it, it made the timer longer than its window.
         if (line !== stands) line.style.top = line.style.left = "0px";
       }
-      main.toggleAttribute("data-message-over-file", covers);
+      stepBack(main, covers);
       onStand(stands?.dataset.kind ?? null);
     };
     const resize = new ResizeObserver(place);
@@ -255,7 +276,7 @@ export function useFootMessages(
     return () => {
       resize.disconnect();
       come.disconnect();
-      main.removeAttribute("data-message-over-file");
+      stepBack(main, 0);
       for (const line of foot.querySelectorAll<HTMLElement>(LINES)) {
         clean(line);
         line.removeAttribute("data-stands");

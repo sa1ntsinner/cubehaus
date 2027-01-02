@@ -1,14 +1,28 @@
 /* The case picker (CasePicker.tsx): the sheet's own column on a phone (design/sheet.css);
    on a wide screen a panel at the right, the trainer still in sight beside it. */
+dialog[data-part="case-picker"] {
+  /* The fixed way back and its ground begin where the sheet does. */
+  --picker-edge: var(--rail, 0px);
+  --close-left: calc(var(--picker-edge) + var(--page-edge));
+  inset-inline-start: var(--picker-edge);
+  /* Continue the panel's edge and keep a press off a card hidden under the band. */
+  &::after {
+    border-inline-start: inherit;
+    pointer-events: auto;
+  }
+  scroll-padding-top: calc(
+    var(--page-top) +
+    44px +
+    var(--s2) +
+    env(safe-area-inset-top)
+  );
+}
 @media (min-width: 900px) {
   dialog[data-part="case-picker"] {
-    inset: 0 0 0 auto;
-    width: min(520px, 100vw);
+    --picker-edge: calc(100% - 520px);
+    --close-left: calc(var(--picker-edge) + 1px + var(--s5));
     padding-inline: var(--s5);
     border-inline-start: 1px solid var(--line);
-  }
-  dialog[data-part="case-picker"] [data-action="dialog-close"] {
-    left: var(--s5);
   }
   dialog[data-part="case-picker"] > :not([data-action="dialog-close"]) {
     max-width: none;

@@ -82,7 +82,18 @@ export function Setup({
       setOpen(false);
     };
     document.addEventListener("pointerdown", away, true);
-    return () => document.removeEventListener("pointerdown", away, true);
+    // The browser's Back, by input/window-levels.ts.
+    const at = panel.current;
+    const back = (cancel: Event) => {
+      if (cancel.target !== at) return;
+      setOpen(false);
+      plate.current?.focus({ preventScroll: true });
+    };
+    at?.addEventListener("cancel", back);
+    return () => {
+      document.removeEventListener("pointerdown", away, true);
+      at?.removeEventListener("cancel", back);
+    };
   }, [open]);
   const keys = (key: KeyboardEvent<HTMLDivElement>) => {
     key.stopPropagation();
@@ -113,6 +124,7 @@ export function Setup({
             role="dialog"
             aria-label={label}
             data-part="tr-setup-panel"
+            data-level=""
             data-no-timer
             tabIndex={-1}
             onKeyDown={keys}

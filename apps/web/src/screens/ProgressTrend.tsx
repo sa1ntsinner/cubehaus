@@ -27,6 +27,33 @@ import { useProgressSize } from "./useProgressSize";
 /** A tap this near the picked point, in px, is a tap on it. */
 const ON_POINT = 8;
 
+/** Keep the target on its level, just before a mark whose caption it would cover. */
+function placeGoal(label: SVGTextElement | null) {
+  const svg = label?.ownerSVGElement;
+  if (!label || !svg) return;
+  const goal = label.getBBox();
+  label.removeAttribute("transform");
+  for (const mark of svg.querySelectorAll<SVGTextElement>(
+    '[data-part="progress-ring-label"], [data-part="progress-peak"]',
+  )) {
+    const box = mark.getBBox();
+    if (
+      box.y > goal.y + goal.height + 3 ||
+      goal.y > box.y + box.height + 3 ||
+      box.x + box.width + 6 < goal.x
+    )
+      continue;
+    const left = box.x - goal.width - 8;
+    label.setAttribute(
+      "transform",
+      left >= 0
+        ? `translate(${left - goal.x} 0)`
+        : `translate(0 ${box.y < goal.y ? box.height + 6 : -goal.height - 6})`,
+    );
+    break;
+  }
+}
+
 export function ProgressTrend({
   name,
   keymap,
@@ -291,6 +318,7 @@ export function ProgressTrend({
               y2={goalY}
             />
             <text
+              ref={(node) => placeGoal(node)}
               data-part="progress-goal-label"
               x={plot.right}
               y={goalY - 6}

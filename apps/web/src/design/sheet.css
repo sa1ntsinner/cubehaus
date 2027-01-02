@@ -67,19 +67,20 @@ dialog:is(
 }
 /* Many sessions scroll the switch, and the sets' pictures their chooser: the way back stays
    where it is, on the ground. */
-dialog[data-part="switch"] > [data-action="dialog-close"] {
+dialog:is([data-part="switch"], [data-part="case-picker"])
+  > [data-action="dialog-close"] {
   position: fixed;
   z-index: 2;
 }
-/* Its band, the screen's width: tiles scroll away under it rather than behind the word.
+/* Its band, the sheet's width: tiles scroll away under it rather than behind the word.
    It ends above the column's own top room, so at rest it covers nothing. The dialog
    draws it, under the way back: drawn by the way back itself it would cover the plate's
    own fill. */
-dialog[data-part="switch"]::after {
+dialog:is([data-part="switch"], [data-part="case-picker"])::after {
   content: "";
   position: fixed;
   z-index: 1;
-  inset: 0 0 auto;
+  inset: 0 0 auto var(--picker-edge, 0);
   height: calc(var(--page-top) + 44px + var(--s2) + env(safe-area-inset-top));
   background: var(--ground);
   pointer-events: none;

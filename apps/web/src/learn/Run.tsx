@@ -4,6 +4,7 @@ import { type FaceLetter, holdingFaces } from "@cubehaus/cube/holding";
 import type { TrainerAttempt } from "@cubehaus/storage";
 import {
   type CSSProperties,
+  type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -650,7 +651,7 @@ function OneCase({
   const on = attempt.act === "try" ? cubeUnder(set, c.id, cube) : undefined;
   return (
     <>
-      <div data-part="run-room" data-case-now={c.id}>
+      <Room now={c.id}>
         <CaseStage
           set={set}
           c={c}
@@ -716,7 +717,7 @@ function OneCase({
         {attempt.act === "see" && lesson && (
           <LessonOf app={app} view={view} plan={plan} of={lesson} t={t} />
         )}
-      </div>
+      </Room>
       <footer data-part="part-foot">
         <AttemptFoot attempt={attempt} t={t} onSkip={onSkip} />
       </footer>
@@ -845,7 +846,7 @@ function OneCross({
   const label = t.step(moves);
   return (
     <>
-      <div data-part="run-room" data-case-now={item.key}>
+      <Room now={item.key}>
         <CrossStage
           setup={setup}
           moves={task.solution}
@@ -887,11 +888,54 @@ function OneCross({
             <PlayPlate moves={task.solution} play={play} t={t} />
           </div>
         )}
-      </div>
+      </Room>
       <footer data-part="part-foot">
         <AttemptFoot attempt={attempt} t={t} onSkip={onSkip} />
       </footer>
     </>
+  );
+}
+
+/**
+ * What stands over the buttons. Taller than its room it scrolls there and thins out at the
+ * foot while there is more below, so a cut line does not read as the last one.
+ */
+function Room({ now, children }: { now?: string; children: ReactNode }) {
+  const room = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = room.current;
+    if (!element) return;
+    const look = () =>
+      element.toggleAttribute(
+        "data-more",
+        element.scrollHeight - element.clientHeight - element.scrollTop > 1,
+      );
+    const size = new ResizeObserver(look);
+    const hold = () => {
+      size.disconnect();
+      size.observe(element);
+      for (const part of element.children) size.observe(part);
+      look();
+    };
+    hold();
+    const parts = new MutationObserver(hold);
+    parts.observe(element, { childList: true });
+    element.addEventListener("scroll", look, { passive: true });
+    return () => {
+      size.disconnect();
+      parts.disconnect();
+      element.removeEventListener("scroll", look);
+    };
+  }, []);
+  return (
+    <div
+      ref={room}
+      data-part="run-room"
+      data-case-now={now}
+      data-end={now === undefined ? "" : undefined}
+    >
+      {children}
+    </div>
   );
 }
 
@@ -1031,7 +1075,7 @@ function End({
   );
   return (
     <>
-      <div data-part="run-room" data-end="">
+      <Room>
         <h1 role="status">{empty ? t.rested : t.done}</h1>
         {steps && <StepTiles steps={steps} t={t} />}
         {pairs && f2l && (
@@ -1097,7 +1141,7 @@ function End({
             })}
           </ul>
         )}
-      </div>
+      </Room>
       <footer data-part="part-foot">
         <button
           type="button"

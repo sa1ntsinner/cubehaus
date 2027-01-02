@@ -244,3 +244,32 @@ test("a custom theme is made, refused when unreadable, exported, imported and re
     await expect(page.locator("#theme-ground")).toBeFocused();
   }
 });
+
+test("a colour dragged past a readable shade keeps the last shade in the editor", async ({
+  page,
+}) => {
+  await page.goto("/#/settings/look");
+  const choice = page.locator("#setting-theme");
+  await choose(choice, "dark");
+  await choose(choice, "custom");
+  const field = page.locator("#theme-gutter");
+  await field.evaluate((input: HTMLInputElement) => {
+    // Two picker changes before the first write finishes.
+    const set = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    for (const colour of ["#aaaaaa", "#101010"]) {
+      set?.call(input, colour);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  });
+  await expect(page.locator("html")).toHaveCSS("--gutter", "#aaaaaa");
+  await expect(field).toHaveValue("#101010");
+  await expect(field).toHaveAttribute("data-weak", "true");
+  await expect(page.locator('[data-part="theme-status"]')).toContainText(
+    "Hard to read",
+  );
+  await page.reload();
+  await expect(field).toHaveValue("#aaaaaa");
+});

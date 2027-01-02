@@ -746,8 +746,8 @@ button:is([data-part="solve-advice"], [data-part="solve-recon"])[data-cell] {
   }
 }
 /* The window's own list too, on a phone on its side: two columns read across, Delete still
-   under its hairline over the whole width. */
-@media (orientation: landscape) and (max-height: 500px) {
+   under its hairline over the whole width. A low window of a computer keeps its one. */
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
   [data-part="solve-more-place"] > [data-part="pop-menu"] {
     display: grid;
     grid-template-columns: 1fr 1fr;

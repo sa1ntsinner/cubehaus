@@ -439,7 +439,11 @@ export function progressViews(
   // Left alone, the habits are the last 90 days' once those hold enough and there is
   // older practice they would be lost in.
   const period =
-    opts.period ?? (periods[90] >= 100 && periods[90] < total ? 90 : "all");
+    opts.period !== null && periods[opts.period] > 0
+      ? opts.period
+      : periods[90] >= 100 && periods[90] < total
+        ? 90
+        : "all";
   const start = from(period);
   const recent = values.subarray(start);
   const recentAt = startedAt.subarray(start);

@@ -1042,25 +1042,35 @@ test("the statistics menu keeps its first row after rotation", async ({
   );
 });
 
-test("narrow Practice tiles keep each word together", async ({ page }) => {
-  await enlarge(page, 130);
-  for (const route of ["trainers", "trainers/exercises"]) {
-    await page.goto(`/?state=train-mastery&algorithms=1&lang=ru#/${route}`);
-    await ready(page, part("cell-word"));
-    const broken = await page
-      .locator(`${part("cell-word")} > span`)
-      .evaluateAll((words) =>
-        words
-          .filter((e) => {
-            const r = document.createRange();
-            r.selectNodeContents(e);
-            return r.getClientRects().length > 1;
-          })
-          .map((e) => e.textContent),
-      );
-    expect.soft(broken).toEqual([]);
-  }
-});
+for (const [width, height] of [
+  [320, 568],
+  [768, 1024],
+] as const)
+  test(`Practice tiles keep each word together at ${width}×${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await enlarge(page, 130);
+    for (const route of ["trainers", "trainers/exercises"]) {
+      await page.goto(`/?state=train-mastery&algorithms=1&lang=ru#/${route}`);
+      await ready(page, part("cell-word"));
+      const broken = await page
+        .locator(`${part("cell-word")} > span`)
+        .evaluateAll((words) =>
+          words
+            .filter((e) => {
+              const r = document.createRange();
+              r.selectNodeContents(e);
+              // On a tablet a word with a hyphen may end its line there.
+              const lines =
+                innerWidth < 700 ? 1 : (e.textContent ?? "").split("-").length;
+              return r.getClientRects().length > lines;
+            })
+            .map((e) => e.textContent),
+        );
+      expect.soft(broken).toEqual([]);
+    }
+  });
 
 test("the iPhone beta value stays on one line", async ({ page }) => {
   await enlarge(page, 130);
@@ -1160,12 +1170,40 @@ test("the time in a theme's picture stays clear of the lines beside it", async (
   }
 });
 
-test("the name of an idea and of a group stays inside its cell", async ({
+test("the names under the cases of a set are all of one size at the normal text size", async ({
   page,
 }) => {
-  for (const percent of [100, 115, 130]) {
-    if (percent > 100) await enlarge(page, percent);
-    for (const lang of ["ru", "en"]) {
+  for (const [width, height] of [
+    [320, 568],
+    [375, 667],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const set of ["four-parity", "oll", "pll", "cmll", "coll"]) {
+      await page.goto("about:blank");
+      await page.goto(
+        `/?state=train-learn&algorithms=1&lang=en#/train/${set}/learn`,
+      );
+      const names = page.locator(
+        `${part("train-case-list")}:not([data-level]) ${part("tile-name")}`,
+      );
+      await expect(names.first()).toBeVisible();
+      expect(
+        await names.evaluateAll((all) => [
+          ...new Set(all.map((name) => getComputedStyle(name).fontSize)),
+        ]),
+        `${set} at ${width}`,
+      ).toEqual(["14px"]);
+    }
+  }
+});
+
+for (const percent of [100, 115, 130])
+  for (const lang of ["ru", "en"])
+    test(`the name of an idea and of a group stays inside its cell at ${percent}%, in ${lang}`, async ({
+      page,
+    }) => {
+      if (percent > 100) await enlarge(page, percent);
       for (const [width, height] of [
         [320, 568],
         [375, 667],
@@ -1174,6 +1212,9 @@ test("the name of an idea and of a group stays inside its cell", async ({
         for (const [set, cell] of [
           ["f2l", `${part("ideas")} > *`],
           ["zbll", `${part("train-case-list")}[data-level="groups"] > li`],
+          ["four-parity", `${part("train-case-list")} > li`],
+          ["pll", `${part("train-case-list")} > li`],
+          ["cmll", `${part("train-case-list")} > li`],
         ] as const) {
           await page.goto("about:blank");
           await page.goto(
@@ -1184,7 +1225,9 @@ test("the name of an idea and of a group stays inside its cell", async ({
             cells.flatMap((cell) => {
               const words = document.createRange();
               words.selectNodeContents(
-                cell.querySelector('[data-part="tile-name"], span') ?? cell,
+                cell.querySelector('[data-part="tile-name"]') ??
+                  cell.querySelector("span") ??
+                  cell,
               );
               const room = cell.getBoundingClientRect();
               const ink = words.getBoundingClientRect();
@@ -1193,12 +1236,10 @@ test("the name of an idea and of a group stays inside its cell", async ({
                 : [];
             }),
           );
-          expect(over, `${set} ${lang} ${width} at ${percent}%`).toEqual([]);
+          expect(over, `${set} at ${width}`).toEqual([]);
         }
       }
-    }
-  }
-});
+    });
 
 for (const strips of [false, "landscape"] as const)
   test(`the enlarged welcome clears the digits and dots ${strips ? "with insets" : "without insets"}`, async ({
@@ -2340,9 +2381,300 @@ for (const percent of [100, 130])
               .soft(page.locator(`${part("pop-menu")} button:focus`))
               .toHaveAttribute("data-action", name ?? "");
           }
+          // Left and Right go over to the other column and back, and no further.
+          const held = page.locator(`${part("pop-menu")} button:focus`);
+          for (const [i, { name, top }] of seen.items.entries()) {
+            const beside = seen.items[i + 1];
+            if (i % 2 || beside?.top !== top) continue;
+            await page
+              .locator(`${part("pop-menu")} [data-action="${name}"]`)
+              .focus();
+            for (const [key, to] of [
+              ["ArrowLeft", name],
+              ["ArrowRight", beside.name],
+              ["ArrowRight", beside.name],
+              ["ArrowLeft", name],
+            ] as const) {
+              await page.keyboard.press(key);
+              await expect
+                .soft(held, `${key} from ${name}`)
+                .toHaveAttribute("data-action", to ?? "");
+            }
+          }
+          await page.keyboard.press("End");
+          for (const key of ["ArrowLeft", "ArrowRight"]) {
+            await page.keyboard.press(key);
+            await expect
+              .soft(held)
+              .toHaveAttribute("data-action", "solve-delete");
+          }
+          await page.keyboard.press("Home");
+          await expect
+            .soft(held)
+            .toHaveAttribute("data-action", seen.items[0]?.name ?? "");
           await page.keyboard.press("Escape");
           await expect(page.locator(part("pop-menu"))).toHaveCount(0);
         }
       }
       await page.unrouteAll({ behavior: "wait" });
     });
+
+// DESIGN.md has the two columns for a phone on its side: a computer's low window has a mouse
+// and a wheel, and keeps the one list it has everywhere.
+test.describe("a low window of a computer", () => {
+  test.use({ isMobile: false, hasTouch: false });
+  test("has the solve's menu in one column", async ({ page }) => {
+    await page.addInitScript(() =>
+      localStorage.setItem("cubehaus.welcome", "seen"),
+    );
+    for (const [width, height] of [
+      [1200, 480],
+      [900, 500],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto("/?state=solve-window&lang=ru");
+      await ready(page, part("solve-window-time"));
+      await page.locator('[data-action="solve-more"]').click();
+      await ready(page, part("pop-menu"));
+      const lefts = await page
+        .locator(
+          `${part("pop-menu")} > button, ${part("pop-menu")} > * > button`,
+        )
+        .evaluateAll((items) => [
+          ...new Set(items.map((item) => item.getBoundingClientRect().left)),
+        ]);
+      expect(lefts, `${width}×${height}`).toHaveLength(1);
+    }
+  });
+});
+
+// A drill longer than its room was cut by the buttons in the middle of a line, as if that
+// were its end.
+for (const [width, height, percent, set] of [
+  [320, 568, 130, "oll"],
+  [375, 667, 130, "pll"],
+  [844, 390, 100, "pll"],
+] as const)
+  test(`a drill longer than its room thins out over the buttons until its end at ${width}×${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await enlarge(page, percent);
+    await page.goto(
+      `/?state=train-drill&algorithms=1&lang=ru&test-seed=7#/train/${set}/drill`,
+    );
+    const room = page.locator(part("run-room"));
+    await ready(page, part("run-room"));
+    if (set === "oll") {
+      await page.locator('main [data-action="case-try"]').tap();
+      await ready(page, part("try-setup"));
+    }
+    const read = () =>
+      room.evaluate((room) => ({
+        more: room.scrollHeight - room.clientHeight - room.scrollTop > 1,
+        thinned: getComputedStyle(room).maskImage !== "none",
+      }));
+    await expect.poll(read).toEqual({ more: true, thinned: true });
+    // Nothing of it goes on for ever: what waits for the page to be still is answered.
+    expect(
+      await page.evaluate(
+        () =>
+          document
+            .getAnimations()
+            .filter(({ timeline }) => timeline !== document.timeline).length,
+      ),
+    ).toBe(0);
+    // The picture may still come, and then the end is further down.
+    await expect
+      .poll(async () => {
+        await room.evaluate((room) => room.scrollTo(0, room.scrollHeight));
+        return read();
+      })
+      .toEqual({ more: false, thinned: false });
+    await room.evaluate((room) => room.scrollTo(0, 0));
+    await expect.poll(read).toEqual({ more: true, thinned: true });
+    // Turned to a size that holds all of it, and back.
+    await page.setViewportSize({ width: 430, height: 932 });
+    await expect.poll(read).toEqual({ more: false, thinned: false });
+    await page.setViewportSize({ width, height });
+    await expect.poll(read).toEqual({ more: true, thinned: true });
+    // The text grows under it.
+    await page.setViewportSize({ width: 430, height: 932 });
+    await expect.poll(read).toEqual({ more: false, thinned: false });
+    await room.evaluate((room) => room.style.setProperty("--tt", "4"));
+    await expect
+      .poll(async () => {
+        const { more, thinned } = await read();
+        return more === thinned && more;
+      })
+      .toBe(true);
+  });
+
+test("the OLL parity moves keep their lines with larger text", async ({
+  page,
+}) => {
+  await enlarge(page, 130);
+  await page.goto(
+    "/?state=train-drill&algorithms=1&lang=ru&test-seed=7#/train/four-parity/drill",
+  );
+  for (const [width, height, lines] of [
+    [320, 568, 4],
+    [375, 667, 4],
+    [390, 844, 3],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await ready(page, part("play-move"));
+    const rows = await page
+      .locator(part("play-move"))
+      .evaluateAll(
+        (moves) =>
+          new Set(moves.map((move) => move.getBoundingClientRect().top)).size,
+      );
+    expect(rows, String(width)).toBe(lines);
+  }
+});
+
+// The columns kept their pixels while the phone's text grew: `U2 R' U'` read as one word.
+for (const percent of [100, 130])
+  for (const set of ["zbll", "cmll", "four-parity", "five-l2c"])
+    test(`the moves of a case of ${set} stand apart at ${percent}%`, async ({
+      page,
+    }) => {
+      if (percent > 100) await enlarge(page, percent);
+      await page.setViewportSize({ width: 320, height: 568 });
+      await page.goto(
+        `/?state=train-drill&algorithms=1&lang=ru&test-seed=7#/train/${set}/drill`,
+      );
+      for (const [width, height] of [
+        [320, 568],
+        [390, 844],
+        [844, 390],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        await ready(page, part("play-move"));
+        const gap = await page.locator(part("play-move")).evaluateAll((moves) =>
+          Math.min(
+            ...moves.slice(1).flatMap((move, i) => {
+              const ink = (of: Element | undefined) => {
+                if (!of) throw Error("No move");
+                const words = document.createRange();
+                words.selectNodeContents(of);
+                return words.getBoundingClientRect();
+              };
+              const was = ink(moves[i]);
+              const is = ink(move);
+              return is.left > was.left ? [is.left - was.right] : [];
+            }),
+          ),
+        );
+        // A third of a letter: less, and two moves are one word.
+        expect(gap, `${width}×${height}`).toBeGreaterThanOrEqual(3.5);
+      }
+    });
+
+test("on a tablet the names of the places and the metronome's arrows keep to the screen", async ({
+  page,
+}) => {
+  await enlarge(page, 130);
+  await page.setViewportSize({ width: 768, height: 1024 });
+  for (const lang of ["ru", "en"]) {
+    await page.goto("about:blank");
+    await page.goto(
+      `/?state=train-learn&algorithms=1&lang=${lang}&test-seed=7#/trainers/slow/practice`,
+    );
+    await ready(
+      page,
+      '[data-part="slow-scramble"] [data-action="scramble-next"]',
+    );
+    await ready(page, '[data-part="rail"]');
+    const out = await page.evaluate(() => {
+      const ink = (of: Element) => {
+        const words = document.createRange();
+        words.selectNodeContents(of);
+        return words.getBoundingClientRect();
+      };
+      const rail = document.querySelector('[data-part="rail"]');
+      if (!rail) throw Error("No rail");
+      const edge = rail.getBoundingClientRect().right;
+      return [
+        ...[...rail.querySelectorAll('[data-part="place-name"]')].map((e) => ({
+          name: e.textContent,
+          left: ink(e).left,
+          right: edge - ink(e).right,
+        })),
+        ...[
+          ...document.querySelectorAll(
+            '[data-part="slow-scramble"] [data-action^="scramble-"]',
+          ),
+        ].map((e) => ({
+          name: e.getAttribute("aria-label"),
+          left: e.getBoundingClientRect().left - edge,
+          right: innerWidth - e.getBoundingClientRect().right,
+        })),
+      ].filter(({ left, right }) => left < -0.5 || right < -0.5);
+    });
+    // At 130% Compete fits at the requested size. Тренировка needs the limit.
+    const sizes = await page
+      .locator('[data-part="rail"] [data-part="place-name"]')
+      .evaluateAll((names) =>
+        names.map((name) => Number.parseFloat(getComputedStyle(name).fontSize)),
+      );
+    expect(new Set(sizes).size).toBe(1);
+    if (lang === "en") expect(sizes[0]).toBeCloseTo(15.6);
+    else expect(sizes[0]).toBeGreaterThanOrEqual(12);
+    expect(out, lang).toEqual([]);
+  }
+});
+
+for (const [width, height] of [
+  [320, 568],
+  [844, 390],
+] as const)
+  test(`the time of a drill is whole while it runs and once it stands at ${width}×${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await enlarge(page, 130);
+    await page.goto(
+      "/?state=train-mastery&algorithms=1&lang=ru&test-seed=7#/train/cross/drill",
+    );
+    const press = async (name: string) => {
+      await page.locator(`main [data-action="${name}"]:enabled`).tap();
+    };
+    for (const name of ["case-try", "case-done", "case-worked"]) {
+      await expect(
+        page.locator(`main [data-action="${name}"]:enabled`),
+      ).toBeVisible({ timeout: 15_000 });
+      // A press in the first moment after a stop is not an answer.
+      if (name === "case-worked") await page.waitForTimeout(400);
+      await press(name);
+    }
+    await expect(
+      page.locator('main [data-action="case-start"]:enabled'),
+    ).toBeVisible({ timeout: 15_000 });
+    const cut = () =>
+      page.evaluate(() => {
+        const room = document.querySelector('[data-part="run-room"]');
+        const time = room?.querySelector('[data-part="try-time"]');
+        if (!room || !time) return "none";
+        const thin = room.hasAttribute("data-more") ? 24 : 0;
+        return Math.round(
+          Math.max(
+            0,
+            time.getBoundingClientRect().bottom -
+              (room.getBoundingClientRect().bottom - thin),
+          ),
+        );
+      });
+    // `Worked` stood in the same place: a press right after it is the same one twice.
+    await page.waitForTimeout(700);
+    await press("case-start");
+    await expect(page.locator('main [data-action="case-stop"]')).toBeVisible();
+    await expect.poll(cut).toBe(0);
+    await page.waitForTimeout(700);
+    await press("case-stop");
+    await expect(
+      page.locator('main [data-action="case-worked"]'),
+    ).toBeVisible();
+    await expect.poll(cut).toBe(0);
+  });

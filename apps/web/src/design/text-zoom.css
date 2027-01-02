@@ -253,3 +253,11 @@
     line-height: 1.35;
   }
 }
+
+/* Keep the rail's names the same size. Compete and Тренировка set different limits. */
+[data-part="rail"] [data-part="place-name"] {
+  font-size: min(12px, 72px / 4.06 / var(--text-zoom, 1));
+  &:lang(ru) {
+    font-size: min(12px, 72px / 5.6 / var(--text-zoom, 1));
+  }
+}

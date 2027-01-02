@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 export function useProgressSize(widthOnly = false) {
   const ref = useRef<HTMLElement>(null);
@@ -10,10 +11,13 @@ export function useProgressSize(widthOnly = false) {
       if (!entry) return;
       const { width, height } = entry.contentRect;
       const nextHeight = widthOnly ? 0 : height;
-      setSize((previous) =>
-        previous.width === width && previous.height === nextHeight
-          ? previous
-          : { width, height: nextHeight },
+      // Match the SVG to its new box before this frame paints.
+      flushSync(() =>
+        setSize((previous) =>
+          previous.width === width && previous.height === nextHeight
+            ? previous
+            : { width, height: nextHeight },
+        ),
       );
     });
     observer.observe(element);

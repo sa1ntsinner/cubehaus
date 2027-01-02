@@ -909,3 +909,46 @@ for (const [width, height] of [
           await expect(newest).toHaveAttribute("aria-setsize", "159");
         });
   });
+
+// A sheet of an exercise was no level of the history: Back took the whole exercise away.
+test("Back closes the sheet in front of an exercise, one at a time, and then leaves it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(
+    "/?state=train-mastery&algorithms=1&lang=en&test-seed=7#/trainers",
+  );
+  await expect(page.locator('main[data-part="practice"]')).toBeVisible({
+    timeout: 15_000,
+  });
+  const route = "#/trainers/coll/practice";
+  await page.evaluate((route) => {
+    location.hash = route;
+  }, route);
+  await expect(part(page, "train-time")).toBeVisible({ timeout: 15_000 });
+  const settings = part(page, "tr-setup-panel");
+  const hash = () => page.evaluate(() => location.hash);
+  const levels = () => page.evaluate(() => history.state?.cubehausWindows ?? 0);
+  for (const [name, sheet] of [
+    ["tr-cases", page.locator('dialog[data-part="case-picker"]')],
+    ["train-results", page.locator('dialog[data-part="train-results"]')],
+  ] as const) {
+    await action(page, "tr-setup").click();
+    await expect(settings).toBeVisible();
+    await expect.poll(levels).toBe(1);
+    await settings.locator(`[data-action="${name}"]`).click();
+    await expect(sheet).toBeVisible();
+    await expect.poll(levels, name).toBeGreaterThanOrEqual(1);
+    await page.waitForTimeout(300);
+    await page.goBack();
+    await expect(sheet).toHaveCount(0);
+    expect(await hash(), name).toBe(route);
+    await page.waitForTimeout(300);
+    if (await settings.count()) await page.goBack();
+    await expect(settings).toHaveCount(0);
+    await expect.poll(levels).toBe(0);
+    expect(await hash(), name).toBe(route);
+  }
+  await page.goBack();
+  await expect.poll(hash).toBe("#/trainers");
+});

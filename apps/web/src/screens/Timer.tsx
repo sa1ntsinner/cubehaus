@@ -164,12 +164,17 @@ export function usePhoneTimeLayout(
         innerHeight > innerWidth
           ? Number.parseFloat(style.gridTemplateRows.split(" ").at(-1) ?? "")
           : Number.NaN;
-      const over = Math.max(
+      const out =
         foot.getBoundingClientRect().bottom -
-          (main.getBoundingClientRect().bottom -
-            Number.parseFloat(style.paddingBottom)),
-        Number.isNaN(row) ? 0 : foot.offsetHeight - row,
-      );
+        (main.getBoundingClientRect().bottom -
+          Number.parseFloat(style.paddingBottom));
+      const taller = Number.isNaN(row) ? 0 : foot.offsetHeight - row;
+      // With rows too long for the screen a line over the session needs both. The session's
+      // own plate, higher for a moment as a comment is typed, does not: the time stays.
+      const over =
+        out > 0 && taller > 0 && foot.querySelector('[data-kind="hardware"]')
+          ? out + taller
+          : Math.max(out, taller);
       if (over <= 0.5) return;
       main.style.setProperty(timeRoom, `${Math.max(0, room - over)}px`);
       // Once the spacer is gone, take any remaining excess out of the

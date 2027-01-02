@@ -1,4 +1,9 @@
-import { formatAverage, formatTime, parseTime } from "@cubehaus/core";
+import {
+  countedMs,
+  formatAverage,
+  formatTime,
+  parseTime,
+} from "@cubehaus/core";
 import { type ForecastDay, forecast } from "@cubehaus/stats";
 import {
   useCallback,
@@ -15,6 +20,12 @@ type SettingStore = {
   set(key: string, value: string): Promise<void>;
 };
 
+export function targetTime(text: string, precision: 2 | 3) {
+  const parsed = parseTime(text);
+  if ("error" in parsed || parsed.dnf || parsed.plus2) return null;
+  return countedMs(parsed.timeMs, precision) || null;
+}
+
 /** Where an event's target time is kept: one per event, on this device's database. */
 export const targetKey = (event: string) => `progress.target.${event}`;
 
@@ -22,7 +33,11 @@ export const targetKey = (event: string) => `progress.target.${event}`;
  * The event's target time as kept on this device, and the way to change it. Read by the
  * page, so the trend can draw it as well as the target's own section.
  */
-export function useTarget(event: string | undefined, settings?: SettingStore) {
+export function useTarget(
+  event: string | undefined,
+  settings: SettingStore | undefined,
+  precision: 2 | 3,
+) {
   const [kept, setKept] = useState<{ event: string; value: number | null }>();
   // The store as last given: a new object for the same store must not read it again.
   const store = useRef(settings);
@@ -62,7 +77,11 @@ export function useTarget(event: string | undefined, settings?: SettingStore) {
     },
     [event],
   );
-  return [target, change] as const;
+  // A target saved at a finer precision keeps its digits in storage.
+  return [
+    target === null ? null : countedMs(target, precision) || null,
+    change,
+  ] as const;
 }
 
 /**
@@ -106,7 +125,10 @@ export function ProgressTarget({
 
   // As the figure over the line is written, so the two never disagree by a hair.
   const unit = precision === 3 ? 1 : 10;
-  const written = current === null ? null : Math.round(current / unit) * unit;
+  const written =
+    current === null || !Number.isFinite(current)
+      ? null
+      : Math.round(current / unit) * unit;
   const result = useMemo(
     () =>
       target === null
@@ -124,15 +146,15 @@ export function ProgressTarget({
       onTarget(null);
       return;
     }
-    const parsed = parseTime(text);
-    if ("error" in parsed || parsed.dnf || parsed.plus2) {
+    const value = targetTime(text, precision);
+    if (value === null) {
       setInvalid(true);
       return;
     }
     setInvalid(false);
     setDraft(null);
-    if (parsed.timeMs === target) return;
-    onTarget(parsed.timeMs);
+    if (value === target) return;
+    onTarget(value);
   }
 
   const left =

@@ -307,8 +307,8 @@ test("on a small phone's side what a letter turns is read clear of the buttons",
   const sheet = page.locator('dialog[data-part="case-picker"]');
   await sheet.locator('[data-action="pick-none"]').click();
   await sheet.getByRole("searchbox").fill("OLL 34");
-  // The first one picked is the choice: the sheet closes.
   await sheet.locator('[data-action="pick-case"]').click();
+  await sheet.locator('[data-action="dialog-close"]').click();
   await expect(sheet).toHaveCount(0);
   await expect(part(page, "train-scramble")).toHaveAttribute(
     "data-ready",
@@ -357,6 +357,231 @@ test("on a phone's side the metronome has its button, on the screen", async ({
   await expect(
     page.locator('section[data-trainer="slow"][data-inspecting]'),
   ).toBeVisible();
+});
+
+// The room over the time was the one its moves take; with its picture the time lay on it.
+test("on a phone's side the time stands under a big cube's picture", async ({
+  page,
+}) => {
+  for (const [width, height] of [
+    [667, 375],
+    [844, 390],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const set of ["four-parity", "four-l2c", "five-l2e", "coll"]) {
+      await page.goto("about:blank");
+      // A person past the first cases has the picture, not the moves.
+      await page.goto(
+        `/?state=train-mastery&algorithms=1&test-seed=5&lang=en#/trainers/${set}/practice`,
+      );
+      const time = part(page, "train-time");
+      await expect(time).toBeVisible({ timeout: 15_000 });
+      const picture = part(page, "train-picture").locator("svg").first();
+      await expect
+        .poll(
+          async () => {
+            const over = await picture.boundingBox();
+            const under = await time.boundingBox();
+            return over && under ? under.y - over.y - over.height : null;
+          },
+          { message: `${set} at ${width}×${height}` },
+        )
+        .toBeGreaterThanOrEqual(0);
+    }
+  }
+});
+
+for (const [width, height] of [
+  [768, 1024],
+  [1024, 768],
+  [1280, 800],
+  [1440, 900],
+] as const) {
+  test(`the case list leaves every place in reach at ${width}×${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(at("#/trainers/pll/practice/cube"));
+    await action(page, "tr-cases").click();
+    const sheet = page.locator('dialog[data-part="case-picker"]');
+    const back = sheet.locator('[data-action="dialog-close"]');
+    await expect(back).toBeVisible();
+    const places = part(page, "rail").locator("[data-place]");
+    await expect(places).toHaveCount(5);
+    for (const link of await places.all()) {
+      expect(
+        await link.evaluate((link) => {
+          const { x, y, width, height } = link.getBoundingClientRect();
+          return link.contains(
+            document.elementFromPoint(x + width / 2, y + height / 2),
+          );
+        }),
+        (await link.textContent()) ?? "",
+      ).toBe(true);
+    }
+    const rail = await part(page, "rail").boundingBox();
+    const edge = (rail?.x ?? 0) + (rail?.width ?? 999);
+    const under = await sheet.locator("button, input, h1, h2").evaluateAll(
+      (all, edge) =>
+        all
+          .filter((each) => {
+            const box = each.getBoundingClientRect();
+            return box.width > 1 && box.left < edge;
+          })
+          .map((each) => each.textContent),
+      edge,
+    );
+    expect(under, `cases at ${width}×${height}`).toEqual([]);
+    const end = await sheet.evaluate(
+      (each) => each.getBoundingClientRect().right,
+    );
+    expect(end).toBe(width);
+    await back.click();
+    await expect(sheet).toHaveCount(0);
+  });
+
+  test(`the results cover the places at ${width}×${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(at("#/trainers/pll/practice/cube"));
+    await action(page, "tr-setup").click();
+    await action(page, "train-results").click();
+    const results = page.locator('dialog[data-part="train-results"]');
+    await expect(results).toBeVisible();
+    expect(
+      await results.evaluate((dialog) => {
+        const box = dialog.getBoundingClientRect();
+        return [box.x, box.y, box.width, box.height];
+      }),
+    ).toEqual([0, 0, width, height]);
+    await results.locator('[data-action="dialog-close"]').click();
+    await expect(results).toHaveCount(0);
+  });
+}
+
+for (const [width, height] of [
+  [390, 844],
+  [768, 1024],
+  [1024, 768],
+] as const)
+  for (const route of ["oll/practice/cube", "f2l/practice/cases"])
+    test(`the way back stays in reach at the end of the case list for ${route} at ${width}×${height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto(at(`#/trainers/${route}`));
+      const cases = action(page, "tr-cases");
+      const pairs = route.startsWith("f2l");
+      if (width === 390) await action(page, "tr-setup").click();
+      await cases.click();
+      const sheet = page.locator('dialog[data-part="case-picker"]');
+      const back = sheet.locator('[data-action="dialog-close"]');
+      if (pairs)
+        await sheet
+          .locator('[data-action="pick-show"][data-group="basic"]')
+          .click();
+      await expect(back).toBeInViewport();
+      await page.evaluate(() => document.fonts.ready);
+      const start = await back.boundingBox();
+      // Cards outside the window take their final height as they come into view.
+      await expect
+        .poll(() =>
+          sheet.evaluate(async (el) => {
+            el.scrollTo(0, el.scrollHeight);
+            await new Promise(requestAnimationFrame);
+            return (
+              el.scrollTop > 0 &&
+              el.scrollHeight - el.clientHeight - el.scrollTop < 1
+            );
+          }),
+        )
+        .toBe(true);
+      expect(await back.boundingBox()).toEqual(start);
+      await back.click();
+      await expect(sheet).toHaveCount(0);
+    });
+
+// The exercise was drawn anew at the first case chosen, and the picker in it was gone: two
+// cases were never chosen in one go.
+for (const [width, height] of [
+  [390, 844],
+  [1440, 900],
+] as const)
+  test(`several cases are chosen in one go at ${width}×${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    for (const route of ["pll/practice/cube", "coll/practice"]) {
+      await page.goto("about:blank");
+      await page.goto(at(`#/trainers/${route}`));
+      await expect(part(page, "train-time")).toBeVisible();
+      const cases = action(page, "tr-cases");
+      if (!(await cases.isVisible())) await action(page, "tr-setup").click();
+      await cases.click();
+      const sheet = page.locator('dialog[data-part="case-picker"]');
+      const card = (n: number) =>
+        sheet.locator('[data-action="pick-case"]').nth(n);
+      await sheet.locator('[data-action="pick-none"]').click();
+      for (const n of [0, 2, 3]) {
+        await card(n).click();
+        await expect(card(n)).toHaveAttribute("aria-pressed", "true");
+      }
+      await card(2).click();
+      await expect(
+        sheet.locator('[data-action="pick-case"][aria-pressed="true"]'),
+      ).toHaveCount(2);
+      await sheet.locator('[data-action="dialog-close"]').click();
+      await expect(sheet).toHaveCount(0);
+      // The exercise has them, and the keyboard is where the picker was opened.
+      if (width > 700) await expect(cases).toBeFocused();
+      else if (!(await cases.isVisible()))
+        await action(page, "tr-setup").click();
+      await expect(cases).toHaveText(/: 2$/);
+      // And keeps them for the next time.
+      await page.evaluate(() => {
+        location.hash = "#/trainers/slow/practice";
+      });
+      await expect(part(page, "slow-stage")).toBeVisible();
+      await page.evaluate((route) => {
+        location.hash = `#/trainers/${route}`;
+      }, route);
+      await expect(part(page, "train-time")).toBeVisible();
+      if (!(await cases.isVisible())) await action(page, "tr-setup").click();
+      await expect(cases).toHaveText(/: 2$/);
+    }
+  });
+
+// A dot without a word stood over the cases of a set that has no groups.
+test("every group in the list of cases has its name", async ({ page }) => {
+  for (const set of ["five-l2e", "four-l2e", "coll"]) {
+    await page.goto("about:blank");
+    await page.goto(at(`#/trainers/${set}/practice`));
+    await expect(part(page, "train-time")).toBeVisible();
+    await action(page, "tr-cases").click();
+    await expect(action(page, "pick-case").first()).toBeVisible();
+    const names = await action(page, "pick-group").allTextContents();
+    expect(names.filter((name) => !name.trim())).toEqual([]);
+    expect(names.length > 0, set).toBe(set === "coll");
+  }
+});
+
+// A member of a family was named by its id: `F2L-BACK-LEFT`, and `Parity` in Russian.
+test("the way back from an exercise names its set as cubers do", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  for (const [set, lang, name] of [
+    ["f2l-back-left", "en", "F2L"],
+    ["ls-front", "en", "WV"],
+    ["oh-pll-right", "en", "PLL"],
+    ["four-parity", "ru", "Паритет"],
+    ["two-adj", "en", "EG-1"],
+  ] as const) {
+    await page.goto("about:blank");
+    await page.goto(at(`#/trainers/${set}/practice`, lang));
+    await expect(page.locator("main a[data-back]:visible")).toHaveText(name);
+  }
 });
 
 test("a number pressed as Practice opens is not lost", async ({ page }) => {

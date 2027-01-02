@@ -1304,14 +1304,15 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
     grid-area: plot;
     align-self: start;
   }
-  /* The plot from the page's top to the screen's foot: the whole height there is. */
+  /* The plot has its own top inset. Use that room so the dates at the
+     other end stand clear of the navigation bar. */
   main[data-part="progress"] [data-part="progress-trend"] {
+    margin-top: calc(var(--s1) - var(--page-top));
     height: calc(
       100dvh -
-      var(--page-top) -
       env(safe-area-inset-top) -
-      var(--s3) -
-      env(safe-area-inset-bottom)
+      var(--bar, env(safe-area-inset-bottom)) -
+      var(--s2)
     );
   }
   /* What follows starts under both columns. */

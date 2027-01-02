@@ -884,7 +884,9 @@ function onTouchStart(event: TouchEvent) {
     parts.over.style.pointerEvents === "none" ||
     !target ||
     !on ||
-    target.closest("dialog[open]")
+    target.closest("dialog[open]") ||
+    // A sheet over the screen has the finger to itself (input/window-levels.ts).
+    doc.querySelector('[role="dialog"][data-level]')
   )
     return;
   on.addEventListener("touchmove", onTouchMove, { passive: false });

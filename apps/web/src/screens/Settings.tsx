@@ -233,6 +233,7 @@ function ShortcutSettings({
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
   // The shortcuts a reset replaced, while its Undo stands.
+  const resetKeys = useRef<HTMLButtonElement>(null);
   const [resetFrom, setResetFrom] = useState<Keymap | null>(null);
   const mac = isMacPlatform();
   const label = (binding: string) => keyLabel(binding, mac, language);
@@ -452,6 +453,7 @@ function ShortcutSettings({
                     data-look="plate"
                     data-size="compact"
                     onClick={() => {
+                      resetKeys.current?.focus({ preventScroll: true });
                       const before = resetFrom;
                       setResetFrom(null);
                       setNotice("");
@@ -463,6 +465,7 @@ function ShortcutSettings({
                 )}
                 <button
                   type="button"
+                  ref={resetKeys}
                   data-action="keyboard-reset"
                   data-look="plate"
                   data-size="compact"
@@ -543,15 +546,13 @@ function SplitSettings({
   words: Text["splits"];
   save: (value: SplitSetting) => void;
 }) {
-  const [names, setNames] = useState<string[]>(
-    value && typeof value === "object" ? value.names : [],
-  );
+  const names = value && typeof value === "object" ? value.names : [];
   // A blur immediately before an add/remove uses the latest names, even while the
   // preceding write is still queued.
   const latest = useRef(names);
   const update = (next: string[]) => {
+    if (next.length < 2 || next.length > 6) return;
     latest.current = next;
-    setNames(next);
     save({ names: next });
   };
   const choice =
@@ -590,13 +591,14 @@ function SplitSettings({
       </li>
       {choice === "custom" &&
         names.map((name, index) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: Each uncontrolled field belongs to the saved name in this slot.
-          <li data-setting="split-name" key={`${index}:${name}`}>
+          // biome-ignore lint/suspicious/noArrayIndexKey: The row stays in its slot so saving on blur leaves its remove button in place.
+          <li data-setting="split-name" key={index}>
             <label htmlFor={`setting-split-${index}`}>
               {words.part(index + 1)}
             </label>
             <span data-part="split-setting-control">
               <input
+                key={name}
                 id={`setting-split-${index}`}
                 type="text"
                 defaultValue={name}
@@ -948,12 +950,15 @@ export function Settings({
   }, [requested, targetRoute]);
   useLayoutEffect(() => {
     if (!jump || requested) return;
+    // Without inspection its alerts have no row. Lead to the switch that reveals them.
+    const setting =
+      jump === "calls" && values.inspection === "off" ? "inspection" : jump;
     const row = document.querySelector<HTMLElement>(
       jump.startsWith("binding-")
         ? `#settings-panel [data-binding="${jump.slice(8)}"]`
         : jump === "support"
           ? "#settings-support"
-          : `#settings-panel [data-setting="${jump}"]`,
+          : `#settings-panel [data-setting="${setting}"]`,
     );
     if (row) {
       row.tabIndex = -1;
@@ -961,7 +966,7 @@ export function Settings({
       row.scrollIntoView({ block: "center", behavior: "instant" });
     }
     setJump(null);
-  }, [jump, requested]);
+  }, [jump, requested, values.inspection]);
   const picker = useRef<HTMLInputElement>(null);
   // The control a preview or a refused file came from takes the keyboard back once the
   // controls are enabled again.
@@ -1027,7 +1032,7 @@ export function Settings({
   );
   const set = <K extends keyof Values>(
     key: K,
-    value: Values[K],
+    value: Values[K] | ((current: Values[K]) => Values[K]),
     own?: boolean,
   ) => {
     void app.setSetting(key, value, own ? session?.id : undefined);
@@ -1050,17 +1055,22 @@ export function Settings({
   // are stored as none chosen, so they follow the colours held.
   const inPlay = coloursInPlay(values);
   const toggleColour = (colour: CrossColour) => {
-    const on = inPlay.includes(colour);
-    if (on && inPlay.length === 1) return;
-    const next = CROSS_COLOURS.filter((each) =>
-      each === colour ? !on : inPlay.includes(each),
-    );
-    const own = coloursInPlay({ holding: values.holding, crossColours: null });
     set(
       "crossColours",
-      next.length === own.length && own.every((each) => next.includes(each))
-        ? null
-        : next,
+      (crossColours) => {
+        const { holding } = values;
+        const active = coloursInPlay({ holding, crossColours });
+        const on = active.includes(colour);
+        if (on && active.length === 1) return crossColours;
+        const next = CROSS_COLOURS.filter((each) =>
+          each === colour ? !on : active.includes(each),
+        );
+        const own = coloursInPlay({ holding, crossColours: null });
+        return next.length === own.length &&
+          own.every((each) => next.includes(each))
+          ? null
+          : next;
+      },
       true,
     );
   };
@@ -1086,6 +1096,8 @@ export function Settings({
       {control(`setting-${key}`, `setting-${key}-label`)}
     </li>
   );
+  // Another press can arrive while the previous change is still being saved.
+  const flip = (current: boolean) => !current;
   const switchRow = (
     key: string,
     label: string,
@@ -1115,9 +1127,9 @@ export function Settings({
             id={control}
             disabled={!enabled || last}
             checked={visible}
-            onChange={(on) =>
+            onChange={() =>
               void app.setSetting("hiddenMenus", (current) => {
-                const next = withMenu(current, id, on);
+                const next = withMenu(current, id, current.includes(id));
                 return validHiddenMenus(next) ? next : current;
               })
             }
@@ -1252,6 +1264,7 @@ export function Settings({
               data-look="plate"
               data-size="compact"
               onClick={() => {
+                resetButton.current?.focus({ preventScroll: true });
                 const before = resetUndo;
                 setResetUndo(null);
                 setResetDone(false);
@@ -1361,7 +1374,16 @@ export function Settings({
             data-look="plate"
             data-size="compact"
             disabled={!enabled}
-            onClick={() => set("sizes", DEFAULT_SIZES)}
+            onClick={(event) => {
+              // Reset leaves the list. Keep the keyboard on the adjacent step.
+              event.currentTarget
+                .closest("li")
+                ?.previousElementSibling?.querySelector<HTMLElement>(
+                  "[data-step]:enabled",
+                )
+                ?.focus();
+              set("sizes", DEFAULT_SIZES);
+            }}
           >
             {t.resetAllAction}
           </button>
@@ -1372,11 +1394,11 @@ export function Settings({
   const devicePage = (
     <Group id="device">
       {inPhoneApp() &&
-        switchRow("vibration", t.vibration, values.vibration, (on) =>
-          set("vibration", on),
+        switchRow("vibration", t.vibration, values.vibration, () =>
+          set("vibration", flip),
         )}
       {canKeepAwake() &&
-        switchRow("awake", t.awake, values.awake, (on) => set("awake", on))}
+        switchRow("awake", t.awake, values.awake, () => set("awake", flip))}
       {switchRow("timer-button", t.timerButton, timerButton, setTimerButton)}
     </Group>
   );
@@ -1388,14 +1410,14 @@ export function Settings({
           "minimalToolbar",
           t.minimalToolbar,
           values.minimalToolbar,
-          (on) => set("minimalToolbar", on),
+          () => set("minimalToolbar", flip),
         )}
-        {switchRow("recordCue", t.recordCue, values.recordCue, (on) =>
-          set("recordCue", on),
+        {switchRow("recordCue", t.recordCue, values.recordCue, () =>
+          set("recordCue", flip),
         )}
-        {switchRow("today", t.today, values.today, (on) => set("today", on))}
-        {switchRow("advice", t.advice, values.advice, (on) =>
-          set("advice", on),
+        {switchRow("today", t.today, values.today, () => set("today", flip))}
+        {switchRow("advice", t.advice, values.advice, () =>
+          set("advice", flip),
         )}
         {resetAveragesRow}
       </Group>
@@ -1688,7 +1710,12 @@ export function Settings({
                     "inspection",
                     t.inspection,
                     values.inspection !== "off",
-                    (on) => set("inspection", on ? "official" : "off", true),
+                    () =>
+                      set(
+                        "inspection",
+                        (current) => (current === "off" ? "official" : "off"),
+                        true,
+                      ),
                     ["official", "off"],
                   )}
                 {/* Its calls are heard only while there is an inspection. */}
@@ -1749,7 +1776,7 @@ export function Settings({
                     )}
                     {allowsSplits(session.event, values.entry) && (
                       <SplitSettings
-                        key={session.id}
+                        key={`${session.id}:${view.apart}`}
                         value={values.splits}
                         presets={hasSplitPresets(session.event)}
                         enabled={enabled}

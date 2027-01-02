@@ -185,6 +185,7 @@ export function Mine({
           back={t.mine}
           groups={cubes()}
           chosen={own.cube}
+          canClear={named !== null}
           t={t}
           onChoose={(id) => {
             if (id !== own.cube) change(() => another(id));

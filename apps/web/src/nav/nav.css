@@ -224,7 +224,7 @@
 /*
  * Nothing leads away from an attempt: with a hold, inspection, a solve or a drill's round
  * the places leave as the timer's own row does, and come back as it does. Their room stays,
- * so nothing moves.
+ * so nothing moves. In Cross and X-cross `ready` is before anything has begun.
  */
 :is([data-part="rail"], [data-part="bar"]) {
   transition:
@@ -240,7 +240,8 @@
         [data-inspecting],
         [data-solving="true"],
         [data-phase="holding"],
-        [data-phase="ready"],
+        [data-phase="ready"]:not([data-trainer$="cross"]),
+        [data-trainer="xcross"][data-phase="plan"],
         [data-phase="running"],
         [data-phase="inspecting"],
         [data-phase="inspect"],

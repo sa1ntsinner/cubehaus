@@ -840,6 +840,45 @@ for (const puzzle of ["333", "333 after stop", "333 hidden", "sq1"])
     await empty();
   });
 
+/** Tells when each scramble came on the screen. */
+const tellScrambles = (page: Page) =>
+  page.evaluate(() => {
+    const shown: { text: string; at: number }[] = [];
+    Object.assign(window, { shown });
+    const look = () => {
+      const text = document.querySelector(
+        '[data-part="scramble-heard"]',
+      )?.textContent;
+      if (text && text !== shown.at(-1)?.text)
+        shown.push({ text, at: performance.now() });
+    };
+    look();
+    const main = document.querySelector("main");
+    if (main)
+      new MutationObserver(look).observe(main, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      });
+  });
+
+/** Back to the first scramble told of: every one on the way, each another one. */
+async function allTheWayBack(page: Page) {
+  const heard = page.locator('[data-part="scramble-heard"]');
+  const first = await page.evaluate(
+    () => (window as unknown as { shown: { text: string }[] }).shown[0]?.text,
+  );
+  const met = [(await heard.textContent()) ?? ""];
+  while (met.at(-1) !== first && met.length < 40) {
+    await page.locator('[data-action="scramble-previous"]').tap();
+    // One that was passed over is made only now.
+    await expect(heard).not.toHaveText(met.at(-1) ?? "", { timeout: 15_000 });
+    met.push((await heard.textContent()) ?? "");
+  }
+  expect(new Set(met).size).toBe(met.length);
+  return met;
+}
+
 // Presses that came while a scramble was still being made were one step together: of three
 // quick taps on 4×4 one or two were lost.
 test("every one of three quick taps on the next scramble's arrow is a step", async ({
@@ -854,51 +893,187 @@ test("every one of three quick taps on the next scramble's arrow is a step", asy
   const heard = page.locator('[data-part="scramble-heard"]');
   const box = await page.locator('[data-action="scramble-next"]').boundingBox();
   if (!box) throw new Error("No arrow");
-  // Every scramble shown, in turn.
-  await page.evaluate(() => {
-    const shown: string[] = [];
-    Object.assign(window, { shown });
-    const look = () => {
-      const now = document.querySelector(
-        '[data-part="scramble-heard"]',
-      )?.textContent;
-      if (now && now !== shown.at(-1)) shown.push(now);
-    };
-    look();
-    const main = document.querySelector("main");
-    if (main)
-      new MutationObserver(look).observe(main, {
-        subtree: true,
-        childList: true,
-        characterData: true,
-      });
-  });
-  const steps = () =>
-    page.evaluate(
-      () => (window as unknown as { shown: string[] }).shown.length - 1,
-    );
+  await tellScrambles(page);
   // Those made ahead are used up first.
+  const stops = [];
   for (let burst = 1; burst <= 4; burst++) {
     for (let i = 0; i < 3; i++) {
       await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
       await page.waitForTimeout(30);
     }
-    await expect
-      .poll(steps, { message: `burst ${burst}`, timeout: 15_000 })
-      .toBe(3 * burst);
-    // And no more than them.
-    await page.waitForTimeout(700);
-    expect(await steps(), `burst ${burst}`).toBe(3 * burst);
+    await page.waitForTimeout(2500);
+    stops.push(await heard.textContent());
   }
-  // The way back leads through each of them to the first.
-  const shown = await page.evaluate(() =>
-    (window as unknown as { shown: string[] }).shown.slice(),
-  );
-  expect(new Set(shown).size).toBe(13);
-  for (const each of shown.slice(0, -1).reverse()) {
-    await page.locator('[data-action="scramble-previous"]').tap();
+  const met = (await allTheWayBack(page)).reverse();
+  expect(met).toHaveLength(13);
+  // Each burst stopped three steps on from the one before.
+  expect(stops).toEqual([met[3], met[6], met[9], met[12]]);
+  // And the way on leads through the same ones.
+  for (const each of met.slice(1)) {
+    await page.locator('[data-action="scramble-next"]').tap();
     await expect(heard).toHaveText(each);
   }
+});
+
+// Each press of a long burst was drawn in its turn, and the scramble went on changing for
+// more than a second after the last: a hand that began to turn at once had the wrong one.
+test("when a long burst on the next scramble's arrow ends its last scramble is there, and every press counts", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto("/?state=event-444&rows=5");
+  await expect(
+    page.locator('[data-part="scramble"][data-ready="true"]'),
+  ).toBeVisible({ timeout: 15_000 });
+  await tellScrambles(page);
+  const last = await page
+    .locator('[data-action="scramble-next"]')
+    .evaluate(async (arrow) => {
+      for (let i = 0; i < 20; i++) {
+        (arrow as HTMLElement).click();
+        await new Promise((done) => setTimeout(done, 60));
+      }
+      return performance.now() - 60;
+    });
+  await page.waitForTimeout(3000);
+  // However slow the machine, no more than the one scramble that was being made.
+  const late = await page.evaluate(
+    (last) =>
+      (window as unknown as { shown: { at: number }[] }).shown.filter(
+        ({ at }) => at > last,
+      ).length,
+    last,
+  );
+  expect(late).toBeLessThanOrEqual(1);
+  expect(await allTheWayBack(page)).toHaveLength(21);
+});
+
+/** A burst of presses in the page itself, `gap` ms apart, and its last scramble on show. */
+const burst = (page: Page, steps: readonly (-1 | 1)[], gap = 60) =>
+  page.evaluate(
+    async ({ steps, gap }) => {
+      const shown = (window as unknown as { shown: { at: number }[] }).shown;
+      for (const step of steps) {
+        document
+          .querySelector<HTMLElement>(
+            `[data-action="scramble-${step > 0 ? "next" : "previous"}"]`,
+          )
+          ?.click();
+        await new Promise((done) => setTimeout(done, gap));
+      }
+      // The next press comes before the places passed over are made.
+      const end = performance.now();
+      while (
+        performance.now() - end < 5000 &&
+        (shown.at(-1)?.at ?? 0) < end - gap
+      )
+        await new Promise((done) => setTimeout(done, 10));
+    },
+    { steps, gap },
+  );
+
+// The steps past the last scramble were kept for the next press, which then took them all.
+test("quick steps on count at once, also over scrambles passed before", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto("/?state=event-444&rows=5");
+  await expect(
+    page.locator('[data-part="scramble"][data-ready="true"]'),
+  ).toBeVisible({ timeout: 15_000 });
+  const heard = page.locator('[data-part="scramble-heard"]');
+  await tellScrambles(page);
+  await burst(page, [1, 1, 1, 1, 1, 1, 1, 1]);
+  const before = await page.evaluate(() =>
+    (window as unknown as { shown: { text: string }[] }).shown.map(
+      ({ text }) => text,
+    ),
+  );
+  // Quicker than any scramble is made.
+  await burst(page, [-1, -1, 1, 1, 1, 1], 5);
+  await page.waitForTimeout(2500);
+  const stop = (await heard.textContent()) ?? "";
+  expect(before).not.toContain(stop);
+  await page.locator('[data-action="scramble-next"]').tap();
+  await expect(heard).not.toHaveText(stop, { timeout: 15_000 });
+  await page.waitForTimeout(1000);
+  const met = await allTheWayBack(page);
+  // Eight on, two back, four on, and the last one.
+  expect(met).toHaveLength(12);
+  expect(met[1]).toBe(stop);
+});
+
+const scramblesMade = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window as unknown as { cubehausScrambles?: string[] }).cubehausScrambles
+        ?.length ?? 0,
+  );
+
+// Each was made only as it was come back to, half a second a step.
+test("the way back over scrambles passed by a burst is at once after a moment's rest", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto("/?state=event-444&rows=5");
+  await expect(
+    page.locator('[data-part="scramble"][data-ready="true"]'),
+  ).toBeVisible({ timeout: 15_000 });
+  await tellScrambles(page);
+  await burst(page, Array(12).fill(1));
+  // Made while the hand rests, however slow the machine: then no more of them.
+  let made = -1;
+  await expect
+    .poll(
+      async () => {
+        const last = made;
+        made = await scramblesMade(page);
+        return made === last;
+      },
+      { intervals: [2500], timeout: 60_000 },
+    )
+    .toBe(true);
+  const waits = await page.evaluate(async () => {
+    const heard = () =>
+      document.querySelector('[data-part="scramble-heard"]')?.textContent;
+    const late: number[] = [];
+    for (let step = 1; step <= 12; step++) {
+      const was = heard();
+      document
+        .querySelector<HTMLElement>('[data-action="scramble-previous"]')
+        ?.click();
+      // No scramble can be made in this time.
+      await new Promise((done) => setTimeout(done));
+      if (heard() === was) late.push(step);
+      await new Promise((done) => setTimeout(done, 30));
+    }
+    return late;
+  });
+  expect(waits).toEqual([]);
+});
+
+test("no scramble passed by a burst is made while an inspection or a solve runs", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto("/?state=event-444&rows=5");
+  await expect(
+    page.locator('[data-part="scramble"][data-ready="true"]'),
+  ).toBeVisible({ timeout: 15_000 });
+  await tellScrambles(page);
+  await burst(page, Array(12).fill(1));
+  await page.keyboard.press("Space");
+  await expect(page.locator("main")).toHaveAttribute("data-inspecting");
+  // What was on its way as it began, and the two kept ahead.
+  await page.waitForTimeout(1500);
+  const begun = await scramblesMade(page);
+  await page.waitForTimeout(3000);
+  expect(await scramblesMade(page)).toBe(begun);
+  await page.keyboard.press("Escape");
+  // At rest again they are made.
+  await expect
+    .poll(() => scramblesMade(page), { timeout: 30_000 })
+    .toBeGreaterThan(begun + 3);
 });
 
 // At the end of a wide window's line the arrow moves with every scramble: a pointer that

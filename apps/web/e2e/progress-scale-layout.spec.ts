@@ -109,3 +109,171 @@ test("a time keeps its colour when the range changes; Single draws each solve, t
   ).toBe("1px");
   await expect(trend(page).locator('[data-part="progress-area"]')).toBeHidden();
 });
+
+test("resizing keeps the drawn trend and picked solve at the new scale before paint", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?state=progress&bulk=8000&lang=en#/progress");
+  const chart = trend(page);
+  await expect(chart.locator("svg")).toHaveAttribute("viewBox", /0 0 /);
+  await chart.press("End");
+  const point = chart.locator('[data-action="progress-point"]');
+  await expect(point).toBeVisible();
+  const picked = (await point.textContent()) ?? "";
+  const frames = await chart.evaluateHandle(async (figure) => {
+    await Promise.allSettled(
+      figure.getAnimations({ subtree: true }).map((a) => a.finished),
+    );
+    const faults: string[] = [];
+    document.addEventListener("animationstart", (event) => {
+      if (event.animationName === "progress-draw") faults.push("redrawn");
+    });
+    new ResizeObserver(([entry]) => {
+      const box = figure.querySelector("svg")?.viewBox.baseVal;
+      if (!box || !entry) return;
+      if (
+        Math.abs(box.width - entry.contentRect.width) > 1 ||
+        Math.abs(box.height - entry.contentRect.height) > 1
+      )
+        faults.push("stretched");
+    }).observe(figure);
+    return faults;
+  });
+  for (const [width, height] of [
+    [1200, 900],
+    [900, 900],
+    [1440, 900],
+    [768, 1024],
+    [1024, 768],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
+    expect(await frames.jsonValue()).toEqual([]);
+    await expect(point).toHaveText(picked);
+    await expect(chart).toBeFocused();
+  }
+});
+
+test("the target line agrees with the field before and after leaving it", async ({
+  page,
+}) => {
+  await page.goto("/?state=progress-day&lang=en#/progress");
+  const field = page.locator('[data-action="progress-target"]');
+  const label = trend(page).locator('[data-part="progress-goal-label"]');
+  await field.fill("14.009");
+  await field.press("Enter");
+  await expect(field).toHaveValue("14.00");
+  await expect(label).toHaveText("target 14.00");
+  await field.blur();
+  await expect(label).toHaveText("target 14.00");
+  await field.clear();
+  await field.press("Enter");
+  await expect(label).toHaveCount(0);
+});
+
+test.describe("on a phone on its side", () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test("both dates stand above the navigation bar", async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto("/?state=progress-day&lang=ru#/progress");
+    const dates = trend(page).locator("text[data-day]");
+    await expect(dates).toHaveCount(2);
+    const bar = page.locator('[data-part="bar"]:visible');
+    await expect(bar).toBeVisible();
+    const top = await bar.evaluate((node) => node.getBoundingClientRect().top);
+    for (const date of await dates.all()) {
+      const bottom = await date.evaluate(
+        (node) => node.getBoundingClientRect().bottom,
+      );
+      expect(bottom).toBeLessThan(top);
+    }
+  });
+});
+
+test("a nearby target leaves the best time readable", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/?state=progress-day&lang=ru#/progress");
+  const field = page.locator('[data-action="progress-target"]');
+  await field.fill("13.81");
+  await field.press("Enter");
+  const chart = trend(page);
+  const goal = chart.locator('[data-part="progress-goal-label"]');
+  await expect(goal).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const best = chart.locator('[data-part="progress-ring-label"]');
+  await expect(best).toBeVisible();
+  const a = await goal.evaluate((label) =>
+    label.getBoundingClientRect().toJSON(),
+  );
+  const b = await best.evaluate((label) =>
+    label.getBoundingClientRect().toJSON(),
+  );
+  expect(
+    Math.max(
+      a.left - b.right,
+      b.left - a.right,
+      a.top - b.bottom,
+      b.top - a.bottom,
+    ),
+  ).toBeGreaterThan(0);
+});
+
+test("Progress returns to the sessions and puzzle last viewed", async ({
+  page,
+}) => {
+  await page.goto("/?seed=2000&history=heavy#/progress");
+  const session = (name: string) =>
+    page.locator('[data-part="progress-event"]').filter({
+      hasText: name,
+    });
+  const several = page.locator(
+    '[data-action="progress-scope"][data-value="selection"]',
+  );
+  await session("Slow solves").click();
+  await several.click();
+  await session("One-handed").click();
+  await expect(session("One-handed")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(page.locator('main[data-part="progress"]')).toHaveCount(0);
+  await page.keyboard.press("KeyT");
+  await expect(several).toHaveAttribute("aria-checked", "true");
+  await expect(session("One-handed")).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(several).toHaveAttribute("aria-checked", "true");
+  await expect(session("One-handed")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the lowest hourly mean stays clear of its neighbours without a best ring", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/?state=progress-scopes&bulk=4000&lang=ru#/progress");
+  const plot = page.locator('[data-chart="hours"] figure[data-kind="line"]');
+  const labels = plot.locator('[data-part="progress-peak"]');
+  await expect(labels).toHaveCount(2);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  for (const scale of [1, 1.3]) {
+    const gap = await plot.evaluate((node, factor) => {
+      const captions = node.querySelectorAll<SVGTextElement>("text");
+      for (const label of captions) label.style.fontSize = `${13 * factor}px`;
+      const lowest = Math.max(
+        ...Array.from(captions, (text) => text.getBoundingClientRect().top),
+      );
+      const dots = node.querySelectorAll('[data-part="progress-dot"]');
+      return (
+        lowest -
+        Math.max(
+          ...Array.from(dots, (dot) => dot.getBoundingClientRect().bottom),
+        )
+      );
+    }, scale);
+    expect(gap).toBeGreaterThan(1);
+  }
+});

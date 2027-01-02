@@ -16,6 +16,10 @@ import { isTyping } from "./target";
  */
 const KEY = "cubehausBack";
 
+let taking = false;
+/** The step back in hand is a field's entry going: nobody's Back (window-levels.ts). */
+export const takesField = () => taking;
+
 function field(target: EventTarget | null): target is HTMLElement {
   return (
     isTyping(target) &&
@@ -66,7 +70,7 @@ export function closeOnBack(win: Window): () => void {
     }, 0);
   };
   const takeOff = () => {
-    ignorePop = true;
+    taking = ignorePop = true;
     history.back();
   };
   const click = (event: MouseEvent) => {
@@ -100,6 +104,10 @@ export function closeOnBack(win: Window): () => void {
   const pop = () => {
     if (ignorePop) {
       ignorePop = false;
+      // Whoever else hears this step may hear it after this.
+      setTimeout(() => {
+        taking = ignorePop;
+      }, 0);
       const follow = pressed;
       pressed = null;
       // After everything else that hears the step back.

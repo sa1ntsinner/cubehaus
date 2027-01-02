@@ -4,6 +4,7 @@ import {
   choose,
   keyboardSolve,
   setResultEntry,
+  still,
   timerCardCapacity,
 } from "./helpers";
 
@@ -2494,4 +2495,225 @@ test.describe("a finger that scrolls the cards", () => {
     expect(chevronBox?.width).toBeGreaterThanOrEqual(44);
     expect(chevronBox?.height).toBeGreaterThanOrEqual(44);
   });
+});
+
+// For the 170 ms a window takes to go the page behind it is the person's already, but a card
+// pressed then opened nothing, and a press on the arrow of the next scramble fell through
+// to the ground and began an inspection.
+test("a card and the scramble's arrow answer while a solve's window still goes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await ready(page, "state=event-333&rows=40&test-seed=42");
+  const heard = page.locator('[data-part="scramble-heard"]');
+  const middle = async (target: Locator) => {
+    const box = await target.boundingBox();
+    if (!box) throw Error("nothing to press");
+    return [box.x + box.width / 2, box.y + box.height / 2] as const;
+  };
+  const card = await middle(cardAt(page, 12));
+  // A machine under load can hear the press after the window has gone.
+  let going = 0;
+  for (const wait of [0, 20, 40, 60, 80, 100]) {
+    await cardAt(page, 5).locator("button").click();
+    await expect(solveWindow(page)).toHaveAccessibleName(/^Solve 36,/);
+    await still(page);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(wait);
+    if (await page.locator("dialog[data-leaving]").count()) going++;
+    await page.mouse.click(...card);
+    await expect(solveWindow(page), `after ${wait} ms`).toHaveAccessibleName(
+      /^Solve 29,/,
+    );
+    await expect(page.locator("dialog[open]")).toHaveCount(1);
+    await still(page);
+    await page.keyboard.press("Escape");
+    await expect(solveWindow(page)).toHaveCount(0);
+    await expect(cardAt(page, 12).locator("button")).toBeFocused();
+  }
+  expect(going).toBeGreaterThan(0);
+  for (const wait of [0, 40, 80]) {
+    // It stands where the letters of this scramble leave it.
+    const arrow = await middle(page.locator('[data-action="scramble-next"]'));
+    await cardAt(page, 5).locator("button").click();
+    await expect(solveWindow(page)).toBeVisible();
+    await still(page);
+    const was = (await heard.textContent()) ?? "";
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(wait);
+    await page.mouse.click(...arrow);
+    await expect(heard, `after ${wait} ms`).not.toHaveText(was);
+    await expect(page.locator("main")).not.toHaveAttribute("data-inspecting");
+    await expect(solveWindow(page)).toHaveCount(0);
+  }
+});
+
+// Walked far from the cards on the timer, the window gave the focus back to a card that the
+// returning list takes away: the keyboard was on nothing.
+test("after a long walk in a solve's window the newest card has the focus", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await ready(page, "state=event-333&rows=40&bulk=200&test-seed=42");
+  for (const way of ["a press", "Enter"]) {
+    const card = cardAt(page, 5).locator("button");
+    if (way === "Enter") {
+      await cardAt(page, 1).locator("button").focus();
+      await page.keyboard.press("Enter");
+    } else await card.click();
+    await expect(solveWindow(page)).toBeVisible();
+    const from = way === "Enter" ? 240 : 236;
+    for (let i = 1; i <= 60; i++) {
+      await page.keyboard.press("ArrowUp");
+      await expect(solveWindow(page)).toHaveAccessibleName(
+        new RegExp(`^Solve ${from - i},`),
+      );
+    }
+    await expect(cardAt(page, 1)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(solveWindow(page)).toHaveCount(0);
+    await expect(cardAt(page, 1).locator("button"), way).toBeFocused();
+    // It is the window that gave it back: Space is the timer's.
+    await page.keyboard.press("Space");
+    await expect(page.locator("main"), way).toHaveAttribute(
+      "data-phase",
+      "inspecting",
+    );
+    await page.keyboard.press("Escape");
+    await expect(page.locator("main")).not.toHaveAttribute("data-inspecting");
+  }
+});
+
+// The window gives the page back as it goes, and the second press of a double click on its
+// cross, or beside it, opened the solve whose card lay there.
+for (const [width, height, touch] of [
+  [1280, 800, false],
+  [1440, 900, false],
+  [1920, 1080, false],
+  [768, 1024, true],
+] as const)
+  test.describe(`a double press that closes a window at ${width}×${height}${touch ? " with a finger" : ""}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: touch });
+    test("opens nothing, and a press of its own opens its card", async ({
+      page,
+    }) => {
+      test.setTimeout(240_000);
+      await tellPresses(page);
+      await ready(page, "state=event-333&rows=40&test-seed=42");
+      const press = (x: number, y: number) =>
+        touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
+      const open = async () => {
+        await cardAt(page, 5).locator("button").click();
+        await expect(solveWindow(page)).toHaveAccessibleName(/^Solve 36,/);
+        await still(page);
+        // The press that opened it is long over.
+        await page.waitForTimeout(600);
+      };
+      const middle = (box: Awaited<ReturnType<Locator["boundingBox"]>>) => {
+        if (!box) throw Error("nothing to press");
+        return [box.x + box.width / 2, box.y + box.height / 2] as const;
+      };
+      await open();
+      const cross = middle(
+        await solveWindow(page)
+          .locator('[data-action="dialog-close"]')
+          .boundingBox(),
+      );
+      const sheet = await solveWindow(page).boundingBox();
+      if (!sheet) throw Error("no window");
+      // The card the cross lies over, where there is one, and a card beside the window.
+      const beside = await cards(page).evaluateAll((all, sheet) => {
+        const room = all[0]?.parentElement?.getBoundingClientRect();
+        for (const card of all) {
+          const box = card.getBoundingClientRect();
+          if (!room || box.top < room.top || box.bottom > room.bottom) continue;
+          for (const x of [box.left + 8, box.right - 8])
+            for (const y of [box.top + 8, box.bottom - 8])
+              if (
+                x < sheet.x - 8 ||
+                x > sheet.x + sheet.width + 8 ||
+                y < sheet.y - 8 ||
+                y > sheet.y + sheet.height + 8
+              )
+                return [x, y] as const;
+        }
+        return null;
+      }, sheet);
+      if (!beside) throw Error("no card beside the window");
+      await page.keyboard.press("Escape");
+      await expect(solveWindow(page)).toHaveCount(0);
+      let doubles = 0;
+      for (const at of [cross, beside])
+        for (const gap of [40, 90, 150, 200, 280, 360, 430]) {
+          await open();
+          await press(...at);
+          await page.waitForTimeout(gap);
+          await press(...at);
+          // A busy machine can send the second so late that it is a press of its own.
+          const double = (await gapOfPresses(page)) < 500;
+          await page.waitForTimeout(700);
+          if (double) {
+            doubles++;
+            await expect(solveWindow(page), `${at}, ${gap} ms`).toHaveCount(0);
+            await expect(page.locator("main")).not.toHaveAttribute(
+              "data-inspecting",
+            );
+          } else if (await solveWindow(page).count()) {
+            await page.keyboard.press("Escape");
+            await expect(solveWindow(page)).toHaveCount(0);
+          }
+          await still(page);
+        }
+      expect(doubles).toBeGreaterThan(7);
+      // Long after the press on the page it is a press like any other.
+      await open();
+      await press(...beside);
+      await page.waitForTimeout(700);
+      await press(...beside);
+      await expect(solveWindow(page)).toBeVisible();
+      await expect(solveWindow(page)).not.toHaveAccessibleName(/^Solve 36,/);
+      await still(page);
+      await page.waitForTimeout(600);
+      // So is one elsewhere, however soon after the cross.
+      await press(...cross);
+      await press(...beside);
+      await expect(solveWindow(page)).toBeVisible();
+      await expect(page.locator("dialog[open]")).toHaveCount(1);
+    });
+  });
+
+test("a card pressed while a window goes stays shut once the list of keys has come in its place", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await ready(page, "state=event-333&rows=40&test-seed=42");
+  await cardAt(page, 5).locator("button").click();
+  await expect(solveWindow(page)).toHaveAccessibleName(/^Solve 36,/);
+  await still(page);
+  await page.keyboard.press("Escape");
+  // All within the window's going: pressed by the page itself, in one step.
+  const going = await page.evaluate(() => {
+    document
+      .querySelector<HTMLElement>('li[data-card][aria-posinset="12"] button')
+      ?.click();
+    const leaving = document.querySelector("dialog[data-leaving]") !== null;
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "?",
+        code: "Slash",
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    return leaving;
+  });
+  expect(going, "the machine is too slow for a press in time").toBe(true);
+  const keys = page.locator('dialog[data-part="keys-help"]');
+  await expect(keys).toBeVisible();
+  await still(page);
+  await page.keyboard.press("Escape");
+  await expect(keys).toHaveCount(0);
+  await page.waitForTimeout(600);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
 });

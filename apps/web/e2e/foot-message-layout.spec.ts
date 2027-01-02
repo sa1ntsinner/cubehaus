@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { choose } from "./helpers";
+import { choose, still } from "./helpers";
 
 // A message in the foot of a narrow window or a tablet took a line of its own: the time
 // moved up as it came, down as it went, and the cards gave up a row for it.
@@ -94,6 +94,18 @@ const under = (line: Locator) =>
       })
       .map((part) => part.dataset.part ?? "card");
   });
+
+/** The timer with an outside one chosen that is not connected, which the foot says. */
+async function unplugged(page: Page, query: string) {
+  await page.goto("about:blank");
+  await page.goto(`/?${query}#/settings/timer`);
+  await choose(page.locator("#setting-timerInput"), "stackmat");
+  await page.locator('[data-place="timer"]').click();
+  const line = page.locator('main > footer > [data-kind="hardware"]');
+  await expect(line).toBeVisible({ timeout: 15_000 });
+  await page.evaluate(() => document.fonts.ready);
+  return line;
+}
 
 for (const [width, height, touch] of [
   [460, 600, false],
@@ -259,13 +271,7 @@ for (const [width, height, state] of [
             await page.goto(`/?state=empty&lang=${lang}`);
           } else if (kind === "busy")
             await page.goto(`/?state=db-busy&lang=${lang}`);
-          else {
-            await page.goto(
-              `/?state=${state}&rows=40&lang=${lang}#/settings/timer`,
-            );
-            await choose(page.locator("#setting-timerInput"), "stackmat");
-            await page.locator('[data-place="timer"]').click();
-          }
+          else await unplugged(page, `state=${state}&rows=40&lang=${lang}`);
           const line = page.locator(`main > footer > [data-kind="${kind}"]`);
           await expect(line).toBeVisible({ timeout: 15_000 });
           await expect(line).toBeInViewport({ ratio: 1 });
@@ -308,3 +314,189 @@ test("Compact ends inside its window, with a row of cards", async ({
         expect(foot.y + foot.height).toBeLessThanOrEqual(height - 8);
       });
 });
+
+// The cards fade for a line that has to be read, and stayed buttons: a press on the empty
+// ground opened the window of a solve nobody could see.
+for (const [width, height, state, lang] of [
+  [400, 560, "event-minx", "ru"],
+  [400, 560, "event-777", "en"],
+  [320, 480, "event-333", "ru"],
+] as const)
+  test(`cards out of sight take no press and no Tab at ${width}×${height}, ${state} ${lang}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await unplugged(page, `state=${state}&rows=40&lang=${lang}`);
+    const file = page.locator('main > [data-part="file"]');
+    await expect(file).toHaveCSS("opacity", "0");
+    const held = () =>
+      file.evaluate((file) => file.contains(document.activeElement));
+    await page.locator("main").focus();
+    for (let i = 0; i < 16; i++) {
+      await page.keyboard.press("Tab");
+      expect(await held(), `Tab ${i + 1}`).toBe(false);
+    }
+    const window = page.locator("dialog[open]");
+    // Where a card was and the line is not: the line has a press of its own.
+    const places = await file.locator("li[data-card]").evaluateAll((cards) =>
+      cards.flatMap((card) => {
+        const { left, right, top, bottom } = card.getBoundingClientRect();
+        for (const x of [(left + right) / 2, left + 8, right - 8])
+          for (const y of [(top + bottom) / 2, top + 6, bottom - 6]) {
+            const met = document.elementFromPoint(x, y);
+            if (met && !met.closest("main > footer")) return [[x, y] as const];
+          }
+        return [];
+      }),
+    );
+    expect(places.length).toBeGreaterThan(0);
+    for (const place of places) {
+      await page.mouse.click(...place);
+      await page.waitForTimeout(400);
+      await expect(window).toHaveCount(0);
+      // The press was the ground's: it may have begun an inspection.
+      await page.keyboard.press("Escape");
+      await expect(page.locator("main")).not.toHaveAttribute("data-inspecting");
+    }
+    // The line is dealt with: the cards are there again, and open as ever.
+    await page.evaluate(() => {
+      location.hash = "#/settings/timer";
+    });
+    await choose(page.locator("#setting-timerInput"), "keys");
+    await page.locator('[data-place="timer"]').click();
+    await expect(file).toHaveCSS("opacity", "1");
+    await file.locator("li[data-card] button").first().click();
+    await expect(window).toBeVisible();
+  });
+
+// Its plate lay against +2 and DNF and its words on the averages. Every such line also stood
+// sixteen pixels off the middle.
+for (const touch of [false, true])
+  test.describe(`an outside timer not connected, ${touch ? "on a phone" : "in a phone's window"}`, () => {
+    test.use({ hasTouch: touch });
+    for (const lang of ["ru", "en"])
+      for (const [width, height] of [
+        [320, 480],
+        [320, 568],
+        [360, 640],
+        [375, 667],
+        [390, 844],
+        [430, 932],
+      ] as const)
+        test(`is said 8 px clear of what stands round it at ${width}×${height}, in ${lang}`, async ({
+          page,
+        }) => {
+          await page.setViewportSize({ width, height });
+          for (const state of [
+            "event-333&rows=40",
+            "event-minx&rows=40",
+            "event-777&rows=40",
+            "layout-times",
+          ])
+            await test.step(state, async () => {
+              const line = await unplugged(
+                page,
+                `state=${state}&test-seed=7&lang=${lang}`,
+              );
+              const look = () =>
+                line.evaluate((line) => {
+                  const main = line.closest("main");
+                  const words = document.createRange();
+                  words.selectNodeContents(line);
+                  const ink = [...words.getClientRects()].filter(
+                    ({ width }) => width > 2,
+                  );
+                  const seen = (part: Element) => {
+                    for (
+                      let up: Element | null = part;
+                      up;
+                      up = up.parentElement
+                    )
+                      if (getComputedStyle(up).opacity === "0") return false;
+                    return part.checkVisibility({ visibilityProperty: true });
+                  };
+                  // A phone keeps its solve's actions for the ear alone.
+                  const phone = main?.hasAttribute("data-touch-phone");
+                  const near = [
+                    ...document.querySelectorAll(
+                      `main > [data-part="stats"] :is([data-stat], [data-part="slot-name"]), main li[data-card]${phone ? "" : ', main > [data-part="last-actions"] button'}`,
+                    ),
+                  ].filter(
+                    (part) => part.getClientRects().length && seen(part),
+                  );
+                  const gaps = near.flatMap((part) => {
+                    const box = part.getBoundingClientRect();
+                    return ink.map((ink) =>
+                      Math.max(
+                        box.left - ink.right,
+                        ink.left - box.right,
+                        box.top - ink.bottom,
+                        ink.top - box.bottom,
+                      ),
+                    );
+                  });
+                  const box = line.getBoundingClientRect();
+                  return {
+                    clear: Math.min(...gaps, 999) >= 8 - 0.05,
+                    inside:
+                      Math.min(...ink.map(({ left }) => left)) >= 0 &&
+                      Math.max(...ink.map(({ right }) => right)) <= innerWidth,
+                    centred:
+                      phone ||
+                      Math.abs(box.left + box.width / 2 - innerWidth / 2) <=
+                        1.5,
+                  };
+                });
+              await expect
+                .poll(look)
+                .toEqual({ clear: true, inside: true, centred: true });
+            });
+        });
+  });
+
+// The file's own size does not say that its room has changed: a window dragged to a size
+// kept its foot cut until the page was loaded again.
+for (const state of ["layout-times", "event-333&rows=40"])
+  test(`a window dragged to a size is as one opened at it, ${state}`, async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    const places = () =>
+      page.evaluate(() =>
+        [
+          ...document.querySelectorAll<HTMLElement>(
+            "main > [data-part]:not([data-heard]), main li[data-card]",
+          ),
+        ]
+          .filter((part) => part.getClientRects().length)
+          .map((part) => {
+            const { left, top, right, bottom } = part.getBoundingClientRect();
+            return `${part.dataset.part ?? "card"} ${[left, top, right, bottom].map(Math.round).join(" ")}`;
+          }),
+      );
+    const open = async (width: number, height: number) => {
+      await page.setViewportSize({ width, height });
+      await page.goto("about:blank");
+      await page.goto(`/?state=${state}&test-seed=42&lang=ru`);
+      await expect(
+        page.locator('main > [data-part="scramble"]'),
+      ).toHaveAttribute("data-ready", "true", { timeout: 15_000 });
+      await page.evaluate(() => document.fonts.ready);
+      await still(page);
+    };
+    for (const height of [560, 600, 750, 800]) {
+      await open(600, height);
+      const fresh = await places();
+      for (const [width, from] of [
+        [400, height],
+        [600, height === 560 ? 800 : 560],
+        [1000, 700],
+      ] as const) {
+        await open(width, from);
+        await page.setViewportSize({ width: 600, height });
+        await expect
+          .poll(places, `to 600×${height} from ${width}×${from}`)
+          .toEqual(fresh);
+      }
+    }
+  });

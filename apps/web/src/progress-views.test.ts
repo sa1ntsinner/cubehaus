@@ -302,3 +302,18 @@ test("an hour that is faster is found once there are solves enough", () => {
   // The same difference over an evening or two proves nothing.
   expect(madeUp(next, 60, { faster: 0.06 }).fastest.hour).toBeNull();
 });
+
+test("a period without solves in the next session falls back to that session's usual period", () => {
+  const now = at(30, 12);
+  const values = new Float64Array(120).fill(15_000);
+  const startedAt = new Float64Array(120).fill(now - 40 * 86_400_000);
+  const views = progressViews(values, startedAt, {
+    kind: "time",
+    now,
+    period: 30,
+  });
+  expect(views.periods[30]).toBe(0);
+  expect(views.period).toBe("all");
+  expect(views.spread?.count).toBe(120);
+  expect(views.spread?.mean).toBe(15_000);
+});

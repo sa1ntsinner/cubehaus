@@ -687,3 +687,34 @@ test("a point pressed while the chart is read again has its solves", async () =>
     await db.close();
   }
 });
+
+test("a recent DNF and one time cannot replace a line with a single dot", async () => {
+  const day = 86_400_000;
+  const now = 100 * day;
+  const reader = createProgressReader({
+    solves: {
+      scopedSeries: async () => ({
+        startedAt: Float64Array.of(day, 2 * day, now - day, now),
+        values: Float64Array.of(14_000, 13_000, Infinity, 12_000),
+      }),
+    },
+  } as unknown as Parameters<typeof createProgressReader>[0]);
+  const model = await reader.readProgress(
+    { kind: "session", id: "main", event: "333" },
+    {
+      revision: 1,
+      now,
+      width: 300,
+      stat: "single",
+      timeZone: "UTC",
+      range: "days30",
+    },
+  );
+  expect(model.trend?.range).toBe("all");
+  expect(model.series.map((point) => point?.value)).toEqual([
+    14_000,
+    13_000,
+    undefined,
+    12_000,
+  ]);
+});

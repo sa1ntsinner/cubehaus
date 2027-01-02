@@ -213,6 +213,7 @@ export function Competition({
   const [target] = useTarget(
     run && eventInfo(run.event).kind === "time" ? run.event : undefined,
     settings ?? undefined,
+    precision,
   );
   // A long scramble, part by part (DESIGN.md section 18a): offered as on the timer, by the
   // lines it stands on here. While it is open the keys and touches are its own.

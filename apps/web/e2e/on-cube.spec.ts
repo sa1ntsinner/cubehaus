@@ -138,7 +138,9 @@ test.describe("on the cube, from the keys", () => {
     const sheet = page.locator('dialog[data-part="case-picker"]');
     await sheet.locator('[data-action="pick-all"]').click();
     await expect(cases).toHaveText("All cases");
+    await sheet.locator('[data-action="dialog-close"]').click();
     await expect(sheet).toHaveCount(0);
+    await expect(cases).toHaveText("All cases");
     await page.reload();
     await expect(cases).toHaveText("All cases");
     // Why: on the case's own page.

@@ -37,6 +37,27 @@ function takeClick() {
 }
 
 /**
+ * ← → in a list of two columns (design/solve-plate.css): the item beside the one with the
+ * focus, which keeps it where nothing stands that way.
+ */
+function moveBeside(
+  menu: HTMLElement | null,
+  key: ReactKeyboardEvent<HTMLDivElement>,
+) {
+  const way = key.key === "ArrowRight" ? 1 : key.key === "ArrowLeft" ? -1 : 0;
+  const from = document.activeElement;
+  if (way === 0 || !menu || !(from instanceof HTMLElement)) return;
+  key.preventDefault();
+  [...menu.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)')]
+    .find(
+      (item) =>
+        item.offsetTop === from.offsetTop &&
+        (item.offsetLeft - from.offsetLeft) * way > 0,
+    )
+    ?.focus();
+}
+
+/**
  * A plate that opens a short list of words over it (DESIGN.md section 8, *The solve
  * window*): the solve's rarer actions behind one "more", the mark's names behind the mark.
  * The list stands by its plate (`side`), on the ground with a hairline, as the session's
@@ -170,7 +191,10 @@ export function PopMenu({
         key.stopPropagation();
       }
       close();
-    } else key.stopPropagation();
+    } else {
+      moveBeside(list.current, key);
+      key.stopPropagation();
+    }
   };
   return (
     <span data-part={`${part}-place`} data-open={open || undefined}>

@@ -98,6 +98,23 @@ test.describe("on a phone", () => {
     await expect(action(page, "case-start")).toBeVisible();
   });
 
+  test("X-cross settings stay open after typing a solution", async ({
+    page,
+  }) => {
+    await page.goto(at("learn-ten", "#/trainers/xcross/practice"));
+    await expect(part(page, "tr-task")).toHaveAttribute("data-phase", "ready");
+    await action(page, "tr-primary").tap();
+    await page.waitForTimeout(500);
+    await action(page, "tr-enter").tap();
+    const field = part(page, "tr-field");
+    await field.fill("R U");
+    await expect(field).toBeFocused();
+    await action(page, "tr-setup").tap();
+    // The history entry for the field goes after the tap. It used to take the panel too.
+    await page.waitForTimeout(500);
+    await expect(part(page, "tr-setup-panel")).toBeVisible();
+  });
+
   test("a double tap in X-cross does one step, and answers nothing", async ({
     page,
   }) => {

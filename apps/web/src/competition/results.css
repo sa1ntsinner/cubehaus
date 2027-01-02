@@ -44,7 +44,7 @@ main[data-part="results"] [data-part="progress-chart"] > header {
 /* Date · puzzle · round on one line, the result at its end; the times on the next. */
 [data-part="progress-comp-what"] {
   min-width: 0;
-  white-space: nowrap;
+  text-wrap: balance;
   color: var(--dim);
 }
 [data-part="progress-comp-mean"] {
@@ -59,7 +59,6 @@ main[data-part="results"] [data-part="progress-chart"] > header {
 /* A phone: a round's five times keep one line down to 320. */
 @media (max-width: 699px) {
   [data-part="progress-comp-runs"] [data-part="comp-round-times"] {
-    flex-wrap: nowrap;
     font-size: 13px;
   }
   [data-part="progress-comp-what"] {

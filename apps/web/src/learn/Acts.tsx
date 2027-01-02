@@ -102,10 +102,22 @@ export function Letters({
     </p>
   );
 }
-/**
- * How many moves a line of the plate takes: as many as there is room for, or fewer where
- * that would leave one or two alone on the last one. The moves keep their columns' width.
- */
+/** Adjacent moves need air even at the phone's larger text size. A wide move
+ * beside a short one can still fit where two wide moves would run together. */
+function crowded(line: HTMLElement) {
+  const ink = document.createRange();
+  let last: DOMRect | undefined;
+  for (const move of line.children) {
+    ink.selectNodeContents(move);
+    const box = ink.getBoundingClientRect();
+    if (last && box.top === last.top && box.left - last.right < 3.5)
+      return true;
+    last = box;
+  }
+  return false;
+}
+
+/** Balance short last lines first. Give up a column only where the letters touch. */
 function useEvenLine(count: number) {
   const line = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
@@ -116,12 +128,25 @@ function useEvenLine(count: number) {
       at.style.gridTemplateColumns = "";
       at.style.width = "";
       const fit = getComputedStyle(at).gridTemplateColumns.split(" ").length;
-      const each = evenCells(count, fit);
-      if (each === fit) return;
-      at.style.gridTemplateColumns = `repeat(${each}, minmax(0, 1fr))`;
-      at.style.width = `${(each / fit) * 100}%`;
+      for (let room = fit; room > 0; room--) {
+        const each = evenCells(count, room);
+        if (each !== fit) {
+          at.style.gridTemplateColumns = `repeat(${each}, minmax(0, 1fr))`;
+          at.style.width = `${(each / room) * 100}%`;
+        }
+        if (
+          !document.documentElement.hasAttribute("data-large-text") ||
+          !crowded(at)
+        )
+          break;
+      }
     };
     measure();
+    // The mono face can arrive after the first layout without resizing the plate.
+    if (document.fonts.status === "loading")
+      void document.fonts.ready.then(() => {
+        if (at.isConnected) measure();
+      });
     const seen = new ResizeObserver(measure);
     seen.observe(plate);
     return () => seen.disconnect();

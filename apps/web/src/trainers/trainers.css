@@ -1975,7 +1975,7 @@ main[data-part="train"]:has(
     /* The two targets can use the page gutters. Keep the moves centred even
        when the exercise column stretches its children. */
     margin-inline: auto;
-    max-width: min(100%, 100vw - 88px);
+    max-width: min(100%, 100vw - var(--rail, 0px) - 88px);
   }
   [data-part="slow-scramble"]
     > :is([data-action="scramble-previous"], [data-action="scramble-next"]) {

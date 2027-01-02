@@ -163,3 +163,155 @@ test("a scramble already made is stepped to at once; one on its way keeps its tu
   expect(history.stepReady()).toBe("R");
   expect(history.stepReady()).toBe("L");
 });
+
+test("steps taken while a scramble is on its way go past places that are made when they are come back to", async () => {
+  const feed = scripted(["R", "U", "F", "L"]);
+  const history = createScrambleHistory(feed.source);
+  history.reset("444");
+  await history.step(1);
+  feed.hold();
+  const late = history.step(1);
+  history.further();
+  history.further();
+  feed.release();
+  // The one scramble there is time for is the one the hand stops at.
+  expect(await late).toBe("U");
+  expect(history.current()).toBe("U");
+  expect(feed.asked).toHaveLength(2);
+  // Three steps on, three steps back, each to a scramble of its own.
+  expect(await history.step(-1)).toBe("F");
+  expect(await history.step(-1)).toBe("L");
+  expect(await history.step(-1)).toBe("R");
+  expect(await history.step(-1)).toBeNull();
+  // Made once, they stay.
+  expect(await history.step(1)).toBe("L");
+  expect(history.stepReady()).toBe("F");
+  expect(history.stepReady()).toBe("U");
+  expect(feed.asked).toHaveLength(4);
+});
+
+test("a quick way back over places not made yet makes one scramble at a time, for the place it has come to", async () => {
+  const feed = scripted(["R", "U", "F", "L"]);
+  const history = createScrambleHistory(feed.source);
+  history.reset("444");
+  await history.step(1);
+  feed.hold();
+  const late = history.step(1);
+  for (let i = 0; i < 4; i++) history.further();
+  feed.release();
+  await late;
+  feed.hold();
+  const back = [history.step(-1), history.step(-1), history.step(-1)];
+  expect(feed.asked).toHaveLength(3);
+  expect(history.hasNext()).toBe(false);
+  expect(history.stepReady()).toBeNull();
+  feed.release();
+  expect((await Promise.all(back)).at(-1)).toBe("F");
+  expect(history.current()).toBe("F");
+  // On again from there while the next place is being made.
+  feed.hold();
+  const on = history.step(1);
+  history.further();
+  history.further();
+  feed.release();
+  expect(await on).toBe("U");
+});
+
+test("a step back or another puzzle forgets the steps that waited", async () => {
+  const feed = scripted(["R", "U", "F", "L"]);
+  const history = createScrambleHistory(feed.source);
+  history.reset("444");
+  await history.step(1);
+  await history.step(1);
+  feed.hold();
+  const late = history.step(1);
+  history.further();
+  expect(await history.step(-1)).toBe("R");
+  feed.release();
+  expect(await late).toBeNull();
+  expect(await history.step(1)).toBe("U");
+  expect(await history.step(1)).toBe("F");
+  expect(feed.asked).toHaveLength(3);
+});
+
+test("every step on counts, also over places passed before and on beyond them", async () => {
+  const feed = scripted(["a", "b", "c", "d", "e", "f", "g", "h"]);
+  const history = createScrambleHistory(feed.source);
+  history.reset("444");
+  await history.step(1);
+  // Three quick ones on, two back, four quick ones on.
+  feed.hold();
+  const on = history.step(1);
+  history.further();
+  history.further();
+  feed.release();
+  expect(await on).toBe("b");
+  feed.hold();
+  void history.step(-1);
+  void history.step(-1);
+  const last = history.step(1);
+  history.further();
+  history.further();
+  history.further();
+  feed.release();
+  const stop = await last;
+  // A scramble not seen before, five places on from the first.
+  expect(["a", "b"]).not.toContain(stop);
+  expect(history.current()).toBe(stop);
+  expect(history.hasNext()).toBe(false);
+  // None is owed to the next one.
+  const next = await history.step(1);
+  const met = [next, stop];
+  for (;;) {
+    const back = await history.step(-1);
+    if (back === null) break;
+    if (back !== stop) met.push(back);
+  }
+  expect(met).toHaveLength(7);
+  expect(new Set(met).size).toBe(7);
+  expect(met[3]).toBe("b");
+});
+
+test("the places passed over are made while the hand rests, the nearest first", async () => {
+  const feed = scripted(["R", "U", "F", "L", "D"]);
+  const history = createScrambleHistory(feed.source);
+  history.reset("444");
+  await history.step(1);
+  expect(await history.fill()).toBe(false);
+  feed.hold();
+  const on = history.step(1);
+  history.further();
+  history.further();
+  feed.release();
+  await on;
+  expect(await history.fill()).toBe(true);
+  expect(feed.asked).toHaveLength(3);
+  expect(await history.fill()).toBe(false);
+  expect(await history.fill()).toBe(false);
+  // Each step back finds its scramble there.
+  void history.step(-1);
+  expect(history.current()).toBe("F");
+  void history.step(-1);
+  expect(history.current()).toBe("L");
+  expect(feed.asked).toHaveLength(4);
+});
+
+test("a step on takes the scramble that was being made for a place passed over", async () => {
+  const feed = scripted(["R", "U", "F", "L"]);
+  const history = createScrambleHistory(feed.source);
+  history.reset("444");
+  await history.step(1);
+  feed.hold();
+  const on = history.step(1);
+  history.further();
+  feed.release();
+  await on;
+  feed.hold();
+  const filled = history.fill();
+  const next = history.step(1);
+  expect(feed.asked).toHaveLength(3);
+  feed.release();
+  expect(await next).toBe("F");
+  // The place still waits for one of its own.
+  expect(await filled).toBe(true);
+});

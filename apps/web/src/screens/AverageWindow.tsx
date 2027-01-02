@@ -141,6 +141,7 @@ export function AverageWindow({
     view.dbState?.kind === "persistent" || view.dbState?.kind === "memory"
       ? view.dbState.store.settings
       : undefined,
+    precision,
   );
   const count = data.solves.length;
   const firstNo = data.endNo - count + 1;

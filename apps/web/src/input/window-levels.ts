@@ -1,5 +1,6 @@
 import { haptic } from "../feel/haptics";
 import { isPlacing, noteStepping, noteWindows, WINDOWS } from "../navigation";
+import { takesField } from "./back-field";
 import { isTyping } from "./target";
 
 /**
@@ -14,7 +15,8 @@ import { isTyping } from "./target";
  * A window that took the place of the one it goes back to (an average, on a wide screen)
  * says so with `data-over`: it counts for both. A window with a page of its own turned up
  * (a solve's analysis) says so with `data-inner`: a level more, and the way back turns the
- * page before it closes the window. A window opened by an address of its own (the tour;
+ * page before it closes the window. A window that follows the finger from the edge itself
+ * (`data-level="pulled"`, feel/edge-back.ts) is left to it. A window opened by an address of its own (the tour;
  * the commands and the drills from Settings) is not marked: its address is its entry.
  */
 const LEVEL =
@@ -109,6 +111,10 @@ export function installWindowLevels(
 
   const popped = () => {
     noteStepping(false, win);
+    if (takesField()) {
+      settle();
+      return;
+    }
     const late = overtaken;
     overtaken = null;
     if (late && win.location.href === late.from && now() < late.until) {
@@ -178,7 +184,7 @@ export function installWindowLevels(
       touch &&
       event.touches.length === 1 &&
       touch.clientX <= EDGE_PX &&
-      open().length > 0
+      open().at(-1)?.dataset.level === ""
         ? { id: touch.identifier, x: touch.clientX, y: touch.clientY }
         : null;
   };

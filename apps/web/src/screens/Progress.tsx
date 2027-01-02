@@ -226,39 +226,34 @@ export function Progress({
   }, []);
   // The WCA's records of a linked WCA ID, beside the home ones (web accounts only).
   const officialRecords = useOfficialRecords();
-  // Opens on what was looked at last on this device, while it still exists.
-  const [recalled] = useState(() => {
-    let text: string | null = null;
+  const [selection, setSelection] = useState(back?.id ?? "");
+  const [mode, setMode] = useState<ProgressScope["kind"]>("session");
+  const [folderId, setFolderId] = useState("");
+  const [eventOverride, setEventOverride] = useState<EventId>();
+  const [included, setIncluded] = useState<readonly string[]>();
+  // On a direct visit the sessions can arrive after the first render. Validate
+  // the saved scope once they arrive, before reading or saving a default.
+  const timed = view.current?.id;
+  const [pending, setPending] = useState(() => {
+    if (back) return null;
     try {
-      text = localStorage.getItem(progressMemoryKey);
-    } catch {}
-    const memory = recallProgress(text, view.sessions, view.folders);
-    // Progress opens on the session being timed; what was looked at last stands only
-    // while the timer is still on the session it was recalled with.
-    const timed = view.current?.id;
-    return memory && timed && memory.selection !== timed
-      ? {
-          ...memory,
-          mode: "session" as const,
-          selection: timed,
-          event: undefined,
-          included: undefined,
-        }
-      : memory;
+      return localStorage.getItem(progressMemoryKey);
+    } catch {
+      return null;
+    }
   });
-  const [selection, setSelection] = useState(
-    back?.id ?? recalled?.selection ?? "",
-  );
-  const [mode, setMode] = useState<ProgressScope["kind"]>(
-    back ? "session" : (recalled?.mode ?? "session"),
-  );
-  const [folderId, setFolderId] = useState(recalled?.folderId ?? "");
-  const [eventOverride, setEventOverride] = useState<EventId | undefined>(
-    recalled?.event,
-  );
-  const [included, setIncluded] = useState<readonly string[] | undefined>(
-    recalled?.included,
-  );
+  if (pending && view.sessions.length) {
+    setPending(null);
+    const memory = recallProgress(pending, view.sessions, view.folders);
+    // Looking at another session on Progress does not switch the timer.
+    if (memory && (!memory.timed || memory.timed === timed)) {
+      setSelection(memory.selection);
+      setMode(memory.mode);
+      setFolderId(memory.folderId);
+      setEventOverride(memory.event);
+      setIncluded(memory.included);
+    }
+  }
   const [stat, setStat] = useState<ProgressStat | null>(back?.stat ?? null);
   // The days the habits are counted over; none until one is picked (the worker's pick).
   const [period, setPeriod] = useState<ProgressPeriod | null>(
@@ -328,7 +323,7 @@ export function Progress({
           : undefined) ??
         puzzles[0]);
   const scope = useMemo<ProgressScope | null>(() => {
-    if (!event || !selected) return null;
+    if (pending || !event || !selected) return null;
     if (mode === "folder" && activeFolder)
       return { kind: "folder", id: activeFolder.id, event };
     if (mode === "selection") {
@@ -356,6 +351,7 @@ export function Progress({
     event,
     included,
     mode,
+    pending,
     selected,
     view.sessions,
     view.keptOut,
@@ -373,19 +369,21 @@ export function Progress({
   const shownSession = selected?.id ?? "";
   const shownFolder = activeFolder?.id ?? "";
   useEffect(() => {
+    if (!shownSession || held !== null) return;
     try {
       localStorage.setItem(
         progressMemoryKey,
         rememberProgress({
           mode,
           selection: shownSession,
+          timed,
           folderId: shownFolder,
           event: mode === "session" ? undefined : event,
           included,
         }),
       );
     } catch {}
-  }, [mode, shownSession, shownFolder, event, included]);
+  }, [mode, shownSession, timed, shownFolder, event, included, held]);
   const precision = view.settings.precision;
   // A solve with no cross colour of its own was built on the colour held at the bottom.
   const crossColour = crossColourOfFace(
@@ -826,6 +824,7 @@ export function Progress({
   const [target, setTarget] = useTarget(
     kind === "time" ? details?.event : undefined,
     settingStore,
+    precision,
   );
 
   const whenChoice = whens.length > 1 && when && (
@@ -1193,7 +1192,7 @@ export function Progress({
                     // What the model on show was asked, not the model's key: that holds the
                     // history's revision, and a second read of the same chart would draw it
                     // anew under the pointer.
-                    key={`${JSON.stringify(result?.request.scope)}-${result?.request.width}-${current.name}-${current.range}-${details.count}`}
+                    key={`${JSON.stringify(result?.request.scope)}-${current.name}-${current.range}-${details.count}`}
                     name={text[current.name]}
                     series={details.series}
                     trend={current}

@@ -12,6 +12,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import type { AppView } from "../app-state";
@@ -105,6 +106,10 @@ export function OnCube({
   } | null>(null);
   const [state, setState] = useState<Loaded | null>(null);
   const [unpin, setUnpin] = useState(false);
+  // What is being chosen in the open picker. The exercise takes it as the picker closes: a
+  // new choice draws it anew, and the picker stands in it.
+  const [picking, setPicking] = useState<string | null>(null);
+  const backFromPicker = useRef(false);
   const [keysOpen, setKeysOpen] = useState(false);
   // PLL: a group of views, as in Recognise and shared with it (pll-groups.tsx).
   const pll = set === "pll";
@@ -327,16 +332,23 @@ export function OnCube({
           ) : (
             <CasePicker
               groups={displayGroups}
-              chosen={chosen}
+              chosen={picking === null ? chosen : readPick(picking, groups)}
               know={state.know}
               words={t.picker}
               back={t.title}
               title={t.sets.short[set] ?? set.toUpperCase()}
               onChange={(next) => {
                 const text = writePick(next, groups);
-                setState((was) => was && { ...was, pick: text });
+                setPicking(text);
                 void stored?.set(pickKey(set), text);
               }}
+              onClosed={() => {
+                if (picking === null) return;
+                backFromPicker.current = true;
+                setState((was) => was && { ...was, pick: picking });
+                setPicking(null);
+              }}
+              comesBack={backFromPicker}
             />
           )
         }

@@ -55,8 +55,6 @@ const en = {
   sessions: "Sessions",
   newSession: "New session",
   renameSession: "Rename session",
-  sessionActions: "Session actions",
-  deleteSession: "Delete session",
   sessionName: "Session title",
   event: "Event",
   save: "Save",
@@ -277,7 +275,6 @@ const en = {
   // A phone's whole session, opened from the file's strip (screens/SolveHistory.tsx).
   history: {
     back: "Solves",
-    copyScramble: "Copy scramble",
     copied: "Copied",
     copyFailed: "Not copied",
     find: "Find a solve",
@@ -770,13 +767,8 @@ const en = {
   scramble: "Scramble",
   attempt: "Attempt",
   penalty: "Penalty",
-  emptyHintKey: "Hold Space, let go to start",
   leftHand: "Left Ctrl",
   rightHand: "Right Ctrl",
-  emptyHintTouch: "Hold the screen, let go to start",
-  /** The start keys when they are not Space alone. */
-  emptyHintKeys: (keys: string) => `Hold ${keys}, let go to start`,
-  emptyHintHands: "Hold both keys, let go to start",
   /** The first solves on a device (DESIGN.md section 7): one quiet line under the count. */
   cue: {
     letGo: "Let go",
@@ -845,7 +837,6 @@ const en = {
     slotOf: (slot: string) => `${slot} slot`,
     solved: "already solved",
     open: "Scrambles",
-    showSolution: "Show the cross solution",
     setting: "Scrambles",
     official: "WCA",
   },
@@ -862,7 +853,6 @@ const en = {
     mark: (colour: string) => `${colour} cross`,
     /** The line after a solve: `cross  white 6 · yellow 4`. */
     line: "cross",
-    lineLabel: "Shortest cross by colour",
     alwaysShown: "Cross lengths stay on while the app sets the cross colour",
     /** V outside a cross drill: why nothing came. */
     solutionDrill: "The cross solution shows in cross practice",
@@ -870,7 +860,6 @@ const en = {
     // every colour is close enough to the best to mix.
     nextBlock: (cross: string) => `Next 12: ${cross}`,
     mixed: "Colours mixed from here",
-    pickLabel: "Colour to start on",
     overTip: (n: number) =>
       n === 0
         ? "The shortest cross"
@@ -957,12 +946,9 @@ const en = {
     unsolved: "Solution does not solve the cube",
     checkFailed: "The solution could not be checked. Try again.",
   },
-  fmcHint: "Type the number of moves, Enter. D: DNF",
   fmcOver: "Over 80 moves: DNF",
   mbfHint: (cubes: number) =>
     `How many of the ${cubes} cubes are solved? Enter. Esc removes the attempt`,
-  mbfPoints: (points: number) =>
-    `${points} ${points === 1 ? "point" : "points"}`,
   mbfDnf: "DNF: fewer than 2 solved, or more unsolved than solved",
   notYet: (title: string) => `${title} is not available yet`,
   paletteTitle: "Commands",
@@ -1313,10 +1299,6 @@ const en = {
     language: "Language",
     languages: { en: "English", ru: "Русский" },
     inspection: "Inspection",
-    inspectionChoices: {
-      official: "15 seconds",
-      off: "Off",
-    },
     calls: "Inspection alerts",
     callChoices: { tick: "Click", voice: "Voice", off: "Off" },
     keysChange: "Change",
@@ -1325,7 +1307,6 @@ const en = {
     keysResetDone: "Shortcuts reset",
     keysAll: "All shortcuts",
     keysOpen: "Open",
-    keysDone: "Done",
     keysPress: "Press a key",
     keysCancel: "No changes",
     keysUnbound: "None",
@@ -1336,8 +1317,6 @@ const en = {
       `${binding} is used by ${names}`,
     startMode: "Start key",
     startSpace: "Space",
-    startTwoHandKeys: (left: string, right: string) =>
-      `Two hands: ${left} and ${right}`,
     holdMs: "Hold duration",
     holdValue: (ms: number) => `${(ms / 1000).toFixed(2)} s`,
     running: "Time while solving",
@@ -1352,7 +1331,6 @@ const en = {
     holdingFront: "Front colour",
     holdingAny: "Any",
     cross: "Cross colour",
-    thisSession: "This session",
     apart: "Separate for this session",
     sections: {
       timer: "Timer",
@@ -1366,7 +1344,6 @@ const en = {
     layouts: { lift: "Detailed", times: "Compact", focus: "Focus" },
     recordCue: "Highlight session bests",
     advice: "Solve analysis",
-    onOff: { on: "On", off: "Off" },
     today: "Solves today",
     awake: "Keep the screen on",
     vibration: "Vibration",
@@ -1550,8 +1527,6 @@ const ru: Text = {
   sessions: "Сессии",
   newSession: "Новая сессия",
   renameSession: "Переименовать сессию",
-  sessionActions: "Действия с сессией",
-  deleteSession: "Удалить сессию",
   sessionName: "Название сессии",
   event: "Дисциплина",
   save: "Сохранить",
@@ -1748,7 +1723,6 @@ const ru: Text = {
   },
   history: {
     back: "Сборки",
-    copyScramble: "Копировать скрамбл",
     copied: "Скопировано",
     copyFailed: "Не скопировано",
     find: "Найти сборку",
@@ -2178,12 +2152,8 @@ const ru: Text = {
   scramble: "Скрамбл",
   attempt: "Попытка",
   penalty: "Штраф",
-  emptyHintKey: "Зажмите пробел и отпустите",
   leftHand: "Левый Ctrl",
   rightHand: "Правый Ctrl",
-  emptyHintTouch: "Зажмите экран и отпустите",
-  emptyHintKeys: (keys: string) => `Зажмите ${keys} и отпустите`,
-  emptyHintHands: "Зажмите обе клавиши и отпустите",
   cue: {
     letGo: "Отпустите",
     space: "пробел",
@@ -2257,7 +2227,6 @@ const ru: Text = {
     slotOf: (slot: string) => `слот ${slot}`,
     solved: "уже собран",
     open: "Скрамблы",
-    showSolution: "Показать решение креста",
     setting: "Скрамблы",
     official: "WCA",
   },
@@ -2272,12 +2241,10 @@ const ru: Text = {
     },
     mark: (colour: string) => `${colour} крест`,
     line: "крест",
-    lineLabel: "Кратчайший крест по цветам",
     alwaysShown: "Длины крестов видны, пока цвет креста задаёт приложение",
     solutionDrill: "Решение креста показывается в тренировке креста",
     nextBlock: (cross: string) => `Следующие 12: ${cross}`,
     mixed: "Дальше цвета вперемешку",
-    pickLabel: "Цвет, с которого начать",
     overTip: (n: number) =>
       n === 0
         ? "Кратчайший крест"
@@ -2364,12 +2331,9 @@ const ru: Text = {
     unsolved: "Решение не собирает куб",
     checkFailed: "Не удалось проверить решение. Попробуйте ещё раз.",
   },
-  fmcHint: "Введите число ходов, Enter. D: DNF",
   fmcOver: "Больше 80 ходов: DNF",
   mbfHint: (cubes: number) =>
     `Сколько из ${cubes} ${plural(cubes, "кубика", "кубиков", "кубиков")} собрано? Enter. Esc удаляет попытку`,
-  mbfPoints: (points: number) =>
-    `${points} ${plural(points, "очко", "очка", "очков")}`,
   mbfDnf: "DNF: собрано меньше 2 или несобранных больше, чем собранных",
   notYet: (title: string) => `${title}: пока недоступно`,
   paletteTitle: "Команды",
@@ -2691,10 +2655,6 @@ const ru: Text = {
     language: "Язык",
     languages: { en: "English", ru: "Русский" },
     inspection: "Инспекция",
-    inspectionChoices: {
-      official: "15 секунд",
-      off: "Выкл.",
-    },
     calls: "Сигналы на инспекции",
     callChoices: { tick: "Щелчок", voice: "Голос", off: "Выкл." },
     keysChange: "Изменить",
@@ -2703,7 +2663,6 @@ const ru: Text = {
     keysResetDone: "Клавиши сброшены",
     keysAll: "Все клавиши",
     keysOpen: "Открыть",
-    keysDone: "Готово",
     keysPress: "Нажмите клавишу",
     keysCancel: "Без изменений",
     keysUnbound: "Не назначено",
@@ -2714,8 +2673,6 @@ const ru: Text = {
       `${binding} уже используется: ${names}`,
     startMode: "Клавиша старта",
     startSpace: "Пробел",
-    startTwoHandKeys: (left: string, right: string) =>
-      `Две руки: ${midSentence(left)} и ${midSentence(right)}`,
     holdMs: "Удержание",
     holdValue: (ms: number) => `${(ms / 1000).toFixed(2)} с`,
     running: "Время при сборке",
@@ -2730,7 +2687,6 @@ const ru: Text = {
     holdingFront: "Цвет спереди",
     holdingAny: "Любой",
     cross: "Цвет креста",
-    thisSession: "Эта сессия",
     apart: "Отдельно для этой сессии",
     sections: {
       timer: "Таймер",
@@ -2744,7 +2700,6 @@ const ru: Text = {
     layouts: { lift: "Подробный", times: "Компактный", focus: "Фокус" },
     recordCue: "Выделять лучшее в сессии",
     advice: "Разбор после сборки",
-    onOff: { on: "Вкл.", off: "Выкл." },
     today: "Сборки за сегодня",
     awake: "Не гасить экран",
     vibration: "Вибрация",
